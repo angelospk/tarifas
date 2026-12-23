@@ -4,10 +4,11 @@ import { X0, Z0, CHUNK, CELL, makeHeight, rnd, TINTS, tintIndex } from '../../to
 import { load as fetched } from '../files.js';
 import { bayOf, trade, lookOf, pick, paintBoard, paintBlade, paintCross, paintPlate, paintWay, PLATES, shine } from './signs.js';
 import { busStops } from './stops.js';
+import { PICTURES, within, forsaken, works, flats, lived, rooftop, sideWalls, scaffold, recess } from './houses.js';
 
 const KERB = 0.14;
 const Q = 1 / 50;
-let H, grid, NEW = false;
+let H, grid, NEW = false, FINE = false; // FINE: a machine with room for more shapes
 const files = new Map();
 
 async function load(i, j) {
@@ -229,16 +230,6 @@ function inset(ring, d) {
   return Object.assign(out, { from, till });
 }
 const cleared = (p, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1]; return dx * (p[1] - a[1]) - dz * (p[0] - a[0]) > -0.02 * Math.hypot(dx, dz); };
-/** Inside a ring, or on its edge. */
-function within(p, ring) {
-  let odd = false;
-  for (let i = 0; i < ring.length; i++) {
-    const a = ring[i], b = ring[(i + 1) % ring.length], dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz || 1)));
-    if (Math.hypot(a[0] + dx * t - p[0], a[1] + dz * t - p[1]) < 0.05) return true;
-    if (a[1] > p[1] !== b[1] > p[1] && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) odd = !odd;
-  }
-  return odd;
-}
 /** Retire: the top floors of most blocks of flats stand back from the street, one after the other, behind terraces.
     b.up: their outlines from below; b.eave: how high the walls on the street go; b.floors: and how many floors that is. */
 function terraces(b) {
@@ -352,6 +343,39 @@ function buildings(c, ox, oz) {
       cr > 0 ? idx.push(k + a, k + e, k + m) : idx.push(k + a, k + m, k + e);
     }
   };
+  /** A ground floor behind columns: the wall of an arcade is the same wall with its shops, further in. */
+  const hollow = (b, A, B, len, w, { kind, k0, k1, deep, high }, seed, lv) => {
+    const r = [(A[0] - B[0]) / len, (A[1] - B[1]) / len], n = [-r[1], r[0]], bay = len / w.n, at = (u, o) => [B[0] + r[0] * u + n[0] * o, B[1] + r[1] * u + n[1] * o], s = b.style;
+    const quad = (c, y, N, u0, u1, plan, flag, t) => {
+      const k = p.length / 3;
+      for (const [q, h, u] of [[c[0], y[0], u0], [c[1], y[1], u1], [c[2], y[2], u1], [c[3], y[3], u0]]) tri(q[0], h, q[1], ...N, u, (h - b.y) / b.gf, seed, s, flag, lv, plan, t);
+      idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
+    };
+    /** Upright, from u to v along the front, o out of it. */
+    const strip = (u, v, o, y0, y1, plan = w, flag = plan.flag, t = b.tint) => quad([at(u, o), at(v, o), at(v, o), at(u, o)], [y0, y0, y1, y1], [n[0], 0, n[1]], u / bay, v / bay, plan, flag, t);
+    const a = k0 * bay, z = k1 * bay, top = b.y + high, foot = b.y + 0.02, grey = 0xb3ada2, in3 = [n[0], 0, n[1]];
+    if (k0) strip(0, a, 0, b.y0, b.y + b.gf);
+    if (k1 < w.n) strip(z, len, 0, b.y0, b.y + b.gf);
+    strip(a, z, 0, top, b.y + b.gf, kind === 'stoa' ? w : blank), strip(a, z, 0, b.y0, foot, blank, 0, grey);
+    if (kind === 'stoa') strip(a, z, -deep, foot, top);
+    else {
+      const d = Math.min(k1 - 1, Math.max(k0, w.door - 1));
+      strip(a, d * bay, -deep, foot, top, blank), strip((d + 1) * bay, z, -deep, foot, top, blank);
+      strip(d * bay, (d + 1) * bay, -deep, foot, top, { ...w, door: d + 1 });
+    }
+    // floor, ceiling and the two ends
+    quad([at(a, 0), at(z, 0), at(z, -deep), at(a, -deep)], [foot, foot, foot, foot], [0, 1, 0], 0, 0, blank, 0, kind === 'stoa' ? 0xc9c3b6 : 0x8f8a80);
+    quad([at(a, -deep), at(z, -deep), at(z, 0), at(a, 0)], [top, top, top, top], [0, -1, 0], 0, 0, blank, 0, 0xdedad0);
+    quad([at(a, 0), at(a, -deep), at(a, -deep), at(a, 0)], [foot, foot, top, top], [r[0], 0, r[1]], 0, 1, blank, 0, b.tint), quad([at(z, -deep), at(z, 0), at(z, 0), at(z, -deep)], [foot, foot, top, top], [-r[0], 0, -r[1]], 0, 1, blank, 0, b.tint);
+    const some = Math.max(1, Math.round((z - a) / (kind === 'stoa' ? 5.4 : 4.6))), hw = kind === 'stoa' ? 0.3 : 0.2;
+    for (let k = 0; k <= some; k++) {
+      const u = Math.min(z - hw, Math.max(a + hw, a + ((z - a) * k) / some));
+      for (const o of kind === 'stoa' ? [-hw - 0.02] : [-hw - 0.02, -deep + 0.6]) {
+        const c = [at(u - hw, o + hw), at(u + hw, o + hw), at(u + hw, o - hw), at(u - hw, o - hw)], N = [in3, [r[0], 0, r[1]], [-n[0], 0, -n[1]], [-r[0], 0, -r[1]]], t = kind === 'stoa' ? 0xd8d2c5 : b.tint;
+        for (let e = 0; e < 4; e++) quad([c[e], c[(e + 1) % 4], c[(e + 1) % 4], c[e]], [foot, foot, top, top], N[e], 0, 0.2, blank, 0, t);
+      }
+    }
+  };
   for (const b of eachBuilding(c)) {
     layout(b, ox, oz);
     const seed = b.seed & 255, L = Math.min(b.levels, 250);
@@ -371,8 +395,9 @@ function buildings(c, ox, oz) {
         const w = wallPlan(b, A[2], len);
         if (b.style !== 6) {
           // the ground floor, and the rest up to the edge of the roof in one piece, unless the top floors stand back
-          const whole = !b.up.length || (w.b0 === w.b1 && stays(b, i, A, B));
-          wall(A, B, w, b.y0, b.y + b.gf, (b.y0 - b.y) / b.gf, 1);
+          const whole = !b.up.length || (w.b0 === w.b1 && stays(b, i, A, B)), back = FINE && ring === b.rings[0] ? recess(b, i, w, len, H, ox, oz) : null;
+          if (back) hollow(b, A, B, len, w, back, seed, L);
+          else wall(A, B, w, b.y0, b.y + b.gf, (b.y0 - b.y) / b.gf, 1);
           if (whole) wall(A, B, w, b.y + b.gf, b.top + b.parapet, 1, b.levels + b.parapet / (b.fh || 3.1));
           else wall(A, B, w, b.y + b.gf, b.eave, 1, b.floors);
         }
@@ -513,17 +538,29 @@ class Props {
   /** Quad a-b-c-d counter-clockwise from the front. */
   quad(a, b, c, d, n, layer, col, u = 1, v = 1) {
     this.face(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], d[0], d[1], d[2], n[0], n[1], n[2], layer, col, u, v);
+    return this;
+  }
+  /** The quad just made shows only this part of its picture. */
+  part(u, v, w, h) {
+    const q = (this.k - 1) * 8, t = room.uv, e = 0.004;
+    (t[q] = t[q + 6] = u + e), (t[q + 1] = t[q + 3] = v + e), (t[q + 2] = t[q + 4] = u + w - e), (t[q + 5] = t[q + 7] = v + h - e);
   }
   /** Box: centre base point o, half extents along r (right) and n (front), height h. */
-  box(o, r, n, hr, hn, h, layer, col, front = layer, frontCol = col) {
+  box(o, r, n, hr, hn, h, layer, col, front = layer, frontCol = col, back = true) {
     const rx = r[0] * hr, rz = r[1] * hr, fx = n[0] * hn, fz = n[1] * hn, y = o[1], t = y + h;
     // the corners: 1 front left, 2 front right, 3 back right, 4 back left
     const x1 = o[0] - rx + fx, z1 = o[2] - rz + fz, x2 = o[0] + rx + fx, z2 = o[2] + rz + fz, x3 = o[0] + rx - fx, z3 = o[2] + rz - fz, x4 = o[0] - rx - fx, z4 = o[2] - rz - fz;
     this.face(x1, y, z1, x2, y, z2, x2, t, z2, x1, t, z1, n[0], 0, n[1], front, frontCol, 1, 1);
-    this.face(x3, y, z3, x4, y, z4, x4, t, z4, x3, t, z3, -n[0], 0, -n[1], layer, col, 1, 1);
+    if (back) this.face(x3, y, z3, x4, y, z4, x4, t, z4, x3, t, z3, -n[0], 0, -n[1], layer, col, 1, 1);
     this.face(x2, y, z2, x3, y, z3, x3, t, z3, x2, t, z2, r[0], 0, r[1], layer, col, 1, 1);
     this.face(x4, y, z4, x1, y, z1, x1, t, z1, x4, t, z4, -r[0], 0, -r[1], layer, col, 1, 1);
     this.face(x1, t, z1, x2, t, z2, x3, t, z3, x4, t, z4, 0, 1, 0, layer, col, 1, 1);
+  }
+  /** A pipe, a leg, a pole from p up to q: its front and its sides are all that is ever seen. */
+  thin(p, q, half, n, r, col, layer = L.plain) {
+    const rx = r[0] * half, rz = r[2] * half, fx = n[0] * half, fz = n[2] * half;
+    this.face(p[0] - rx + fx, p[1], p[2] - rz + fz, p[0] + rx + fx, p[1], p[2] + rz + fz, q[0] + rx + fx, q[1], q[2] + rz + fz, q[0] - rx + fx, q[1], q[2] - rz + fz, n[0], 0, n[2], layer, col, 1, 1);
+    for (const s of [-1, 1]) this.face(p[0] + rx * s + fx, p[1], p[2] + rz * s + fz, p[0] + rx * s - fx, p[1], p[2] + rz * s - fz, q[0] + rx * s - fx, q[1], q[2] + rz * s - fz, q[0] + rx * s + fx, q[1], q[2] + rz * s + fz, r[0] * s, 0, r[2] * s, layer, col, 1, 1);
   }
   /** Sorted into squares, so that a shadow or a mirror which reaches a few of them does not draw the whole block.
       cells: for each, where it starts in idx, how much of that is its own, and the ball round it. */
@@ -554,10 +591,10 @@ function facadeProps(P, b, ox, oz) {
   const wall = b.tint;
   const slab = 0xd9d5cb;
   const railKind = rnd(b.seed, 60);
-  const railCol = railKind < 0.35 ? wall : [0x3a3d40, 0x5d4630, 0xd6d6d2, 0x3f5a4c][Math.floor(rnd(b.seed, 61) * 4)];
+  const railCol = railKind < 0.35 ? (rnd(b.seed, 66) < 0.4 ? 0xe9e5db : wall) : [0x3a3d40, 0x5d4630, 0xd6d6d2, 0x3f5a4c][Math.floor(rnd(b.seed, 61) * 4)];
   const railLayer = railKind < 0.35 ? L.plain : railKind < 0.82 ? L.bars : L.glass;
   const awnCol = AWN[Math.floor(rnd(b.seed, 62) * AWN.length)];
-  const awnings = rnd(b.seed, 63) < 0.55;
+  const awnings = b.style === 0 && rnd(b.seed, 63) < 0.72, empty = forsaken(b), hidden = FINE && works(b), low = railLayer === L.plain && rnd(b.seed, 65) < 0.45 ? 0.68 : 1.02; // a low wall has a rail on top
   const awnLayer = rnd(b.seed, 64) < 0.5 ? L.stripes : L.canvas;
   for (const ring of b.rings)
     for (let i = 0; i < ring.length; i++) {
@@ -568,7 +605,7 @@ function facadeProps(P, b, ox, oz) {
       const nx = dz / len, nz = -dx / len, rx = -dx / len, rz = -dz / len;
       const N3 = [nx, 0, nz], R3 = [rx, 0, rz], LL = [-rx, 0, -rz], UP = [0, 1, 0], DN = [0, -1, 0];
       const at = (u, o, y) => [B[0] + rx * u + nx * o, y, B[1] + rz * u + nz * o];
-      const bay = len / w.n;
+      const bay = len / w.n, back = FINE && ring === b.rings[0] ? recess(b, i, w, len, H, ox, oz) : null;
       const last = b.style === 1 ? Math.min(2, b.levels) : b.floors;
       // cornices, string courses and roof edges throw the long shadows that make a facade
       const ledge = (y, out, h, col) => {
@@ -581,7 +618,12 @@ function facadeProps(P, b, ox, oz) {
           ledge(b.top - 0.25, 0.62, 0.32, wall), ledge(b.top - 0.6, 0.36, 0.35, wall), ledge(b.top + b.parapet - 0.12, 0.12, 0.16, wall);
           ledge(b.y + b.gf - 0.2, 0.3, 0.26, wall);
           if (b.levels > 4) ledge(b.y + b.gf + (b.levels - 2) * b.fh - 0.12, 0.24, 0.2, wall);
-        } else if (b.style === 1) ledge(b.top - 0.1, 0.42, 0.24, 0xf1eadb), ledge(b.top - 0.32, 0.22, 0.22, 0xf1eadb);
+        } else if (b.style === 1) {
+          ledge(b.top - 0.1, 0.42, 0.24, 0xf1eadb), ledge(b.top - 0.32, 0.22, 0.22, 0xf1eadb);
+          // palmettes along the eaves; on the houses nobody looks after, bushes
+          if (!empty && rnd(b.seed, 67) < 0.6) P.quad(at(0, 0.34, b.top + 0.14), at(len, 0.34, b.top + 0.14), at(len, 0.34, b.top + 0.56), at(0, 0.34, b.top + 0.56), N3, PICTURES.crest, 0xe9d9bd, Math.max(1, Math.round(len / 1.7)), 1);
+          if (empty) for (let u = 0.8 + 2 * rnd(b.seed, i, 68); u < len - 0.6; u += 1.6 + 3 * rnd(b.seed + i, u * 9, 69)) { const s = 0.4 + 0.7 * rnd(b.seed, u * 7, 70); P.quad(at(u - s, 0.2, b.top - 0.2), at(u + s, 0.2, b.top - 0.2), at(u + s, 0.45, b.top - 0.2 + s * 1.8), at(u - s, 0.45, b.top - 0.2 + s * 1.8), N3, L.plant, 0xd0d6b0); }
+        }
         else if (b.style === 0 && b.levels > 1) ledge(b.eave + (b.up.length && b.railed ? 0.16 : b.parapet) - 0.1, 0.09, 0.12, 0xe3ddd0);
       }
       // the grand hotels: iron balconies on the first and top floors, white canvas over the windows
@@ -601,13 +643,16 @@ function facadeProps(P, b, ox, oz) {
               P.quad(at(a0, 0.8, yt - 0.9), at(a1, 0.8, yt - 0.9), at(a1, 0.8, yt - 0.7), at(a0, 0.8, yt - 0.7), N3, L.canvas, 0xf1ece0, 1, 0.2);
             }
           }
-      if (w.b1 > w.b0)
+      if (hidden && w.flag === 1 && len > 4) {
+        const foot = Math.min(H(ox + B[0], oz + B[1]), H(ox + A[0], oz + A[1])) + KERB;
+        scaffold(P, at, len, foot, b.eave + 0.6, N3, R3, [0xffffff, 0xd8dce8, 0xffeed8][b.seed % 3]);
+      }
+      if (w.b1 > w.b0) {
+        const u0 = w.b0 * bay + 0.12, u1 = w.b1 * bay - 0.12, D = b.style === 1 ? 0.85 : w.flag === 1 ? 1.25 : 1.0, homes = b.style === 1 ? [[w.b0, w.b1]] : flats(b, i, w);
+        const S = { b, i, bay, at, N3, R3, D, awnings, awnLayer, awnCol, fine: FINE, u0, u1, last: w.b1 };
+        const rl = b.style === 1 ? L.ornate : railLayer, rc = b.style === 1 ? 0x2e3133 : railCol, rh = rl === L.plain ? low : 1.02, reps = (u1 - u0) / 2;
         for (let f = 1; f < last; f++) {
           const y = b.y + b.gf + (f - 1) * b.fh;
-          const u0 = w.b0 * bay + 0.12, u1 = w.b1 * bay - 0.12;
-          const D = b.style === 1 ? 0.85 : w.flag === 1 ? 1.25 : 1.0;
-          const rl = b.style === 1 ? L.ornate : railLayer, rc = b.style === 1 ? 0x2e3133 : railCol;
-          const rh = 1.02, reps = (u1 - u0) / 2;
           P.quad(at(u0, 0, y), at(u1, 0, y), at(u1, D, y), at(u0, D, y), DN, L.plain, 0xb9b5ab);
           P.quad(at(u0, D, y + 0.17), at(u1, D, y + 0.17), at(u1, 0, y + 0.17), at(u0, 0, y + 0.17), UP, L.plain, 0xb7ab98);
           P.quad(at(u0, D, y), at(u1, D, y), at(u1, D, y + 0.17), at(u0, D, y + 0.17), N3, L.plain, slab);
@@ -617,39 +662,27 @@ function facadeProps(P, b, ox, oz) {
           P.quad(at(u0, e, yr), at(u1, e, yr), at(u1, e, yr + rh), at(u0, e, yr + rh), N3, rl, rc, reps, 1);
           P.quad(at(u1, e, yr), at(u1, 0, yr), at(u1, 0, yr + rh), at(u1, e, yr + rh), R3, rl, rc, 0.6, 1);
           P.quad(at(u0, 0, yr), at(u0, e, yr), at(u0, e, yr + rh), at(u0, 0, yr + rh), LL, rl, rc, 0.6, 1);
-          const r = rnd(b.seed, i, f);
-          if (awnings && b.style === 0 && r < 0.62) {
-            const yt = y + b.fh - 0.1, drop = 0.55 + r;
-            const out = D + 0.12;
-            const s = Math.hypot(out, drop);
-            const an = [(nx * drop) / s, out / s, (nz * drop) / s];
-            P.quad(at(u0, out, yt - drop), at(u1, out, yt - drop), at(u1, 0.02, yt), at(u0, 0.02, yt), an, awnLayer, awnCol, (u1 - u0) / 2.4, 1);
-            P.quad(at(u0, out, yt - drop - 0.2), at(u1, out, yt - drop - 0.2), at(u1, out, yt - drop), at(u0, out, yt - drop), N3, awnLayer, awnCol, (u1 - u0) / 2.4, 0.2);
-          }
-          for (let k = w.b0; k < w.b1; k++) {
-            const q = rnd(b.seed + k * 7, i, f + 20);
-            if (q < 0.3) {
-              const u = (k + 0.3 + q) * bay, s = 0.36 + q * 0.7;
-              const c = at(u, D - 0.34, yr);
-              P.quad([c[0] - rx * s, c[1] + 0.25, c[2] - rz * s], [c[0] + rx * s, c[1] + 0.25, c[2] + rz * s], [c[0] + rx * s, c[1] + 0.25 + s * 2, c[2] + rz * s], [c[0] - rx * s, c[1] + 0.25 + s * 2, c[2] - rz * s], N3, L.plant, 0xffffff);
-              P.box([c[0], yr, c[2]], [rx, rz], [nx, nz], 0.2, 0.17, 0.32, L.plain, 0xb4653f);
-            }
-          }
+          if (rh < 1) P.quad(at(u0, e, yr + 0.94), at(u1, e, yr + 0.94), at(u1, e, yr + 1), at(u0, e, yr + 1), N3, L.plain, 0x4a4d50);
+          if (b.style === 1 && FINE) for (const u of [u0 + 0.25, u1 - 0.25]) P.quad(at(u, 0, y - 0.55), at(u, D * 0.8, y - 0.06), at(u, D * 0.8, y), at(u, 0, y), R3, L.plain, 0xf1eadb); // marble brackets
+          if (!empty && !hidden) lived(P, S, f, y, homes);
         }
+      }
       // air conditioners
       if (b.style === 0 || b.style === 2)
         for (let f = 1; f < b.floors; f++)
           for (let k = 0; k < w.n; k++) {
             if (rnd(b.seed + k * 13, i, f + 40) > 0.13) continue;
             const y = b.y + b.gf + (f - 1) * b.fh + 2.2;
-            P.box(at((k + 0.04) * bay + 0.35, 0.2, y), [rx, rz], [nx, nz], 0.4, 0.16, 0.56, L.plain, 0xdedcd4, L.ac, 0xffffff);
+            P.box(at((k + 0.04) * bay + 0.35, 0.2, y), [rx, rz], [nx, nz], 0.4, 0.16, 0.56, L.plain, 0xdedcd4, L.ac, 0xffffff, false);
           }
-      if (NEW && w.flag === 1 && len > 2.4 && b.levels > 1 && b.style !== 7) doorway(P, b, w, i, len, at, { rx, rz, nx, nz, N3 }, ox, oz);
+      if (NEW && w.flag === 1 && len > 2.4 && b.levels > 1 && b.style !== 7 && !back) doorway(P, b, w, i, len, at, { rx, rz, nx, nz, N3 }, ox, oz);
       // shop awnings
       if (w.flag === 1 && b.style !== 1 && b.style !== 4 && b.style !== 7 && b.levels > 1)
         for (let k = 0; k < w.n; k++) {
           const q = rnd(b.seed + k * 5, i, 70);
-          if (q > 0.24) continue;
+          if (q > 0.24 || (back && k >= back.k0 && k < back.k1)) continue;
+          const g = at((k + 0.5) * bay, 0.7, 0);
+          if (H(ox + g[0], oz + g[2]) + KERB > b.y + 0.4) continue; // up the hill it would hang at our knees
           if (NEW && k + 1 !== w.door && q < 0.13) cafe(P, at, [rx, rz], [nx, nz], (k + 0.5) * bay, (u, o) => { const g = at(u, o, 0); return H(ox + g[0], oz + g[2]) + KERB; }, q / 0.13);
           const col = AWN[Math.floor(q * 4.1 * AWN.length) % AWN.length];
           const u0 = k * bay + 0.05, u1 = (k + 1) * bay - 0.05, yt = b.y + 3.05, out = 1.35, drop = 0.6;
@@ -683,8 +716,7 @@ function facadeProps(P, b, ox, oz) {
       P.quad([x - 0.85, y, z + 0.7], [x + 0.85, y, z + 0.7], [x + 0.85, y + 1.15, z - 0.5], [x - 0.85, y + 1.15, z - 0.5], [0, 0.7, 0.7], L.solar, 0xffffff);
       P.box([x, y + 1.1, z - 0.62], [1, 0], [0, 1], 0.72, 0.24, 0.46, L.plain, 0xe9e9e6);
     }
-    P.box([c[0], b.top + 2.5, c[1]], r, f, 0.025, 0.025, 2.4, L.plain, 0x777777);
-    P.box([c[0], b.top + 4.5, c[1]], r, f, 0.55, 0.02, 0.03, L.plain, 0x777777);
+    rooftop(P, b, c, r, n, R);
   }
 }
 
@@ -841,6 +873,7 @@ function signsMesh(c, ox, oz, P, shops) {
   for (const s of shops) {
     if (s.let) {
       const { b, B, bay, r, n } = s.W, u = (s.k + 0.5) * bay, w = 0.42;
+      if (FINE && s.W.i < 50 && recess(b, s.W.i, s.W.w, s.W.len, H, ox, oz)) continue;
       flat(want('let', 128, 48, (g) => paintBoard(g, 128, 48, { word: 'ΕΝΟΙΚΙΑΖΕΤΑΙ', sub: '', col: 'yellow', look: 1 })), B[0] + r[0] * u + n[0] * 0.03, b.y + 1.75, B[1] + r[1] * u + n[1] * 0.03, r, w, 0.16);
       continue;
     }
@@ -946,21 +979,22 @@ function periptero(P, x, y, z, a, wide, pick) {
 function doorway(P, b, w, i, len, at, axes, ox, oz) {
   const { rx, rz, nx, nz, N3 } = axes, R = [rx, rz], F = [nx, nz], bay = len / w.n, r = (k) => rnd(b.seed, i, 100 + k);
   const ground = (u, o) => { const q = at(u, o, 0); return H(ox + q[0], oz + q[2]) + KERB; };
-  const box = (u, o, y, hu, ho, h, col, layer = L.plain, front, fc) => P.box(at(u, o, y), R, F, hu, ho, h, layer, col, front, fc);
+  const box = (u, o, y, hu, ho, h, col, layer = L.plain, front, fc) => P.box(at(u, o, y), R, F, hu, ho, h, layer, col, front, fc, false), R3 = [rx, 0, rz];
   const top = b.y + b.gf;
   if (b.style === 0 || b.style === 2 || b.style === 5) {
     // rainwater pipe from the roof to the pavement
     if (r(1) < 0.72) {
       const u = r(2) < 0.5 ? 0.13 : len - 0.13, g = ground(u, 0.1), col = [0xc9c5ba, 0x8f8a80, 0x6e4c36, 0x9aa09c][Math.floor(r(3) * 4)];
-      box(u, 0.07, g + 0.12, 0.045, 0.045, b.eave - g - 0.2, col), box(u, 0.12, g + 0.02, 0.045, 0.1, 0.1, col);
-      for (let y = g + 1.6; y < b.eave; y += 2.6) box(u, 0.065, y, 0.065, 0.055, 0.05, 0x5d5a54);
+      P.thin(at(u, 0.07, g + 0.12), at(u, 0.07, b.eave - 0.08), 0.045, N3, R3, col), box(u, 0.12, g + 0.02, 0.045, 0.1, 0.1, col);
+      for (let y = g + 1.6; y < b.eave; y += 2.6) P.quad(at(u - 0.065, 0.122, y), at(u + 0.065, 0.122, y), at(u + 0.065, 0.122, y + 0.05), at(u - 0.065, 0.122, y + 0.05), N3, L.plain, 0x5d5a54);
     }
     // telephone and power lines clipped to the wall, with a drop here and there
     const lines = 1 + Math.floor(r(4) * 3);
     for (let k = 0; k < lines; k++) {
       const y = top - 0.28 - k * 0.07 - r(5) * 0.2, d = r(6 + k) * len;
-      box(len / 2, 0.025, y, len / 2, 0.013, 0.022, 0x17181a);
-      if (r(9 + k) < 0.7) box(d, 0.025, r(12 + k) < 0.5 ? y - 1.3 : y, 0.012, 0.012, 1.3, 0x17181a);
+      P.quad(at(0, 0.035, y), at(len, 0.035, y), at(len, 0.035, y + 0.024), at(0, 0.035, y + 0.024), N3, L.plain, 0x17181a);
+      const e = r(12 + k) < 0.5 ? y - 1.3 : y;
+      if (r(9 + k) < 0.7) P.quad(at(d - 0.012, 0.035, e), at(d + 0.012, 0.035, e), at(d + 0.012, 0.035, e + 1.3), at(d - 0.012, 0.035, e + 1.3), N3, L.plain, 0x17181a);
     }
     if (r(15) < 0.55) box(Math.min(len - 0.3, Math.max(0.3, Math.round(r(16) * w.n) * bay)), 0.09, ground(1, 0.1) + 1.15, 0.17, 0.09, 0.46, 0xb9bab4);
     if (r(17) < 0.4) box(Math.min(len - 0.3, Math.max(0.3, Math.round(r(18) * w.n) * bay)), 0.06, top - 0.75, 0.13, 0.06, 0.2, 0x3a3d40);
@@ -969,11 +1003,19 @@ function doorway(P, b, w, i, len, at, axes, ox, oz) {
     const u = (w.door - 0.5) * bay, g = ground(u, 0.3), rise = b.y + 0.02 - g;
     if (rise > 0.03) box(u, 0.17, g, 0.78, 0.2, Math.min(rise, 0.6), 0xd6d1c6);
     if (rise > 0.24) box(u, 0.5, g, 0.78, 0.16, rise / 2, 0xd6d1c6);
+    // most have a thin slab over the door against the rain, and a lamp under it
+    if (r(28) < 0.6 && !(w.b1 > w.b0 && w.b0 < w.door && w.b1 >= w.door && b.gf < 3.6)) {
+      const y = b.y + 3.12, D = 0.8 + 0.5 * r(29), a = Math.max(0.05, u - 1.15), z = Math.min(len - 0.05, u + 1.15);
+      P.quad(at(a, 0, y), at(z, 0, y), at(z, D, y), at(a, D, y), [0, -1, 0], L.plain, 0xcfcac0), P.quad(at(a, D, y + 0.13), at(z, D, y + 0.13), at(z, 0, y + 0.13), at(a, 0, y + 0.13), [0, 1, 0], L.plain, 0xb7b1a4);
+      P.quad(at(a, D, y), at(z, D, y), at(z, D, y + 0.13), at(a, D, y + 0.13), N3, L.plain, 0xe2ddd2);
+      for (const [v, s] of [[a, -1], [z, 1]]) P.quad(at(v, 0, y), at(v, D, y), at(v, D, y + 0.13), at(v, 0, y + 0.13), [rx * s, 0, rz * s], L.plain, 0xe2ddd2);
+      if (r(30) < 0.7) P.box(at(u, D * 0.5, y - 0.1), R, F, 0.11, 0.11, 0.1, L.globe, 0xffffff);
+    }
     for (const side of [-1, 1]) {
       if (r(20 + side) > 0.27) continue;
       const v = u + side * 1.0, o = 0.24, y = ground(v, o), c = at(v, o, y), s = 0.34 + 0.16 * r(23 + side), clay = r(26) < 0.6 ? 0x94705a : 0xb9b3a6;
       if (v < 0.2 || v > len - 0.2) continue;
-      box(v, o, y, 0.17, 0.16, 0.34, clay), box(v, o, y + 0.3, 0.19, 0.18, 0.05, clay);
+      box(v, o, y, 0.17, 0.16, 0.34, clay);
       for (let k = 0; k < 3; k++) {
         const t = k * 1.05 + r(27), dx = Math.cos(t) * s, dz = Math.sin(t) * s;
         P.quad([c[0] - dx, y + 0.3, c[2] - dz], [c[0] + dx, y + 0.3, c[2] + dz], [c[0] + dx, y + 0.3 + s * 2.3, c[2] + dz], [c[0] - dx, y + 0.3 + s * 2.3, c[2] - dz], [N3[0] * 0.5, 0.8, N3[2] * 0.5], L.plant, k ? 0xffffff : 0xc6d2b4);
@@ -985,14 +1027,16 @@ function doorway(P, b, w, i, len, at, axes, ox, oz) {
 /** A small table and two chairs against the wall. */
 function cafe(P, at, R, F, u, ground, q) {
   const wood = [0x2f5f8c, 0x3f6b4c, 0x9a6a3c, 0xb03a30][Math.floor(q * 4)], leg = 0x2a2c2e, o = 0.42;
-  const box = (du, dv, y, hu, hv, h, col, layer = L.plain) => { const p = at(u + du, o + dv, 0); P.box([p[0], ground(u, o) + y, p[2]], R, F, hu, hv, h, layer, col); };
-  box(0, 0, 0.7, 0.3, 0.3, 0.03, 0xe6e3da), box(0, 0, 0.03, 0.025, 0.025, 0.68, leg), box(0, 0, 0, 0.2, 0.2, 0.03, leg);
-  box(0.08, -0.06, 0.73, 0.03, 0.03, 0.1, 0xf3f1ea), box(-0.1, 0.08, 0.73, 0.045, 0.045, 0.025, 0x6b6e70);
+  const N3 = [F[0], 0, F[1]], R3 = [R[0], 0, R[1]], foot = ground(u, o), put = (du, dv, y) => { const p = at(u + du, o + dv, 0); return [p[0], foot + y, p[2]]; };
+  const box = (du, dv, y, hu, hv, h, col) => P.box(put(du, dv, y), R, F, hu, hv, h, L.plain, col);
+  box(0, 0, 0.7, 0.3, 0.3, 0.03, 0xe6e3da), P.thin(put(0, 0, 0), put(0, 0, 0.7), 0.025, N3, R3, leg), box(0, 0, 0, 0.2, 0.2, 0.03, leg);
+  P.thin(put(0.08, -0.06, 0.73), put(0.08, -0.06, 0.83), 0.03, N3, R3, 0xf3f1ea);
   for (const s of [-1, 1]) {
-    const c = s * 0.62;
+    const c = s * 0.62, back = c + s * 0.17;
     box(c, 0, 0.43, 0.19, 0.19, 0.03, wood);
-    for (const a of [-0.17, 0.17]) for (const d of [-0.17, 0.17]) box(c + a, d, 0, 0.014, 0.014, a * s > 0 ? 0.86 : 0.43, wood);
-    for (const y of [0.58, 0.68, 0.78]) box(c + s * 0.17, 0, y, 0.01, 0.17, 0.05, wood);
+    // legs and slats are thinner than a finger: one flat strip for each
+    for (const a of [-0.17, 0.17]) for (const d of [-0.17, 0.17]) { const e = a * s > 0 ? 0.86 : 0.43; P.quad(put(c + a - 0.014, d, 0), put(c + a + 0.014, d, 0), put(c + a + 0.014, d, e), put(c + a - 0.014, d, e), N3, L.plain, wood); }
+    for (const y of [0.58, 0.68, 0.78]) P.quad(put(back, 0.17, y), put(back, -0.17, y), put(back, -0.17, y + 0.05), put(back, 0.17, y + 0.05), R3, L.plain, wood);
   }
 }
 
@@ -1145,6 +1189,7 @@ function detail(c, i, j) {
     layout(b, ox, oz);
     facadeProps(P, b, ox, oz);
   }
+  for (const b of c.list) if (b.style !== 6) sideWalls(P, b, c.list, FINE);
   const shops = fronts(c, ox, oz);
   for (const [x, z, ang, wide] of c.kiosks) periptero(P, x * Q, H(ox + x * Q, oz + z * Q) + KERB, z * Q, ang / 1000, wide / 100, rnd(x, z, 7));
   const F = c.s.fences || NONE;
@@ -1246,6 +1291,7 @@ export async function work(data, post) {
     grid = Float32Array.from(new Int16Array(data.height), (h) => h / 10);
     H = makeHeight(grid);
     NEW = data.look;
+    FINE = !!data.fine;
     SQUARES = data.squares || 1;
     return post({ up: true });
   }

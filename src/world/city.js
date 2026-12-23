@@ -7,6 +7,7 @@ import { U, lamplight } from './materials.js';
 import { LampLight } from './lamplight.js';
 import { Lod } from './lod.js';
 import { NEW } from '../look.js';
+import { SMALL } from '../level.js';
 import { ambient } from './ambient.js';
 import { load } from '../files.js';
 import { fit } from './photo.js';
@@ -50,7 +51,7 @@ export class City {
     this.grid = Float32Array.from(new Int16Array(hb), (h) => h / 10);
     this.H = makeHeight(this.grid);
     this.exists = new Set(index.map(([i, j]) => i + '_' + j));
-    this.first = { type: 'init', height: hb, look: NEW, squares: this.q.squares };
+    this.first = { type: 'init', height: hb, look: NEW, squares: this.q.squares, fine: !SMALL };
     this.workers = [];
     for (let k = Math.min(4, Math.max(2, (navigator.hardwareConcurrency || 4) - 4)); k--; ) this.hire();
     this.addTerrain(new Uint8Array(cover));

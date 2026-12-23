@@ -1,6 +1,7 @@
 // All textures are painted at start-up: nothing is downloaded.
 import * as THREE from 'three';
 import { LIGHT, SMALL } from '../level.js';
+import { housePictures } from './pictures.js';
 
 const N = 512;
 
@@ -169,6 +170,13 @@ function shutters(p, x, y, w, h, color, open = false) {
   if (open) leaf(x - w * 0.5 - 4, w * 0.5), leaf(x + w + 4, w * 0.5);
   else leaf(x, w / 2), leaf(x + w / 2, w / 2);
 }
+/** The bells of a block of flats, and the number of the house. */
+function bells(p, x, y) {
+  p.rect(x, y, 34, 98, { color: '#c9c6bb', h: 0.66, rough: 0.25 });
+  for (let i = 0; i < 14; i++) p.rect(x + 4 + (i % 2) * 14, y + 6 + (i >> 1) * 13, 12, 8, { color: i % 5 ? '#f3efe2' : '#8f8b80', h: 0.68, rough: 0.4 });
+  p.rect(x - 2, y - 52, 38, 28, { color: '#1c4a8e', h: 0.68, rough: 0.3 });
+  p.shade((g) => ((g.fillStyle = '#f4f4f0'), (g.font = '700 21px Arial, sans-serif'), (g.textAlign = 'center'), g.fillText('27', x + 17, y - 31)));
+}
 /** Joints of cut stone. */
 function ashlar(p, x, y, w, h, ch, cw, dark = '#b9b09f') {
   for (let j = 0, yy = y; yy < y + h; j++, yy += ch) {
@@ -286,20 +294,24 @@ const FACADE = [
     p.dusk(24, 128, 464, 60, 0.55);
     return p;
   },
-  // 9 apartment entrance: marble, iron and glass
+  // 9 entrance of the fifties: two iron leaves with a pattern before the glass, in grey marble
   () => {
-    const p = new Painter({ color: '#cdc6ba', h: 0.62, rough: 0.35 });
-    pavingGloss(p, 0, 0, N, N, '#cfc6b6', 'rgba(108,92,76,A)', 19);
-    p.rect(104, 104, 304, 408, { color: '#8d8272', h: 0.56, rough: 0.4 });
-    p.rect(112, 112, 288, 400, { color: '#3d352b', h: 0.36, rough: 0.35 });
-    glass(p, 124, 178, 126, 326);
-    glass(p, 262, 178, 126, 326);
-    glass(p, 124, 122, 264, 44);
-    for (let i = 0; i < 6; i++) p.rect(134 + i * 21, 178, 4, 326, { color: '#2a251f', h: 0.36, rough: 0.4 }), p.rect(272 + i * 21, 178, 4, 326, { color: '#2a251f', h: 0.36, rough: 0.4 });
-    p.rect(243, 300, 7, 80, { color: '#d8c890', h: 0.6, rough: 0.2 });
-    p.rect(430, 236, 36, 84, { color: '#8f8f8b', h: 0.66, rough: 0.3 });
-    for (let i = 0; i < 12; i++) p.rect(435 + (i % 2) * 14, 243 + Math.floor(i / 2) * 12, 11, 7, { color: '#e9e6da', h: 0.68, rough: 0.4 });
-    p.dusk(112, 112, 288, 120, 0.7);
+    const p = new Painter({ color: '#cdc6ba', h: 0.62, rough: 0.35 }), iron = { color: '#4a4239', h: 0.4, rough: 0.35 };
+    pavingGloss(p, 0, 0, N, N, '#d2cbbe', 'rgba(108,92,76,A)', 19);
+    p.rect(92, 96, 328, 416, { color: '#f1ede4', h: 0.7, rough: 0.3 });
+    p.rect(112, 112, 288, 400, { color: '#5c5244', h: 0.36, rough: 0.35 });
+    glass(p, 120, 184, 132, 316);
+    glass(p, 260, 184, 132, 316);
+    glass(p, 120, 120, 272, 52);
+    for (const x of [120, 260]) {
+      for (const u of [30, 62, 94]) p.rect(x + u, 184, 6, 316, iron);
+      for (const y of [236, 330, 424]) p.path(iron, (g) => g.arc(x + 66, y, 30, 0, 7), 6);
+      p.rect(x, 440, 132, 60, { color: '#5c5244', h: 0.38, rough: 0.35 });
+    }
+    for (let i = 0; i < 9; i++) p.rect(134 + i * 30, 120, 5, 52, iron);
+    for (const x of [240, 264]) p.rect(x, 292, 8, 92, { color: '#e2c877', h: 0.62, rough: 0.18 });
+    bells(p, 436, 232);
+    p.dusk(112, 112, 288, 100, 0.5);
     return p;
   },
   // 10 neoclassical window with closed louvres under a pediment
@@ -465,6 +477,38 @@ const FACADE = [
     glass(p, 38, 104, 214, 400);
     glass(p, 262, 104, 212, 400);
     p.dusk(30, 96, 452, 130, 0.65);
+    return p;
+  },
+  // 22 entrance since the seventies: one sheet of glass and a door in it, white marble round them, letter boxes behind
+  () => {
+    const p = new Painter({ color: '#e9e5dc', h: 0.62, rough: 0.3 }), frame = { color: '#b9a878', h: 0.42, rough: 0.28 };
+    pavingGloss(p, 0, 0, N, N, '#ebe7de', 'rgba(96,104,112,A)', 63);
+    p.rect(64, 100, 350, 412, frame);
+    glass(p, 74, 110, 132, 392);
+    glass(p, 218, 176, 184, 326);
+    glass(p, 218, 110, 184, 54);
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) p.rect(84 + i * 29, 236 + j * 26, 26, 22, { color: j + i === 3 ? '#8f8676' : '#a89f8d', h: 0.32, rough: 0.4 });
+    p.rect(218, 330, 184, 7, frame);
+    p.rect(228, 268, 9, 130, { color: '#e9e4d2', h: 0.62, rough: 0.16 });
+    p.rect(210, 110, 9, 392, frame);
+    bells(p, 440, 236);
+    p.dusk(64, 100, 350, 80, 0.45);
+    return p;
+  },
+  // 23 a window that was bricked up, with a board over what is left open
+  () => {
+    const p = new Painter(PL), r = lattice(57);
+    p.rect(126, 78, 260, 396, STONE);
+    p.rect(106, 66, 300, 16, { ...STONE, color: '#e9e2d2', h: 0.82 });
+    p.rect(154, 108, 204, 348, { color: '#8d8579', h: 0.44, rough: 0.95 });
+    for (let j = 0; j < 12; j++) for (let i = -1; i < 4; i++) {
+      const x = Math.max(156, 156 + i * 68 + (j % 2) * 34), w = Math.min(356, 156 + i * 68 + (j % 2) * 34 + 63) - x, c = 0.75 + 0.3 * r();
+      if (w > 6) p.rect(x, 112 + j * 29, w, 25, { color: `rgb(${Math.round(176 * c)},${Math.round(104 * c)},${Math.round(72 * c)})`, h: 0.47 + 0.05 * r(), rough: 0.95 });
+    }
+    for (const [y, t] of [[96, -9], [150, 7]]) p.each({ color: '#9b8766', h: 0.58, rough: 0.85 }, (g) => (g.save(), g.translate(256, y + 20), g.rotate((t * Math.PI) / 180), g.fillRect(-124, -17, 248, 34), g.restore()));
+    p.rect(104, 460, 304, 16, { ...STONE, color: '#e3dccb', h: 0.8 });
+    p.dusk(126, 82, 260, 60, 0.45);
+    p.stains(110, 476, 290, 73, 36, 0.3);
     return p;
   },
 ];
@@ -834,6 +878,8 @@ export function propTextures() {
       g.fillStyle = '#efece2';
       g.fillRect(0, 0, N, N);
     },
+    // 15 and on: for the houses, see houses.js
+    ...housePictures(mid, !SMALL),
   ];
   const S = N * N * 4;
   const data = new Uint8Array(make.length * S);
