@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { LOUDEST, Sound, USUAL_VOLUME } from './audio.js';
+import { LOUDEST, STATIONS, Sound, USUAL_VOLUME } from './audio.js';
 
 /** A Sound without a loudspeaker. played: what has been started, each to be ended by hand. */
 function set() {
@@ -78,4 +78,27 @@ test('the knob of the radio changes the radio alone, and a loud radio does not d
   s.dialAt = -1, assert.equal(s.tuned, false);
   s.setVolume(0), (s.dialAt = 0), (s.fixedVolume = true), s.mix(); // an iPhone does not let us
   assert.deepEqual([s.live.volume, s.tuned], [usual[0], true]);
+});
+test('the cassette goes round, and on where it was stopped, however many stations come between', () => {
+  const made = [];
+  globalThis.Audio = class { currentTime = 0; constructor() { made.push(this); } play() { return Promise.resolve(); } pause() {} load() { this.currentTime = 0; } removeAttribute() {} };
+  try {
+    const s = new Sound(), at = STATIONS.findIndex((st) => st.by), told = [];
+    Object.assign(s, { ctx: { currentTime: 0 }, burst() {} });
+    const dial = (to) => (s.dial((st) => told.push(st?.name), to), clearTimeout(s.lateT), made.at(-1));
+    const first = dial(at);
+    assert.deepEqual([first.loop, first.currentTime, first.src], [true, 0, STATIONS[at].url]);
+    first.currentTime = 71;
+    const station = dial(0);
+    assert.deepEqual([!!station.loop, station.currentTime], [false, 0]);
+    station.currentTime = 9;
+    dial(1);
+    assert.equal(dial(at).currentTime, 71);
+    dial(), assert.equal(told.at(-1), undefined); // it is the last one, and then the radio is off
+  } finally {
+    delete globalThis.Audio;
+  }
+});
+test('every station says where it comes from and what the display shows', () => {
+  for (const st of STATIONS) assert.ok(st.name && st.url && !st.by === !!st.fm, st.name);
 });
