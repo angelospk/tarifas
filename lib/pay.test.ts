@@ -4,7 +4,7 @@ import type Stripe from 'stripe';
 
 // a database of its own, in memory, and keys that are none
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '', SESSION_SECRET: 'x'.repeat(40), STRIPE_SECRET_KEY: 'sk_test_none', STRIPE_WEBHOOK_SECRET: 'whsec_none' });
-const { db } = await import('./db'), { checkout, claim, grant, hear, revoke, sales } = await import('./pay'), { held } = await import('./hours'), { PAYING, closed, limited } = await import('./guard');
+const { db } = await import('./db'), { checkout, claim, grant, hear, revoke, sales, shown } = await import('./pay'), { held } = await import('./hours'), { PAYING, closed, limited } = await import('./guard');
 const { default: S } = await import('stripe');
 
 before(async () => {
@@ -33,20 +33,40 @@ test('the link takes what one has to another browser, and money that goes back t
   assert.equal(await claim("cs_test_x' or 1=1", B), 'unknown');
   assert.equal((await sales()).n, 1);
 });
-test('the page at Stripe has our name and picture, and there is one all the same if Stripe does not take them', async () => {
-  const asked: Stripe.Checkout.SessionCreateParams[] = [], pass = { hours: 4, cents: 120, fine: false };
-  const at = (why?: Error) => ({ checkout: { sessions: { create: async (p: Stripe.Checkout.SessionCreateParams) => {
+/** A Stripe that takes whatever `not` does not mind, and what it was asked. */
+const till = (not: (p: Stripe.Checkout.SessionCreateParams) => Error | false = () => false) => {
+  const asked: Stripe.Checkout.SessionCreateParams[] = [], at = { checkout: { sessions: { create: async (p: Stripe.Checkout.SessionCreateParams) => {
     asked.push(p);
-    if (why && (p.branding_settings || !(why instanceof S.errors.StripeInvalidRequestError))) throw why;
-    return { url: 'https://checkout.stripe.com/x' };
-  } } } }) as unknown as Stripe;
-  assert.equal(await checkout(A, pass, at()), 'https://checkout.stripe.com/x');
-  assert.match(asked[0].branding_settings!.display_name!, /^Ταρίφας/);
-  assert.equal(await checkout(A, pass, at(new S.errors.StripeInvalidRequestError({ message: 'no branding here', type: 'invalid_request_error' }))), 'https://checkout.stripe.com/x');
-  const { branding_settings: _, expires_at: __, ...rest } = asked[0], { expires_at: ___, ...plain } = asked[2];
-  assert.deepEqual([asked.length, plain], [3, rest]);
-  await assert.rejects(checkout(A, pass, at(new S.errors.StripeConnectionError({ message: 'gone', type: 'api_error' }))));
-  assert.equal(asked.length, 4, 'the line is cut: asking twice does not help');
+    const why = not(p);
+    if (why) throw why;
+    return p.ui_mode ? { id: 'cs_test_1', client_secret: 'cs_test_1_secret_x', url: null } : { id: 'cs_test_1', client_secret: null, url: 'https://checkout.stripe.com/x' };
+  } } } } as unknown as Stripe;
+  return { asked, at };
+};
+const PASS = { hours: 4, cents: 120, fine: false }, URL = { url: 'https://checkout.stripe.com/x' }, no = (message: string) => new S.errors.StripeInvalidRequestError({ message, type: 'invalid_request_error' });
+test('the page at Stripe has our name and picture, and there is one all the same if Stripe does not take them', async () => {
+  const good = till(), bad = till((p) => !!p.branding_settings && no('no branding here')), cut = till(() => new S.errors.StripeConnectionError({ message: 'gone', type: 'api_error' }));
+  assert.deepEqual(await checkout(A, PASS, false, good.at), URL);
+  assert.match(good.asked[0].branding_settings!.display_name!, /^Ταρίφας/);
+  assert.deepEqual(await checkout(A, PASS, false, bad.at), URL);
+  const { branding_settings: _, expires_at: __, ...rest } = good.asked[0], { expires_at: ___, ...plain } = bad.asked[1];
+  assert.deepEqual([bad.asked.length, plain], [2, rest]);
+  await assert.rejects(checkout(A, PASS, false, cut.at));
+  assert.equal(cut.asked.length, 1, 'the line is cut: asking twice does not help');
+});
+test('whoever pays on a page of ours stays there, and without the key for it, or if Stripe says no, there is still the page at Stripe', async () => {
+  const good = till(), bad = till((p) => !!p.ui_mode && no('not with Managed Payments'));
+  assert.deepEqual(await checkout(A, PASS, true, good.at), URL, 'there is no key');
+  process.env.STRIPE_PUBLISHABLE_KEY = 'pk_test_abc';
+  assert.deepEqual(await checkout(A, PASS, false, good.at), URL, 'an old page, that does not know how');
+  assert.deepEqual(await checkout(A, PASS, true, good.at), { id: 'cs_test_1', secret: 'cs_test_1_secret_x', key: 'pk_test_abc' });
+  const { ui_mode, redirect_on_completion, return_url, success_url, cancel_url } = good.asked[2];
+  assert.deepEqual([ui_mode, redirect_on_completion, success_url, cancel_url], ['embedded_page', 'if_required', undefined, undefined]);
+  assert.match(return_url!, /\?pay=\{CHECKOUT_SESSION_ID\}$/); // a card whose bank wants a page of its own comes back like before
+  assert.deepEqual(await checkout(A, PASS, true, bad.at), URL);
+  assert.deepEqual(bad.asked.map((p) => [!!p.ui_mode, !!p.branding_settings]), [[true, true], [true, false], [false, true]]);
+  for (const wrong of ['sk_test_none', 'rk_test_abc', 'pk_live_abc', 'whsec_none', '']) assert.equal(shown(wrong), '', 'nothing else gets out: ' + wrong);
+  delete process.env.STRIPE_PUBLISHABLE_KEY;
 });
 test('Stripe is believed when the signature fits, and nobody else', async () => {
   const say = (type: string, object: object) => JSON.stringify({ id: 'evt_1', object: 'event', type, data: { object } });

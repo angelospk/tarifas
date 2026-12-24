@@ -64,6 +64,10 @@ export class Door {
     finer(this.e, sale?.fine, false, busy === 'fine');
     this.e.querySelector('.fine').disabled = !!busy;
   }
+  /** Where the page to pay grows out of. The buttons for the plain pass are new ones by then. */
+  till(what) {
+    return what === 'fine' ? this.e.querySelector('.fine') : this.now;
+  }
   close() {
     this.open = false;
     this.e.classList.remove('on');

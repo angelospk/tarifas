@@ -37,11 +37,11 @@ export async function POST(req: Request, { params }: RouteContext<'/pay/[what]'>
     if (!player) jar.set(PLAYER, seal((player = randomUUID()), 'player'), { ...cookie, maxAge: 365 * 86400 });
     if (what === 'start') {
       if (!sells() || (dry() && !testing())) return json({ error: 'closed' }, 503); // nor for passengers who cannot talk
-      const { fine = false, hours } = z.object({ fine: z.literal(true).optional(), hours: z.number().optional() }).safeParse(await req.json().catch(() => null)).data || {}, pass = wanted(fine, hours);
+      const { fine = false, hours, here } = z.object({ fine: z.literal(true).optional(), hours: z.number().optional(), here: z.literal(true).optional() }).safeParse(await req.json().catch(() => null)).data || {}, pass = wanted(fine, hours);
       if (!pass || (fine && !(await settled()).fine)) return json({ error: 'gone' }, 410);
       const room = await reserve(player);
       if (!room) return json({ error: room === false ? 'full' : 'closed' }, 503); // nobody pays for a city that has no room for them
-      return json({ url: await checkout(player, pass) });
+      return json(await checkout(player, pass, here)); // here: on a page of ours. A page from before that knew none says nothing of it
     }
     if (what === 'back') {
       const q = z.object({ id: z.string().max(300) }).safeParse(await req.json());

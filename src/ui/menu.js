@@ -212,7 +212,7 @@ export class Menu {
       b.classList.add('opens');
       const { sale } = (await (this.shop ??= import('./sale.js').catch(() => (this.shop = null)))) || {};
       b.classList.remove('opens');
-      sale?.(b.classList.contains('fine') ? 'fine' : 'talk', b, this.sheets, this.can, (id) => this.hud.onUse?.(id));
+      sale?.(b.classList.contains('fine') ? 'fine' : 'talk', b, this.sheets, this.can, (id) => this.hud.onUse?.(id), (what, from) => this.hud.onBuy(what, from, this.sheets));
     };
   }
 

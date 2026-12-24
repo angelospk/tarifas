@@ -1,6 +1,6 @@
 // How somebody gets from the menu to the street: a licence from the city server, or a place in its queue until one is free. And how they lose it.
 import { FLAG } from '../actors/others.js';
-import { pay } from '../ui/pay.js';
+import { Sheets } from '../ui/sheet.js';
 import { Line } from './line.js';
 import { trams } from './tram.js';
 import { CARS, unpack } from './wire.js';
@@ -19,9 +19,9 @@ const read = () => {
 };
 
 export class Licence {
-  /** move(spot): takes the cab somewhere else, which has to load. on(): the shift begins. off(): it stops for now. */
-  constructor(game, door, { move, on, off }) {
-    Object.assign(this, { g: game, door, move, on, off });
+  /** move(spot): takes the cab somewhere else, which has to load. on(): the shift begins. off(): it stops for now. buy(what, from, sheets): pays, and says why if that cannot be. */
+  constructor(game, door, { move, on, off, buy }) {
+    Object.assign(this, { g: game, door, move, on, off, buy });
     this.state = 'out'; // calling, wait, offer, drive
     this.licences = 20;
     this.said = this.alive = this.struck = 0;
@@ -88,8 +88,7 @@ export class Licence {
     this.paint();
     this.line.say({ t: 'pay' });
     this.g.record.note('pay', this.last.place);
-    this.wrong = await pay(what);
-    if (!this.wrong) return; // on the way
+    this.wrong = await this.buy(what, this.door.till(what), (this.sheets ??= new Sheets(this.door.e.parentNode, this.door.e)));
     this.paying = null;
     this.queued();
   }

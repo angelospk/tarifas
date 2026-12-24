@@ -1,0 +1,60 @@
+// Paying on a page of ours, with a stand-in for the page and one for Stripe.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+const part = () => ({ textContent: '', offsetHeight: 0, children: {}, append() {}, remove() {}, querySelector(s) { return (this.children[s] ??= part()); } });
+const gone = [];
+let form, head = (e) => queueMicrotask(e.onload), tall;
+Object.assign(globalThis, {
+  document: { createElement: part, body: { classList: { add() {} } }, head: { append: (e) => head(e), appendChild: (e) => e } }, matchMedia: () => ({ matches: false }), addEventListener() {},
+  location: Object.assign(new URL('http://localhost/'), { assign: (to) => gone.push(to) }), ResizeObserver: class { constructor(f) { tall = f; } observe() {} disconnect() {} }, window: { Stripe: (key) => form(key) },
+});
+const { till } = await import('./till.js');
+
+/** One visit to the till. start: what the server says to the first question, back: and what it says of the payment. broken: Stripe has no form for us. */
+function visit({ start = { id: 'cs_1', secret: 's', key: 'pk_test_x' }, back = 'wait', broken = false } = {}) {
+  const asked = [], notes = [], v = { asked, notes, got: 0, late: 0, then: 0, dropped: 0, sheets: { show: () => (v.e = part()), back: () => v.sheets.left(), left() { const { gone } = this; this.gone = null; gone?.(); } } };
+  gone.length = 0;
+  globalThis.fetch = async (at, { body }) => {
+    asked.push([at, JSON.parse(body)]);
+    if (at === 'pay/back') return Response.json({ is: back });
+    return Response.json(JSON.parse(body).here ? start : { url: 'https://stripe.example/' });
+  };
+  form = (key) => ({ createEmbeddedCheckoutPage: async (o) => (broken && assert.fail('no such session'), assert.equal(await o.fetchClientSecret(), 's'), (v.key = key), (v.complete = o.onComplete), { mount: () => (v.up = true), destroy: () => v.dropped++ }) });
+  v.over = till(4, null, v.sheets, { on: 'Πίσω στο ταξί', then: () => v.then++, note: (is) => void notes.push(is), paid: async () => (v.got++, { paid: { until: Date.now() + 4 * 3600e3, code: 'AEHK-3479' } }), late: () => v.late++ });
+  return v;
+}
+const soon = () => new Promise((ok) => setTimeout(ok, 5)), page = (v) => v.e.children['.page'];
+
+test('whoever pays gets the pass on the same page, and the button leads back', async () => {
+  const v = visit({ back: 'ok' });
+  await soon();
+  assert.deepEqual([v.up, v.key, v.asked[0][1]], [true, 'pk_test_x', { hours: 4, here: true }]);
+  v.e.children['.form'].offsetHeight = 500, tall();
+  v.complete(), v.complete();
+  await soon();
+  assert.match(page(v).innerHTML, /AEHK-3479[^]*Πίσω στο ταξί/);
+  page(v).children['.on'].onclick();
+  assert.equal(await v.over, '');
+  assert.deepEqual([v.got, v.then, v.late, v.dropped, v.notes], [1, 1, 0, 1, ['open', 'ready', 'paid', 'pass']]);
+});
+test('whoever thinks better of it is back where they were, and what they paid for in the last moment is not lost', async () => {
+  for (const [is, got] of [['wait', 0], ['ok', 1]]) {
+    const v = visit({ back: is });
+    await soon();
+    v.e.children['.form'].offsetHeight = 500, tall();
+    v.sheets.left();
+    assert.equal(await v.over, '');
+    await soon();
+    assert.deepEqual([v.got, v.late, v.dropped, v.notes.at(-1), gone], [got, got, 1, 'closed', []]);
+  }
+});
+test('without a form there is still the page at Stripe', async () => {
+  const url = visit({ start: { url: 'https://stripe.example/' } });
+  await soon();
+  assert.deepEqual([gone, url.e], [['https://stripe.example/'], undefined], 'the server has no key for it');
+  const no = visit({ broken: true });
+  await soon();
+  assert.deepEqual([gone, no.notes], [['https://stripe.example/'], ['open', 'failed', 'away']]);
+  assert.equal(await visit({ start: { error: 'full' } }).over, 'Αυτή τη στιγμή δεν χωράει κανέναν άλλο η πόλη, ούτε όποιον πληρώνει. Δοκιμάστε σε λίγο.');
+});
