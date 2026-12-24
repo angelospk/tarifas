@@ -2,14 +2,13 @@
 import { useActionState } from 'react';
 import { headlines } from '../../actions';
 
-export function Now({ told }: { told: string }) {
+/** Reads the news at once, without waiting for the three hours to pass. */
+export function Now() {
   const [said, act, busy] = useActionState(headlines, null);
   return (
-    <form className="form" action={act}>
-      <h2>Καινούργιες τώρα</h2>
-      <p className="soft" style={{ maxWidth: '60ch' }}>{told}</p>
-      <button className="go" disabled={busy}>{busy ? 'Διαβάζει…' : 'Διάβασε τις ειδήσεις'}</button>
+    <form className="made" style={{ marginTop: 0 }} action={act}>
       <p className={'note' + (said?.error ? ' bad' : '')} role="status">{busy ? 'Συνήθως θέλει κάτω από ένα λεπτό.' : said?.error || said?.ok}</p>
+      <button className="plain" disabled={busy}>{busy ? 'Διαβάζει…' : 'Διάβασε τις ειδήσεις τώρα'}</button>
     </form>
   );
 }

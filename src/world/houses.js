@@ -56,7 +56,7 @@ export function lived(P, S, f, y, homes) {
       P.quad(at(m - wide / 2, o, v), at(m + wide / 2, o, v), at(m + wide / 2, o, v + high), at(m - wide / 2, o, v + high), N3, layer, col).part((cell % 2) / 2, (cell >> 1) / 2, 0.5, 0.5);
     };
     if (k1 < S.last) P.quad(at(u1, D - 0.04, yr), at(u1, 0, yr), at(u1, 0, yr + 1.02 + 0.75 * (rnd(b.seed, 92) < 0.5)), at(u1, D - 0.04, yr + 1.02), R3, PLAIN, b.seed % 3 ? 0xd9d5cb : b.tint);
-    if (home && fine && l > 2 && h(0) < 0.07) {
+    if (home && fine && l > 2 && h(0) < 0.07 && b.q !== 2) {
       // glazed in, for one more room
       const e = D - 0.07, low = yr + 0.95;
       P.quad(at(u0, e, low), at(u1, e, low), at(u1, e, top), at(u0, e, top), N3, X.glazing, 0xffffff, Math.max(1, Math.round(l / 2.2)), 1);
@@ -75,16 +75,16 @@ export function lived(P, S, f, y, homes) {
       else if (a < 0.86) P.quad(at(u0, 0.16, top - 0.16), at(u1, 0.16, top - 0.16), at(u1, 0.16, top), at(u0, 0.16, top), N3, awnLayer, col, r, 0.15);
     }
     // washing on a rack, or carpets and quilts over the rail
-    const c = home ? h(6) : 1;
+    const smart = b.q === 2, c = home && !smart ? h(6) * (b.q === 1 ? 0.7 : 1) : 1; // nobody hangs their washing out in Κολωνάκι
     if (c < 0.1) put(u0 + l * h(7), D - 0.32, yr, 1.5, 1.5, X.cloth, c < 0.05 ? 0 : 1);
     else if (c < 0.17) put(u0 + l * h(7), D + 0.02, yr + 0.18, 1.7, 0.92, X.cloth, c < 0.135 ? 2 : 3);
     // table and chairs, a cupboard with the broom, a bicycle; a dish on the rail
-    const t = home ? h(8) : 1;
+    const t = home && !smart ? h(8) : 1;
     if (t < 0.34) put(u0 + l * h(9), t < 0.13 ? D * 0.55 : 0.34, yr, 1.7, 1.7, X.things, t < 0.13 ? 0 : t < 0.26 ? 1 : 2);
-    if (home && h(10) < 0.09) put(h(11) < 0.5 ? u0 : u1, D + 0.06, yr + 0.72, 0.95, 0.95, X.things, 3);
+    if (home && !smart && h(10) < 0.09) put(h(11) < 0.5 ? u0 : u1, D + 0.06, yr + 0.72, 0.95, 0.95, X.things, 3);
     // pots, and boxes of flowers along the rail
     const g = h(12);
-    if (g < 0.16) {
+    if (g < (smart ? 0.28 : b.q === 3 ? 0.7 : 0.16)) {
       const a = u0 + 0.25 + h(13) * l * 0.3, m = Math.min(l - 0.5, 1.4 + 2 * h(14)), z = Math.min(u1 - 0.1, a + m), o = D + 0.02;
       for (let k = 0, n = Math.max(1, Math.round((z - a) / 1.1)); k < n; k++) P.quad(at(a + ((z - a) * k) / n, o, yr + 0.66), at(a + ((z - a) * (k + 1)) / n, o, yr + 0.66), at(a + ((z - a) * (k + 1)) / n, o, yr + 1.24), at(a + ((z - a) * k) / n, o, yr + 1.24), N3, PLANT, k % 2 ? 0xffffff : 0xdfe6cf).part(k % 2 ? 0.2 : 0.16, 0.3, 0.64, 0.6);
     }
@@ -114,14 +114,14 @@ export function rooftop(P, b, c, r, n, ring) {
 }
 
 /** What there is to see on a wall without windows, where it stands higher than the house next door: a painting, an advert from fifty years ago,
-    or the rooms of the house that stood there. */
-export function sideWalls(P, b, all, fine) {
+    or the rooms of the house that stood there. roller: where people write on them, see quarters.js. */
+export function sideWalls(P, b, all, fine, roller) {
   if (b.style > 2 || b.levels < 5) return;
   const ring = b.rings[0];
   ring.forEach((A, i) => {
     if (A[2]) return;
     const B = ring[(i + 1) % ring.length], len = Math.hypot(B[0] - A[0], B[1] - A[1]), q = rnd(b.seed, i, 230);
-    if (len < 7.5 || q > 0.6) return;
+    if (len < 7.5 || q > (roller ? 0.92 : 0.6)) return;
     const r = [(A[0] - B[0]) / len, (A[1] - B[1]) / len], n = [-r[1], r[0]];
     let low = -1e9;
     for (const s of [0.12, 0.5, 0.88]) {
@@ -136,9 +136,14 @@ export function sideWalls(P, b, all, fine) {
       P.quad(at(u, y), at(u + w, y), at(u + w, y + h), at(u, y + h), [n[0], 0, n[1]], layer, 0xffffff).part(...part);
     };
     const k = rnd(b.seed, i, 231);
-    if (q < 0.24 && room > 8 && len > 8) {
+    if (q < (roller ? 0.44 : 0.24) && room > 8 && len > 8) {
       const h = Math.min(room, (len - 0.8) * 1.9, 21), w = Math.min(len - 0.8, h * 0.62), pick = Math.floor(k * (fine ? 4 : 2));
       picture(w, h, y0 + (room - h) * 0.6, pick < 2 ? X.mural : X.mural2, [(pick % 2) / 2, 0, 0.5, 1]);
+    } else if (roller && q < 0.84) {
+      roller(P, b, i, len, room, [n[0], 0, n[1]], (w, h) => {
+        const u = (len - w) / 2, y = b.eave - 0.7 - h, at = (a, v) => [B[0] + r[0] * a + n[0] * 0.05, v, B[1] + r[1] * a + n[1] * 0.05];
+        return [at(u, y), at(u + w, y), at(u + w, y + h), at(u, y + h)];
+      }, fine);
     } else if (q < 0.36) {
       const s = Math.min(room, len - 1, 9), pick = Math.floor(k * 4);
       picture(s, s, y0 + (room - s) * 0.8, X.advert, [(pick % 2) / 2, (pick >> 1) / 2, 0.5, 0.5]);

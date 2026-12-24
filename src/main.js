@@ -508,7 +508,6 @@ function begin(again) {
   if (!again && was) known.forget();
   record.start({ touch: !!TOUCH, quality: LEVEL, hour: clock.hour, weather: weather.rain > 0.1 ? 'rain' : 'dry', loadMs: hud.readyAt || 0 }, car);
   playing = true;
-  hud.keys();
   if (again && was.spot) goOn();
   fares.whereabouts();
 }

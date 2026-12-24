@@ -81,11 +81,12 @@ if (LEVEL !== usual) keep(LEVEL);
 /** Phones get smaller pictures: a third of the download and a quarter of the memory. */
 export const LIGHT = LEVEL === 'light' || LEVEL === 'least';
 export const SMALL = LEVEL === 'phone' || LIGHT;
-/** iPhones and iPads: a page gets little memory there, and loses its graphics when it wants too much at once. */
-export const APPLE = SMALL && /iP(hone|ad|od)|Mac/.test(globalThis.navigator?.platform);
+/** Safari, and every browser on iPhones and iPads: shaders that are asked for while the rest still loads cost it its graphics. On 24 Dec 2026 a Mac lost them
+    that way half a minute into the loading, at every level it tried, as iPhones had. And a page on an iPhone gets little memory, and loses them too when it wants much at once. */
+export const APPLE = /^Apple/.test(globalThis.navigator?.vendor) || (SMALL && /iP(hone|ad|od)|Mac/.test(globalThis.navigator?.platform));
 /** The start waits only for the shaders of the first picture, and the rest comes while one drives. All of them take an iPhone half a minute on a first
     visit. Half of the iPhones tried it on 24 Dec 2026: ready after 22 s and not 38, and none lost its graphics. */
-// A Mac needs six to seventeen seconds for its first picture. Half of the computers try the same (24 Dec 2026)
+// A Mac needs six to seventeen seconds for its first picture. Half of the computers with another browser try the same (24 Dec 2026)
 export const FEW = APPLE || (!SMALL && Math.random() < 0.5);
 // No iPhone kept 60 pictures a second for more than a minute. Half of them are held to 30 from the start and half at the first sign (picture/pace.js), to see which does them more good (24 Dec 2026)
 export const HELD = SMALL && /iPhone|iPod/.test(globalThis.navigator?.platform) && Math.random() < 0.5;

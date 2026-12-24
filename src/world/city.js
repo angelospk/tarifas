@@ -6,7 +6,7 @@ import { treeKinds, lampGeometry, bracketGeometry, signalGeometry, distantScoote
 import { scooterGeometry } from './scooters.js';
 import { U, lamplight } from './materials.js';
 import { LampLight } from './lamplight.js';
-import { Lod } from './lod.js';
+import { Lod, STRIDE } from './lod.js';
 import { NEW } from '../look.js';
 import { LEAN, SMALL } from '../level.js';
 import { ambient } from './ambient.js';
@@ -32,7 +32,9 @@ export class City {
     this.bracket = bracketGeometry();
     this.signal = signalGeometry();
     this.scooter = distantScooter();
-    this.treeLods = this.trees.map((t) => new Lod(scene, [[t.near, this.q.close || 62, 420]], this.m.leaves[t.leaf]));
+    const close = this.q.close || 62;
+    this.treeLods = this.trees.map((t) => new Lod(scene, [[t.near, close, 420]], this.m.leaves[t.leaf], {}, this.m.leafShades[t.leaf]));
+    U.crown.value.set(0, 0, close * 0.4, close - STRIDE - 0.5); // whoever changes models has the form from afar already, and nobody sees it
     // one in three is an Italian one, but not on weak cards: they would have to draw twice
     const near = this.q.near || 42, kinds = LEAN ? [['CITY']] : [['CITY', (n) => n % 3], ['ROUND', (n) => n % 3 === 0]];
     this.scooterLod = new Lod(scene, [false, true].flatMap((lite) => kinds.map(([kind, fits]) => [scooterGeometry({ kind, lite }), lite ? near * 2.2 : near + 6, lite ? 260 : 160, fits])), this.m.gloss, { color: 3 });
@@ -315,6 +317,7 @@ export class City {
     }
     this.lampHead.color.setRGB(0.55, 0.55, 0.52).lerp(this.hot ??= new THREE.Color().setRGB(11, 7.4, 4), U.night.value);
     this.dressing?.bulbs.color.setRGB(0.8, 0.79, 0.74).lerp(this.warm ??= new THREE.Color().setRGB(4.6, 3.5, 2.2), U.night.value);
+    (U.crown.value.x = x), (U.crown.value.y = z);
     for (const l of this.lods) l.update(x, z);
     if (U.night.value > 0.01) lamplight.update(x, z, [...this.around(x, z, 150), { d: this.dressing }], this.version, this.H.bind(this));
     this.pending = want.length + this.ready.length + this.workers.reduce((s, w) => s + w.asked.size, 0);
@@ -382,6 +385,7 @@ export class City {
           mesh.count = n;
           mesh.computeBoundingSphere();
           casts(mesh, geo === t.far ? (t.wood ? MIDDLE | WIDE : 0) : CLOSE | MIDDLE).receiveShadow = true;
+          if (geo === t.far) mesh.customDepthMaterial = this.m.leafShades[t.leaf];
           c.group.add(mesh);
           if (geo === t.far) c.lod.push(this.treeLods[kind].add(mesh, ox, oz));
           if (geo !== t.far || !t.wood) (c.trunks ??= []).push(mesh);

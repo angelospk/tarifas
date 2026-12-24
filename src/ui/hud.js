@@ -1,4 +1,4 @@
-import { KEYS, SIDES, bare, el, esc, euro, keyList, sideOf } from './bits.js';
+import { SIDES, bare, el, esc, euro, keyList, sideOf } from './bits.js';
 import { Menu } from './menu.js';
 import { hold } from './touch.js';
 import { PAGE } from '../game/follow.js';
@@ -237,19 +237,12 @@ export class Hud {
   visit() {
     this.kb.querySelector('.onair:not([hidden])')?.click();
   }
-  /** The first keys to know. The one for the whole list stays on screen. */
-  keys() {
-    if (!document.body.classList.contains('touch')) this.say(KEYS.slice(0, 2), 9);
-  }
   /** Something worth knowing, under the key for the list. */
   tip(key, text) {
-    this.say([[key, text]], 9);
-  }
-  say(rows, secs) {
-    this.hint.innerHTML = rows.map(([a, b]) => `<span>${a ? `<kbd>${a}</kbd>` : ''}${b}</span>`).join('');
+    this.hint.innerHTML = `<span>${key ? `<kbd>${key}</kbd>` : ''}<i>${text}</i></span>`;
     this.hint.classList.add('on');
     clearTimeout(this.hintT);
-    this.hintT = setTimeout(() => this.hint.classList.remove('on'), secs * 1000);
+    this.hintT = setTimeout(() => this.hint.classList.remove('on'), 9000);
   }
   /** Every key, over the road, until the same key or Esc. */
   help(on = !this.hp.classList.contains('on')) {
@@ -271,7 +264,7 @@ export class Hud {
       <div class="total"><span>ΣΥΝΟΛΟ</span><span>${euro(r.fare + r.tip + (story?.sum || 0) - r.cut - r.half)}</span></div>
       <p class="stars" aria-label="${r.stars} στα 5">${'★'.repeat(Math.floor(r.stars))}${r.stars % 1 ? '½' : ''}</p>
       ${story?.el ? `<div class="tale"><b>«${esc(story.el)}»</b>${story.remark ? `<i>${esc(story.remark)}</i>` : ''}</div>` : r.remark ? `<div class="tale"><b>«${esc(r.remark)}»</b></div>` : ''}
-      ${r.rank ? `<p class="rank"><b>${r.rank.el}</b><br>${r.rank.what}</p>` : ''}${!r.rank && r.next ? `<p class="next">${r.next.fares === 1 ? 'Μία καλή κούρσα' : `${r.next.fares} καλές κούρσες`} ακόμη για «${r.next.el}»</p>` : ''}${r.pass ? `<p class="charge">Η κουβέντα χρεώνεται χωριστά. Πάσο από ${r.pass}, στην αρχική σελίδα.</p>` : ''}${r.sends ? '<button><kbd>P</kbd>Στείλτε την απόδειξη</button>' : ''}`;
+      ${r.rank ? `<p class="rank"><b>${r.rank.el}</b><br>${r.rank.what}</p>` : ''}${!r.rank && r.next?.fares === 1 ? `<p class="next">Μία καλή κούρσα ακόμη για «${r.next.el}»</p>` : ''}${r.pass ? `<p class="charge">Η κουβέντα χρεώνεται χωριστά. Πάσο από ${r.pass}, στην αρχική σελίδα.</p>` : ''}${r.sends ? '<button><kbd>P</kbd>Στείλτε την σε φίλο</button>' : ''}`;
     const b = this.rc.querySelector('button');
     if (b) b.onclick = () => (b.blur(), this.onSend?.());
   }
@@ -597,7 +590,7 @@ export class PaperMap {
     g.fillStyle = 'rgba(61,52,35,.7)';
     g.textAlign = 'left';
     g.font = '500 12px "Avenir Next", "Helvetica Neue", Arial, sans-serif';
-    g.fillText(`Σύρετε για να μετακινηθείτε, ${document.body.classList.contains('touch') ? 'δύο δάχτυλα' : 'ροδέλα'} για μεγέθυνση. Ο βορράς είναι πάνω. © OpenStreetMap contributors`, 16, H - 16);
+    g.fillText('© OpenStreetMap contributors', 16, H - 16);
     if (this.known.on.size && this.known.ready) {
       const { n, of } = this.known;
       g.font = '700 14px "Avenir Next", "Helvetica Neue", Arial, sans-serif';

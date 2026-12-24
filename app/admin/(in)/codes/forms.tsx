@@ -10,7 +10,7 @@ const SPANS = [['24', '24 ώρες'], ['48', '48 ώρες'], ['72', '3 μέρε�
 export function Give() {
   const [told, act, busy] = useActionState(giveCodes, null), codes = told && 'codes' in told ? told.codes : undefined;
   return (
-    <form className="form" action={act} style={{ maxWidth: 640 }}>
+    <form className="form" action={act}>
       <h2>Καινούργιος κωδικός</h2>
       <div className="row">
         <label style={{ flexBasis: 220 }}>Για ποιον είναι<input name="name" maxLength={60} required autoComplete="off" /></label>

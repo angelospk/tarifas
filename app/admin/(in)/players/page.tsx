@@ -1,0 +1,110 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { requireAdmin } from '@/lib/admin';
+import { type Moment, RANGES, type Range, history } from '@/lib/crowd';
+import { KINDS, type Kind, type Met, met } from '@/lib/events';
+import { stats } from '@/lib/stats';
+import { Columns, Steps } from '../charts';
+import { CLOCK, DAY, at, dayName, n1, pick } from '../say';
+
+export const metadata: Metadata = { title: 'Παίκτες' };
+const country = new Intl.DisplayNames('el', { type: 'region' });
+
+/** How many were driving and how many were waiting. */
+function Crowd({ list, since, back, days }: { list: Moment[]; since: number | null; back: Range; days: number }) {
+  const when = (m: Moment) => `${back > 1 ? at(m.from, DAY) + ', ' : ''}${at(m.from, CLOCK)}–${at(m.to, CLOCK)}`;
+  const ticks = [0, 1, 2, 3, 4].map((i) => at(list[Math.round((i * (list.length - 1)) / 4)].from, back > 1 ? DAY : CLOCK));
+  const top = (what: 'online' | 'waiting') => {
+    const m = list.reduce((a, b) => (b[what] > a[what] ? b : a));
+    return m[what] ? `Οι πιο πολλοί μαζί: ${n1(m[what])}, ${when(m)}` : 'Κανείς σε αυτό το διάστημα';
+  };
+  return (
+    <section id="crowd">
+      <div className="head">
+        <h2>Πόσοι μαζί, και πόσοι στην ουρά</h2>
+        <nav className="pick" aria-label="Διάστημα">{([[1, '24 ώρες'], [7, '7 μέρες'], [30, '30 μέρες']] as const).map(([d, name]) => <Link key={d} href={`/admin/players?days=${days}&crowd=${d}#crowd`} scroll={false} aria-current={d === back ? 'true' : undefined}>{name}</Link>)}</nav>
+      </div>
+      <div className="two">
+        <Columns title="Οδηγούσαν" sub={top('online')} data={list.map((m) => ({ at: when(m), n: m.online }))} unit={['οδηγός', 'οδηγοί']} ends={ticks} />
+        <Columns title="Περίμεναν" sub={top('waiting')} data={list.map((m) => ({ at: when(m), n: m.waiting }))} unit={['στην ουρά', 'στην ουρά']} ends={ticks} />
+      </div>
+      {(since === null || since > list[0].from) && <p className="soft small">Η πόλη μετράει την ουρά κάθε λεπτό {since === null ? 'μόλις πάρει αυτή την έκδοση' : `από ${at(since, { ...DAY, ...CLOCK })}`}. Για πριν φαίνονται μόνο όσοι τελικά μπήκαν, όχι όσοι βαρέθηκαν και έφυγαν.</p>}
+    </section>
+  );
+}
+
+/** Children with carols, alcohol tests and the like: how many met them today, yesterday and in all these days, and what they made of them. */
+function Road({ list, daily, all, days }: { list: Met[]; daily: { day: string; players: number }[]; all: number; days: number }) {
+  const [before, now] = daily.slice(-2), none = (Object.keys(KINDS) as Kind[]).filter((k) => !list.some((m) => m.what === k)), young = Date.now() - days * 86400e3;
+  const did = ({ what, how, wait, since }: Met) => [
+    ...Object.entries(KINDS[what][2]).flatMap(([h, name]) => { const n = how.find((d) => d.how === h)?.players; return n ? [`${name}: ${n1(n)}`] : []; }),
+    ...(wait === null ? [] : [`μεσαία αναμονή: ${n1(wait)}″`]), ...(since - young > 2 * 86400e3 ? [`πρώτη φορά ${at(since, { day: 'numeric', month: 'numeric', ...CLOCK })}`] : []),
+  ].join(' · ');
+  return (
+    <section>
+      <h2>Τι συνάντησαν στον δρόμο</h2>
+      <p className="soft small">Παίκτες, ο καθένας μία φορά. Κάτω από κάθε όνομα, τι έκαναν στις {days} μέρες.</p>
+      <div className="wide table"><table>
+        <thead><tr><th></th><th className="n">Σήμερα</th><th className="n">Χθες</th><th className="n">{days} μέρες</th></tr></thead>
+        <tbody>
+          <tr><td>Όσοι οδήγησαν</td><td className="n">{n1(now.players)}</td><td className="n">{n1(before.players)}</td><td className="n">{n1(all)}</td></tr>
+          {list.map((m) => { const on = (day: string) => n1(m.days.find((d) => d.day === day)?.players || 0), more = did(m); return <tr key={m.what}><td>{KINDS[m.what][0]}{more && <><br /><span className="soft small">{more}</span></>}</td><td className="n">{on(now.day)}</td><td className="n">{on(before.day)}</td><td className="n">{n1(m.players)}</td></tr>; })}
+        </tbody>
+      </table></div>
+      {none.length > 0 && <p className="soft small" style={{ marginTop: 10 }}>Κανείς ακόμα: {none.map((k) => KINDS[k][0]).join(', ')}.</p>}
+    </section>
+  );
+}
+
+export default async function Page({ searchParams }: PageProps<'/admin/players'>) {
+  await requireAdmin();
+  const query = await searchParams, days = pick(query.days, [7, 30, 90], 30), back = pick(query.crowd, Object.keys(RANGES).map(Number), 1) as Range;
+  const [s, crowd, road] = await Promise.all([stats(days), history(back), met(days)]), { now, before } = s;
+  const ends = [dayName(s.daily[0].day), dayName(s.daily.at(-1)!.day)];
+  const was = (v: number, f = n1) => <small>{before.shifts ? `πριν: ${f(v)}` : '\u00a0'}</small>;
+  return (
+    <>
+      <div className="head">
+        <h1>Παίκτες</h1>
+        <nav className="pick" aria-label="Διάστημα">{[7, 30, 90].map((d) => <Link key={d} href={`/admin/players?days=${d}&crowd=${back}`} aria-current={d === days ? 'true' : undefined}>{d} μέρες</Link>)}</nav>
+      </div>
+      <section>
+        <dl className="figures">
+          <div><dt>Παίκτες</dt><dd>{n1(now.players)}</dd>{was(before.players)}</div>
+          <div><dt>Καινούργιοι</dt><dd>{n1(now.fresh)}</dd>{was(before.fresh)}</div>
+          <div><dt>Ώρες παιχνιδιού</dt><dd>{n1(now.hours)}</dd>{was(before.hours)}</div>
+          <div><dt>Λεπτά ανά βάρδια</dt><dd>{n1(now.median)}</dd><small>η μεσαία από {n1(now.shifts)}</small></div>
+          <div><dt>Ξανάρθαν άλλη μέρα</dt><dd>{now.back === null ? '–' : Math.round(now.back * 100) + '%'}</dd><small>των παικτών</small></div>
+          <div><dt>Πληρωμένες κούρσες</dt><dd>{n1(now.paid)}</dd>{was(before.paid)}</div>
+          <div><dt>Απαντήσεις οδηγών</dt><dd>{n1(now.answers)}</dd>{was(before.answers)}</div>
+          <div><dt>Μέση ιστορία</dt><dd>{now.score === null ? '–' : '×' + n1(now.score)}</dd><small>με άριστα το ×3</small></div>
+        </dl>
+      </section>
+      <div className="two">
+        <Columns title="Παίκτες την ημέρα" data={s.daily.map((d) => ({ at: dayName(d.day), n: d.players }))} unit={['παίκτης', 'παίκτες']} ends={ends} />
+        <Columns title="Λεπτά παιχνιδιού την ημέρα" sub="Μετράει μόνο όσο κάποιος οδηγεί" data={s.daily.map((d) => ({ at: dayName(d.day), n: d.minutes }))} unit={['λεπτό', 'λεπτά']} ends={ends} />
+      </div>
+      <div className="two">
+        <section>
+          <h3 style={{ marginBottom: 14 }}>Πόσο μακριά φτάνουν</h3>
+          <Steps data={[['Άνοιξαν τη σελίδα', s.steps.opened], ['Ξεκίνησαν βάρδια', s.steps.started], ['Πήραν πελάτη', s.steps.boarded], ['Του μίλησαν', s.steps.spoke], ['Πληρώθηκαν', s.steps.paid]]} />
+        </section>
+        <Columns title="Τι ώρα παίζουν" sub="Βάρδιες ανά ώρα, ώρα Αθήνας" data={s.hours.map((h) => ({ at: `${h.hour}:00–${h.hour + 1}:00`, n: h.shifts }))} unit={['βάρδια', 'βάρδιες']} ends={['0:00', '6:00', '12:00', '18:00', '24:00']} />
+      </div>
+      <Crowd {...crowd} back={back} days={days} />
+      <Road list={road} daily={s.daily} all={now.players} days={days} />
+      <div className="two">
+        <Columns title="Πόση ώρα παίζει ο καθένας" sub={`Όλες οι βάρδιές του μαζί. Οι μισοί πάνω από ${n1(s.time.median)} λεπτά, ένας στους δέκα πάνω από ${n1(s.time.long)}`} data={s.time.bins} unit={['παίκτης', 'παίκτες']} ends={s.time.bins.map((b) => b.at.replace(/ λεπτ.*/, '').replace('Κάτω από ', '<').replace('Πάνω από ', '>'))} />
+        <section>
+          <h3>Συσκευές</h3>
+          <div className="table wide"><table>
+            <thead><tr><th></th><th className="n">Βάρδιες</th><th className="n">Λεπτά</th><th className="n">Φόρτωση</th><th className="n">Καρέ/δευτ.</th></tr></thead>
+            <tbody>{s.machines.map((m) => <tr key={String(m.touch)}><td>{m.touch ? 'Κινητό ή τάμπλετ' : 'Υπολογιστής'}</td><td className="n">{m.shifts.toLocaleString('el')}</td><td className="n">{n1(m.minutes)}</td><td className="n">{m.load ? n1(m.load) + '″' : '–'}</td><td className="n">{m.ms ? Math.round(1000 / m.ms) : '–'}</td></tr>)}</tbody>
+          </table></div>
+          <h3 style={{ marginTop: 24 }}>Χώρες</h3>
+          <div className="table wide"><table><tbody>{s.countries.map((c) => <tr key={c.country || '-'}><td>{c.country ? country.of(c.country) : 'Άγνωστη'}</td><td className="n">{c.players.toLocaleString('el')}</td></tr>)}</tbody></table></div>
+        </section>
+      </div>
+    </>
+  );
+}
