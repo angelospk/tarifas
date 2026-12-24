@@ -156,7 +156,7 @@ export const TOOLS: Record<string, Tool> = {
   list_codes: tool({
     title: 'Codes', reads: true,
     about: 'The codes that let somebody into the city at once, given or paid for, 50 at a time: who each is for, whether it is good and until when, and how many answers it had. Page 0 also has the old links of friends.',
-    takes: z.strictObject({ kind: z.enum(['paid', 'friend', 'press', 'gift', 'test']).optional(), page: Page }),
+    takes: z.strictObject({ kind: z.enum(['paid', 'friend', 'press', 'gift', 'prize', 'test']).optional(), page: Page }),
     async run({ kind, page }) {
       const [all, old] = await Promise.all([everyCode(), page || kind ? [] : everyone()]), { list, ...rest } = part(all.filter((c) => !kind || c.kind === kind), page, 50);
       return {
@@ -272,7 +272,7 @@ export const TOOLS: Record<string, Tool> = {
   give_codes: tool({
     title: 'Make codes', does: ['giveCodes'],
     about: `Makes codes that let somebody into the city at once and talk to the passengers, for nothing. The hours count from the first use. finer: ${FINER}, with the better cab.`,
-    takes: z.strictObject({ for: z.string().min(1).max(60).describe('Who they are for. Only the panel shows it'), kind: z.enum(['friend', 'press', 'gift', 'test']).default('friend'), hours: z.union(Object.keys(SPANS).map((h) => z.literal(+h)) as [z.ZodLiteral<number>, z.ZodLiteral<number>]).default(24), finer: z.boolean().default(false), count: z.number().int().min(1).max(50).default(1) }),
+    takes: z.strictObject({ for: z.string().min(1).max(60).describe('Who they are for. Only the panel shows it'), kind: z.enum(['friend', 'press', 'gift', 'prize', 'test']).default('friend').describe('prize: for a code that many will see. It stays with the first who types it in. All others also work on the next browser, and stop on the one before'), hours: z.union(Object.keys(SPANS).map((h) => z.literal(+h)) as [z.ZodLiteral<number>, z.ZodLiteral<number>]).default(24), finer: z.boolean().default(false), count: z.number().int().min(1).max(50).default(1) }),
     async run({ for: name, kind, hours, finer, count }) {
       const made = (await giveCodes({ kind, name: clean(name), hours, fine: finer, n: count }))!;
       return made.codes ? { ...made, links: made.codes.map((c) => `${HOME}/?code=${c}`) } : made;

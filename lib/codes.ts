@@ -6,7 +6,7 @@ import { db, rows } from './db';
 import { FINER, alone, lay, own, put, row } from './hours';
 import { SITE } from './site';
 
-export const KINDS = { paid: 'Πληρωμένος', friend: 'Φίλος', press: 'Δημοσιογράφος', gift: 'Δώρο', test: 'Δοκιμή' } as const;
+export const KINDS = { paid: 'Πληρωμένος', friend: 'Φίλος', press: 'Δημοσιογράφος', gift: 'Δώρο', prize: 'Για τον πρώτο', test: 'Δοκιμή' } as const; // prize: many see it, on a poster or on Instagram. It stays with the first who types it in
 export type Kind = keyof typeof KINDS;
 /** For how long one can be given, in hours. They count from when it is first typed in. */
 export const SPANS = { 24: '24 ώρες', 48: '48 ώρες', 72: '3 μέρες', 168: '1 εβδομάδα', 720: '30 μέρες', 8760: '1 χρόνος' } as const;

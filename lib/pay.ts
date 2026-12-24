@@ -80,7 +80,7 @@ export async function revoke(payment: string) {
 
 /** Somebody comes back from Stripe, or types in a code: from now on the pass is in this browser and nowhere else. The code that the menu shows brings everything they have there, any other only its own hours.
     ok: it is theirs. wait: Stripe does not have the money yet. over: it was good once. */
-export async function claim(what: string, player: string): Promise<'ok' | 'wait' | 'over' | 'unknown'> {
+export async function claim(what: string, player: string): Promise<'ok' | 'wait' | 'over' | 'taken' | 'unknown'> {
   const id = /^cs_[a-z]+_\w{10,250}$/.test(what) ? what : null, code = id ? null : read(what);
   if (!id && !code) return 'unknown';
   const which = id ? eq(passes.id, id) : eq(passes.code, code!);
@@ -98,6 +98,7 @@ export async function claim(what: string, player: string): Promise<'ok' | 'wait'
     if (!p) return 'unknown';
     if (p.refundedAt || (p.until && +p.until <= now)) return 'over';
     if (p.until && p.playerId === player) return 'ok';
+    if (p.until && p.kind === 'prize') return 'taken'; // everybody has seen it: whoever came second would throw the first out of the cab
     const has = await row(t, player, now), theirs = p.until ? await row(t, p.playerId, now) : [], it = theirs.find((o) => o.id === p.id);
     // the hours of a code that was given begin with the first who types it in. One without a player is from somebody who had everything about them deleted, before those stayed together
     const come = !it ? [own(p, p.until ? +p.until - now : p.hours * HOUR)] : main(theirs) === it ? theirs : [it];

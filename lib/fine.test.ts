@@ -167,6 +167,14 @@ test('a code from /admin is of the kind that was chosen there, typed in or opene
   }
   await settle({ fine: true });
 });
+test('a code that many see stays with the first who types it in, also after its hours, and the others hear why', async () => {
+  const [made] = await give({ kind: 'prize', name: 'βασιλόπιτα', hours: 48, fine: true }), A = player(), B = player();
+  assert.deepEqual([await claim(made, A), await left(A)], ['ok', [48, 48]]);
+  assert.deepEqual([await claim(made, B), await left(B), await left(A)], ['taken', [0, 0], [48, 48]]);
+  assert.equal(await claim(made, A), 'ok'); // the same browser, once more
+  await later(A, 49);
+  assert.deepEqual([await claim(made, B), await claim(made, A)], ['over', 'over']);
+});
 test('a row from before there were two is a plain one', async () => {
   const A = player(), d = await db();
   await d.execute(`insert into passes (id, code, kind, hours, player_id, until, cents) values ('cs_test_before', 'AEHKAEHK', 'paid', 24, '${A}', now() + interval '20 hours', 300), ('c_before', 'AEHKAEHM', 'press', 24, null, null, 0)`);
