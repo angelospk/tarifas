@@ -2,6 +2,7 @@ import { dots } from './cabs.js';
 import { codeForm } from './code.js';
 import { DRUMS, show } from './drums.js';
 import { restarted } from '../level.js';
+import { TICKET, finer } from './finer.js';
 import { euros, pay, till } from './pay.js';
 import { hold } from './touch.js';
 import { CHROME, DEAF, beforehand } from './where.js';
@@ -21,7 +22,7 @@ const BROKEN = {
   flat: 'Ο browser σας δεν δείχνει τρισδιάστατα γραφικά. Ανοίξτε την «επιτάχυνση υλικού» (hardware acceleration) στις ρυθμίσεις του και ξαναδοκιμάστε, ή παίξτε από άλλον browser.',
   net: 'Η πόλη δεν φορτώνει. Δείτε αν έχετε σύνδεση και ξαναδοκιμάστε.',
 };
-const KEYS = [['W A S D', 'Οδήγηση'], ['Κλικ', 'Κοιτάτε γύρω'], ['Space', 'Μιλάτε'], ['T', 'Βέλος, με μισή κούρσα'], ['R', 'Ξανά η διεύθυνση'], ['M', 'Χάρτης'], ['N', 'Ραδιόφωνο, άλλος σταθμός'], ['K', 'Με ή χωρίς φωνές'], ['H', 'Κόρνα'], ['Q E', 'Ματιά στο πλάι'], ['Shift', 'Χειρόφρενο'], ['?', 'Αυτή η λίστα']];
+const KEYS = [['W A S D', 'Οδήγηση'], ['Κλικ', 'Κοιτάτε γύρω'], ['Space', 'Μιλάτε'], ['T', 'Βέλος, με μισή κούρσα'], ['R', 'Ξανά η διεύθυνση'], ['M', 'Χάρτης'], ['N', 'Ραδιόφωνο, άλλος σταθμός'], ['F', 'Τσιγάρο, και το πετάτε'], ['K', 'Με ή χωρίς φωνές'], ['H', 'Κόρνα'], ['Q E', 'Ματιά στο πλάι'], ['Shift', 'Χειρόφρενο'], ['?', 'Αυτή η λίστα']];
 /** Whose game it is, at the foot of the menu. */
 const MAIL = 'christos.porios@gmail.com', TWITTER = 'christosporios';
 const keyList = () => KEYS.map(([a, b]) => `<span${a === 'Space' ? ' class="with-talk"' : ''}><kbd>${a}</kbd>${b}</span>`).join('');
@@ -111,9 +112,9 @@ export class Hud {
     this.ad.innerHTML = `${line ? `<b>${esc(line[0])}</b>` : ''}${go ? `<p>«${esc(go[0])}»</p>` : ''}`;
     this.adT = setTimeout(() => this.ad.classList.remove('on'), go ? 16000 : 9000);
   }
-  /** For the menu: whether anybody can talk now, why not and for how long, and with whose keys. cents: what it costs to be in at once. paid: { until, code, link, free }. told: what went wrong with a payment or a code.
+  /** For the menu: whether anybody can talk now, why not and for how long, and with whose keys. cents: what it costs to be in at once. fine: the dearer pass, if they can have it (finer.js). paid: { until, code, link, free, and of the dearer one fine (until when) and name }. told: what went wrong with a payment or a code.
       apart: only those with a pass, a friend's link or keys of their own talk. The others drive for nothing, and the menu offers them the rest. */
-  talks({ think, full, own, friend, stale, opens, wait, cents, paid, told, air, apart }) {
+  talks({ think, full, own, friend, stale, opens, wait, cents, fine, paid, told, air, apart }) {
     const m = this.root.querySelector('.menu'), plain = !!apart && !think;
     this.plain(plain);
     if (!m) return;
@@ -125,13 +126,17 @@ export class Hud {
     m.classList.toggle('shut', !!full);
     m.classList.toggle('mine', !!own);
     m.classList.toggle('sale', !!cents && !DEAF);
+    m.classList.toggle('two', !!fine && !!cents && plain && !DEAF); // both passes are on offer
+    m.classList.toggle('up', !!fine && !cents && !DEAF); // they have a plain pass, and can have the dearer one
+    finer(m, !DEAF && fine, !!paid);
     if (cents) for (const e of m.querySelectorAll('.price')) e.textContent = euros(cents);
     m.querySelector('.stub').hidden = !paid?.code;
     m.querySelector('.stub b').textContent = paid?.code || '';
     m.querySelector('.code').hidden = !!paid || DEAF;
     this.pass = paid;
     let pal = '';
-    if (paid) pal = `${paid.free ? 'Ο κωδικός σας ισχύει' : 'Έχετε πληρώσει'}: παίζετε ως ${till(paid.until)}, ${think ? 'με κουβέντα και ' : ''}χωρίς ουρά.`;
+    if (paid?.name && paid.until - paid.fine > 60e3) pal = `Έχετε το ${paid.name} ως ${till(paid.fine)}, και παίζετε ως ${till(paid.until)}.`; // a plain one goes on after it
+    else if (paid) pal = `${paid.name ? `Έχετε το ${paid.name}` : paid.free ? 'Ο κωδικός σας ισχύει' : 'Έχετε πληρώσει'}: παίζετε ως ${till(paid.until)}, ${think ? 'με κουβέντα και ' : ''}χωρίς ουρά.`;
     else if (told) pal = told;
     else if (friend && think) pal = apart ? 'Έχετε κλειδί φίλου: οι πελάτες σάς ακούν και απαντούν.' : 'Έχετε κλειδί φίλου: παίζετε και όταν είναι κλειστά.';
     else if (stale) pal = 'Το κλειδί του συνδέσμου δεν ισχύει πια.';
@@ -186,7 +191,7 @@ export class Hud {
   till(m) {
     for (const b of m.querySelectorAll('.pay')) b.onclick = async () => {
       b.disabled = true;
-      const wrong = await pay();
+      const wrong = await pay(b.classList.contains('fine'));
       for (const e of m.querySelectorAll('.wrong')) e.textContent = wrong;
       if (wrong) b.disabled = false;
     };
@@ -372,23 +377,23 @@ export class Hud {
         <p class="pal" role="status"></p>
         <div class="stub" hidden><span>Κωδικός για άλλη συσκευή</span><b></b><button>Αντιγραφή</button></div>
         <section class="shutter"><div role="status"><h2></h2><p></p></div><div class="clock" role="timer">${DRUMS}</div>
-          <div class="now"><button class="pay">Παίξτε τώρα, με <span class="price"></span></button><p>Μπαίνετε αμέσως και παίζετε όσο θέλετε, για 24 ώρες. <a href="/oroi" target="_blank">Όροι</a></p><p class="wrong" role="status"></p></div></section>
+          <div class="now"><button class="pay">Παίξτε τώρα, με <span class="price"></span></button><p>Μπαίνετε αμέσως και παίζετε όσο θέλετε, για 24 ώρες. <a href="/oroi" target="_blank">Όροι</a></p>${TICKET}<p class="wrong" role="status"></p></div></section>
         ${was ? this.old(was) : ''}
         ${DEAF ? `<a class="go with-talk" href="${esc(CHROME)}">Άνοιγμα στον Chrome</a>` : ''}
         <div class="begin"><button class="go start" disabled>${LOADS(was)}…</button>${was ? '<button class="other" disabled></button>' : ''}</div>
         <button class="other dumb" hidden disabled>Οδηγήστε χωρίς κουβέντα</button>
         <p class="need" role="status"></p>
         <p class="nokeys">Η κουβέντα είναι κλειστή προς το παρόν. Μπορείτε όμως να οδηγήσετε.</p>
-        <section class="offer"><button class="pay ticket"><span><b>Οδηγήστε με κουβέντα</b><i>Μιλάτε στο μικρόφωνο και οι πελάτες απαντούν. Όσο πιο τρελή η ιστορία, τόσο μεγαλύτερο το τιπ.</i></span><em><span class="price"></span><small>24 ώρες</small><small>χωρίς ουρά</small></em>
-          <span class="tells"><span><q>Δεν ξέρω, δεν ασχολούμαι.</q><strong><span>τιπ </span>×0</strong></span><span><q>Ένας μουστακαλής μού έπιασε το μπούτι!</q><strong><span>τιπ </span>×3</strong></span></span></button><p class="wrong" role="status"></p></section>
+        <section class="offer"><button class="pay ticket"><span><b>Οδηγήστε με κουβέντα</b><i><span>Μιλάτε στο μικρόφωνο και οι πελάτες απαντούν. </span>Όσο πιο τρελή η ιστορία, τόσο μεγαλύτερο το τιπ.</i></span><em><span class="price"></span><small>24 ώρες</small><small>χωρίς ουρά</small></em>
+          <span class="tells"><span><q>Δεν ξέρω, δεν ασχολούμαι.</q><strong><span>τιπ </span>×0</strong></span><span><q>Ένας μουστακαλής μού έπιασε το μπούτι!</q><strong><span>τιπ </span>×3</strong></span></span></button>${TICKET}<p class="wrong" role="status"></p></section>
         <div class="more"><details class="how"><summary>Πώς παίζεται</summary>
           <p>Κάποιος σηκώνει το χέρι στο πεζοδρόμιο; Σταματήστε κοντά του και θα μπει.</p>
           <p class="with-talk"><span class="for-keys">Κρατήστε το <kbd>Space</kbd></span><span class="for-touch">Πατήστε «Μιλήστε»</span> και πείτε του μια ιστορία.</p>
           <p>Χαθήκατε; <span class="with-talk">Ρωτήστε τον πελάτη, ή πατήστε</span><span class="no-talk">Πατήστε</span> <span class="for-keys"><kbd>T</kbd></span><span class="for-touch">«Βέλος ως εκεί»</span> και ακολουθήστε το βέλος, με μισή κούρσα. Στην πρώτη είναι δωρεάν.</p>
           <p class="all for-keys">${keyList()}</p></details>
         <details class="fast with-talk"><summary>Χωρίς ουρά, με <span class="price"></span></summary>
-          <p>Μπαίνετε αμέσως, όσοι κι αν περιμένουν, και παίζετε για 24 ώρες. Η άδεια μένει δική σας και αν λείψετε, και οι κουβέντες σας δεν σταματούν όταν τελειώνουν οι δωρεάν της ημέρας. <a href="/oroi" target="_blank">Όροι</a></p>
-          <button class="pay">Πληρωμή <span class="price"></span></button><p class="wrong" role="status"></p></details>
+          <p>Μπαίνετε αμέσως, όσοι κι αν περιμένουν. Η άδεια μένει δική σας και αν λείψετε, και οι κουβέντες σας δεν σταματούν όταν τελειώνουν οι δωρεάν της ημέρας. <a href="/oroi" target="_blank">Όροι</a></p>
+          <button class="pay">Πληρωμή <span class="price"></span> για 24 ώρες</button>${TICKET}<p class="wrong" role="status"></p></details>
         <details class="own"><summary>Δικά σας κλειδιά</summary><form method="post" action="/talk/keys">
           <div class="enter"><p>Θέλει λογαριασμό με credits στην Anthropic και στην ElevenLabs. Πληρώνετε εκεί όσα λέτε: γύρω στο 1,5 σεντ η απάντηση, συν τη φωνή.</p>
           <label for="k-anthropic">Κλειδί Anthropic</label> <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">Πού το βρίσκω</a>

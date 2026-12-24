@@ -1,4 +1,4 @@
-// Now and then the driver smokes. His left hand does it by itself; it means nothing for the game and there is no key for it.
+// The driver smokes: now and then by himself, and whenever the player asks for it. His left hand does it all; it means nothing for the game.
 import * as THREE from 'three';
 import { U } from '../world/materials.js';
 import { joints } from './fingers.js';
@@ -7,6 +7,7 @@ import { lerp, rbox, sm, V } from './kit.js';
 import { frame, Loose } from './loose.js';
 
 const AGAIN = [300, 540]; // seconds
+const WISH = 30; // seconds in which a hand has to be free for the one that was asked for
 const LONG = 0.084, FILTER = 0.026, THICK = 0.0039, HOLD = 0.021, LIPS = 0.008; // of a cigarette; where the fingers and the lips have it
 const pick = (a) => a[Math.floor(Math.random() * a.length)], between = ([a, b]) => a + Math.random() * (b - a);
 
@@ -74,7 +75,7 @@ export class Smoke extends Loose {
     this.lighter = new THREE.Mesh(rbox(0.0225, 0.058, 0.0115, 0.005, 4), new THREE.MeshPhysicalMaterial({ color: 0x0c7f93, roughness: 0.22, clearcoat: 0.8 }));
     this.cap = new THREE.Mesh(rbox(0.0205, 0.015, 0.0108, 0.0035, 3), cabin.mat.satin);
     this.wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.0043, 0.0043, 0.006, 18).rotateX(Math.PI / 2), cabin.mat.plastic);
-    for (const m of [this.cig, this.lighter, this.cap, this.wheel]) (m.visible = m.frustumCulled = false), (m.receiveShadow = true), S.add(m);
+    for (const m of [this.cig, this.lighter, this.cap, this.wheel]) (m.visible = m.frustumCulled = false), (m.receiveShadow = m.userData.loose = true), S.add(m);
 
     // ---- how things lie in the hand
     const a = joints('smoke', 0), b = joints('smoke', 1), mid = (j) => j.at[1].clone().lerp(j.at[2], 0.62), back = V(-1, 0, 0);
@@ -82,7 +83,7 @@ export class Smoke extends Loose {
     this.has = frame(mid(a).add(mid(b)).multiplyScalar(0.5), out, a.at[2].clone().sub(a.at[1]).add(b.at[2]).sub(b.at[1]));
     this.hasLighter = frame(V(0.006, 0.004, 0.002), V(0.06, 1, 0.12), V(0.35, 0, -1));
     this.first = true; // the first one of the shift goes with the first passenger
-    this.wait = this.shift = 0;
+    this.wait = this.shift = this.wish = 0;
     this.open = this.glow = this.still = this.lent = 0;
   }
 
@@ -99,9 +100,21 @@ export class Smoke extends Loose {
     const { fares, hud } = this.g, R = fares.ride;
     return fares.state === 'ride' && R.t > 6 && fares.hush < 0 && !fares.queue.length && !fares.asking && !fares.turning && !hud.wr && this.free() && this.left(R) > 250;
   }
+  /** By key: lights one as soon as there is a hand for it, and throws away the one that he has. False: it has to wait a moment. */
+  ask() {
+    if (this.on) return (this.enough ||= this.lit > 0 && this.where === 'hand'), true; // not before the first drag: that was a key pressed twice
+    this.wish = WISH;
+    this.fingers.make();
+    return this.can();
+  }
+  /** There is a hand for it. */
+  can() {
+    return this.fingers.ready && !this.g.cabin.crosser?.on && this.free();
+  }
   start() {
     if (this.on) return;
-    this.first = false;
+    this.first = this.enough = false;
+    this.wish = 0;
     this.begin();
     this.lit = this.ash = 0;
     this.length = LONG;
@@ -270,6 +283,7 @@ export class Smoke extends Loose {
     if (this.want !== undefined) this.pane(dt);
     if (!this.on) {
       if (this.fumes.places.length || this.fumes.puffs.length || this.fumes.sparks.length) this.smoulder(dt);
+      if ((this.wish -= dt) > 0) return this.can() ? this.start() : undefined;
       if ((this.wait -= dt) > 0 || !this.fingers.ready) return;
       this.still = (this.first ? this.greeted() : this.calm()) ? this.still + dt : 0;
       if (this.still < (this.first ? 1 : 2.5)) return;
@@ -277,6 +291,7 @@ export class Smoke extends Loose {
       return this.start();
     }
     if (this.want) this.want = this.wide(); // it may have begun to rain
+    if (this.enough && this.steps[this.step].to === 'rest') this.skip('out');
     const S = this.steps, next = S[this.step + 1];
     // no hands off the wheel for a drag while the driver is busy: the cigarette can wait
     if (next?.calm && this.t + dt >= next.at && !this.free()) for (const s of S.slice(this.step + 1)) s.at += dt, this.held = true;

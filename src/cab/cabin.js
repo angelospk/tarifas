@@ -828,7 +828,7 @@ export class Cabin {
     t.needsUpdate = true;
   }
 
-  /** st: { name, fm } or null; state 'tuning' while the stream is on its way. */
+  /** st: { name, fm } or null; state 'tuning' while the stream is on its way, 'ad' during an advert. */
   drawRadio(st, state) {
     const { g, t } = this.radio;
     g.fillStyle = st ? '#061019' : '#030506';
@@ -836,7 +836,7 @@ export class Cabin {
     g.fillStyle = st ? '#8fd8ff' : '#24343e';
     g.textAlign = 'left';
     g.font = '600 58px Arial';
-    g.fillText(st ? st.name : 'ΚΛΕΙΣΤΟ', 28, 72);
+    g.fillText(!st ? 'ΚΛΕΙΣΤΟ' : state === 'ad' ? 'ΔΙΑΦΗΜΙΣΗ' : st.name, 28, 72);
     if (st) {
       g.font = '600 38px Arial';
       g.fillText(/\d/.test(st.fm) ? `FM ${st.fm}` : st.fm, 28, 130);

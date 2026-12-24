@@ -131,6 +131,70 @@ a.go { display: inline-block; text-decoration: none; }
 @media (max-height: 680px) and (min-height: 521px) and (min-width: 721px) { .again .offer .ticket { --tear: 50%; } .again .tells { display: none; } }
 @media (max-height: 800px) and (min-height: 521px) and (min-width: 721px) { .offer .ticket { --tear: 55px; padding-block: 9px; } .tells { margin-top: 7px; padding-top: 6px; } .menu .ear-to { margin-top: 8px; } }
 
+/* the finer pass: the same ticket in deep blue and gold (src/ui/finer.js) */
+.ticket.fine { --gold: #e3c07a; position: relative; display: grid; grid-template-columns: 1fr auto; align-items: center; width: 100%; margin: 6px 0 0; padding: 13px 24px; background: linear-gradient(100deg, #14134c, #22378f 55%, #17165a); color: #f1e6cd; text-align: left; transition: background .15s;
+  --bites: radial-gradient(circle 9px at 0 50%, #0000 97%, #000) left / 51% 100% no-repeat, radial-gradient(circle 9px at 100% 50%, #0000 97%, #000) right / 51% 100% no-repeat; -webkit-mask: var(--bites); mask: var(--bites); }
+.ticket.fine::before { content: ''; position: absolute; inset: 4px 0; border: 3px double var(--gold); border-width: 3px 0; pointer-events: none; }
+.ticket.fine b { color: #f6dda3; white-space: nowrap; }
+.ticket.fine svg { height: .95em; margin-right: 8px; vertical-align: -.12em; fill: none; stroke: currentColor; stroke-width: 2.7; }
+.ticket.fine em { padding-block: 3px; color: #f6dda3; border-color: var(--gold); font-size: 27px; }
+.ticket.fine small { color: #f1e6cd; }
+.ticket.fine:hover:not(:disabled), .offer .ticket.fine:hover:not(:disabled) { background: #2b45ad; color: #fff; }
+.ticket.fine[hidden], .ticket .brief, .up .offer .ticket:not(.fine) { display: none; }
+.now .ticket.fine { margin-top: 14px; }
+/* .two: both are on offer, .up: they have the plain one, and know what passengers are like. Where that is too much for one page the two examples go first, and then the title gives way */
+.up .offer { display: block; }
+.menu.up .tales { display: none; }
+.two .offer .ticket { padding-block: 9px; }
+.two .offer .ticket em { padding-block: 0; }
+@media (max-height: 789px), (max-height: 1010px) and (min-width: 721px) { .two .offer .ticket { --tear: 50%; } .two .tells { display: none; } }
+@media (min-width: 721px) and (min-height: 521px) {
+  .menu.two h1 { font-size: min(14vw, 19.5vh, (100vh - 606px) / 1.82); }
+  .menu.up h1 { font-size: min(14vw, 19.5vh, (100vh - 626px) / 1.82); }
+}
+@media (max-height: 1010px) { .menu.up .lead { display: none; } }
+@media (min-width: 721px) and (min-height: 521px) and (max-height: 800px) {
+  .menu.two h1 { font-size: max(64px, min(14vw, 17.5vh, (100vh - 518px) / 1.82)); }
+  .menu.up h1 { font-size: max(64px, min(14vw, 17.5vh, (100vh - 549px) / 1.82)); }
+}
+@media (max-width: 720px), (max-height: 520px) { .ticket.fine { padding: 11px 18px; } .ticket.fine em { font-size: 23px; } }
+@media (max-width: 720px) and (min-height: 521px) {
+  .menu.up h1 { font-size: min((100vw - 40px) / 3.7, 10vh); }
+  .up .need { margin-top: 7px; font-size: 13px; }
+}
+@media (max-width: 720px), (max-height: 520px) {
+  .up .ticket .long { display: none; }
+  .up .ticket .brief { display: block; }
+  .up .stub { padding-block: 5px; }
+  .up .offer .ticket { padding-block: 8px; }
+}
+@media (max-width: 380px), (max-height: 656px) { /* the short words for each */
+  .two .offer i { margin-top: 2px; font-size: 13px; }
+  .two .ticket .long, .two .offer .ticket:not(.fine) i > span { display: none; }
+  .two .ticket .brief { display: block; }
+}
+@media (max-height: 620px) { .two .offer .ticket { padding-block: 8px; } .two .offer .ticket small + small { display: none; } .two .offer .ticket:not(.fine) em { font-size: 26px; } }
+@media (max-height: 520px) { .up .about { align-self: start; } .two .offer .ticket { padding-block: 6px; } .two .offer .ticket:nth-child(n) em { font-size: 23px; } } /* the name on one line */
+@media (max-width: 720px) and (max-height: 620px) { .menu.two h1 { font-size: min((100vw - 40px) / 3.7, 10.6vh); } }
+@media (max-width: 360px) {
+  .two .offer b, .door .fine b { font-size: 15.5px; }
+  .two .offer .ticket:nth-child(n) em, .door .fine em { margin-left: 8px; padding-left: 10px; font-size: 21px; }
+  .ticket.fine svg { display: none; }
+}
+.door .ticket.fine { grid-column: 1 / -1; margin-top: 8px; padding: 10px 24px; font: inherit; }
+@media (min-width: 1000px) and (min-height: 501px) { .door .ticket.fine { grid-column: 1; } }
+@media (max-width: 720px), (max-height: 520px) {
+  .door .ticket.fine { grid-column: 1 / 3; }
+  .door .ticket .long { display: none; }
+  .door .ticket .brief { display: block; }
+}
+@media (max-width: 720px) and (max-height: 760px) { /* both ways to pay on the first page */
+  .door:has(.fine:not([hidden])) { padding-top: max(20px, env(safe-area-inset-top)); }
+  .door:has(.fine:not([hidden])) .sign { margin-bottom: 18px; font-size: 60px; }
+  .door:has(.fine:not([hidden])) .go { margin-top: 20px; }
+}
+.door .ticket.fine:focus-visible { outline-offset: -7px; } /* outside, the bites would cut it off */
+
 /* closed: the drums of an old taximeter run backwards, until there are conversations again */
 .shutter { display: none; }
 .shut .shutter { display: block; }
@@ -333,9 +397,10 @@ a.go { display: inline-block; text-decoration: none; }
 .pedal.down { background: rgba(242,176,8,.8); }
 .pedal.gas { right: 18px; width: 82px; height: 124px; }
 .pedal.brake { right: 114px; width: 96px; height: 92px; }
-.extras { right: 14px; top: 12px; display: flex; gap: 8px; }
+.extras { right: 14px; top: 12px; display: grid; grid-template-columns: repeat(3, 44px); gap: 8px; }
 .extras button { width: 44px; height: 44px; border: 0; border-radius: 6px; background: rgba(10,14,22,.62); display: grid; place-items: center; }
 .extras svg { width: 23px; fill: #fff; }
+.extras [data-do=smoke] { grid-column: 3; }
 .touch .talkbar { left: auto; right: 18px; bottom: 154px; translate: 0 0; flex-direction: column-reverse; align-items: flex-end; gap: 9px; }
 .touch .hold { padding: 12px 18px; min-height: 52px; }
 .touch .sub { bottom: 16px !important; width: calc(100% - 470px); min-width: 250px; }
@@ -355,9 +420,9 @@ a.go { display: inline-block; text-decoration: none; }
 .touch .advice b { font-size: 14.5px; }
 .touch .advice b + p { margin-top: 8px; padding-top: 7px; }
 .touch .choices { bottom: 96px; width: calc(100% - 470px); min-width: 250px; }
-.touch .toast { bottom: auto; top: 66px; right: 14px; }
+.touch .toast { bottom: auto; top: 66px; right: 66px; }
 .touch .help { display: none; }
-.touch .keys { top: 66px; right: 14px; font-size: 13px; }
+.touch .keys { top: 66px; right: 66px; font-size: 13px; }
 .touch .hint span { max-width: 240px; }
 .touch .playing:has(.toast.on) .hint { opacity: 0; }
 .touch .credit { right: auto; left: 50%; bottom: 1px; translate: -50% 0; font-size: 9px; white-space: nowrap; }

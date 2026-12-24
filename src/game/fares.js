@@ -479,7 +479,7 @@ export class Fares {
         this.cut(...pick(OUCH), true);
       }
     // the driver has nothing to say: first the passenger brings something up, after that it is only small talk
-    if (R.chats < SMALL.length && this.hush < -1.5 && !this.asking && !this.queue.length && !this.talk.on && (R.chat -= dt) < 0 && !this.turning) {
+    if (R.chats < SMALL.length && this.hush < -1.5 && !this.asking && !this.queue.length && !this.talk.on && (R.chat -= dt) < 0 && !this.turning && !this.g.onair?.soon) {
       if (d > 260) {
         if (R.chats || !this.talk.bring(R)) this.startTalk();
         R.chats++;

@@ -295,6 +295,10 @@ export class Vehicles {
               float t = abs(u.x - .5) < .49 && abs(u.y - .5) < .45 ? 1. - textureGrad(tSign, (vec2(10., 0.) + u) / 11., dx / 11., dy / 11.).r : 0.;
               base = mix(base, vec3(.85), t * side);
             }`}
+            ${I.goods || I.tall ? '' : `if (vState.z > 50.) { // the finer cab: a deep blue line along its side, because gold cannot be seen on yellow
+              float gilt = (ink(p.y - .7, .013) + ink(p.y - .668, .0035)) * side * step(L1 + .3, p.x) * step(p.x, L0 - .35);
+              base = mix(base, vec3(.008, .014, .1), gilt); fR = mix(fR, .2, gilt);
+            }`}
             // plates
             float py = p.x > 0. ? .455 : ${f(I.tall ? 0.72 : 0.62)};
             vec2 q = vec2(p.x > 0. ? -p.z : p.z, p.y - py);
@@ -319,6 +323,11 @@ export class Vehicles {
             float taken = mod(floor(says / 16.), 2.);
             base = (licence > .5 ? mix(vec3(.9, .9, .86), vec3(.34, .34, .32), taken) : vec3(.95, .68, .04)) * t;
             fE += base * (licence > .5 ? (1. - taken) * (.3 + .3 * uNight) + .05 * uNight : .12 + 1.5 * uNight);
+            if (vState.z > 50.) { // and the number in a gold frame with a blue line in it
+              float d = abs(n.x) > .5 ? rr((u - .5) * vec2(.36, .125), vec2(.16, .046), .018) : 1., gilt = fill(-d);
+              vec3 rim = mix(vec3(.008, .014, .1), vec3(.72, .42, .09), fill(.011 - d));
+              base = mix(base, rim, gilt); fE = mix(fE, rim * (.12 + .5 * uNight), gilt); fR = mix(fR, .22, gilt);
+            }
             if (licence > 126.5) base = vec3(.02, .08, .55), fE = vec3(.01, .06, .6) * (.4 + uNight);
           }
           diffuseColor.rgb = base;`)

@@ -4,11 +4,18 @@ import * as THREE from 'three';
 const G = 9.81;
 const WHEELBASE = 2.7;
 const clamp = THREE.MathUtils.clamp;
+/** What a cab can do: how hard it pulls, how much the air holds it back, how it brakes and holds the road, where it stops pulling (metres a second), how fast its engine turns and how loud it is.
+    fine: the one that comes with the finer pass, about a tenth better at everything, and quieter. */
+export const TUNES = {
+  plain: { pull: 1, drag: 1, brake: 1, grip: 1, most: 41, revs: 1, noise: 1 },
+  fine: { pull: 1.14, drag: 0.8, brake: 1.12, grip: 1.1, most: 46, revs: 0.88, noise: 0.72 },
+};
 
 export class Car {
   constructor(city, nav) {
     this.city = city;
     this.nav = nav;
+    this.tune = TUNES.plain;
     this.x = this.z = 0;
     this.h = 0; // heading: angle in the x,z plane, 0 = east, PI/2 = south
     this.v = 0; // forward speed m/s
@@ -45,7 +52,7 @@ export class Car {
 
   step(dt, input, wet, movers) {
     const c = Math.cos(this.h), s = Math.sin(this.h);
-    const mu = 0.95 - 0.34 * wet;
+    const mu = 0.95 - 0.34 * wet, T = this.tune;
     const speed = Math.abs(this.v);
 
     // steering eases in, and full lock shrinks with speed
@@ -56,15 +63,15 @@ export class Car {
 
     // engine, brakes, drag, hill
     const grade = (this.city.H(this.x + c, this.z + s) - this.city.H(this.x - c, this.z - s)) / 2;
-    let a = -G * grade * 0.85 - 0.0011 * this.v * speed - Math.sign(this.v) * 0.14;
+    let a = -G * grade * 0.85 - 0.0011 * T.drag * this.v * speed - Math.sign(this.v) * 0.14;
     if (input.gas > 0) {
       if (this.v < -0.4) a += 7;
-      else a += input.gas * Math.min(3.7, 46 / (speed + 3)) * (this.v > 41 ? 0 : 1);
+      else a += input.gas * T.pull * Math.min(3.7, 46 / (speed + 3)) * (this.v > T.most ? 0 : 1);
     }
     let brake = 0;
     if (input.brake > 0) {
       // whoever brakes to a stop wants to stand there: it takes a second press, or patience, to go backwards
-      if (this.v > 0.4) (brake = input.brake * 9.2 * mu), (this.hold = 1.2);
+      if (this.v > 0.4) (brake = input.brake * 9.2 * mu * T.brake), (this.hold = 1.2);
       else if (input.stay || (this.hold -= dt) > 0) brake = 9;
       else if (this.v > -7) a -= input.brake * 2.6; // reverse
     } else this.hold = 0;
@@ -81,7 +88,7 @@ export class Car {
     // cornering limited by grip; beyond it the car runs wide
     const loose = input.hand && this.v > 5;
     this.drift += ((loose ? 1 : 0) - this.drift) * Math.min(1, dt * (loose ? 8 : 2.5));
-    const grip = mu * G * (loose ? 0.62 : 1);
+    const grip = mu * G * T.grip * (loose ? 0.62 : 1);
     let yaw = (this.v * Math.tan(this.steer)) / WHEELBASE;
     const latAcc = yaw * this.v;
     if (Math.abs(latAcc) > grip) yaw *= grip / Math.abs(latAcc);
@@ -90,7 +97,7 @@ export class Car {
     this.yaw += (yaw - this.yaw) * Math.min(1, dt * 11);
     const slip = Math.abs(latAcc) > grip * 0.92 ? clamp((Math.abs(latAcc) - grip * 0.92) * 0.18, 0, 2.6) : 0;
     this.side += (-Math.sign(this.steer * this.v) * slip - this.side) * Math.min(1, dt * (5 - 3.4 * this.drift));
-    this.slip = Math.abs(this.side) + (brake > 7.5 * mu && speed > 7 ? 1 : 0);
+    this.slip = Math.abs(this.side) + (brake > 7.5 * mu * T.brake && speed > 7 ? 1 : 0);
     this.h += this.yaw * dt;
     // and while it slides it keeps going where it was going
     const turn = this.yaw * dt * this.drift, ct = Math.cos(turn), st = Math.sin(turn);
@@ -110,7 +117,7 @@ export class Car {
     if (kmh > ups[g] && this.gear < 5) this.gear++;
     else if (g > 0 && kmh < ups[g - 1] - 9) this.gear--;
     const top = [30, 52, 78, 108, 170][this.gear - 1];
-    const target = Math.max(0.82, (kmh / top) * 5 + (input.gas ? 0.5 : 0) + (speed < 1.5 ? input.gas * 1.1 : 0));
+    const target = Math.max(0.82, (kmh / top) * 5 * T.revs + (input.gas ? 0.5 : 0) + (speed < 1.5 ? input.gas * 1.1 : 0));
     this.rpm += (Math.min(target, 6.2) - this.rpm) * Math.min(1, dt * 5);
   }
 

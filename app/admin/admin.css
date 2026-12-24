@@ -124,7 +124,7 @@ td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space:
 .item p { max-width: 74ch; text-wrap: pretty; }
 .item .q { font-size: 17px; line-height: 1.4; font-weight: 500; }
 .item.off .q { color: var(--soft); }
-.item .act { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.item .act { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; justify-content: flex-end; }
 .item details { grid-column: 1 / -1; }
 .item details[open] > .form { padding: 16px 0 8px; max-width: 640px; }
 .item summary { font-size: 14px; color: var(--soft); width: max-content; }
@@ -199,6 +199,8 @@ section > .upload { margin-top: 30px; }
 .codes .off .key { text-decoration: line-through; }
 .kind { border: 1px solid currentColor; border-radius: 3px; padding: 2px 8px; font-size: 13px; font-weight: 600; white-space: nowrap; }
 .kind.paid { background: var(--ink); color: #ffc400; border-color: var(--ink); }
+.kind.fine { background: #10246b; color: #f3d27a; border-color: #10246b; }
+.kind + .kind { display: block; width: max-content; margin-top: 6px; } /* under it: beside it the table is wider than the page */
 .made { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-top: 8px; }
 .sift { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-bottom: 10px; }
 .sift a { padding: 6px 0; font-weight: 600; text-decoration: none; }

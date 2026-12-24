@@ -1,6 +1,7 @@
 // The black screen between the menu and the street: who else is out there, the place in the queue, and why somebody was put out.
 import { dots } from './cabs.js';
 import { codeForm } from './code.js';
+import { TICKET, finer } from './finer.js';
 import { euros, till } from './pay.js';
 
 const OUT = {
@@ -8,7 +9,7 @@ const OUT = {
   late: ['Η σειρά σας πέρασε.', 'Η άδεια σάς περίμενε, αλλά δεν την πήρατε.'],
   elsewhere: ['Συνεχίζετε σε άλλη καρτέλα.', 'Κάθε παίκτης έχει μία άδεια, και την πήρατε εκεί.'],
   admin: ['Σας πήραν την άδεια.', 'Το αποφάσισε ο διαχειριστής του παιχνιδιού.'],
-  refund: ['Τα χρήματά σας επιστράφηκαν.', 'Οι 24 ώρες σταμάτησαν. Μπορείτε να ξαναμπείτε από την ουρά.'],
+  refund: ['Τα χρήματά σας επιστράφηκαν.', 'Οι ώρες που είχατε πληρώσει σταμάτησαν. Μπορείτε να ξαναμπείτε από την ουρά.'],
   code: ['Ο κωδικός σας δεν ισχύει πια.', 'Τον πήρε πίσω όποιος σας τον έδωσε. Μπορείτε να ξαναμπείτε από την ουρά.'],
   crowd: ['Μπήκαν πάρα πολλοί από το δίκτυό σας.', 'Δεν δεχόμαστε άλλους καινούργιους παίκτες από εκεί για σήμερα. Δοκιμάστε από άλλο δίκτυο, ή αύριο.'],
   lost: ['Χάθηκε η σύνδεση.', 'Λείψατε πάνω από ένα λεπτό και η άδειά σας δόθηκε αλλού.'],
@@ -22,12 +23,13 @@ export class Door {
     this.e = document.createElement('div');
     this.e.className = 'door';
     this.e.setAttribute('role', 'dialog');
-    this.e.innerHTML = '<div><p class="sign"></p><h2 role="status"></h2><div class="says"></div><div class="ear"></div><button class="go"></button><button class="also"></button><button class="back"></button><div class="athens"></div></div>';
+    this.e.innerHTML = '<div><p class="sign"></p><h2 role="status"></h2><div class="says"></div><div class="ear"></div><button class="go"></button>' + TICKET + '<button class="also"></button><button class="back"></button><div class="athens"></div></div>';
     root.append(this.e);
     const at = (s) => this.e.querySelector(s);
     Object.assign(this, { sign: at('.sign'), head: at('h2'), text: at('.says'), ear: at('.ear'), map: at('.athens'), go: at('.go'), also: at('.also'), back: at('.back') });
     this.go.onclick = () => this.onGo?.(false);
     this.also.onclick = () => this.onGo?.(true);
+    at('.fine').onclick = () => this.onFiner?.();
     this.back.onclick = () => this.onBack?.();
     this.back.before((this.code = codeForm((text) => this.onCode?.(text))));
     this.open = false;
@@ -43,6 +45,7 @@ export class Door {
     this.text.innerHTML = says.filter(Boolean).map((s) => `<p>${s}</p>`).join('');
     this.go.hidden = !go;
     this.also.hidden = !also;
+    finer(this.e, null);
     this.also.textContent = also;
     this.back.hidden = !back;
     this.label = go;
@@ -78,7 +81,7 @@ export class Door {
   calling(late) {
     this.show('calling', { head: late ? 'Η πόλη δεν απαντάει.' : 'Μπαίνουμε στην πόλη…', says: [late && 'Ξαναδοκιμάζουμε μόνοι μας, μην κλείσετε τη σελίδα.'], back: late ? 'Πίσω στο μενού' : '' });
   }
-  /** sale: { cents, apart, busy, wrong }, if one can pay to get in at once. apart: the passengers only talk to those who do. held: they have a pass already, and all its licences are taken. */
+  /** sale: { cents, fine, apart, busy, wrong }, if one can pay to get in at once. fine: the dearer pass, if it is there. apart: the passengers only talk to those who do. held: they have a pass already, and all its licences are taken. */
   waiting({ place, of, shut, soon, eta }, licences, extra, sale, held) {
     if (soon) return this.show('calling', { head: 'Η πόλη μόλις ξανάνοιξε.', says: ['Όσοι οδηγούσαν παίρνουν πρώτοι πίσω τα ταξί τους. Μπαίνετε σε λίγα δευτερόλεπτα.'], back: 'Πίσω στο μενού' });
     const behind = of - place;
@@ -88,8 +91,10 @@ export class Door {
       says: shut ? ['Το δωρεάν παιχνίδι είναι κλειστό τώρα. Μόλις ανοίξει, η ουρά συνεχίζει από εκεί που έμεινε.', sale && `<b>Με ${euros(sale.cents)} παίζετε από τώρα</b>, για 24 ώρες. <a href="/oroi" target="_blank">Όροι</a>`, sale?.wrong && `<b>${sale.wrong}</b>`]
         : held ? ['Η πόλη δεν χωράει άλλο ταξί αυτή τη στιγμή. Μπαίνετε μόλις βγει ένα.']
         : [licences === 1 ? 'Η πόλη έχει μία δωρεάν άδεια ταξί, και την έχει άλλος.' : `Η πόλη έχει ${licences} δωρεάν άδειες ταξί, και τις έχουν όλες άλλοι.`, eta && `<b>Μάλλον ${span(eta)}</b> θα έχετε ταξί.`, `Όταν έρθει η σειρά σας θα ακούσετε κόρνα. Μπορείτε ως τότε να ανοίξετε άλλη καρτέλα${behind > 0 ? `: πίσω σας ${behind === 1 ? 'περιμένει ένας ακόμη' : `περιμένουν ${behind}`}` : ''}.`, extra?.says, sale && `Αλλιώς <b>μπαίνετε τώρα με ${euros(sale.cents)}</b> και παίζετε 24 ώρες, χωρίς ουρά${sale.apart ? '. Τότε μιλάτε με τους πελάτες: όσο πιο τρελή η ιστορία, τόσο μεγαλύτερο το τιπ' : ' και χωρίς διακοπή'}. Όσο πληρώνετε, κρατάμε τη θέση σας εδώ. <a href="/oroi" target="_blank">Όροι</a>`, sale?.wrong && `<b>${sale.wrong}</b>`],
-      go: sale && (sale.busy ? 'Ανοίγει η σελίδα πληρωμής…' : `Μπείτε τώρα, με ${euros(sale.cents)}`), also: extra?.button, back: 'Βγαίνω από την ουρά',
+      go: sale && (sale.busy === 'plain' ? 'Ανοίγει η σελίδα πληρωμής…' : `Μπείτε τώρα, με ${euros(sale.cents)}`), also: extra?.button, back: 'Βγαίνω από την ουρά',
     });
+    finer(this.e, sale?.fine, false, sale?.busy === 'fine');
+    this.go.disabled = this.e.querySelector('.fine').disabled = !!sale?.busy;
   }
   /** The licence, and what there is to know about the city. short: they have read it before. more: another page follows. plain: they do not talk to the passengers. */
   offer(licence, licences, short, more, until, code, plain) { // until: when their pass ends, and the code of it

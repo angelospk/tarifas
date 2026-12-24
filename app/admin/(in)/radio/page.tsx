@@ -1,0 +1,76 @@
+import type { Metadata } from 'next';
+import { requireAdmin } from '@/lib/admin';
+import { onAir, type OnAir } from '@/lib/city';
+import { aired, daily, KEPT, radioAdverts, type RadioAd } from '@/lib/radio';
+import { dropRadio } from '../../actions';
+import { Fresh } from '../city/forms';
+import { Sure } from '../stories/sure';
+import { Listen, Now, Switch, Upload } from './forms';
+
+export const metadata: Metadata = { title: 'Ραδιόφωνο' };
+
+const athens = { timeZone: 'Europe/Athens' } as const, times = (n: number) => (n === 1 ? '1 φορά' : `${n} φορές`);
+const when = (t: number) => new Date(t).toLocaleString('el', { ...athens, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const day = (d: string) => new Date(d + 'T12:00Z').toLocaleDateString('el', { weekday: 'short', day: 'numeric', month: 'short' });
+
+/** What is on, or what comes next. */
+function status(now: OnAir, name: (id: string) => string | undefined) {
+  if (now.air) return `Παίζει τώρα: ${name(now.air.id)}.`;
+  if (!now.next) return 'Καμία δεν είναι ανοιχτή, οπότε δεν παίζει τίποτα από μόνο του.';
+  const m = Math.ceil((now.next.at - Date.now()) / 60_000);
+  return `Επόμενη: ${name(now.next.id)}, ${m > 0 ? `σε ${m === 1 ? '1 λεπτό' : `${m} λεπτά`}` : now.radios ? 'όπου να ’ναι' : 'μόλις ανοίξει κάποιος το ραδιόφωνο'}.`;
+}
+
+const Item = ({ a }: { a: RadioAd }) => (
+  <li className={'item' + (a.on ? '' : ' off')}>
+    <div>
+      <p className="q">{a.name}</p>
+      <p className="soft small">{a.secs.toLocaleString('el', { maximumFractionDigits: 1 })} δευτερόλεπτα, κάθε {a.every} λεπτά{a.last ? `. Τελευταία φορά ${when(a.last)}` : '. Δεν έχει βγει ακόμα'}</p>
+      {a.times > 0 && <p>Βγήκε {times(a.times)}. Ακούστηκε ολόκληρη <b>{times(a.heard)}</b>, από {a.people === 1 ? '1 οδηγό' : `${a.people} διαφορετικούς οδηγούς`}.</p>}
+    </div>
+    <div className="act"><Listen hash={a.hash} gain={a.gain} /><Now id={a.id} /><Switch id={a.id} name={a.name} on={a.on} /></div>
+    <details>
+      <summary>Αλλάξτε την</summary>
+      <Upload key={a.hash + a.name + a.every} ad={a} />
+      <form action={dropRadio}><input type="hidden" name="id" value={a.id} /><Sure ask={`Να σβηστεί η «${a.name}», μαζί με όσα έχουν μετρηθεί για αυτή;`}>Σβήστε την</Sure></form>
+    </details>
+  </li>
+);
+
+export default async function Page() {
+  await requireAdmin();
+  const [all, last, days, now] = await Promise.all([radioAdverts(), aired(), daily(), onAir()]), name = (id: string) => all.find((a) => a.id === id)?.name;
+  return (
+    <>
+      <div className="head">
+        <h1>Ραδιόφωνο</h1>
+        <p className={now?.radios ? 'live' : 'live none'} role="status">{!now ? 'Ο διακομιστής της πόλης δεν απαντάει' : now.radios === 1 ? '1 ταξί έχει ανοιχτό το ραδιόφωνο' : `${now.radios || 'Κανένα'} ταξί ${now.radios ? 'έχουν' : 'δεν έχει'} ανοιχτό το ραδιόφωνο`}</p>
+      </div>
+      <section>
+        <p style={{ maxWidth: '66ch' }}>Όσοι έχουν ανοιχτό το ραδιόφωνο του ταξί ακούνε την ίδια διαφήμιση την ίδια στιγμή. Ο σταθμός χαμηλώνει σε ένα δευτερόλεπτο, παίζει η διαφήμιση και ο σταθμός ξαναδυναμώνει. Ανάμεσα σε δύο περνάνε τουλάχιστον 3 λεπτά. Όταν δεν ακούει κανείς, δεν βγαίνει καμία.</p>
+        {now && all.length > 0 && <p style={{ marginTop: 10 }}><b>{status(now, name)}</b></p>}
+        {all.length > 0 && <ul className="list" style={{ marginTop: 18 }}>{all.map((a) => <Item key={a.id} a={a} />)}</ul>}
+      </section>
+      {all.length < KEPT && <Upload />}
+      {last.length > 0 && (
+        <div className="two">
+          <section>
+            <h2>Οι τελευταίες φορές</h2>
+            <div className="wide table"><table>
+              <thead><tr><th>Πότε</th><th>Διαφήμιση</th><th className="n">Ραδιόφωνα</th><th className="n">Ολόκληρη</th></tr></thead>
+              <tbody>{last.map((r) => <tr key={r.at}><td>{when(r.at)}</td><td>{r.name}{r.byHand && <span className="soft">, με το χέρι</span>}</td><td className="n">{r.radios}</td><td className="n">{r.heard}</td></tr>)}</tbody>
+            </table></div>
+          </section>
+          <section>
+            <h2>Ανά ημέρα</h2>
+            <div className="wide table"><table>
+              <thead><tr><th>Ημέρα</th><th>Διαφήμιση</th><th className="n">Βγήκε</th><th className="n">Ακούστηκε</th><th className="n">Οδηγοί</th></tr></thead>
+              <tbody>{days.map((d) => <tr key={d.day + d.id}><td>{day(d.day)}</td><td>{d.name}</td><td className="n">{d.times}</td><td className="n">{d.heard}</td><td className="n">{d.people}</td></tr>)}</tbody>
+            </table></div>
+          </section>
+        </div>
+      )}
+      <Fresh />
+    </>
+  );
+}

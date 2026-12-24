@@ -4,6 +4,7 @@ import { requireAdmin } from '@/lib/admin';
 import { KINDS, SPANS, everyCode, link, shown, type Code, type Kind } from '@/lib/codes';
 import { everyone, link as linkOf, type Friend } from '@/lib/friends';
 import { sells, testing } from '@/lib/pay';
+import { NAME } from '@/src/game/fine.js';
 import { allow, allowCode, dropCode, unfriend } from '../../actions';
 import { Sure } from '../stories/sure';
 import { Copy, Give } from './forms';
@@ -26,7 +27,7 @@ function Row({ c }: { c: Code }) {
   return (
     <tr className={c.is === 'gone' || c.is === 'over' ? 'off' : undefined}>
       <td><b className="key">{c.code ? shown(c.code) : 'Χωρίς κωδικό'}</b></td>
-      <td><span className={`kind ${c.kind}`}>{KINDS[c.kind] || c.kind}</span></td>
+      <td><span className={`kind ${c.kind}`}>{KINDS[c.kind] || c.kind}</span>{c.fine && <span className="kind fine">{NAME}</span>}</td>
       <td>{name}<span className="soft small">{time(c.at)}</span></td>
       <td>{state(c)}</td>
       <td className="n">{c.said}</td>
@@ -59,7 +60,7 @@ export default async function Page({ searchParams }: PageProps<'/admin/codes'>) 
   const only = kinds.find((k) => k === kind), list = only ? all.filter((c) => c.kind === only) : all;
   return (
     <>
-      <div className="head"><h1>Κωδικοί</h1><p className="soft" style={{ maxWidth: '64ch' }}>Όποιος γράψει έναν κωδικό μπαίνει αμέσως στην πόλη, χωρίς ουρά, και μιλάει με τους πελάτες και όταν οι υπόλοιποι δεν μπορούν. Κάθε κωδικός παίζει σε έναν browser τη φορά.</p></div>
+      <div className="head"><h1>Κωδικοί</h1><p className="soft" style={{ maxWidth: '64ch' }}>Όποιος γράψει έναν κωδικό μπαίνει αμέσως στην πόλη, χωρίς ουρά, και μιλάει με τους πελάτες και όταν οι υπόλοιποι δεν μπορούν. Κάθε κωδικός παίζει σε έναν browser τη φορά. Ο κωδικός για {NAME} δουλεύει και όσο δεν πουλιέται.</p></div>
       <Give />
       <p className="soft small" style={{ maxWidth: '64ch' }}>{sells() ? `Όσοι πληρώνουν στη Stripe παίρνουν τον δικό τους μόνοι τους${testing() ? '. Τώρα με δοκιμαστικό κλειδί, χωρίς αληθινά χρήματα' : ''}.` : 'Οι πληρωμές είναι κλειστές, επειδή λείπουν τα κλειδιά της Stripe. Οι δωρεάν κωδικοί δουλεύουν κανονικά.'}</p>
       <section>

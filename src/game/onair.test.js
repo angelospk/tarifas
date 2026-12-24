@@ -1,0 +1,81 @@
+import assert from 'node:assert/strict';
+import { mock, test } from 'node:test';
+import { down, gainOf, OnAir } from './onair.js';
+
+mock.timers.enable({ apis: ['setInterval'] }); // its clock is ours, and one left running would keep the test from ending
+
+/** A page with its radio on. run(ms): lets time pass; at every step the station's level is noted. */
+function set({ load = async () => new ArrayBuffer(1), slow = 0 } = {}) {
+  let t = 5000;
+  const said = [], shown = [], notes = [], clips = [], levels = [];
+  const sound = {
+    low: 0, dialAt: 0, clear: true, mix() {}, ctx: { decodeAudioData: async () => ((t += slow), {}) },
+    advert: (_, gain, wait, skip) => (clips.push({ gain, wait: +wait.toFixed(2), skip: +skip.toFixed(2), stop() { this.off = true; } }), clips.at(-1)),
+  };
+  const air = new OnAir(sound, { say: (m) => said.push(m), show: (on) => shown.push(on), note: (...a) => notes.push(a), now: () => t, load });
+  const run = (ms, each) => { for (const end = t + ms; t < end; ) (t += 50), each?.(t), mock.timers.tick(50), levels.push([t, sound.low]); };
+  return { air, sound, said, shown, notes, clips, levels, run, now: () => t };
+}
+const AD = { t: 'ad', at: 777, in: 6000, hash: 'x', secs: 10, gain: 1.2 };
+
+test('the station goes down within a second, stays away as long as the advert plays, and comes back within another', () => {
+  assert.deepEqual([0, 4000, 4500, 5000, 9000, 15000, 15500, 16000, 99999].map((t) => down(t, 5000, 15000)), [0, 0, 0.5, 1, 1, 1, 0.5, 0, 0]);
+});
+test('who has the radio on from its first word to its last has heard it', async () => {
+  const s = set(), from = s.now();
+  await s.air.hear(AD);
+  assert.deepEqual([s.air.soon, s.air.on, s.clips[0]], [true, false, { gain: 1.2, wait: 6, skip: 0, stop: s.clips[0].stop }]);
+  s.run(16_500);
+  const when = (what) => s.levels.find(([, low]) => what(low))[0] - from;
+  assert.deepEqual([when((l) => l > 0), when((l) => l === 1)], [5050, 6000]);
+  assert.deepEqual([s.said, s.shown], [[{ t: 'heard', at: 777 }], [true]]);
+  s.run(1000);
+  assert.deepEqual([s.sound.low, s.shown, s.air.soon, s.said.length, s.notes], [0, [true, false], false, 1, [['advert', { whole: true, share: 1 }]]]);
+});
+test('who turns it on in the middle, or whose line is slow, hears the rest with the others, and it does not count', async () => {
+  const s = set();
+  await s.air.hear({ ...AD, in: -3000 });
+  assert.deepEqual([s.clips[0].wait, s.clips[0].skip], [1, 4]);
+  s.run(9000);
+  assert.deepEqual([s.said, s.sound.low, s.notes[0][1].whole], [[], 0, false]);
+  const slow = set({ slow: 9000 });
+  await slow.air.hear(AD);
+  assert.deepEqual([slow.clips[0].wait, slow.clips[0].skip], [1, 4]);
+  const late = set();
+  await late.air.hear({ ...AD, in: -8500 }); // there is hardly anything left of it
+  assert.deepEqual([late.clips.length, late.air.soon], [0, false]);
+});
+test('somebody talks over it for too long, or the radio goes off: it does not count', async () => {
+  for (const [secs, counts] of [[1.5, 1], [3, 0]]) {
+    const s = set(), from = s.now();
+    await s.air.hear(AD);
+    s.run(17_500, (t) => (s.sound.clear = !(t > from + 8000 && t < from + 8000 + secs * 1000)));
+    assert.equal(s.said.length, counts, `${secs} seconds`);
+  }
+  const s = set();
+  await s.air.hear(AD);
+  s.run(9000);
+  s.sound.dialAt = -1;
+  s.run(50);
+  assert.deepEqual([s.clips[0].off, s.sound.low, s.shown, s.air.soon], [true, 0, [true, false], false]);
+  s.run(9000);
+  assert.deepEqual(s.said, []);
+});
+test('told twice of the same one it plays once, and what cannot be fetched does not turn the station down', async () => {
+  const s = set();
+  await s.air.hear(AD);
+  await s.air.hear({ ...AD, in: 2000 });
+  assert.equal(s.clips.length, 1);
+  await s.air.hear({ ...AD, at: 888, in: 6000 }); // another one, by hand: that one, then
+  assert.deepEqual([s.clips.length, s.clips[0].off], [2, true]);
+  const none = set({ load: async () => { throw new Error('404'); } });
+  await none.air.hear(AD);
+  assert.deepEqual([none.clips.length, none.air.soon, none.notes], [0, false, [['fault', { where: 'onair', why: '404' }]]]);
+});
+test('a quiet recording and a loud one come out the same, and pauses are not taken for quiet', () => {
+  const clip = (v, pause = 0) => { const d = Float32Array.from({ length: 48000 }, (_, i) => (i < 48000 * pause ? 0 : v * Math.sin(i / 9))); return { sampleRate: 48000, length: d.length, numberOfChannels: 1, getChannelData: () => d }; };
+  const [quiet, loud, half] = [clip(0.05), clip(0.8), clip(0.8, 0.5)].map(gainOf);
+  assert.ok(Math.abs(quiet / loud - 16) < 0.1 && Math.abs(half / loud - 1) < 0.02, `${quiet} ${loud} ${half}`);
+  assert.ok(Math.abs(loud * 0.8 * Math.SQRT1_2 - 0.2) < 0.002);
+  assert.equal(gainOf(clip(0)), 1);
+});

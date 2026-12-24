@@ -1,10 +1,11 @@
 'use client';
 import { useActionState, useState } from 'react';
+import { HOURS, NAME } from '@/src/game/fine.js';
 import { giveCodes } from '../../actions';
 
 // lib/codes.ts has the same lists and checks what comes. It cannot be imported here: it brings the database along
 const KINDS = [['friend', 'Φίλος'], ['press', 'Δημοσιογράφος'], ['gift', 'Δώρο'], ['test', 'Δοκιμή']];
-const SPANS = [['24', '24 ώρες'], ['72', '3 μέρες'], ['168', '1 εβδομάδα'], ['720', '30 μέρες'], ['8760', '1 χρόνος']];
+const SPANS = [['24', '24 ώρες'], ['48', '48 ώρες'], ['72', '3 μέρες'], ['168', '1 εβδομάδα'], ['720', '30 μέρες'], ['8760', '1 χρόνος']];
 
 export function Give() {
   const [told, act, busy] = useActionState(giveCodes, null), codes = told && 'codes' in told ? told.codes : undefined;
@@ -14,6 +15,7 @@ export function Give() {
       <div className="row">
         <label style={{ flexBasis: 220 }}>Για ποιον είναι<input name="name" maxLength={60} required autoComplete="off" /></label>
         <label>Είδος<select name="kind">{KINDS.map(([k, name]) => <option key={k} value={k}>{name}</option>)}</select></label>
+        <label>Τι παίρνει<select name="fine" onChange={(e) => (e.currentTarget.form!.hours.value = e.currentTarget.value ? HOURS : 24)}><option value="">Απλό πάσο</option><option value="on">{NAME}</option></select></label>
       </div>
       <div className="row">
         <label>Ισχύει, από την πρώτη χρήση<select name="hours">{SPANS.map(([h, name]) => <option key={h} value={h}>{name}</option>)}</select></label>

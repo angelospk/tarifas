@@ -44,6 +44,16 @@ export class Loose {
     while (S[this.step + 1] && this.t >= S[this.step + 1].at) S[++this.step].does?.();
     this.pose(dt);
   }
+  /** Leaves out everything before the next step that goes there. A move is made to its end, a pause is over at once. */
+  skip(to) {
+    const S = this.steps, k = S.findIndex((s, i) => i > this.step && s.to === to), s = S[this.step];
+    if (k < 0) return;
+    if (S[this.step - 1]?.to === s.to) s.secs = Math.min(s.secs, this.t - s.at);
+    S.splice(this.step + 1, k - this.step - 1);
+    let at = s.at + s.secs;
+    for (const q of S.slice(this.step + 1)) (q.at = at), (at += q.secs);
+    this.end = at;
+  }
   /** On the wheel again. */
   back() {
     this.steps = null;

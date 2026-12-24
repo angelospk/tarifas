@@ -33,6 +33,22 @@ export async function putOut(id: string) {
   const r = await ask('/city/out', { method: 'POST', body: JSON.stringify({ id }) });
   if (!r.ok) throw new Error(`city: ${r.status}`);
 }
+/** The cars' radios (server/adverts.ts): how many are on, which advert is on air, and which one comes next. */
+export type OnAir = { radios: number; air: { id: string; last: number; secs: number } | null; next: { id: string; at: number } | null };
+export async function onAir(): Promise<OnAir | null> {
+  try {
+    const r = await ask('/city/radio');
+    return r.ok ? await r.json() : null;
+  } catch {
+    return null;
+  }
+}
+/** Plays an advert on every radio that is on, now. Null: there is none by that name any more. Throws when the city does not answer. */
+export async function broadcast(id: string): Promise<{ radios: number; secs: number } | null> {
+  const r = await ask('/city/ad', { method: 'POST', body: JSON.stringify({ id }) });
+  if (!r.ok) throw new Error(`city: ${r.status}`);
+  return (await r.json()).out;
+}
 /** left: who has a licence and has not touched anything for three minutes, or whose line is cut. */
 export type Headcount = { free: number; paid: number; licences: number; waiting: number; offered: number; left: number; cabs: Place[]; parked: Place[] };
 export function count({ drivers, licences, waiting, offered }: State): Headcount {

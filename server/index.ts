@@ -2,9 +2,11 @@
 import { createServer, type IncomingMessage } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { PLAYER, closed, seal, signed } from '../lib/guard';
-import { FRESH, WEB, stamp } from '../lib/city';
+import { FRESH, type OnAir, WEB, stamp } from '../lib/city';
 import { key, secret } from '../lib/keys';
+import { spots, wasHeard, wentOut } from '../lib/radio';
 import { settled } from '../lib/settings';
+import { Adverts } from './adverts';
 import { type Bought, City, type Saved, type ToPlayer } from './city';
 import { count, remember, returned, shifts } from './past';
 import { Streets, streets } from './traffic';
@@ -45,6 +47,7 @@ const city = new City({
   close: (id) => {
     const l = here.get(id);
     here.delete(id);
+    adverts.dial(id, false);
     l?.ws.close(1000);
   },
   seal: (what, id) => seal(what, `city ${id} `),
@@ -53,6 +56,14 @@ const city = new City({
 });
 
 const traffic = new Streets(streets(), (id, m) => post(here.get(id), JSON.stringify(m)));
+const adverts = new Adverts({
+  now: Date.now,
+  tell: (id, m) => post(here.get(id), JSON.stringify(m)),
+  aired: (a) => void wentOut(a).catch((e) => console.warn('[city] advert:', e.message)),
+  heard: (at, id) => void wasHeard(at, id).catch((e) => console.warn('[city] advert:', e.message)),
+});
+/** What /admin has set up. Without a database there are none: at home the only one is open in the web. */
+const plan = async () => void (key('DATABASE_URL') && adverts.plan(await spots()));
 
 // ---- from one city to the next. deploy/up.sh starts the new one next to the old one, sends the pages there from now on (Caddy), and tells it to begin.
 type Handed = { v: number; city: Saved; traffic: ReturnType<Streets['save']> };
@@ -121,10 +132,10 @@ function ours(req: IncomingMessage) {
 
 /** The web knows who is a friend or has keys of their own, and gives them a pass that says until when. */
 const passes = (pass: unknown, id: string) => typeof pass === 'string' && +(signed(pass, `pass ${id} `) || 0) > Date.now();
-/** And who has paid (lib/pay.ts), with which payment. */
+/** And who has paid (lib/pay.ts), with which payment, and until when their cab is a finer one. */
 function bought(paid: unknown, id: string): Bought | null {
-  const [until, which] = ((typeof paid === 'string' && signed(paid, `paid ${id} `)) || '').split(' ');
-  return +until > Date.now() && which ? { until: +until, which } : null;
+  const [until, which, fine] = ((typeof paid === 'string' && signed(paid, `paid ${id} `)) || '').split(' ');
+  return +until > Date.now() && which ? { until: +until, which, ...(+fine > Date.now() && { fine: +fine }) } : null;
 }
 
 /** /admin, by way of the web. */
@@ -146,12 +157,14 @@ const server = createServer(async (req, res) => {
   }
   await ready();
   if (req.url === '/city/drivers') return say(200, { ...city.counts, drivers: city.drivers });
-  if ((req.url !== '/city/out' && req.url !== '/city/till') || req.method !== 'POST') return say(404);
+  if (req.url === '/city/radio') return say(200, { radios: adverts.dials.size, air: adverts.air, next: adverts.next } satisfies OnAir);
+  if (!['/city/out', '/city/till', '/city/ad'].includes(req.url || '') || req.method !== 'POST') return say(404);
   try {
     let text = '';
     for await (const some of req) if ((text += some).length > 1000) return say(413), void req.destroy();
     const id = String(JSON.parse(text).id);
     if (req.url === '/city/till') return say(200, { room: city.reserve(id) });
+    if (req.url === '/city/ad') return await plan(), say(200, { out: adverts.play(id) }); // it may have been uploaded a second ago
     city.out(id, 'admin');
     say(200);
   } catch {
@@ -185,6 +198,7 @@ function connected(ws: WebSocket, id: string) {
     ears.delete(l);
     if (closing || here.get(id) !== l) return; // they are in from another page by now, or not at all
     here.delete(id);
+    adverts.dial(id, false);
     city.lost(id);
   });
   ws.on('message', (data, binary) => {
@@ -203,6 +217,7 @@ function connected(ws: WebSocket, id: string) {
       l.joined = true;
       here.set(id, l);
       traffic.forget(id);
+      adverts.dial(id, false); // the other page's: this one says so itself
       if (other) post(other, JSON.stringify({ t: 'out', why: 'elsewhere' } satisfies ToPlayer)), other.ws.close(1000);
       return city.join(id, typeof ticket === 'string' ? ticket : undefined, passes(pass, id), bought(paid, id));
     }
@@ -225,6 +240,8 @@ function connected(ws: WebSocket, id: string) {
     else if (t === 'hit' && typeof car === 'number') traffic.hit(id, car);
     else if (t === 'bump' && typeof licence === 'number' && typeof force === 'number') city.bump(id, licence, way, force);
     else if (t === 'walk') traffic.walk(id, at);
+    else if (t === 'dial') adverts.dial(id, on === true);
+    else if (t === 'heard') adverts.heard(id, at as number);
     else if (t === 'tail') Number.isFinite(back) && Number.isFinite(n) ? traffic.tail(id, n as number, back as number) : traffic.dismiss(id);
   });
 }
@@ -244,7 +261,7 @@ setInterval(() => {
     if (cars) l.ws.send(cars);
   }
 }, 100);
-setInterval(() => open && city.tick(), 1000);
+setInterval(() => open && (city.tick(), adverts.tick()), 1000);
 setInterval(() => { // a word now and then, so that they know the line is good, and whether there still is a radio
   const text = JSON.stringify(city.set());
   for (const l of ears) if (post(l, text), !city.settings.radio) ears.delete(l), l.ws.close(1000);
@@ -265,6 +282,7 @@ if (key('DATABASE_URL')) {
   const look = () => (last = last.then(async () => {
     const back = await returned(), now = await settled(), shut = (await closed(null, null)) === 'all';
     if (!closing) city.refund(back), city.change(now, shut); // who has handed over changes nothing any more
+    await plan();
   }).catch((e) => console.warn('[city] settings:', (e as Error).message)));
   const { default: postgres } = await import('postgres');
   await look();

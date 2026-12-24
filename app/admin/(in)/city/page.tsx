@@ -5,7 +5,8 @@ import { OPENS, gate } from '@/lib/guard';
 import { sales, testing } from '@/lib/pay';
 import { MOST, settled } from '@/lib/settings';
 import { guesses } from '@/lib/stats';
-import { doors, expel, silence, talkers, wireless } from '../../actions';
+import { CENTS, HOURS, MORE, NAME } from '@/src/game/fine.js';
+import { doors, expel, finer, silence, talkers, wireless } from '../../actions';
 import { Sure } from '../stories/sure';
 import { Fresh, Licences } from './forms';
 
@@ -37,7 +38,7 @@ function Item({ d, radio }: { d: Driver; radio: boolean }) {
 
 export default async function Page() {
   await requireAdmin();
-  const [{ licences, radio, talk }, city, eta, sold, open] = await Promise.all([settled(), state(), guesses(), sales(), gate()]), usual = city?.drivers.filter((d) => !d.paid).length || 0, extra = (city?.drivers.length || 0) - usual;
+  const [{ fine, licences, radio, talk }, city, eta, sold, open] = await Promise.all([settled(), state(), guesses(), sales(), gate()]), usual = city?.drivers.filter((d) => !d.paid).length || 0, extra = (city?.drivers.length || 0) - usual;
   return (
     <>
       <div className="head">
@@ -58,6 +59,12 @@ export default async function Page() {
           <input type="hidden" name="to" value={open === 'open' ? 'shut' : 'open'} />
           {open !== 'used' && <button className="go">{open === 'open' ? `Κλείστε το ως τις ${OPENS}:00` : 'Ανοίξτε το τώρα'}</button>}
         </form>}
+        <form className="form" action={finer}>
+          <h2>{NAME} <span className="soft">{fine ? `πουλιέται, ${euro(CENTS)}` : 'δεν πουλιέται'}</span></h2>
+          <p className="soft" style={{ maxWidth: '60ch' }}>Το ακριβό πάσο: ό,τι έχει το απλό, για {HOURS} ώρες. {MORE} {fine ? 'Αν το αποσύρετε, χάνεται αμέσως από το μενού, την ουρά και τους όρους. Όσοι το έχουν το κρατούν.' : 'Τώρα δεν φαίνεται πουθενά. Όσοι το έχουν το κρατούν, και οι κωδικοί που δίνετε εσείς δουλεύουν.'}</p>
+          <input type="hidden" name="to" value={fine ? 'off' : 'on'} />
+          <button className="go">{fine ? 'Αποσύρετέ το' : 'Βάλτε το σε πώληση'}</button>
+        </form>
         <form className="form" action={wireless}>
           <h2>Ασύρματος <span className="soft">{radio ? 'ανοιχτός' : 'κλειστός'}</span></h2>
           <p className="soft" style={{ maxWidth: '60ch' }}>{radio ? 'Οι οδηγοί μιλούν μεταξύ τους με τη φωνή τους, ένας κάθε φορά. Ο καθένας διαλέγει αν τον θέλει. Τους ακούν και όσοι περιμένουν στην ουρά ή τον ανοίξουν από την αρχική σελίδα, χωρίς να μπορούν να μιλήσουν. Όποιον βάλουν τρεις σε σίγαση, δεν μιλάει για 10 λεπτά. Αν τον κλείσετε, κόβεται αμέσως σε όλους.' : 'Οι οδηγοί θα μπορούν να μιλούν μεταξύ τους με τη φωνή τους, και θα τους ακούν και όσοι περιμένουν στην ουρά ή τον ανοίξουν από την αρχική σελίδα. Όσο είναι κλειστός δεν αναφέρεται πουθενά στο παιχνίδι.'}</p>
@@ -77,7 +84,7 @@ export default async function Page() {
           <h2>Πληρωμές <span className="soft">{sold.n} τις τελευταίες 30 μέρες, {euro(sold.cents)}{testing() && ', με δοκιμαστικό κλειδί'}</span></h2>
           <ul className="list" style={{ marginTop: 12 }}>{sold.last.map((p) => (
             <li key={p.id} className={'item' + (p.refunded ? ' off' : '')}>
-              <div><p className="q">{euro(p.cents)}</p><p className="soft small">{time(p.at)}{p.refunded ? ', τα χρήματα γύρισαν πίσω' : +p.until > Date.now() ? `, παίζει ως ${time(p.until)}` : ''}</p></div>
+              <div><p className="q">{euro(p.cents)}{p.fine && `, ${NAME}`}</p><p className="soft small">{time(p.at)}{p.refunded ? ', τα χρήματα γύρισαν πίσω' : +p.until > Date.now() ? `, παίζει ως ${time(p.until)}` : ''}</p></div>
             </li>
           ))}</ul>
           <p className="soft small" style={{ maxWidth: '60ch', marginTop: 12 }}>Για επιστροφή χρημάτων πηγαίνετε στη σελίδα της Stripe. Όταν επιστρέψετε όλο το ποσό, παύει να ισχύει και η πληρωμή εδώ.</p>

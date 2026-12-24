@@ -20,7 +20,7 @@ export default function config(phase: string): NextConfig {
     poweredByHeader: false,
     distDir: process.env.NEXT_DIST || '.next', // tests build next to the running game
     agentRules: false,
-    experimental: { agentUpgrade: false },
+    experimental: { agentUpgrade: false, serverActions: { bodySizeLimit: '2.2mb' } }, // an advert for the radio (LIMIT in src/game/onair.js), and the form around it
     reactStrictMode: true,
     devIndicators: false,
     turbopack: { root: import.meta.dirname },

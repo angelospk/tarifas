@@ -29,6 +29,7 @@ export class Licence {
     this.line = new Line((m) => this.hear(m), (b) => this.bytes(b));
     game.traffic.tell = (m) => this.line.say(m);
     door.onGo = (also) => this.pressed(also);
+    door.onFiner = () => this.state === 'wait' && this.pay('fine');
     door.onCode = (text) => this.code(text);
     door.onBack = () => (this.line.leave(), location.reload());
   }
@@ -80,16 +81,16 @@ export class Licence {
     this.door.close(); // read in the middle of a shift
     extra?.begin();
   }
-  /** Goes to pay, to be in at once. The city keeps the place in the queue meanwhile. */
-  async pay() {
+  /** Goes to pay, to be in at once. what: for which of the two passes. The city keeps the place in the queue meanwhile. */
+  async pay(what = 'plain') {
     if (this.paying) return;
-    this.paying = true;
+    this.paying = what;
     this.paint();
     this.line.say({ t: 'pay' });
     this.g.record.note('pay', this.last.place);
-    this.wrong = await pay();
+    this.wrong = await pay(what === 'fine');
     if (!this.wrong) return; // on the way
-    this.paying = false;
+    this.paying = null;
     this.queued();
   }
   /** They have a code: out of the queue and into the city. Says what is wrong with it, if anything is. */
@@ -99,8 +100,8 @@ export class Licence {
     return wrong;
   }
   get sale() {
-    const { cents, apart } = this.g.fares.talk.can;
-    return cents ? { cents, apart, busy: this.paying, wrong: this.wrong } : null;
+    const { cents, fine, apart } = this.g.fares.talk.can;
+    return cents ? { cents, fine, apart, busy: this.paying, wrong: this.wrong } : null;
   }
   late() {
     clearTimeout(this.lateT);
@@ -145,7 +146,9 @@ export class Licence {
       return this.paint();
     }
     if (m.t === 'offer') return this.offer(m);
+    if (m.t === 'ad') return g.onair.hear(m);
     if (m.t === 'seat' || m.t === 'back') {
+      this.dial = false; // whoever has just let us in knows nothing of our radio
       if (m.t === 'back' && this.state !== 'drive' && !this.moved) this.go(this.at || (m.at ? { x: m.at[0], z: m.at[1], h: m.at[2] } : null)); // the page was loaded again meanwhile
       return this.drive(m.licence, m.t === 'back');
     }
@@ -185,7 +188,7 @@ export class Licence {
   paint() {
     const { door, extra } = this, { talk } = this.g.fares, first = this.state === 'offer' && !(extra?.asked && (this.page2 ||= !!read()));
     talk.check(first ? door.ear : null); // time to see whether the microphone works
-    if (this.state === 'wait') return door.waiting(this.last, this.licences, extra?.waiting, this.sale, !!talk.can.paid), (door.go.disabled = !!this.paying);
+    if (this.state === 'wait') return door.waiting(this.last, this.licences, extra?.waiting, this.sale, !!talk.can.paid);
     if (this.state !== 'offer') return;
     if (!first) door.choice(extra.page);
     else door.offer(this.offered, this.licences, !!read(), extra?.asked, this.paid, talk.can.paid?.code, talk.plain);
@@ -265,6 +268,7 @@ export class Licence {
     this.extra?.update();
     if (this.state !== 'drive' || !this.started || !this.line.up) return;
     if (record.input > this.alive && now - this.alive > ALIVE) (this.alive = now), this.line.say({ t: 'alive' });
+    if (sound.dialAt >= 0 !== this.dial) this.line.say({ t: 'dial', on: (this.dial = !this.dial) }); // the car's radio: who has it on hears the adverts
     if (now - this.said < EVERY) return;
     this.said = now;
     const turn = Math.abs(car.steer) > 0.2 && Math.abs(car.v) < 9 ? Math.sign(car.steer) : 0;

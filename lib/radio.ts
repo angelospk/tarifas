@@ -1,0 +1,88 @@
+// Adverts on the cars' radios: what /admin/radio sets up, what the city server reads and writes down (server/adverts.ts), and how many heard them.
+import { createHash, randomBytes } from 'node:crypto';
+import { eq, sql } from 'drizzle-orm';
+import { airings, radioAds } from '../db/schema';
+import type { Airing, Spot } from '../server/adverts';
+import { EVERY, LIMIT, LONGEST } from '../src/game/onair.js';
+import { db, rows } from './db';
+
+export const KEPT = 40;
+
+const RATES = { 3: [44100, 48000, 32000], 2: [22050, 24000, 16000], 0: [11025, 12000, 8000] } as Record<number, number[]>; // by the version
+const KBITS = { 3: [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320], 2: [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160] } as Record<number, number[]>;
+/** One frame of an MP3: its bytes and its seconds. Null if none begins here. */
+function frame(b: Buffer, i: number) {
+  if (i + 4 > b.length || b[i] !== 0xff || (b[i + 1] & 0xe6) !== 0xe2) return null; // eleven bits that are always set, and layer three
+  const v = (b[i + 1] >> 3) & 3, rate = RATES[v]?.[(b[i + 2] >> 2) & 3], kbit = KBITS[v === 3 ? 3 : 2][b[i + 2] >> 4], samples = v === 3 ? 1152 : 576;
+  return rate && kbit ? { bytes: Math.floor((samples * 125 * kbit) / rate) + ((b[i + 2] >> 1) & 1), secs: samples / rate } : null;
+}
+/** How long an MP3 plays, counted by its frames and not by what it says. Null if it is something else. */
+export function length(b: Buffer): number | null {
+  let i = 0, secs = 0, heard = 0;
+  while (b.toString('latin1', i, i + 3) === 'ID3' && i + 10 <= b.length) i += 10 + ((b[i + 6] & 127) << 21) + ((b[i + 7] & 127) << 14) + ((b[i + 8] & 127) << 7) + (b[i + 9] & 127); // title, cover and so on
+  const from = i;
+  while (i < b.length) {
+    const f = frame(b, i);
+    if (!f || (i + f.bytes < b.length - 128 && !frame(b, i + f.bytes))) i++; // two bytes that look like a frame are not one yet: another has to follow
+    else (secs += f.secs), (heard += f.bytes), (i += f.bytes);
+  }
+  return secs > 0.2 && heard > (b.length - from) * 0.7 ? secs : null;
+}
+
+export type RadioAd = { id: string; name: string; on: boolean; every: number; secs: number; gain: number; hash: string; times: number; heard: number; people: number; last: number | null };
+/** All of them, with how often each went out, how often it was heard to the end, and by how many different people. */
+export const radioAdverts = () => rows<RadioAd>(sql`
+  select a.id, a.name, a.playing as on, a.every, a.secs::float8 as secs, a.gain::float8 as gain, a.hash, r.times, r.last, h.heard, h.people from radio_ads a
+  cross join lateral (select count(*)::int as times, (extract(epoch from max(at)) * 1000)::float8 as last from airings where ad_id = a.id) r
+  cross join lateral (select count(*)::int as heard, count(distinct player_id)::int as people from hearings join airings using (at) where ad_id = a.id) h
+  order by a.created_at, a.id`);
+export type Aired = { at: number; name: string; byHand: boolean; radios: number; heard: number };
+/** The last ones that went out. */
+export const aired = (n = 20) => rows<Aired>(sql`
+  select (extract(epoch from r.at) * 1000)::float8 as at, a.name, r.by_hand as "byHand", r.radios, (select count(*) from hearings where at = r.at)::int as heard
+  from airings r join radio_ads a on a.id = r.ad_id order by r.at desc limit ${n}`);
+export type Day = { day: string; id: string; name: string; times: number; heard: number; people: number };
+/** The same by day in Athens, for the last two weeks. */
+export const daily = () => rows<Day>(sql`
+  select (r.at at time zone 'Europe/Athens')::date::text as day, a.id, a.name, count(distinct r.at)::int as times, count(h.player_id)::int as heard, count(distinct h.player_id)::int as people
+  from airings r join radio_ads a on a.id = r.ad_id left join hearings h on h.at = r.at
+  where r.at > now() - interval '14 days' group by 1, a.id order by 1 desc, a.created_at, a.id`);
+export async function recording(hash: string) {
+  return (await (await db()).select({ sound: radioAds.sound }).from(radioAds).where(eq(radioAds.hash, hash)).limit(1))[0]?.sound;
+}
+
+export type Change = { id?: string; name: string; every: number; sound?: Buffer; gain?: number };
+/** A new one, or with an id a new name, another rhythm and, if there is one, another recording. A new one is switched off. Says what is wrong, or null. gain: measured by the page in /admin. */
+export async function keep({ id, name, every, sound, gain = 1 }: Change): Promise<string | null> {
+  if (!name) return 'Γράψτε ένα όνομα.';
+  if (!(Number.isInteger(every) && every >= EVERY[0] && every <= EVERY[1])) return `Κάθε πόσα λεπτά; Από ${EVERY[0]} ως ${EVERY[1]}.`;
+  if (!id && !sound) return 'Διαλέξτε ένα αρχείο.';
+  if (sound && sound.length > LIMIT) return `Το αρχείο είναι πολύ βαρύ: ως ${LIMIT / 1e6} MB.`;
+  const secs = sound && length(sound);
+  if (sound && !secs) return 'Μόνο αρχεία MP3.';
+  if (secs && (secs < 1 || secs > LONGEST + 0.5)) return `Από 1 ως ${LONGEST} δευτερόλεπτα. Αυτή κρατάει ${Math.round(secs)}.`;
+  const d = await db(), file = sound && { sound, secs: secs!, gain: Math.min(8, Math.max(0.2, gain || 1)), hash: createHash('sha256').update(sound).digest('hex').slice(0, 24) };
+  if (id) return (await d.update(radioAds).set({ name, every, ...file, updatedAt: sql`now()` }).where(eq(radioAds.id, id)).returning({ id: radioAds.id })).length ? null : 'Δεν υπάρχει πια.';
+  if ((await d.$count(radioAds)) >= KEPT) return `Χωράνε ως ${KEPT}. Σβήστε πρώτα μία.`;
+  await d.insert(radioAds).values({ id: 'r' + randomBytes(6).toString('hex'), name, every, ...file! });
+  return null;
+}
+export const turnOn = async (id: string, on: boolean) => void (await (await db()).update(radioAds).set({ on, updatedAt: sql`now()` }).where(eq(radioAds.id, id)));
+/** Together with everything that was counted for it. */
+export const drop = async (id: string) => void (await (await db()).delete(radioAds).where(eq(radioAds.id, id)));
+
+// ---- for the city server
+/** Everything that can go out, also what is switched off: an admin may play that by hand. */
+export async function spots(): Promise<Spot[]> {
+  const l = await rows<Spot>(sql`
+    select id, hash, secs::float8 as secs, gain::float8 as gain, every, playing as on, coalesce((select extract(epoch from max(at)) * 1000 from airings where ad_id = a.id), 0)::float8 as last
+    from radio_ads a order by created_at, id`);
+  return l.map((s) => ({ ...s, last: Math.round(s.last) }));
+}
+export async function wentOut({ id, at, byHand, radios }: Airing) {
+  await (await db()).insert(airings).values({ at: new Date(at), adId: id, byHand, radios }).onConflictDoNothing();
+}
+/** Somebody heard it to the end. Once is enough, and somebody we do not know has no row to belong to. */
+export async function wasHeard(at: number, player: string) {
+  await rows(sql`insert into hearings (at, player_id) select ${new Date(at).toISOString()}::timestamptz, id from players where id = ${player}::uuid on conflict do nothing`);
+}

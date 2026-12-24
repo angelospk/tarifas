@@ -2,7 +2,7 @@
 
 import { delay, easing, heard, settle, where } from './track.js';
 
-export const FLAG = { ride: 1, brake: 2, left: 4, right: 8, horn: 16, idle: 128 }; // as in server/city.ts
+export const FLAG = { ride: 1, brake: 2, left: 4, right: 8, horn: 16, fine: 64, idle: 128 }; // as in server/city.ts
 const FADE = 0.6; // seconds
 const FAR = 30; // metres at once: put back on the road, not driven
 const SOFT = 5, LOCKED = 3, APART = 6; // seconds after starting, seconds of pushing each other, metres until they are solid again
@@ -50,6 +50,7 @@ export class Others {
       if (flags & FLAG.horn && !c.horn) this.onHorn?.(c);
       c.horn = flags & FLAG.horn;
       c.busy = !!(flags & FLAG.ride);
+      c.fine = !!(flags & FLAG.fine);
       c.brake = flags & FLAG.brake ? 1 : 0;
       c.blink = flags & FLAG.left ? -1 : flags & FLAG.right ? 1 : 0;
       const place = { t, x, z, h, v };

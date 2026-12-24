@@ -39,7 +39,7 @@ One droplet, Docker Compose, four containers, and twice as many of `web` and `ci
                                            └──── db     Postgres
 
 - **`web` and `city` are two processes**, so that putting a new page online does not throw anybody out of the city.
-- **`city` keeps everything in memory.** It reads two things from Postgres: the settings, and how long past shifts lasted.
+- **`city` keeps everything in memory.** It reads three things from Postgres: the settings, how long past shifts lasted, and the radio's adverts.
 - **Next.js stays.** It builds the game and runs `/admin` well. Replacing it would be a rewrite that brings players nothing.
 - **At home** Postgres runs in Docker too. PGlite allows one process only, and now there are two, so `lib/db.ts` loses its second driver.
 - **Size:** `s-2vcpu-4gb` in `fra1`, $24 a month with 4 TB of traffic. Positions for 20 cabs, full day and night, are about 0.3 TB; the cars around them add about as much again, and twice that with 40.
@@ -57,6 +57,7 @@ One droplet, Docker Compose, four containers, and twice as many of `web` and `ci
 | `hit car`, `walk [[x, z, heading, speed], …]`, `tail` | the cars around, 10 a second; `tail` |
 | `talk`, `over`, voice | `air {licence}`, voice |
 | `radio on/off`, `mute licence` | `out {why}`, `settings` |
+| `dial on/off`, `heard at` | `ad {at, in, hash, secs, gain}` |
 
 - **Who is who:** the signed `tarifas` cookie we already have. `/play/join` gives one to new players before the socket opens. The server checks `Origin`, the size of messages and how many arrive.
 - **One licence per player.** A second tab takes over from the first.
@@ -93,7 +94,8 @@ Every minute the city also notes in the table `crowd` how many drive, with a cod
 The rules:
 
 - Whoever has a code that is still good can always play: before 19:00, when the free conversations are used up, and however many wait.
-- A code can be bought at any time, for €3 (`CENTS` in `lib/pay.ts`). It is good for 24 hours.
+- A code can be bought at any time, for €2.70 (`CENTS` in `lib/pay.ts`). It is good for 24 hours.
+- There is a second, dearer one for 48 hours, with a better cab: see below.
 - Everybody else drives for nothing at any hour, and their passengers only say what was recorded: nothing is transcribed, written or spoken for them. `/admin/city` can switch conversations on for everybody (`talk` in `lib/settings.ts`, off when not set). The next rule and closing the game count only then.
 - Every day at 19:00 there are new conversations for everybody else, until `DAILY_ANSWERS` are used up.
 - 20 play for nothing at the same time. In `/admin/city` that can be anything from 1 to 50. Whoever has a code does not count, bought or given.
@@ -102,14 +104,15 @@ Nothing on the page mentions it unless both keys of Stripe are there.
 
 **Whoever pays gets a code**, like `AEHK-3479`, and so does whoever an admin gives one to in `/admin/codes`, for nothing: friends, journalists, presents, tests. All codes are alike for the city. They are in the table `passes`, with their kind, and `lib/codes.ts` makes and reads them. A free one can be good for up to a year, from when it is first typed in, and works without Stripe. «Έχω κωδικό» is in the menu and in the queue.
 
+- **The finer pass:** `src/game/fine.js` holds its name, its price, its hours, what comes with it and the picture on the packet, and nothing else does. It gives what the other one gives, and for its own 48 hours a faster cab with golden beads at the mirror and a packet on the dash (`src/cab/fine.js`, which only those who have it load). `passes.fine` says which kind a pass is. At Stripe `metadata.pass` says it, next to `metadata.what`, which is the same for both: a version from before there were two gives a plain pass. Bought on top of a plain one the extras begin at once, and last also for what was left of it; a plain one bought on top of it leaves them until its own hours are over. A code that was given waits until the extras are over, and loses nothing. `/admin/city` takes it out of sale (`fine` in `lib/settings.ts`, on when not set) and `/admin/codes` gives it away, also then.
 - **Closing the game:** `/admin/city` closes it until 19:00, when it opens by itself. For everybody without a code it is the same as when the day's conversations are used up: the closed page with the countdown.
-- **Nobody in the queue loses by it.** What counts is who has a code, not the number on the roof: the free ones are those without one. So whoever types in a code while driving leaves a free place to the queue, and whoever's 24 hours end while driving takes one. There is room for 99 with a code (`EXTRA`), and for fewer when there are more than 20 free licences, as there are 119 numbers, because of the machine and of the numbers on the roofs. Beyond that `/pay/start` sells nothing, and they are first in the queue.
-- **Uninterrupted:** they are never idle, a lost connection keeps its place for ten minutes, and after that the pass lets them in again at once. Their conversations are their own, up to 1500 answers for 24 hours (`PAYING`), or a day for a code that was given: more than ten hours of talking without a break, so only a program or a code that is passed around gets there.
+- **Nobody in the queue loses by it.** What counts is who has a code, not the number on the roof: the free ones are those without one. So whoever types in a code while driving leaves a free place to the queue, and whoever's hours end while driving takes one. There is room for 99 with a code (`EXTRA`), and for fewer when there are more than 20 free licences, as there are 119 numbers, because of the machine and of the numbers on the roofs. Beyond that `/pay/start` sells nothing, and they are first in the queue.
+- **Uninterrupted:** they are never idle, a lost connection keeps its place for ten minutes, and after that the pass lets them in again at once. Their conversations are their own, up to 1500 answers for all of a pass (`PAYING`), or a day for a code that was given: more than ten hours of talking without a break, so only a program or a code that is passed around gets there.
 - **The money is Stripe's business.** The page sends them to Stripe's own page and never sees a card. Stripe tells `/pay/hook`, signed, and the way back to the game asks Stripe as well, so one of the two may fail. The table `passes` holds which browser has a pass and until when, and nothing about the buyer.
 - **Stripe is also the seller** («Sold through Link», its Managed Payments): it charges and pays the VAT, sends the receipt, and may give money back by itself. That costs 3.5% on top of the usual fee. The price has the VAT in it. Stripe accepts no words of ours next to the button there, so what one agrees to is in the description of the product and in `/oroi`.
 - **There are no accounts**, so a pass belongs to a browser. Its code, or the link with it (`/?code=…`), takes it to another one, and it is in one cab at a time.
 - Whoever goes to pay from the queue keeps their place for ten minutes.
-- Money back is given on Stripe's page. The pass then ends by itself. A free code is taken back in `/admin/codes`, and whoever drives with it loses the licence at once.
+- Money back is given on Stripe's page. The pass then ends by itself, and one that was bought on top of it begins that much sooner. A free code is taken back in `/admin/codes`, and whoever drives with it loses the licence at once.
 
 ## Seeing each other
 
@@ -153,6 +156,15 @@ In Greek it is **ο ασύρματος**. «Ραδιόφωνο» is already the 
 - **Three ways to be rid of it:** choose «Χωρίς ασύρματο» before starting, switch it off at any time (the server then stops sending), or mute one driver.
 - **Nothing is recorded.** If three drivers mute the same one, that one is off the air for 10 minutes without anybody having to watch. An admin can take somebody off the air for a day, or switch the whole thing off, which works at once.
 
+## Adverts on the car's radio
+
+The one with the music. An admin uploads a recording in `/admin/radio`, says how often it plays and switches it on, or plays it at once by hand.
+
+- **Everybody hears the same one at the same moment.** The page says when its radio is on (`dial`). `server/adverts.ts` picks the advert and tells those pages 6 seconds before its first word, so that they can fetch it. Who turns the radio on in the middle hears the rest.
+- **The page does the rest** (`src/game/onair.js`): the station goes down within a second, the advert plays, and the station comes back.
+- **Between two that the clock starts are at least 3 minutes,** and nothing starts before some radio has been on for 20 seconds. If nobody listens nothing goes out, and nothing is counted.
+- **Counted as heard** is what a page has played from the first word to the last, with nobody talking over it for more than a fifth of the time. `airings` has every time one went out, `hearings` who heard it whole. A new city server reads from there when each was last on.
+
 ## The black screen
 
 Shown before every first shift, and again whenever the radio has been switched on since. Drafts:
@@ -185,7 +197,7 @@ The waiting room is the same screen with the place, the ETA and a live map of th
 
 ## Admin
 
-A tab «Πόλη»: licences (1 to 50; fewer than are driving throws nobody out), how many drive and wait, and who is driving, with a button that takes the licence away. The web asks the city for that with signed requests (`lib/city.ts`), which do not get in from outside. With the radio come its switch, off by default, and a button that takes it from one driver; with the ETA, how good it was.
+A tab «Πόλη»: licences (1 to 50; fewer than are driving throws nobody out), how many drive and wait, and who is driving, with a button that takes the licence away. The web asks the city for that with signed requests (`lib/city.ts`), which do not get in from outside. The same way «Ραδιόφωνο» asks how many radios are on, and has an advert played at once. With the radio come its switch, off by default, and a button that takes it from one driver; with the ETA, how good it was.
 
 One new table, `settings (key, value)`. A change reaches the city server at once through Postgres `LISTEN`.
 

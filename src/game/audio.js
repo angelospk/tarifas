@@ -56,6 +56,7 @@ class Leveller {
 
 export class Sound {
   cast = {}; // for each voice, what there is of it: words to { url, secs }
+  low = 0; // how far the station is turned down for an advert, 0 to 1
   report() {} // (what, more): something for the record
   start() {
     if (this.ctx) return this.ctx.resume();
@@ -127,8 +128,8 @@ export class Sound {
     const t = this.ctx.currentTime, set = (p, v) => p.setTargetAtTime(v, t, 0.06);
     const f = 26 + car.rpm * 21, sp = Math.abs(car.v);
     for (const { o, m } of this.osc) set(o.frequency, f * m * 1.5);
-    set(this.eng.gain, 0.05 + 0.055 * gas + car.rpm * 0.009);
-    set(this.engLp.frequency, 210 + car.rpm * 105 + gas * 260);
+    set(this.eng.gain, (0.05 + 0.055 * gas + car.rpm * 0.009) * car.tune.noise);
+    set(this.engLp.frequency, (210 + car.rpm * 105 + gas * 260) * (0.5 + 0.5 * car.tune.noise));
     const air = this.open || 0; // the driver's window, from 0 to 1
     set(this.town.gain, 0.05 + air * 0.07);
     set(this.road.gain, Math.min(0.11, sp * 0.0052) * (1 + air * 0.7));
@@ -242,12 +243,31 @@ export class Sound {
     this.lateT = setTimeout(fail, 12000);
     a.play().catch((e) => e.name !== 'AbortError' && fail());
   }
-  level() {
+  /** The radio's, whatever it plays. */
+  get loud() {
     return this.listening ? 0.02 : this.speaking || this.aired ? 0.06 : 0.38;
+  }
+  /** The station's: during an advert there is nothing left of it. */
+  level() {
+    return this.loud * (1 - this.low);
   }
   /** Where the page cannot turn a station down it has to go. */
   get silent() {
-    return !!(this.listening || ((this.speaking || this.aired) && this.fixedVolume));
+    return !!(this.listening || ((this.speaking || this.aired || this.low > 0.5) && this.fixedVolume));
+  }
+  /** Nobody talks over the radio. */
+  get clear() {
+    return !this.listening && !this.speaking && !this.aired && this.ctx.state === 'running';
+  }
+  /** An advert (onair.js). gain: makes it as loud as the others; wait: seconds until it starts; skip: seconds of it that are over by then. */
+  advert(clip, gain, wait, skip) {
+    const A = this.ctx, s = A.createBufferSource(), even = new GainNode(A, { gain }), cap = new DynamicsCompressorNode(A, { threshold: -3, knee: 0, ratio: 20, attack: 0.001, release: 0.08 });
+    const out = (this.spot = new GainNode(A, { gain: 0 }));
+    s.buffer = clip;
+    s.connect(even).connect(cap).connect(out).connect(A.destination); // like the stations, which do not go through ours either
+    this.mix();
+    s.start(A.currentTime + wait, skip);
+    return { stop: () => (s.stop(), out.disconnect(), this.spot === out && (this.spot = null)) };
   }
   /** The driver talks: nobody else does, the radio is off and the street is turned down, or the microphone hears them too. */
   listen(on) {
@@ -272,7 +292,8 @@ export class Sound {
     this.street.gain.setTargetAtTime(listening ? 0.2 : aired ? 0.4 : speaking ? 0.5 : 1, t, 0.06);
     this.said.gain.setTargetAtTime(aired ? SAID * 0.25 : SAID, t, 0.08);
     if (this.live) (this.live.volume = this.level()), (this.live.muted = this.silent);
-    this.radioIn?.gain.setTargetAtTime(listening ? 0 : speaking || aired ? 0.12 : 0.3, t, 0.05);
+    this.radioIn?.gain.setTargetAtTime((listening ? 0 : speaking || aired ? 0.12 : 0.3) * (1 - this.low), t, 0.05);
+    this.spot?.gain.setTargetAtTime(this.fixedVolume ? (this.listening ? 0 : this.loud / 0.38) : this.loud, t, 0.05); // where stations are always at full volume, so is this
   }
 
   // ---- the cassette: plucked strings improvising in Hijaz over a 9/8 zeibekiko

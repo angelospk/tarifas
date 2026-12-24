@@ -2,5 +2,5 @@ import type { MetadataRoute } from 'next';
 import { SITE } from '@/lib/site';
 
 export default function robots(): MetadataRoute.Robots {
-  return { rules: { userAgent: '*', allow: '/', disallow: ['/admin', '/play', '/talk', '/prompts', '/posters', '/spoken'] }, sitemap: `${SITE}/sitemap.xml` };
+  return { rules: { userAgent: '*', allow: '/', disallow: ['/admin', '/play', '/talk', '/prompts', '/posters', '/spoken', '/onair'] }, sitemap: `${SITE}/sitemap.xml` };
 }

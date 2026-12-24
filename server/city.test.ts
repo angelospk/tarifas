@@ -347,7 +347,7 @@ test('impossible jumps are not passed on, but a cab may be put back on the road'
   c.drive('a');
   const at = () => c.city.cabs()[0].slice(1, 3);
   c.city.at('a', [80, 45, 0, 3, 255, c.t]);
-  assert.deepEqual(c.city.cabs()[0], [1, 80, 45, 0, 3, 127, 0]); // the page cannot say it is a ghost
+  assert.deepEqual(c.city.cabs()[0], [1, 80, 45, 0, 3, 63, 0]); // the page cannot say it is a ghost, or a finer cab
   c.city.at('a', [900, 900, 0, 0, 0, c.t]);
   assert.deepEqual(at(), [80, 45]);
   for (let i = 0; i < 9; i++) c.city.at('a', [900, 900, 0, 0, 0, c.t]);
@@ -356,6 +356,18 @@ test('impossible jumps are not passed on, but a cab may be put back on the road'
   assert.deepEqual(at(), [900, 900]);
   c.wait(4);
   assert.equal(c.city.cabs()[0][5] & FLAG.idle, FLAG.idle);
+});
+test('the others see a finer cab for as long as the web says, and the next city knows it too', () => {
+  const c = open(), fine = () => c.city.cabs().map((cab) => !!(cab[5] & FLAG.fine)), at = () => (c.city.at('a', [80, 45, 0, 3, 0, c.t]), c.city.at('b', [90, 45, 0, 3, 64, c.t]));
+  c.city.join('a', undefined, false, { until: c.t + 48 * 3600e3, which: 'x', fine: c.t + 60e3 }), c.city.take('a');
+  c.city.join('b', undefined, false, { until: c.t + 48 * 3600e3, which: 'y' }), c.city.take('b');
+  at();
+  assert.deepEqual(fine(), [true, false]);
+  const next = open();
+  next.city.load(JSON.parse(JSON.stringify(c.city.save())));
+  assert.deepEqual(next.city.cabs().map((cab) => cab[5] & FLAG.fine), [64, 0]);
+  c.wait(61), at();
+  assert.deepEqual([fine(), c.state('a')], [[false, false], 'drive']); // the hours of the other one go on
 });
 test('a place comes with its age, whatever the page says about the time', () => {
   const c = open(), age = (when: number) => (c.city.at('a', [80, 45, 0, 0, 0, when]), c.city.cabs()[0][6]);

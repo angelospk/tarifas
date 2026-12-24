@@ -67,8 +67,8 @@ export type Kind = keyof typeof LIMITS;
 /** What a friend's key is good for in a day, in shares of one player: it may be used on two devices, but a link that got around must not cost much. */
 const FRIEND = 2;
 export const FRIENDLY = LIMITS.turn[0] * FRIEND;
-/** Somebody with a pass (lib/pay.ts): which one, until when, and the day it was made. free: nobody paid for it. It lets them in just the same, but it may be good for a year, so its conversations are counted by the day. */
-export type Paid = { id: string; code: string | null; until: number; day: string; free: boolean };
+/** Somebody with a pass (lib/pay.ts): which one, until when, until when they have the extras of the finer one, or 0, and the day it was made. free: nobody paid for it. It lets them in just the same, but it may be good for a year, so its conversations are counted by the day. */
+export type Paid = { id: string; code: string | null; until: number; fine?: number; day: string; free: boolean };
 /** What a pass is good for, in shares of one player for a day: one that was paid for altogether, a free one every day. Whoever has one can always play, so nobody is meant to get there:
     1500 answers are twelve hours of talking without a break. It is for a program that talks, or a pass that is passed around. */
 const PAYER = 10;
