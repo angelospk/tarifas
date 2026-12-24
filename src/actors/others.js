@@ -57,6 +57,7 @@ export class Others {
       if (!last || Math.hypot(x - last.x, z - last.z) > FAR) {
         c.track = [place];
         c.ex = c.ez = c.eh = 0;
+        c.deck = undefined; // on a bridge or under it: see decks.js
         continue;
       }
       heard(c, place, this.clock.frame - c.lag);

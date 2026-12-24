@@ -75,7 +75,7 @@ export class Streets {
     this.since += dt;
     if ((this.wait -= dt) > 0) return;
     this.wait = EVERY;
-    const { car, nav } = this.g, hit = Math.abs(car.v) > 1 && nav.nearest(car.x, car.z, NEAR, drives);
+    const { car, nav } = this.g, hit = Math.abs(car.v) > 1 && nav.under(car, NEAR, drives);
     if (!hit || this.on.has(hit.e) || this.fresh.has(hit.e)) return;
     const [, , dx, dz] = nav.at(hit.e, hit.s);
     if (Math.abs(dx * Math.cos(car.h) + dz * Math.sin(car.h)) < 0.8) return; // only driving across it

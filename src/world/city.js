@@ -465,12 +465,27 @@ export class City {
         return m;
       };
       let g = new THREE.BufferGeometry();
-      g.setAttribute('position', attr(r.surf.pos, 3));
-      g.setAttribute('normal', attr(r.surf.nrm, 4, true));
-      g.setAttribute('layer', attr(r.surf.lay, 1));
-      if (NEW) g.setAttribute('turn', attr(r.surf.turn, 1, true)), ambient.put(i, j, r.rast);
-      g.setIndex(attr(r.surf.idx, 1));
-      mirrored(mk(g, this.m.ground, false));
+      const ground = (s) => {
+        g.setAttribute('position', attr(s.pos, 3));
+        g.setAttribute('normal', attr(s.nrm, 4, true));
+        g.setAttribute('layer', attr(s.lay, 1));
+        if (NEW) g.setAttribute('turn', attr(s.turn, 1, true));
+        g.setIndex(attr(s.idx, 1));
+        return g;
+      };
+      if (NEW) ambient.put(i, j, r.rast);
+      mirrored(mk(ground(r.surf), this.m.ground, false));
+      if (r.decks) {
+        // bridges and underpasses: made like the ground, but they throw a shadow
+        g = new THREE.BufferGeometry();
+        casts(mk(ground(r.decks), this.m.ground, true), CLOSE | MIDDLE);
+        c.rails = new Hash(12);
+        const { col } = r.decks;
+        for (let q = 0; q < col.length; q += 6) {
+          const [x0, z0, x1, z1, lo, hi] = col.subarray(q, q + 6);
+          c.rails.insert(Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1), [x0, z0, x1, z1, hi, lo]);
+        }
+      }
       if (r.marks.idx.length) {
         g = new THREE.BufferGeometry();
         g.setAttribute('position', attr(r.marks.pos, 3));

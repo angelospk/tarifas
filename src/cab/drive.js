@@ -1,8 +1,10 @@
 // Arcade-real driving: a bicycle model with grip limits, plus body movement and collisions.
 import * as THREE from 'three';
+import { apart, ROOM } from '../game/decks.js';
 
 const G = 9.81;
 const WHEELBASE = 2.7;
+const TALL = 1.6; // metres
 const clamp = THREE.MathUtils.clamp;
 /** What a cab can do: how hard it pulls, how much the air holds it back, how it brakes and holds the road, where it stops pulling (metres a second), how fast its engine turns and how loud it is.
     fine: the one that comes with the finer pass, about a tenth better at everything, and quieter. */
@@ -19,6 +21,7 @@ export class Car {
     this.x = this.z = 0;
     this.h = 0; // heading: angle in the x,z plane, 0 = east, PI/2 = south
     this.v = 0; // forward speed m/s
+    this.deck = 0; // how high the road is above the ground here, see game/decks.js
     this.side = 0; // sideways slip m/s
     this.drift = 0; // how loose the tail is, 0 to 1
     this.hold = 0; // seconds that the brake still only holds the car
@@ -38,9 +41,12 @@ export class Car {
   }
 
   place(x, z, h) {
-    Object.assign(this, { x, z, h, v: 0, side: 0, yaw: 0, steer: 0, drift: 0 });
+    Object.assign(this, { x, z, h, v: 0, side: 0, yaw: 0, steer: 0, drift: 0, deck: undefined });
     this.settle(1);
   }
+
+  /** How high the road is at x, z, for us: on the bridge or under it. */
+  road(x, z) { return this.city.H(x, z) + (this.nav?.decks?.at(x, z, this.deck) || 0); }
 
   update(dt, input, wet, movers) {
     const n = Math.max(1, Math.ceil(dt / 0.012));
@@ -62,7 +68,7 @@ export class Car {
     this.steer += clamp(want - this.steer, -rate * dt, rate * dt);
 
     // engine, brakes, drag, hill
-    const grade = (this.city.H(this.x + c, this.z + s) - this.city.H(this.x - c, this.z - s)) / 2;
+    const grade = (this.road(this.x + c, this.z + s) - this.road(this.x - c, this.z - s)) / 2;
     let a = -G * grade * 0.85 - 0.0011 * T.drag * this.v * speed - Math.sign(this.v) * 0.14;
     if (input.gas > 0) {
       if (this.v < -0.4) a += 7;
@@ -158,15 +164,16 @@ export class Car {
       };
       // walls belong to the square their building's middle is in, and a stadium reaches far out of it
       const walls = [this.city.rocks, this.city.south?.rocks];
-      for (const ch of this.city.around(px, pz, 170)) walls.push(ch.walls);
+      for (const ch of this.city.around(px, pz, 170)) walls.push(ch.walls), ch.rails && walls.push(ch.rails);
       for (const W of walls)
         for (const w of W?.query(px - R, pz - R, px + R, pz + R) || []) {
+          if (this.y + TALL < w[5] || (this.y > w[4] && (this.deck || w.length > 5))) continue; // it is on the bridge above us, or we are on one above it
           const dx = w[2] - w[0], dz = w[3] - w[1];
           const t = clamp(((px - w[0]) * dx + (pz - w[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1);
           const ex = px - (w[0] + dx * t), ez = pz - (w[1] + dz * t), d = Math.hypot(ex, ez);
           if (d < R && d > 1e-4) push(ex / d, ez / d, R - d, 'wall');
         }
-      for (const ch of this.city.around(px, pz, 4)) {
+      if (Math.abs(this.deck) < ROOM) for (const ch of this.city.around(px, pz, 4)) {
         for (const S of [ch.solid, ch.d?.spots]) for (let q = 0; q < (S?.length || 0); q += 3) {
           const ex = px - S[q], ez = pz - S[q + 1], r = R + S[q + 2] * (S === ch.solid ? 1 : 0.6), d2 = ex * ex + ez * ez;
           if (d2 < r * r && d2 > 1e-6) {
@@ -177,7 +184,7 @@ export class Car {
         const P = ch.d?.solid;
         if (P) for (let q = 0; q < P.length; q += 3) this.box(px, pz, R, P[q], P[q + 1], P[q + 2], 2.12, 0.86, 'parked', push);
       }
-      for (const m of movers) if (Math.abs(m.x - px) < 4 + m.len / 2 && Math.abs(m.z - pz) < 4 + m.len / 2) this.box(px, pz, R, m.x, m.z, m.h, m.len / 2, m.hw ?? 0.9, m.is ?? 'car', push, m);
+      for (const m of movers) if (!apart(this, m) && Math.abs(m.x - px) < 4 + m.len / 2 && Math.abs(m.z - pz) < 4 + m.len / 2) this.box(px, pz, R, m.x, m.z, m.h, m.len / 2, m.hw ?? 0.9, m.is ?? 'car', push, m);
     }
   }
 
@@ -204,7 +211,8 @@ export class Car {
 
   /** Sits the car on the road and works out body roll, pitch and bounce. */
   settle(dt) {
-    const c = Math.cos(this.h), s = Math.sin(this.h), H = this.city.H;
+    const c = Math.cos(this.h), s = Math.sin(this.h);
+    this.deck = this.nav?.decks ? this.nav.decks.follow(this) : 0;
     const off = this.nav ? this.nav.offRoad(this.x, this.z) : 0;
     const lift = off ? 0.14 : 0;
     if (Math.abs(lift - this.lift) > 0.1 && Math.abs(this.v) > 1.5) {
@@ -213,7 +221,7 @@ export class Car {
       this.kerb = Math.min(1, Math.abs(this.v) / 10);
     }
     this.lift = lift;
-    const at = (f, r) => H(this.x + c * f - s * r, this.z + s * f + c * r);
+    const at = (f, r) => this.road(this.x + c * f - s * r, this.z + s * f + c * r);
     const f = at(1.35, 0), b = at(-1.35, 0), l = at(0, -0.8), r = at(0, 0.8);
     const ty = (f + b + l + r) / 4 + lift;
     this.y = dt >= 1 || this.y === undefined ? ty : this.y + (ty - this.y) * Math.min(1, dt * 16);

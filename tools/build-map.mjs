@@ -10,6 +10,8 @@ import path from 'node:path';
 import os from 'node:os';
 import { Worker } from 'node:worker_threads';
 import pngjs from 'pngjs';
+import { Decks, liftAt, onLevel } from '../src/game/decks.js';
+import { lift } from './bridges.mjs';
 import { gentle, streetsOf } from './gentle.mjs';
 import * as G from './geo.mjs';
 import { landmarks as modelled, MODELLED } from './landmarks.mjs';
@@ -446,6 +448,8 @@ const hashEdges = () => {
     }
 };
 hashEdges();
+const LEVEL = 0.3; // metres from the ground: more is a bridge or an underpass, where nobody lives and no bus stops
+const onGround = (e, k, t) => !e.up || Math.abs(liftAt(e, e.cum[k - 1] + (e.cum[k] - e.cum[k - 1]) * t)) < LEVEL;
 function nearestEdge(x, z, R, ok) {
   let bd = R, hit = null;
   for (const s of eHash.query(x - R, z - R, x + R, z + R)) {
@@ -454,7 +458,7 @@ function nearestEdge(x, z, R, ok) {
     const dx = bx - ax, dz = bz - az;
     const t = Math.min(Math.max(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0), 1);
     const d = Math.hypot(ax + dx * t - x, az + dz * t - z);
-    if (d < bd) (bd = d), (hit = { e: s.e, k: s.k, t, d, x: ax + dx * t, z: az + dz * t });
+    if (d < bd && onGround(s.e, s.k, t)) (bd = d), (hit = { e: s.e, k: s.k, t, d, x: ax + dx * t, z: az + dz * t });
   }
   return hit;
 }
@@ -490,7 +494,9 @@ trams = tram(SOUTH ? JSON.parse(fs.readFileSync(path.join(RAW, 'rail.json'), 'ut
 if (trams && !SOUTH) lay(trams.data, nav), log('tram', trams.data.lines.map((l) => `${l.to} ${l.stops.length} stops`).join(', '), 'tracks moved by up to', trams.moved.toFixed(1), 'm');
 if (SOUTH) {
   // the centre's as players have it, and what goes on from there
-  const more = southern(rails, alongside, base.tram);
+  // where one road runs over another, or over the tram. The streets of the centre stay as they are
+  const raise = (tracks) => { for (const [e, up] of lift(edges, { fixed: (e) => e.i < base.edges.length, tracks, names, log })) e.up = nav.edges[e.i].up = up; };
+  const more = southern(rails, { ...alongside, raise }, base.tram);
   lay(base.tram, nav), atOnce(extend(more.data, nav));
   trams = { data: more.data, strips: [...trams.strips, ...more.strips] };
   log('tram in the south', more.data.lines.map((l) => `${l.to} ${l.stops.length} stops`).join(', '), 'tracks moved by up to', more.moved.toFixed(1), 'm');
@@ -760,6 +766,7 @@ for (const e of edges) {
   bin(...bbOf(e.pts), 'edges', {
     i: e.i, pts: e.pts, cls: e.cls, hw: e.hw, walk: e.walk, one: e.one, lanes: e.lanes, len: e.len, gap: e.gap, park: e.park,
     ta: trim(a), tb: trim(b), sa: +(a.sig && a.deg > 2), sb: +(b.sig && b.deg > 2), name: e.name, da: a.deg, db: b.deg, bus: e.bus, wire: e.wire, tree: treeOf(names[e.name][0], e.cls, e.i),
+    ...(e.up && { up: e.up, roof: !!e.tags?.tunnel && e.tags.tunnel !== 'no' }),
   });
 }
 for (const b of buildings) bin(...b.bb, 'buildings', b);
@@ -768,10 +775,12 @@ for (const p of parks) bin(...bbOf(p.ring), 'parks', p);
 for (const p of trees) bin(p[0], p[1], p[0], p[1], 'trees', p);
 for (const f of fences) bin(Math.min(f[0], f[2]), Math.min(f[1], f[3]), Math.max(f[0], f[2]), Math.max(f[1], f[3]), 'fences', f);
 for (const p of pois) bin(p.x, p.z, p.x, p.z, 'pois', p);
-for (const p of signposts) bin(p.x, p.z, p.x, p.z, 'signposts', p);
-for (const p of zebras) bin(p.x, p.z, p.x, p.z, 'crossings', p);
+// on bridges and in underpasses there are no signs, no zebra crossings, and nobody on foot
+const decks = new Decks(nav), raisedAt = (p) => Math.abs(decks.find(p.x, p.z, Math.atan2(p.dz, p.dx))) > LEVEL, raisedNode = (n, id) => n.e.some((e) => Math.abs(liftAt(e, e.a === id ? 0 : e.len)) > LEVEL);
+for (const p of signposts) if (!raisedAt(p)) bin(p.x, p.z, p.x, p.z, 'signposts', p);
+for (const p of zebras) if (!raisedAt(p)) bin(p.x, p.z, p.x, p.z, 'crossings', p);
 gNodes.forEach((n, id) => {
-  if (n.deg < 3) return;
+  if (n.deg < 3 || raisedNode(n, id)) return;
   const arms = n.e.filter((e) => e.cls < 6).map((e) => {
     const p = e.a === id ? e.pts : e.pts.slice().reverse();
     const [x, z] = along(p, Math.min(8, e.len));
@@ -779,8 +788,8 @@ gNodes.forEach((n, id) => {
   });
   bin(n.x, n.z, n.x, n.z, 'nodes', { id, x: n.x, z: n.z, arms });
 });
-gNodes.forEach((n) => {
-  if (!n.sig || n.deg > 2) return;
+gNodes.forEach((n, id) => {
+  if (!n.sig || n.deg > 2 || raisedNode(n, id)) return;
   const e = n.e.find((e) => e.cls < 6), [, , dx, dz] = along(gNodes[e.a] === n ? e.pts : e.pts.slice().reverse(), 0.1);
   bin(n.x, n.z, n.x, n.z, 'crossings', { x: n.x, z: n.z, dx, dz, hw: Math.min(...n.e.filter((e) => e.cls < 6).map((e) => e.hw)) });
 });
@@ -796,7 +805,7 @@ const share = (jobs, make, each) => Promise.all(pool.map((w) => new Promise((res
 })));
 
 // the lights first, one junction at a time: they have to know the streets for some way around, and the trees have to know about them
-const byLight = new Map();
+const byLight = new Map(), liftOf = (s) => liftAt(edges[s.e.i], s.dir > 0 ? s.s : s.e.len - s.s); // how high the road is at a stop line
 nav.stops.forEach((s) => byLight.has(s.cl) ? byLight.get(s.cl).push(s) : byLight.set(s.cl, [s]));
 const placed = [], tracks = (trams?.strips || []).map((ring) => ({ rings: [ring], bb: bbOf(ring) })); // no post may stand on the tracks of the tram
 for (const t of tracks) bin(...t.bb, 'clear', t);
@@ -806,8 +815,14 @@ await share([...byLight.values()], (list) => {
     return { id: nav.stops.indexOf(s), pts, s: s.s, m: s.m, zebra: s.zebra, cross: n.deg < 3, cl: s.cl, ph: s.ph, hw: e.hw, one: e.one, cls: e.cls, lanes: s.dir > 0 ? s.e.fwd : s.e.bwd };
   });
   const [x0, z0, x1, z1] = bbOf(stops.flatMap((s) => [along(s.pts, s.s), s.pts.at(-1)])).map((v, i) => v + (i < 2 ? -60 : 60));
-  return { stops, edges: [...new Set([...eHash.query(x0, z0, x1, z1)].map((s) => s.e))], buildings: [...bHash.query(x0, z0, x1, z1), ...tracks.filter(({ bb }) => bb[0] < x1 && bb[2] > x0 && bb[1] < z1 && bb[3] > z0)] };
+  const lifts = list.map(liftOf), raised = lifts.some((up) => Math.abs(up) > LEVEL);
+  const beside = [...new Set([...eHash.query(x0, z0, x1, z1)].map((s) => s.e))];
+  return { stops, raised, edges: raised ? beside.filter((e) => list.some((s, k) => onLevel(e, ...nav.at(s.e, s.s, s.dir).slice(0, 2), lifts[k]))) : beside, buildings: [...bHash.query(x0, z0, x1, z1), ...tracks.filter(({ bb }) => bb[0] < x1 && bb[2] > x0 && bb[1] < z1 && bb[3] > z0)] };
 }, (m) => placed.push(...m.lights));
+for (const l of SOUTH ? placed : []) {
+  const up = liftOf(nav.stops[l.stop]);
+  if (Math.abs(up) > LEVEL) l.up = decks.at(l.x, l.z, up);
+}
 for (const l of placed) bin(...bbOf([l.sight.slice(0, 2), l.sight.slice(2)]), 'lights', l);
 for (const s of nav.stops) {
   // the line itself, across the half of the street that leads to the lights
@@ -898,7 +913,7 @@ const sides = paths.map((P, i) => {
 });
 log('pavement for people', (walkable / wanted * 100).toFixed(1) + '% of street sides');
 const whole = graph(sides);
-const said = SOUTH ? S.sheetOf(whole, base) : whole;
+const said = SOUTH ? { ...S.sheetOf(whole, base), lifts: edges.filter((e) => e.up).map((e) => [e.i, e.up.map((v) => Math.round(v * 100))]) } : whole;
 fs.writeFileSync(path.join(OUT, 'graph.json'), JSON.stringify(said));
 fs.writeFileSync(path.join(OUT, 'stops.json'), JSON.stringify(SOUTH ? S.newStops(calling, was('stops.json'), said) : calling));
 if (SOUTH) log('of the centre, different now:', said.now.edges.length, 'streets,', said.now.nodes.length, 'junctions');

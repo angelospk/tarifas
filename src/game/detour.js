@@ -18,7 +18,7 @@ export class Detour {
     if (shut.turn !== this.turn) (this.turn = shut.turn), this.changed();
     if (!shut.on.length || (this.wait -= dt) > 0) return;
     this.wait = EVERY;
-    const o = shut.on.find((o) => !this.told.has(o.id) && nav.nearest(car.x, car.z, NEAR, (e) => o.edges.has(e)));
+    const o = shut.on.find((o) => !this.told.has(o.id) && nav.under(car, NEAR, (e) => o.edges.has(e)));
     if (o) this.tell(o, 'Περάστε από αλλού.');
   }
   /** A street has closed, or opened again. */

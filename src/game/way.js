@@ -1,5 +1,6 @@
 // The way to a place, worked out from the map and put the way a passenger would put it:
 // at which light, into which street, on which side, and what comes right after. Nothing in here is guessed.
+import { onLevel } from './decks.js';
 import { ROUND } from './shut.js';
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -68,11 +69,11 @@ export class Way {
     return (this.at[n] ??= this.nav.nodes[n].all.flatMap((e) => [...(e.a === n ? [{ e, dir: 1, open: true }] : []), ...(e.b === n ? [{ e, dir: -1, open: !e.one }] : [])]));
   }
   /** The street the cab is really on: near, and running the way the cab points, so that a side street never wins. */
-  here(x, z, h) {
-    const { nav } = this, c = Math.cos(h), s = Math.sin(h);
+  here(x, z, h, deck) {
+    const { nav } = this, c = Math.cos(h), s = Math.sin(h), levels = nav.decks?.near(x, z);
     let hit = null, best = 34;
     for (const { e, k } of nav.hash.query(x - 28, z - 28, x + 28, z + 28)) {
-      if (!e.main || e.cls > 5) continue;
+      if (!e.main || e.cls > 5 || (levels && !onLevel(e, x, z, deck))) continue;
       const a = e.pts[k - 1], b = e.pts[k], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1;
       const t = Math.min(Math.max(((x - a[0]) * dx + (z - a[1]) * dz) / (l * l), 0), 1), px = a[0] + dx * t, pz = a[1] + dz * t, d = Math.hypot(px - x, pz - z);
       const along = (dx * c + dz * s) / l, off = e.one ? 1 - along : 1 - Math.abs(along), score = Math.max(0, d - e.hw) * 1.5 + d * 0.2 + off * 9;
@@ -148,7 +149,7 @@ export class Way {
 
   /** The whole way from a cab to a place: { dist, turns, side, back, on, ahead }. old: the last answer, still good while the cab keeps to it. */
   plan(car, dest, old) {
-    const { nav } = this, { turn } = nav.shut, from = this.here(car.x, car.z, car.h);
+    const { nav } = this, { turn } = nav.shut, from = this.here(car.x, car.z, car.h, car.deck);
     if (!from) return null;
     let legs = null;
     const k = old?.dest === dest ? old.legs.findIndex((l) => l.e === from.e) : -1;

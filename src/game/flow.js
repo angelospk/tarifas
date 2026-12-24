@@ -1,6 +1,7 @@
 // How the traffic of Athens drives. Every car follows a lane, then a curve through the junction, then the next lane.
 // No picture in here: the city server runs one of these for everybody (server/traffic.ts), and a page its own one while it has no city.
 import { central } from '../../tools/geo.mjs';
+import { apart, liftAt, onStreet } from './decks.js';
 import { FROM, lookOf } from './lines.js';
 import { lightState } from './nav.js';
 import { takes } from './check.js';
@@ -671,10 +672,16 @@ export class Flow {
   /** Puts it where it is now. The way leads it by a point a little before its middle, and the back axle rolls after that, as real ones do: it comes round a corner wide in front and narrow behind, and turns no faster than it drives. fresh: it was nowhere until now.
       The longest are the exception, see `stance`: `sweep` has to know beforehand where all of them will be. */
   pose(c, fresh = false) {
-    if (c.len > 7) {
-      [c.x, c.z, c.way] = this.stance(c, 0, c.side);
-      return void (c.h = c.way + Math.atan(c.slope));
-    }
+    if (c.len > 7) ([c.x, c.z, c.way] = this.stance(c, 0, c.side)), (c.h = c.way + Math.atan(c.slope));
+    else this.roll(c, fresh);
+    c.deck = this.nav.decks ? this.deckOf(c) : 0;
+  }
+  /** How high the road under it is, see decks.js. */
+  deckOf({ route, i, x, z, deck = 0 }) {
+    const P = route[i], e = P.e || (P.from.e.up ? P.from.e : P.to.e);
+    return e.up ? this.nav.decks.at(x, z, P.lane ? liftAt(e, onStreet(e, x, z)[1]) : deck) : 0;
+  }
+  roll(c, fresh) {
     const [front, axle] = AXLES[c.kind], back = c.pass === null ? axle : axle / 2; // in the narrow space behind one that stands it turns faster than it could, or its corner would go through
     const lead = front / 2, p = this.along(c, lead, (this.p1 ??= [0, 0, 0, 0])), x = p[0] - p[3] * c.side, z = p[1] + p[2] * c.side;
     c.way = Math.atan2(p[3], p[2]);
@@ -698,7 +705,7 @@ export class Flow {
   /** Distance to something that is not in a lane (the cab, or a car going round it), measured along c's way. */
   blockage(c, o, len, reach, pad) {
     const dx = o.x - c.x, dz = o.z - c.z, hw = o.hw ?? 0.9;
-    if (dx * dx + dz * dz > (reach + len / 2 + 4) ** 2) return null;
+    if (dx * dx + dz * dz > (reach + len / 2 + 4) ** 2 || apart(c, o)) return null;
     const oc = Math.cos(o.h), os = Math.sin(o.h), p = (this.p3 ??= [0, 0, 0, 0]);
     for (let ds = Math.max(1, c.len / 2 - 1.3); ds < reach + c.len / 2 - 2; ds += 1.6) {
       this.along(c, ds, p);
@@ -717,7 +724,7 @@ export class Flow {
   /** Room to go round a cab that has stopped: how far to move over, or null. */
   room(c, at, cab) {
     // what counts is the street the cab stands in, even while c is still on the way there
-    const hit = this.nav.nearest(cab.x, cab.z, 7, (e) => e.main), ahead = hit && c.route.slice(c.i, c.i + 4).find((p) => p.lane && p.e === hit.e);
+    const hit = this.nav.under(cab, 7, (e) => e.main), ahead = hit && c.route.slice(c.i, c.i + 4).find((p) => p.lane && p.e === hit.e);
     const nodes = this.nav.nodes, open = !ahead || hit.s < (nodes[hit.e.a].hw || 0) + 2 || hit.s > hit.e.len - (nodes[hit.e.b].hw || 0) - 2;
     const L = ahead || c.route[c.i], more = c.hw - 0.9, aside = 1.45 + c.hw;
     const off = L.lane ? this.off(L) : 0, h = c.way, cs = Math.cos(h), sn = Math.sin(h);
@@ -726,6 +733,7 @@ export class Flow {
     for (const to of [at - aside, at + aside]) {
       if (off + to < lo - 0.25 + more || off + to > hi + 0.25 - more) continue;
       const clear = this.around(c.x, c.z).every((o) => {
+        if (apart(c, o)) return true;
         if (o === c) return true;
         const dx = o.x - c.x, dz = o.z - c.z, u = dx * cs + dz * sn, w = -dx * sn + dz * cs + c.side - to, oncoming = Math.cos(o.h - c.h) < 0.2, both = c.hw + o.hw, half = (c.len + o.len) / 2 - 4.6;
         return Math.abs(w) > both + (oncoming ? 0.4 : 0.05) || u < (oncoming ? -4 : -8 - o.v * 1.6) - half || u > 24 + half + (oncoming ? Math.max(o.v, 5) * 5 : 0);
@@ -818,6 +826,7 @@ export class Flow {
         if (prior && o.v > 1.5 && od < 45 && od / o.v < eta + 3) return (c.no = 'yield'), false;
       }
       for (const cab of this.cabs) {
+        if (apart(c, cab)) continue;
         const dx = N.x - cab.x, dz = N.z - cab.z, d = Math.hypot(dx, dz), to = dx * Math.cos(cab.h) + dz * Math.sin(cab.h);
         if (cab.v > 2 && d < 40 && to > d * 0.86 && d / cab.v < eta + 2.6 && mine >= 3 && Math.abs(Math.atan2(Math.sin(cab.h - c.h), Math.cos(cab.h - c.h))) > 0.6) return false;
       }
@@ -894,7 +903,7 @@ export class Flow {
       const shift = lanes[k] - lanes[L.k], cs = Math.cos(c.h), sn = Math.sin(c.h);
       if (this.cabs.some((o) => {
         const dx = o.x - c.x, dz = o.z - c.z, u = dx * cs + dz * sn, w = -dx * sn + dz * cs;
-        return Math.abs(w - shift) < 1.2 + c.hw && u > -9 - half - Math.max(0, o.v - c.v) * 2 && u < gap + half + 12;
+        return !apart(c, o) && Math.abs(w - shift) < 1.2 + c.hw && u > -9 - half - Math.max(0, o.v - c.v) * 2 && u < gap + half + 12;
       })) continue;
       this.leave(c, true);
       c.route.length = c.i;
@@ -975,7 +984,7 @@ export class Flow {
       if (o === c || Math.abs(dz * cs - dx * sn + c.side) > c.hw + (o.hw ?? 0.9) + 0.15 || u > half + 0.5) return true;
       return -u - half > (firm ? (o.v > 0.7 ? -0.4 : 3 - c.len) : o.v > 0.7 ? 3 + o.v * 1.8 : -0.4);
     };
-    return this.around(c.x, c.z).every(clear) && this.cabs.every(clear);
+    return this.around(c.x, c.z).every((o) => apart(c, o) || clear(o)) && this.cabs.every((o) => apart(c, o) || clear(o));
   }
   /** A driver honks: whoever stands at the kerb in front of them hears it. */
   honk(o) {
@@ -1222,7 +1231,7 @@ export class Flow {
       if ((c.x - o.x) ** 2 + (c.z - o.z) ** 2 > (reach + half + 12) ** 2) continue;
       let b = this.blockage(c, o, o.halt ? o.len : 4.6, reach + 6, 0.1);
       if (!b && Math.abs(o.v) > 1.5) {
-        Object.assign(soon, { x: o.x + Math.cos(o.h) * o.v * 0.7, z: o.z + Math.sin(o.h) * o.v * 0.7, h: o.h, v: o.v });
+        Object.assign(soon, { x: o.x + Math.cos(o.h) * o.v * 0.7, z: o.z + Math.sin(o.h) * o.v * 0.7, h: o.h, v: o.v, deck: o.deck });
         b = this.blockage(c, soon, 4.6, reach, -0.15);
       }
       if (b && (!mine || b.gap < mine.gap)) (mine = b), (cab = o);

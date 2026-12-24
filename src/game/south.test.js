@@ -41,6 +41,7 @@ test('what joins a network in use is the network that a map of both would give',
   for (const [i, t] of S.now.nodes) g.nodes[i] = t;
   for (const [i, t] of S.now.edges) g.edges[i] = t;
   const both = new Nav().read(g, P()).serve([]);
+  for (const [i, up] of S.lifts) both.edges[i].up = up.map((v) => v / 100);
   atOnce(extend(S.tram, both));
   const a = facts(both), b = facts(joined());
   for (const f of [a, b]) delete f.halts, delete f.places, delete f.churches;

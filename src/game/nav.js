@@ -4,6 +4,7 @@ import { load } from '../files.js';
 import { amend } from './doors.js';
 import { atOnce, inSteps } from '../breathe.js';
 import { Checks } from './check.js';
+import { onLevel } from './decks.js';
 import { ROUND, Shut } from './shut.js';
 import { alone, closed, lay } from './tram.js';
 
@@ -58,7 +59,7 @@ export class Nav {
     yield;
     this.lights();
     yield;
-    this.trams = this.halts = null;
+    this.trams = this.halts = this.decks = null;
     lay(g.tram, this);
     this.places = amend(this, p);
     this.boundary = [];
@@ -204,6 +205,12 @@ export class Nav {
       if (d < bd) (bd = d), (hit = { e, d, s: e.cum[k - 1] + (e.cum[k] - e.cum[k - 1]) * t, x: a[0] + dx * t, z: a[1] + dz * t });
     }
     return hit;
+  }
+
+  /** The nearest street to somebody, and not one that runs over or under theirs. */
+  under(who, R, ok) {
+    const { x, z, deck } = who;
+    return this.nearest(x, z, R, deck || this.decks?.near(x, z) ? (e) => onLevel(e, x, z, deck) && (!ok || ok(e)) : ok);
   }
 
   offRoad(x, z) {

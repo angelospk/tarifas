@@ -179,6 +179,10 @@ export function soak({ ring, islands }, { x0, z0, nx, nz }) {
 const QUAY = 1.4; // metres above the sea: no land is lower, but for the edge of a beach
 // The source has seen the roofs, and round a small harbour it takes the land for ten metres higher than it is. So many metres from the water it is no higher than this:
 const RISE = (d) => 1.8 + d * 0.05 + (d / 45) ** 2, INLAND = 500;
+const segment = (x, z, [ax, az], [bx, bz]) => {
+  const dx = bx - ax, dz = bz - az, t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+  return Math.hypot(ax + dx * t - x, az + dz * t - z);
+};
 /** How far the points of a grid are from the coast, in metres, up to INLAND. */
 function fromCoast({ ring, islands }, { x0, z0, nx, nz }) {
   const out = new Float32Array(nx * nz).fill(INLAND), C = G.CELL;
@@ -194,6 +198,10 @@ function fromCoast({ ring, islands }, { x0, z0, nx, nz }) {
   return out;
 }
 
+/** Land that is higher than its surroundings, which the source has not seen: [line, metres, how far to either side it is flat, and how far until nothing is left of it]. */
+const MOUNDS = [
+  [[[-4780, 3622], [-4925, 3585], [-5110, 3552]], 5.9, 40, 120], // the esplanade of Faliro, which Poseidonos runs under. Without it the road there would be lower than the sea
+];
 /** Which points of a grid the centre says the height of. */
 export function ofCentre({ x0, z0, nx }) {
   const C = G.CENTRE, a = (C.x0 - x0) / G.CELL, b = (C.z0 - z0) / G.CELL;
@@ -205,6 +213,13 @@ export function shore(h, { grid, wet, coast, centre }) {
   const { x0, z0, nx, nz } = grid, C = G.CENTRE, o = [(C.x0 - x0) / G.CELL, (C.z0 - z0) / G.CELL], on = ofCentre(grid);
   const d = fromCoast(coast, grid);
   for (let k = 0; k < h.length; k++) if (h[k] || !wet[k]) h[k] = Math.max(Math.min(h[k], RISE(wet[k] ? 0 : d[k])), QUAY);
+  for (const [line, y, flat, reach] of MOUNDS)
+    for (let k = 0; k < h.length; k++) {
+      const x = x0 + (k % nx) * G.CELL, z = z0 + Math.floor(k / nx) * G.CELL;
+      if (wet[k] || Math.abs(x - line[0][0]) > 600 || Math.abs(z - line[0][1]) > 600) continue;
+      const far = Math.min(...line.slice(1).map((b, i) => segment(x, z, line[i], b))), t = Math.min(1, Math.max(0, (reach - far) / (reach - flat)));
+      h[k] = Math.max(h[k], h[k] + (y - h[k]) * t * t * (3 - 2 * t));
+    }
   const old = (i, j) => centre[(j - o[1]) * C.nx + i - o[0]] / 10, was = h.slice(), REACH = 14; // cells
   for (let j = 0; j < nz; j++)
     for (let i = 0; i < nx; i++) {

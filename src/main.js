@@ -608,7 +608,7 @@ function tick(dt, now) {
   if (now - dialAt > 50) {
     dialAt = now;
     if (playing && Math.abs(car.v) > 1) {
-      const on = nav.nearest(car.x, car.z, 14, (e) => e.main && e.name);
+      const on = nav.under(car, 14, (e) => e.main && e.name);
       if (on) hud.street(nav.names[on.e.name]);
     }
     const h = Math.floor(clock.hour), m = Math.floor((clock.hour % 1) * 60);
@@ -617,7 +617,7 @@ function tick(dt, now) {
   const c = Math.cos(car.h), s = Math.sin(car.h);
   beam.intensity = lights ? 15 * Math.max(U.night.value, 0.1) : 0;
   beam.position.set(car.x + c * 0.4, car.y + 0.85, car.z + s * 0.4);
-  beam.target.position.set(car.x + c * 20, car.y - 0.4 + (city.H(car.x + c * 20, car.z + s * 20) - city.H(car.x, car.z)), car.z + s * 20);
+  beam.target.position.set(car.x + c * 20, car.y - 0.4 + (car.road(car.x + c * 20, car.z + s * 20) - car.road(car.x, car.z)), car.z + s * 20);
   sound.update(car, input.gas, weather.rain, weather.wet);
 
   street.update(dt, playing);

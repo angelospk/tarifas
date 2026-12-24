@@ -3,6 +3,7 @@
 // until they are clear of the kerb, and only cross a street where they really do.
 import * as G from './geo.mjs';
 import { atOnce } from '../src/breathe.js';
+import { liftAt, ROOM } from '../src/game/decks.js';
 import { EVERY, LONG, Rail, Trams } from '../src/game/tram.js';
 
 const P = (p) => [G.toX(p.lon), G.toZ(p.lat)];
@@ -91,7 +92,7 @@ function settle(lines, shared, { near, inB }, last = 0, pins = [[], []], more = 
 }
 
 /** halts: for every line its stops { at, name, latin, end: is it at the 'first' or 'last' end of the line }; bare: for every line where it has no rails of its own, [from, to] in metres. */
-function finish(els, { near, inB, nodes }, lines, rails, halts, signs, moved, bare = []) {
+function finish(els, { near, inB, nodes, raise }, lines, rails, halts, signs, moved, bare = []) {
   const other = (l) => l ^ 1, own = (l, s) => !bare[l]?.some(([a, b]) => s >= a && s <= b);
   // ---- stops, and on which side their platform lies
   const nearest = (R, x, z) => { let m = 1e9, at = 0; for (let s = 0; s <= R.len; s += 1) { const p = R.at(s), q = Math.hypot(p[0] - x, p[1] - z); if (q < m) (m = q), (at = s); } return [at, m]; };
@@ -140,6 +141,7 @@ function finish(els, { near, inB, nodes }, lines, rails, halts, signs, moved, ba
   });
 
   // ---- which lights: every junction whose lanes the track touches, from the first metre to the last. And every street it runs over
+  raise?.(lines); // from here on the streets are as high as they will be
   const gates = [], over = [];
   rails.forEach((R, l) => {
     const seen = new Map(), note = (list, key, s, at = 0) => {
@@ -154,6 +156,7 @@ function finish(els, { near, inB, nodes }, lines, rails, halts, signs, moved, ba
         const A = e.pts[k - 1], B = e.pts[k], dx = B[0] - A[0], dz = B[1] - A[1], l2 = dx * dx + dz * dz || 1, u = Math.min(1, Math.max(0, ((x - A[0]) * dx + (z - A[1]) * dz) / l2)), m = Math.hypot(A[0] + dx * u - x, A[1] + dz * u - z);
         if (m > e.hw + 1.2 || (Math.abs((dx * tx + dz * tz) / Math.sqrt(l2)) > 0.85 && m > e.hw * 0.6)) continue;
         const at = e.cum[k - 1] + Math.sqrt(l2) * u;
+        if (Math.abs(liftAt(e, at)) > ROOM) continue; // the street runs over the tracks on a bridge, or under them
         note(over, e.i, s, at);
         for (const [n, far] of [[e.a, at], [e.b, e.len - at]]) if (nodes[n].cl && far < 34) note(gates, nodes[n].cl, s);
       }

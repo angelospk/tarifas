@@ -458,7 +458,7 @@ export class Fares {
   }
   /** A shift begins: the map says where the cab stands. */
   whereabouts() {
-    const { car, map, nav } = this.g, [k, d] = this.closest(car.x, car.z), at = nav.nearest(car.x, car.z, 40, (e) => e.main && e.name), st = at && nav.names[at.e.name][0];
+    const { car, map, nav } = this.g, [k, d] = this.closest(car.x, car.z), at = nav.under(car, 40, (e) => e.main && e.name), st = at && nav.names[at.e.name][0];
     const known = d < 900 || !st;
     map.begin({ x: car.x, z: car.z, h: car.h }, ['Είστε', known ? `${d < 150 ? '' : 'κοντά '}${k[0]}` : `στην οδό ${bare(st)}`, known && st ? `στην οδό ${bare(st)}` : '']);
   }
@@ -664,7 +664,7 @@ export class Fares {
     const { car, nav, traffic, street } = this.g, c = Math.cos(car.h), s = Math.sin(car.h);
     if (street?.police?.holds) return true;
     if ([...traffic.cars, ...traffic.cabs].some((o) => { const x = o.x - car.x, z = o.z - car.z, u = x * c + z * s; return u > 2 && u < 10 + (o.len || 4.4) / 2 && Math.abs(z * c - x * s) < 2.4; })) return true;
-    const h = this.ways.here(car.x, car.z, car.h);
+    const h = this.ways.here(car.x, car.z, car.h, car.deck);
     if (!h) return false;
     const [, , dx, dz] = nav.at(h.e, h.s, 1), dir = dx * c + dz * s >= 0 ? 1 : -1, left = dir > 0 ? h.e.len - h.s : h.s;
     return left < 45 && nav.signal(h.e, dir, traffic.time) > 0;

@@ -3,8 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parentPort, workerData } from 'node:worker_threads';
 import ClipperLib from 'clipper-lib';
-import earcut from 'earcut';
 import * as G from './geo.mjs';
+import { CLOSED, ctDifference, ctIntersection, ctUnion, offset, op, OPEN, orient, ribbons, SC, slice, toC, tree, triangles } from './clip.mjs';
+import { decksOf, onGround } from './decks.mjs';
 import { MULBERRY, OASA, OLEANDER, ORANGE, PALM, PLANE } from './streets.mjs';
 import { posts } from './posts.mjs';
 import { graves } from './cemetery.mjs';
@@ -13,86 +14,7 @@ import { fitted, place } from './rail.mjs';
 import { keepsClear, stand } from './stops.mjs';
 import { ZEBRA } from '../src/game/nav.js';
 
-const SC = 100; // clipper works in whole centimetres
 const Q = 50; // stored units per metre
-const { ptSubject, ptClip } = ClipperLib.PolyType;
-const { ctUnion, ctDifference, ctIntersection } = ClipperLib.ClipType;
-const NZ = ClipperLib.PolyFillType.pftNonZero;
-const RND = ClipperLib.JoinType.jtRound;
-const toC = (pts, ox, oz) => pts.map((p) => ({ X: Math.round((p[0] - ox) * SC), Y: Math.round((p[1] - oz) * SC) }));
-
-function op(type, subj, clip) {
-  const c = new ClipperLib.Clipper();
-  if (subj.length) c.AddPaths(subj, ptSubject, true);
-  if (clip?.length) c.AddPaths(clip, ptClip, true);
-  const out = new ClipperLib.Paths();
-  c.Execute(type, out, NZ, NZ);
-  return out;
-}
-function tree(type, subj, clip) {
-  const c = new ClipperLib.Clipper();
-  if (subj.length) c.AddPaths(subj, ptSubject, true);
-  if (clip?.length) c.AddPaths(clip, ptClip, true);
-  const out = new ClipperLib.PolyTree();
-  c.Execute(type, out, NZ, NZ);
-  return ClipperLib.JS.PolyTreeToExPolygons(out);
-}
-function offset(paths, d, end) {
-  const co = new ClipperLib.ClipperOffset(2, 12);
-  co.AddPaths(paths, RND, end);
-  const out = new ClipperLib.Paths();
-  co.Execute(out, d * SC);
-  return out;
-}
-const OPEN = ClipperLib.EndType.etOpenRound;
-const CLOSED = ClipperLib.EndType.etClosedPolygon;
-function ribbons(list) {
-  const groups = new Map();
-  for (const [pts, hw] of list) {
-    const k = Math.round(hw * 10);
-    if (!groups.has(k)) groups.set(k, []);
-    groups.get(k).push(pts);
-  }
-  let all = [];
-  for (const [k, paths] of groups) all = all.concat(offset(paths, k / 10, OPEN));
-  return all.length ? op(ctUnion, all) : [];
-}
-const orient = (ring) => (G.ringArea(ring.map((p) => [p.X, p.Y])) > 0 ? ring : ring.slice().reverse());
-
-// Splits a convex polygon by the lines f(p) = k * step.
-function slice(polys, f, step) {
-  const out = [];
-  for (const poly of polys) {
-    let lo = Infinity, hi = -Infinity;
-    const v = poly.map(f);
-    for (const a of v) (lo = Math.min(lo, a)), (hi = Math.max(hi, a));
-    let k = Math.floor(lo / step + 1e-7) + 1;
-    let rest = poly, rv = v;
-    for (; k * step < hi - 1e-6 * step; k++) {
-      const c = k * step;
-      const below = [], above = [], av = [];
-      for (let i = 0; i < rest.length; i++) {
-        const j = (i + 1) % rest.length;
-        const p = rest[i], a = rv[i], q = rest[j], b = rv[j];
-        if (a <= c) below.push(p);
-        if (a >= c) above.push(p), av.push(a);
-        if ((a < c && b > c) || (a > c && b < c)) {
-          const t = (c - a) / (b - a);
-          const m = [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
-          below.push(m);
-          above.push(m);
-          av.push(c);
-        }
-      }
-      if (below.length > 2) out.push(below);
-      rest = above;
-      rv = av;
-      if (rest.length < 3) break;
-    }
-    if (rest.length > 2) out.push(rest);
-  }
-  return out;
-}
 const gridSlice = (polys) =>
   slice(slice(slice(polys, (p) => p[0], G.CELL), (p) => p[1], G.CELL), (p) => p[0] + p[1], G.CELL);
 
@@ -111,17 +33,8 @@ function triangulate(exPolys) {
     return i;
   };
   for (const ex of exPolys) {
-    const flat = [], holes = [];
-    const push = (r) => r.forEach((p) => flat.push(p.X / SC, p.Y / SC));
-    push(ex.outer);
-    for (const h of ex.holes) {
-      holes.push(flat.length / 2);
-      push(h);
-    }
-    const t = earcut(flat, holes);
-    const tris = [];
-    for (let i = 0; i < t.length; i += 3) tris.push([0, 1, 2].map((k) => [flat[t[i + k] * 2], flat[t[i + k] * 2 + 1]]));
-    for (const poly of gridSlice(tris)) {
+    const metres = (r) => r.map((p) => [p.X / SC, p.Y / SC]);
+    for (const poly of gridSlice(triangles(metres(ex.outer), ex.holes.map(metres)))) {
       const ids = poly.map(vert);
       for (let i = 2; i < ids.length; i++) {
         let [a, b, c] = [ids[0], ids[i - 1], ids[i]];
@@ -216,11 +129,16 @@ function build(c) {
   const rel = (v, o) => Math.round((v - o) * Q);
   const q3 = (a) => Math.round(Math.atan2(Math.sin(a), Math.cos(a)) * 1000);
   const square = [[{ X: 0, Y: 0 }, { X: S * SC, Y: 0 }, { X: S * SC, Y: S * SC }, { X: 0, Y: S * SC }]];
-  const rect = c.holes.length ? op(ctDifference, square, c.holes.map((r) => orient(toC(r, ox, oz)))) : square; // the stairs of the metro go down through the ground
+  // the stairs of the metro go down through the ground, and so do roads that pass under others. Ramps stand on it
+  const decks = decksOf(c, ox, oz, H), holes = c.holes.map((r) => orient(toC(r, ox, oz))).concat(decks?.holes || []), rect = holes.length ? op(ctDifference, square, holes) : square;
+  const streets = decks ? onGround(c.edges) : c.edges, ground = streets.filter((e) => !e.high);
+  if (decks) c.clear.push(...decks.clear);
+  const raised = c.lights.filter((l) => l.up); // these are out of the way of whatever stands on the ground
+  if (raised.length) c.lights = c.lights.filter((l) => !l.up);
 
   let inB = houses(c.buildings.concat(c.clear)); // nothing is put where the metro's entrances are, as if they were houses too
   const rh = new G.Hash(20);
-  for (const e of c.edges)
+  for (const e of streets)
     for (let k = 1; k < e.pts.length; k++) {
       const a = e.pts[k - 1], b = e.pts[k];
       rh.insert(Math.min(a[0], b[0]) - 14, Math.min(a[1], b[1]) - 14, Math.max(a[0], b[0]) + 14, Math.max(a[1], b[1]) + 14, { e, a, b });
@@ -228,12 +146,12 @@ function build(c) {
   // Distance from a point to the nearest kerb of any (other) road; negative = on asphalt.
   const kerbDist = (x, z, except) => {
     let d = 14;
-    for (const s of rh.query(x, z, x, z)) if (s.e !== except) d = Math.min(d, segDist(x, z, s.a, s.b) - s.e.hw);
+    for (const s of rh.query(x, z, x, z)) if (s.e !== except && !s.e.high) d = Math.min(d, segDist(x, z, s.a, s.b) - s.e.hw);
     return d;
   };
 
   // ---- surfaces: an exact partition of the chunk, so nothing overlaps or flickers
-  const { lines, asphalt, islands, roadDist } = paved(c.edges, ox, oz);
+  const { lines, asphalt, islands, roadDist } = paved(ground, ox, oz);
   let walks = ribbons(lines.map(([p, e]) => [p, e.hw + e.walk]));
   if (islands.length) walks = op(ctUnion, walks.concat(islands));
   const pedW = { pedestrian: 3.6, footway: 1.1, path: 0.8, steps: 1.3, cycleway: 1.2, track: 1.4 };
@@ -292,6 +210,7 @@ function build(c) {
       kerb.push(...P(ts[i - 1]), ...P(ts[i]));
     }
   };
+  const atHole = (x, z) => decks.holes.some((r) => r.some((p, k) => { const o = r[(k + 1) % r.length]; return segDist(x, z, [p.X / SC, p.Y / SC], [o.X / SC, o.Y / SC]) < 0.03; }));
   const outline = (ex) => {
     for (const { outer, holes } of ex)
       for (const r of [outer, ...holes])
@@ -299,6 +218,7 @@ function build(c) {
           const p = r[i], q = r[(i + 1) % r.length];
           if (edgeOf(p, q)) continue;
           const a = [p.X / SC, p.Y / SC], b = [q.X / SC, q.Y / SC];
+          if (decks && atHole((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)) continue; // the road goes on there, or it has a wall
           cut(a, b);
         }
   };
@@ -313,9 +233,9 @@ function build(c) {
 
   // ---- where people can walk: every few metres on both sides of a street, how far out from the kerb there is pavement
   const paths = [];
-  for (const e of c.edges) {
+  for (const e of ground) {
     if (e.cls >= 6) continue;
-    for (let k = 0, d = G.STRIDE / 2; d < e.len; k++, d += G.STRIDE) {
+    for (let k = Math.max(0, Math.ceil((e.from || 0) / G.STRIDE - 0.5)), d = (k + 0.5) * G.STRIDE - (e.from || 0); d < e.len; k++, d += G.STRIDE) {
       const [x, z, dx, dz] = along(e.pts, d);
       if (!mine(x, z)) continue;
       for (const s of [1, -1]) {
@@ -338,7 +258,7 @@ function build(c) {
   }
 
   // ---- markings, parked cars, street trees, lamps
-  const mark = [], cars = [], trees = [], lamps = [], lampAt = new G.Hash(8);
+  const mark = [], markHigh = [], cars = [], trees = [], lamps = [], lampAt = new G.Hash(8);
   const lampNear = (x, z, r = 4.5) => [...lampAt.query(x - r, z - r, x + r, z + r)].find((l) => Math.hypot(l[0] - x, l[1] - z) < r);
   /** Where along a street its lamps stand. Under trolley wires the rows of both carriageways of an avenue are in line, so that one post between them serves both. */
   const lampRows = (e) => {
@@ -350,15 +270,19 @@ function build(c) {
     }
     return out;
   };
-  const line = (x0, z0, x1, z1, w, type) => {
-    if (mine((x0 + x1) / 2, (z0 + z1) / 2)) mark.push(rel(x0, ox), rel(z0, oz), rel(x1, ox), rel(z1, oz), Math.round(w * 100), type);
+  /** up: how high the road is there, if it is not on the ground. */
+  const line = (x0, z0, x1, z1, w, type, up) => {
+    if (!mine((x0 + x1) / 2, (z0 + z1) / 2)) return;
+    (up ? markHigh : mark).push(rel(x0, ox), rel(z0, oz), rel(x1, ox), rel(z1, oz), Math.round(w * 100), type);
+    if (up) markHigh.push(Math.round(up(x0, z0) * 100), Math.round(up(x1, z1) * 100));
   };
+  const upOn = (e) => e.high && ((x, z) => decks.up(e.whole, x, z));
   const onZebra = (x, z, r) => c.crossings.some((q) => Math.abs((x - q.x) * q.dx + (z - q.z) * q.dz) < r && Math.abs((x - q.x) * q.dz - (z - q.z) * q.dx) < q.hw + 0.5);
   const runLine = (e, off, from, to, dash, gap, w, type) => {
     for (let d = from; d < to - 0.4; d += dash + gap) {
       const a = along(e.pts, d), b = along(e.pts, Math.min(d + dash, to));
       if (onZebra((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 1.7 + dash / 2)) continue;
-      line(a[0] - a[3] * off, a[1] + a[2] * off, b[0] - b[3] * off, b[1] + b[2] * off, w, type);
+      line(a[0] - a[3] * off, a[1] + a[2] * off, b[0] - b[3] * off, b[1] + b[2] * off, w, type, upOn(e));
     }
   };
   const planted = new G.Hash(8), atStop = keepsClear(c.halts);
@@ -377,7 +301,7 @@ function build(c) {
     return true;
   };
   // street lamps first, so that the trees can keep clear of them
-  for (const e of c.edges) {
+  for (const e of ground) {
     if (e.walk < 1.4 || e.cls > 4) continue;
     for (const [d, k] of lampRows(e)) for (const s of e.wire ? [1, -1] : [k % 2 ? 1 : -1]) { // trolley wires hang between pairs of posts
       const [x, z, dx, dz] = along(e.pts, d);
@@ -419,13 +343,13 @@ function build(c) {
     if (mine(x, z)) traffic.push(p);
     if (s.w > 2) { const w = [x - u * 9 + v * out * 2, z - v * 9 - u * out * 2, x, z]; views.insert(Math.min(w[0], x) - 1.5, Math.min(w[1], z) - 1.5, Math.max(w[0], x) + 1.5, Math.max(w[1], z) + 1.5, w); }
   }
-  for (const e of c.edges) {
+  for (const e of streets) {
     if (e.cls >= 6) continue;
     const wide = e.hw * 2;
     let parkR = 0, parkL = 0;
     if (e.cls === 4) (parkR = wide >= 6.2 ? 1 : 0), (parkL = wide >= 8.2 ? 1 : 0);
     else if (e.cls === 3 && !e.lanes) (parkR = wide >= 7.6 ? 1 : 0), (parkL = 0);
-    const zebraA = e.sa && e.len > ZEBRA, zebraB = e.sb && e.len > ZEBRA;
+    const walked = !e.high && e.len > ZEBRA, zebraA = e.sa && walked, zebraB = e.sb && walked; // nobody is on foot on a bridge
     const from = e.ta + (zebraA ? 4.6 : 0), to = e.len - e.tb - (zebraB ? 4.6 : 0);
     if (e.cls <= 3 && to - from > 6) {
       const free = wide - (parkR + parkL) * 2;
@@ -446,7 +370,7 @@ function build(c) {
         runLine(e, s * side, from, to, 3, 1.5, 0.22, 1);
         for (let d = from + 14; d < to - 8; d += 95) {
           const [x, z, dx, dz] = along(e.pts, d);
-          for (const [a, b, u, v] of OASA) line(x - dz * s * mid + s * (dx * b - dz * a), z + dx * s * mid + s * (dz * b + dx * a), x - dz * s * mid + s * (dx * v - dz * u), z + dx * s * mid + s * (dz * v + dx * u), 0.13, 1);
+          for (const [a, b, u, v] of OASA) line(x - dz * s * mid + s * (dx * b - dz * a), z + dx * s * mid + s * (dz * b + dx * a), x - dz * s * mid + s * (dx * v - dz * u), z + dx * s * mid + s * (dz * v + dx * u), 0.13, 1, upOn(e));
         }
       }
     }
@@ -455,8 +379,9 @@ function build(c) {
       const dir = node === e.ta ? 1 : -1;
       const [x, z, dx, dz] = along(e.pts, node + dir * 1.6);
       for (let l = -e.hw + 0.5; l <= e.hw - 0.4; l += 1)
-        line(x - dz * l - dx * 1.4, z + dx * l - dz * 1.4, x - dz * l + dx * 1.4, z + dx * l + dz * 1.4, 0.5, 0);
+        line(x - dz * l - dx * 1.4, z + dx * l - dz * 1.4, x - dz * l + dx * 1.4, z + dx * l + dz * 1.4, 0.5, 0, upOn(e));
     }
+    if (e.high) continue; // nobody parks there, and nothing grows
     // parked cars
     for (const [on, s] of [[parkR, 1], [parkL, -1]]) {
       if (!on) continue;
@@ -504,7 +429,7 @@ function build(c) {
   for (let k = cars.length - 4; k >= 0; k -= 4) if (c.halts.some((s) => Math.hypot(s.x - ox - cars[k] / Q, s.z - oz - cars[k + 1] / Q) < 9)) cars.splice(k, 4);
   for (const { x, z, dx, dz, hw } of c.crossings)
     for (let l = -hw + 0.5; l <= hw - 0.4; l += 1) line(x - dz * l - dx * 1.5, z + dx * l - dz * 1.5, x - dz * l + dx * 1.5, z + dx * l + dz * 1.5, 0.5, 0);
-  for (const l of c.stopLines) line(...l, 0.4, 0);
+  for (const l of c.stopLines) line(...l, 0.4, 0, decks?.across(l));
   const open = c.parks.filter((p) => p.kind === 3 || p.kind === 4), bare = (x, z) => open.some((p) => G.pointInRing(x, z, p.ring)); // water, playing fields
   for (const [x, z, kind] of c.trees)
     if (mine(x, z) && !inB(x, z) && roadDist(x, z) > 0.3 && !bare(x, z) && plant(x, z, 2.2)) trees.push(rel(x, ox), rel(z, oz), kind, 80 + Math.round(50 * G.rnd(Math.round(x), Math.round(z), 5)));
@@ -556,10 +481,12 @@ function build(c) {
       }
 
   // ---- junctions: signals and street name signs
-  const signals = [], signs = [];
+  const signals = [], signalUp = [], signs = [];
   // what it shows, whether it hangs on a post that is there already, and how long its arm is in quarters of a metre
   let astray = 0;
-  for (const l of c.lights) if (mine(l.x, l.z)) (astray += roadDist(l.x, l.z) < 0.1 || inB(l.x, l.z) ? 1 : 0), signals.push(rel(l.x, ox), rel(l.z, oz), q3(l.a), l.cl, l.ph + (l.bare ? 4 : 0) + l.arm * 4 * 8);
+  const signal = (l) => signals.push(rel(l.x, ox), rel(l.z, oz), q3(l.a), l.cl, l.ph + (l.bare ? 4 : 0) + l.arm * 4 * 8);
+  for (const l of c.lights) if (mine(l.x, l.z)) (astray += roadDist(l.x, l.z) < 0.1 || inB(l.x, l.z) ? 1 : 0), signal(l);
+  for (const l of raised) if (mine(l.x, l.z)) signal(l), signalUp.push(Math.round(l.up * 100));
   for (const n of c.nodes) {
     if (!mine(n.x, n.z)) continue;
     const arms = n.arms.slice().sort((a, b) => a.ang - b.ang);
@@ -650,7 +577,7 @@ function build(c) {
       const x = w.p[0] + w.dx * t, z = w.p[1] + w.dz * t;
       let best = null;
       for (const { e, a, b } of rh.query(x, z, x, z)) {
-        if (e.cls > 5 || e.walk >= 1.4) continue;
+        if (e.cls > 5 || e.walk >= 1.4 || e.high) continue;
         const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1, u = ((x - a[0]) * dx + (z - a[1]) * dz) / l, side = ((z - a[1]) * dx - (x - a[0]) * dz) / l;
         // it must look across this street, from close by
         if (u < 0 || u > l || Math.abs(side) > e.hw + 3.2 || (w.nx * -dz + w.nz * dx) * side > -0.8 * l * Math.abs(side)) continue;
@@ -711,7 +638,7 @@ function build(c) {
   const spot = (x, z, r) => taken.insert(x - r, z - r, x + r, z + r, [x, z, r]);
   for (let k = 0; k < trees.length; k += 4) spot(ox + trees[k] / Q, oz + trees[k + 1] / Q, 0.45);
   for (let k = 0; k < lamps.length; k += 4) spot(ox + lamps[k] / Q, oz + lamps[k + 1] / Q, 0.3);
-  for (let k = 0; k < signals.length; k += 5) spot(ox + signals[k] / Q, oz + signals[k + 1] / Q, 0.5);
+  for (let k = 0; k < signals.length - signalUp.length * 5; k += 5) spot(ox + signals[k] / Q, oz + signals[k + 1] / Q, 0.5);
   for (const p of traffic) spot(p.x, p.z, 0.3);
   for (const k of kiosks) spot(ox + k[0] / Q, oz + k[1] / Q, 2.6);
   const put = (x, z, a, type, r, kerb = r) => {
@@ -723,7 +650,7 @@ function build(c) {
     spot(x, z, r);
     return true;
   };
-  for (const e of c.edges) {
+  for (const e of ground) {
     if (e.cls >= 6 || e.walk < 1.1) continue;
     const parked = e.cls === 4 && e.hw * 2 >= 6.2;
     for (const s of [-1, 1])
@@ -762,7 +689,7 @@ function build(c) {
       }
   }
   // trolleybus wires, where the trolleys really run, hung between lamp posts or from the walls
-  for (const e of c.edges) {
+  for (const e of ground) {
     if (!e.wire) continue;
     const rows = e.one ? [e.hw * 0.3 - 0.25, e.hw * 0.3 + 0.25] : [e.hw * 0.45 - 0.25, e.hw * 0.45 + 0.25, -e.hw * 0.45 - 0.25, -e.hw * 0.45 + 0.25];
     const n = Math.max(1, Math.round(e.len / 13));
@@ -799,10 +726,15 @@ function build(c) {
   sections.fences = Int16Array.from(fences);
   sections.wires = Int16Array.from(wires);
   sections.mark = Int16Array.from(mark);
+  if (decks) {
+    sections.markHigh = Int16Array.from(markHigh);
+    sections.deckP = Int16Array.from(decks.pos), sections.deckI = decks.pos.length / 4 > 65535 ? Uint32Array.from(decks.idx) : Uint16Array.from(decks.idx), sections.rails = Int16Array.from(decks.rails);
+  }
   sections.cars = Int16Array.from(cars);
   sections.trees = Int16Array.from(trees);
   sections.lamps = Int16Array.from(lamps);
   sections.signals = Int16Array.from(signals);
+  if (signalUp.length) sections.signalUp = Int16Array.from(signalUp); // of the last ones, in cm
   sections.bld = Int16Array.from(bld);
 
   // ---- write
@@ -825,7 +757,7 @@ function build(c) {
   const file = Buffer.concat([len, json, ...parts]);
   fs.writeFileSync(path.join(workerData.out, `${c.i}_${c.j}.bin`), file);
   return [{
-    MB: file.length / 1e6, buildings: nb, surfaceTris: tris, kerbs: sections.kerb.length / 4, ...(sections.quay && { quays: sections.quay.length / 4 }), marks: mark.length / 6, cars: cars.length / 4,
+    MB: file.length / 1e6, buildings: nb, surfaceTris: tris, kerbs: sections.kerb.length / 4, ...(sections.quay && { quays: sections.quay.length / 4 }), ...(decks && { deckTris: decks.idx.length / 3, rails: decks.rails.length / 6 }), marks: mark.length / 6, cars: cars.length / 4,
     trees: trees.length / 4, lamps: lamps.length / 4, signals: signals.length / 5, astray, signs: signs.length, traffic: traffic.length, shops: shops.length, kiosks: kiosks.length, stuff: stuff.length / 4, tombs: tombs.length / 4, wires: wires.length / 6,
   }, paths];
 }
@@ -834,7 +766,7 @@ parentPort.on('message', (c) => {
   if (c.stops) {
     // the lights of one junction. Measured from the corner of a chunk, or the kerbs would come out a hair different from the ones that are drawn
     const [x, z] = [G.X0, G.Z0].map((o, i) => o + Math.floor((c.stops[0].pts[0][i] - o) / G.CHUNK) * G.CHUNK);
-    return parentPort.postMessage({ lights: posts(c.stops, { ...paved(c.edges, x, z), inB: houses(c.buildings), H }) });
+    return parentPort.postMessage({ lights: posts(c.stops, { ...paved(c.edges, x, z), inB: houses(c.buildings), H, raised: c.raised }) });
   }
   if (c.station) {
     const [x, z] = [G.X0, G.Z0].map((o, i) => o + Math.floor(((i ? c.station.z : c.station.x) - o) / G.CHUNK) * G.CHUNK);

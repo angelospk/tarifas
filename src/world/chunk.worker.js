@@ -155,8 +155,23 @@ function surfaces(c, ox, oz) {
   return { pos, nrm, lay, turn, idx };
 }
 
+/** The bridges and underpasses of tools/decks.mjs: roads that are not on the ground, with their walls. And what a car runs into there: from, to, and between which heights. */
+function decks(c, ox, oz) {
+  const P = c.s.deckP, I = c.s.deckI, R = c.s.rails || NONE;
+  if (!P) return null;
+  const n = P.length / 4, pos = new Float32Array(n * 3), sum = new Float32Array(n * 3), nrm = new Int8Array(n * 4), lay = new Uint8Array(n), col = new Float32Array(R.length);
+  for (let v = 0; v < n; v++) (pos[v * 3] = P[v * 4] * Q), (pos[v * 3 + 1] = P[v * 4 + 2] * Q), (pos[v * 3 + 2] = P[v * 4 + 1] * Q), (lay[v] = P[v * 4 + 3]);
+  for (let k = 0; k < I.length; k += 3) {
+    const [a, b, d] = [I[k] * 3, I[k + 1] * 3, I[k + 2] * 3], ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2], vx = pos[d] - pos[a], vy = pos[d + 1] - pos[a + 1], vz = pos[d + 2] - pos[a + 2];
+    for (const v of [a, b, d]) (sum[v] += uy * vz - uz * vy), (sum[v + 1] += uz * vx - ux * vz), (sum[v + 2] += ux * vy - uy * vx);
+  }
+  for (let v = 0; v < n; v++) { const l = Math.hypot(sum[v * 3], sum[v * 3 + 1], sum[v * 3 + 2]) || 1; for (let k = 0; k < 3; k++) nrm[v * 4 + k] = (sum[v * 3 + k] / l) * 127; }
+  for (let k = 0; k < R.length; k++) col[k] = R[k] * Q + (k % 6 > 3 ? 0 : k % 2 ? oz : ox);
+  return { pos, nrm, lay, turn: new Uint8Array(n), idx: Uint32Array.from(I), col };
+}
 function markings(c, ox, oz) {
-  const M = c.s.mark || NONE;
+  const L = c.s.mark || NONE, U = c.s.markHigh || NONE, low = L.length / 6;
+  const M = U.length ? Int16Array.from([...L, ...U.filter((_, k) => k % 8 < 6)]) : L, up = (k, i) => (k < low ? 0 : U[(k - low) * 8 + (i % 3 ? 7 : 6)] / 100); // those on a bridge say how high it is at either end
   const n = M.length / 6;
   const pos = new Float32Array(n * 12), typ = new Uint8Array(n * 4), idx = new Uint32Array(n * 6);
   for (let k = 0; k < n; k++) {
@@ -167,7 +182,7 @@ function markings(c, ox, oz) {
     [[ax - nx, az - nz], [bx - nx, bz - nz], [bx + nx, bz + nz], [ax + nx, az + nz]].forEach(([x, z], i) => {
       const v = k * 4 + i;
       pos[v * 3] = x;
-      pos[v * 3 + 1] = H(ox + x, oz + z) + 0.018;
+      pos[v * 3 + 1] = H(ox + x, oz + z) + 0.018 + up(k, i);
       pos[v * 3 + 2] = z;
       typ[v] = M[o + 5];
     });
@@ -554,7 +569,7 @@ function base(c, i, j) {
     list.forEach((k, n) => { const x = B[k] * Q, z = B[k + 1] * Q; matrix(m, n * 16, x, H(ox + x, oz + z) + KERB, z, B[k + 2] / 1000, (B[k + 3] % 1000) / 100); });
     return m;
   });
-  return { surf: surfaces(c, ox, oz), tombs, marks: markings(c, ox, oz), bld: buildings(c, ox, oz), trees, solid: Float32Array.from(solid), rast: NEW ? raster(c, ox, oz) : null };
+  return { surf: surfaces(c, ox, oz), decks: decks(c, ox, oz), tombs, marks: markings(c, ox, oz), bld: buildings(c, ox, oz), trees, solid: Float32Array.from(solid), rast: NEW ? raster(c, ox, oz) : null };
 }
 
 // ------------------------------------------------------------------ detail (only near the player)
@@ -1303,11 +1318,11 @@ function detail(c, i, j) {
     matrix(brackets, n * 16, x, H(ox + x, oz + z) + KERB - less, z, a, 1);
     glows.push(px, H(ox + px, oz + pz), pz, 6.2, 6.6, 3.3, 1.15);
   });
-  const G = c.s.signals || NONE;
+  const G = c.s.signals || NONE, U = c.s.signalUp || NONE, low = G.length / 5 - U.length;
   const signals = [];
   for (let k = 0; k < G.length; k += 5) {
     const x = G[k] * Q, z = G[k + 1] * Q;
-    signals.push([x, H(ox + x, oz + z) + KERB, z, G[k + 2] / 1000, G[k + 3], G[k + 4] & 3, G[k + 4] & 4, (G[k + 4] >> 3) / 4]); // see tools/chunk-worker.mjs
+    signals.push([x, H(ox + x, oz + z) + (k / 5 < low ? KERB : U[k / 5 - low] / 100), z, G[k + 2] / 1000, G[k + 3], G[k + 4] & 3, G[k + 4] & 4, (G[k + 4] >> 3) / 4]); // see tools/chunk-worker.mjs
   }
   const litter = NEW ? streetLitter(c, ox, oz, P, solid.map((v, k) => v - (k % 3 === 0 ? ox : k % 3 === 1 ? oz : 0)), shops) : null;
   return {
