@@ -181,7 +181,7 @@ export class City {
   async addTerrain(cover, grid, { x0, z0, nx, nz }) {
     const n = nx * nz, south = grid !== this.grid;
     const pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
-    const pal = { 0: 0x8d8678, 1: 0x6d7348, 2: 0x59643a, 3: 0x6f7a55, 4: 0x3d5a63, 5: 0x948b7a, 6: 0x737a55, [OPEN_SEA]: 0xa79c86 };
+    const pal = { 0: 0x8d8678, 1: 0x6d7348, 2: 0x59643a, 3: 0x6f7a55, 4: 0x3d5a63, 5: 0x948b7a, 6: 0x737a55, 8: 0x8c7f66, 9: 0x7a7a52, [OPEN_SEA]: 0xa79c86 };
     const c = new THREE.Color();
     for (let j = 0, k = 0; j < nz; j++, await breathe())
       for (let i = 0; i < nx; i++, k++) {

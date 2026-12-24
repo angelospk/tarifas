@@ -30,6 +30,7 @@ import { atOnce } from '../src/breathe.js';
 import { Nav, ZEBRA } from '../src/game/nav.js';
 import { beside, number, places, stops } from './stops.mjs';
 import * as S from './south.mjs';
+import { segments, wild, within } from './wild.mjs';
 
 const SOUTH = process.argv.includes('--south'), RAW = path.resolve('data/raw'), RAWS = SOUTH ? [RAW, path.join(RAW, 'south')] : [RAW];
 const OUT = path.resolve(process.env.MAP_OUT || (SOUTH ? 'public/south' : 'public/map'));
@@ -647,7 +648,22 @@ for (const e of els.values()) {
   pois.push({ x: p[0], z: p[1], name: t.name.slice(0, 26), kind });
 }
 pois.push(...kiosks);
-log('parks', parks.length, 'trees', trees.length, 'pois', pois.length);
+// where the map says nothing and nothing stands: only in the south, the centre has no such places. It reaches a little under the pavements, which are cut out of it later
+let fields = [];
+if (SOUTH) {
+  const ways = peds.filter((p) => !p.area), squares = peds.filter((p) => p.area);
+  const lines = [
+    ...edges.flatMap((e) => segments(e.pts, e.hw + e.walk - 2)),
+    ...ways.flatMap((p) => segments(p.pts, 1)),
+    ...[coast.ring, ...coast.islands].flatMap((r) => segments(r, 16)),
+    ...trams.strips.flatMap((r) => segments(r, 7)),
+  ];
+  fields = wild({ x0: GX, z0: GZ, wide: (HNX - 1) * G.CELL, deep: (HNZ - 1) * G.CELL }, {
+    lines, boxes: buildings.map((b) => b.bb), rings: [...parks.map((p) => p.ring), ...squares.map((p) => p.pts), ...coast.beaches],
+    wet: (x, z) => wet[Math.round((z - GZ) / G.CELL) * HNX + Math.round((x - GX) / G.CELL)],
+  });
+}
+log('parks', parks.length, 'trees', trees.length, 'pois', pois.length, 'fields', fields.length);
 
 // the streets as they are written below, in decimetres: that alone can take one over into the next cell
 log('streets that were too steep:', gentle(heights, streetsOf(graph()), { sheet: GRID, still: SOUTH ? S.ofCentre(GRID) : undefined }), 'points of the ground moved');
@@ -715,6 +731,9 @@ fs.writeFileSync(path.join(OUT, 'places.json'), JSON.stringify({ addresses, land
     for (let j = j0; j <= j1; j++)
       for (let i = i0; i <= i1; i++) if (G.pointInRing(GX + i * G.CELL, GZ + j * G.CELL, p.ring)) cover[j * HNX + i] = p.kind;
   }
+  for (const { kind, rings, bb } of fields)
+    for (let j = Math.ceil((bb[1] - GZ) / G.CELL); j <= (bb[3] - GZ) / G.CELL; j++)
+      for (let i = Math.ceil((bb[0] - GX) / G.CELL); i <= (bb[2] - GX) / G.CELL; i++) if (within(rings, GX + i * G.CELL, GZ + j * G.CELL)) cover[j * HNX + i] = kind;
   if (wet) wet.forEach((w, k) => w && (cover[k] = 7)); // the sea
   fs.writeFileSync(path.join(OUT, 'cover.bin'), part(cover));
 }
@@ -753,7 +772,7 @@ const bin = (x0, z0, x1, z1, field, v) => {
       if (!made(i, j)) continue;
       const k = i + '_' + j;
       let c = bins.get(k);
-      if (!c) bins.set(k, (c = { i, j, edges: [], buildings: [], peds: [], parks: [], trees: [], pois: [], nodes: [], lights: [], stopLines: [], crossings: [], fences: [], signposts: [], holes: [], clear: [], halts: [], ...(SOUTH && { water: water(i, j), sand: coast.beaches }) }));
+      if (!c) bins.set(k, (c = { i, j, edges: [], buildings: [], peds: [], parks: [], trees: [], pois: [], nodes: [], lights: [], stopLines: [], crossings: [], fences: [], signposts: [], holes: [], clear: [], halts: [], ...(SOUTH && { fields: [], water: water(i, j), sand: coast.beaches }) }));
       c[field].push(v);
     }
 };
@@ -776,6 +795,7 @@ for (const e of edges) {
 for (const b of buildings) bin(...b.bb, 'buildings', b);
 for (const p of peds) bin(...bbOf(p.pts), 'peds', p);
 for (const p of parks) bin(...bbOf(p.ring), 'parks', p);
+for (const p of fields) bin(...p.bb, 'fields', p);
 for (const p of trees) bin(p[0], p[1], p[0], p[1], 'trees', p);
 for (const f of fences) bin(Math.min(f[0], f[2]), Math.min(f[1], f[3]), Math.max(f[0], f[2]), Math.max(f[1], f[3]), 'fences', f);
 for (const p of pois) bin(p.x, p.z, p.x, p.z, 'pois', p);

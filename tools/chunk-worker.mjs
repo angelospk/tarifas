@@ -12,9 +12,11 @@ import { graves } from './cemetery.mjs';
 import { BOARD } from './signs.mjs';
 import { fitted, place } from './rail.mjs';
 import { keepsClear, stand } from './stops.mjs';
+import { EARTH, GRASS } from './wild.mjs';
 import { ZEBRA } from '../src/game/nav.js';
 
 const Q = 50; // stored units per metre
+const FIELDS = { forest: EARTH, grass: GRASS }; // what is drawn where nothing was built
 const gridSlice = (polys) =>
   slice(slice(slice(polys, (p) => p[0], G.CELL), (p) => p[1], G.CELL), (p) => p[0] + p[1], G.CELL);
 
@@ -172,8 +174,9 @@ function build(c) {
   if (sea.length) used = op(ctUnion, used, sea);
   for (const [name, kinds] of [...(sea.length ? [['sand', []]] : []), ['water', [4]], ['pitch', [3]], ['rock', [5]], ['forest', [2, 6]], ['grass', [1]]]) {
     const ps = name === 'sand' ? (c.sand || []).map((r) => orient(toC(r, ox, oz))) : c.parks.filter((p) => kinds.includes(p.kind)).map((p) => orient(toC(p.ring, ox, oz)));
-    if (!ps.length) continue;
-    const shape = op(ctDifference, op(ctUnion, ps), used);
+    const fields = (c.fields || []).filter((p) => p.kind === FIELDS[name]).flatMap((p) => p.rings.map((r) => toC(r, ox, oz))); // these have holes
+    if (!ps.length && !fields.length) continue;
+    const shape = op(ctDifference, op(ctUnion, op(ctUnion, ps), op(ctUnion, fields)), used);
     layers[name] = tree(ctIntersection, shape, rect);
     used = op(ctUnion, used, shape);
   }
