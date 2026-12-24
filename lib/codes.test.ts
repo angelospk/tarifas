@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { before, test } from 'node:test';
 
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '', SESSION_SECRET: 'x'.repeat(40), STRIPE_SECRET_KEY: '', STRIPE_WEBHOOK_SECRET: '' });
-const { db } = await import('./db'), { allow, drop, everyCode, give, make, read, shown } = await import('./codes');
+const { db } = await import('./db'), { passes } = await import('../db/schema'), { allow, drop, everyCode, give, holders, make, read, shown } = await import('./codes');
 const { claim, grant, sales } = await import('./pay'), { held } = await import('./hours'), { PAYING, closed, limited } = await import('./guard');
 
 before(async () => {
@@ -67,4 +67,18 @@ test('with a free code one is answered, up to so many times a day', async () => 
   let n = 5; // one after the other, two players use up what the code is good for in a day
   for (const who of [B, C, D]) while (n < PAYING + 9 && (await limited('turn', who, from(3), { paid: pass })) === null) n++;
   assert.equal(n, PAYING);
+});
+test('who has paid, and who only has a code', async () => {
+  const [P, Q, R, S, T] = [1, 2, 3, 4, 5].map((n) => `00000000-0000-4000-8000-0000000001${n}0`), soon = (hours: number) => new Date(Date.now() + hours * HOUR), pass = (id: string, playerId: string, until: Date, more: object = {}) => ({ id, playerId, until, cents: 270, ...more });
+  await (await db()).insert(passes).values([
+    pass('p1', P, soon(-5), { cents: 120 }), pass('p2', P, soon(4)), pass('p3', P, soon(90), { cents: 550, fine: true }), // one is over, one in use, one waits
+    pass('q1', Q, soon(9), { kind: 'gift', name: 'Κλήρωση', cents: 0, fine: true }), pass('q2', Q, soon(-9)), // bought one before, and drives with a present
+    pass('r1', R, soon(3), { refundedAt: new Date() }), // the money went back
+    pass('s1', S, soon(-1)),
+  ]);
+  const all = await holders([P, Q, R, S, T]), [p, q, s] = [P, Q, S].map((x) => all.get(x)!);
+  assert.deepEqual([p.bought, p.now?.kind, p.now?.fine], [940, 'paid', false]);
+  assert.deepEqual([q.bought, q.now?.kind, q.now?.name, q.now?.fine], [270, 'gift', 'Κλήρωση', true]);
+  assert.deepEqual([s.bought, s.now, all.has(R), all.has(T)], [270, null, false, false]);
+  assert.equal((await holders([])).size, 0);
 });
