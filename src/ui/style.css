@@ -338,6 +338,15 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 @media (max-width: 720px) { .choices { bottom: calc(7vh + 120px); } }
 .toast { position: absolute; right: 22px; bottom: 34px; background: rgba(10,14,22,.78); border-radius: 4px; padding: 9px 15px; font-size: 14px; font-weight: 600; opacity: 0; transition: opacity .25s; }
 .toast.on { opacity: 1; }
+.volume { display: none; align-items: center; margin: 5px -6px -4px 0; }
+.toast.tuner .volume { display: flex; }
+.volume [role=slider] { display: flex; align-items: center; gap: 9px; margin-right: 9px; cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent; }
+.toast.on .volume [role=slider] { pointer-events: auto; }
+.volume .loud path:not(.box) { animation: none; }
+.volume p { display: flex; align-items: flex-end; height: 30px; margin: 0; }
+.volume i { box-sizing: content-box; width: 6px; padding: 0 3px; height: calc(7px + var(--n) * 1.7px); background: rgba(255,255,255,.28) content-box; }
+.volume i.on { background-color: var(--cab); }
+.volume kbd { margin-right: 6px; }
 .turn { position: absolute; left: 50%; top: 27%; translate: -50% -50%; color: #fff; font: 700 clamp(72px, 19vh, 180px)/1 var(--cond); font-variant-numeric: tabular-nums; white-space: nowrap; text-shadow: 0 2px 26px rgba(0,0,0,.6); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .5s; }
 .turn.wish { color: var(--cab); font-size: clamp(38px, 11vh, 104px); }
 .playing .turn.on { opacity: 1; visibility: visible; }
@@ -433,6 +442,9 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 .touch .advice b + p { margin-top: 8px; padding-top: 7px; }
 .touch .choices { bottom: 96px; width: calc(100% - 470px); min-width: 250px; }
 .touch .toast { bottom: auto; top: 66px; right: 66px; }
+.touch .volume { margin: 0 -6px -6px 0; }
+.touch .volume p { height: 44px; padding-bottom: 9px; }
+.touch .volume i { width: 8px; padding-inline: 4px; }
 .touch .help { display: none; }
 .touch .keys { top: 66px; right: 66px; font-size: 13px; }
 .touch .hint span { max-width: 240px; }
@@ -496,8 +508,9 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
   .touch .receipt { top: 42%; }
   .touch .onair { max-width: 172px; flex-direction: column; align-items: stretch; gap: 1px; position: relative; z-index: 1; background: rgba(10,14,22,.94); } /* beside the passenger's note, over the card for newcomers */
   .touch .onair { padding-left: 32px; }
-  .touch .loud { position: absolute; left: 9px; top: calc(50% - 7px); width: 17px; height: 14px; }
+  .touch .onair .loud { position: absolute; left: 9px; top: calc(50% - 7px); width: 17px; height: 14px; }
   .touch .playing:has(.onair:not([hidden])) .toast { top: 124px; }
+  .touch .toast.tuner { z-index: 1; background: rgba(10,14,22,.94); } /* over the passenger's note and the sign */
   .touch .wheel { height: 220px; }
 }
 

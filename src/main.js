@@ -19,7 +19,7 @@ import { X0, Z0, NCX, NCZ, CHUNK } from '../tools/geo.mjs';
 import { Nav } from './game/nav.js';
 import { Fares } from './game/fares.js';
 import { status } from './game/talk.js';
-import { Sound, castFor } from './game/audio.js';
+import { LOUDEST, Sound, USUAL_VOLUME, castFor } from './game/audio.js';
 import { paintOf, TAXI, Vehicles } from './actors/vehicles.js';
 import { Traffic } from './actors/traffic.js';
 import { Others } from './actors/others.js';
@@ -256,15 +256,35 @@ else atSyntagma();
 // ---- controls
 const keys = new Set();
 let station = null;
-const face = () => cabin.drawRadio(station?.st, onair.on ? 'ad' : station?.state);
+const face = () => cabin.drawRadio(station?.st, onair.on ? 'ad' : station?.state, sound.volume);
 const onair = (game.onair = new OnAir(sound, { say: (m) => licence.line.say(m), show: (on, whose) => (face(), hud.advert(on && whose)), note: (...a) => record.note(...a) }));
 const tune = (to) => sound.dial((st, state) => {
   if (state !== 'tuning') record.note('radio', st ? st.name : 'off');
   station = { st, state };
   face();
-  hud.toast(!st ? 'Το ραδιόφωνο έκλεισε' : state === 'tuning' ? `${st.name} ${st.fm}…` : `♪ ${st.name} ${st.fm}`);
+  tuner();
 }, to);
-const nextStation = () => tune();
+/** What the radio does now, with its volume, unless only the buttons of the device change that. */
+const tuner = () => {
+  const { st, state } = station;
+  if (!st) return hud.toast('Το ραδιόφωνο έκλεισε');
+  const text = state === 'tuning' ? `${st.name} ${st.fm}…` : `♪ ${st.name} ${st.fm}`;
+  if (sound.fixedVolume) hud.toast(text);
+  else hud.radio(text, sound.volume, LOUDEST);
+};
+const nextStation = () => {
+  if (!sound.volume) sound.setVolume(USUAL_VOLUME); // who looks for a station wants to hear it
+  tune();
+};
+const volume = (hud.onVolume = (to) => {
+  if (!station?.st) return hud.toast('Το ραδιόφωνο είναι κλειστό. Με το N ανοίγει');
+  if (sound.fixedVolume) return hud.toast('Εδώ η ένταση αλλάζει μόνο από τα κουμπιά της συσκευής');
+  tips.used('volume');
+  sound.setVolume(to);
+  face(), tuner();
+});
+/** With thumbs there is one button for all of it: the first press shows what is on and how loud, the next ones change the station. */
+const radioButton = () => (!station?.st || sound.fixedVolume || hud.tuner ? nextStation() : tuner());
 const light = () => (tips.used('smoke'), smoke.ask() || hud.toast('Τσιγάρο, μόλις αδειάσει το χέρι σας'));
 /** Something for a friend: the receipt, while it is there, or else a card with what stands in front of the cab. */
 let shot = null; // whoever waits for the next picture
@@ -287,7 +307,7 @@ function snap() {
   c.getContext('2d').drawImage(canvas, 0, 0);
   shot(c), (shot = null);
 }
-const touch = TOUCH && new Touch(root, { horn: (on) => (tips.used('horn'), sound.horn(on)), map: () => (tips.used('map'), map.toggle()), radio: () => (tips.used('radio'), nextStation()), smoke: light, photo: () => (tips.used('card'), send()) });
+const touch = TOUCH && new Touch(root, { horn: (on) => (tips.used('horn'), sound.horn(on)), map: () => (tips.used('map'), map.toggle()), radio: () => (tips.used('radio'), radioButton()), smoke: light, photo: () => (tips.used('card'), send()) });
 const first = (game.first = new First(game));
 const tips = (game.tips = new Tips(game, touch));
 const last = new Last(game);
@@ -299,6 +319,8 @@ let playing = false, wasReady = false;
 addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (/^(Arrow|Space)/.test(e.code) && playing && !hud.card) e.preventDefault();
+  const louder = { '+': 1, '=': 1, '-': -1, _: -1 }[e.key]; // what is printed on it: these keys are not in the same place everywhere
+  if (louder && playing) return volume(sound.volume + louder);
   if (e.repeat) return;
   keys.add(e.code);
   if (e.key === '?' || e.code === 'Slash') return record.use('help'), hud.help();
@@ -441,6 +463,7 @@ const eye = new THREE.Vector3(), local = new THREE.Quaternion(), eul = new THREE
 const back = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.045, Math.PI / 2, 0, 'YXZ'));
 const REAR = new THREE.Vector3(0.3, 1.31, 0);
 let then = performance.now(), dialAt = 0, sunAt = 0, sunlit = 1;
+const winter = [10, 11, 0, 1, 2].includes(new Date(clock.moment).getMonth()); // for what they wear
 let warm = false; // nothing is drawn before the shaders are ready
 const mirror = {
   beforeRear: () => cabin.hideRear.forEach((o) => (o.visible = false)),
@@ -497,6 +520,7 @@ function tick(dt, now) {
       if (!door.open) hud.ready(), record.note('ready', took);
       licence.ready();
       void nav.loadStops();
+      if (Q !== LEVELS.least) people.passenger.load().catch((e) => record.fault('loading', e.message));
     }
   }
   car.gaze = car.h - gaze.yaw;
@@ -509,7 +533,10 @@ function tick(dt, now) {
   people.update(dt, car, weather.rain);
   licence.update();
   map.update(others.all);
-  if (fares.ride) people.setRider(fares.ride.p, -car.lateral);
+  if (fares.ride) {
+    people.setRider(fares.ride.p, -car.lateral, winter);
+    people.passenger.update(dt, { voice: sound.mouth(), heard: sound.listening, mood: fares.ride.mood, accel: car.accel, lateral: car.lateral });
+  }
   weather.update(dt, car, sky);
   sky.set(clock.hour, weather.cover);
 

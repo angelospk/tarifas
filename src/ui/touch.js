@@ -26,7 +26,7 @@ export class Touch {
     box.className = 'pads';
     box.innerHTML = `<div class="wheel" aria-label="Τιμόνι"><i></i></div>
       <button class="pedal brake" aria-label="Φρένο και όπισθεν"><b>Φρένο</b></button><button class="pedal gas" aria-label="Γκάζι"><b>Γκάζι</b></button>
-      <div class="extras"><button data-do="horn" aria-label="Κόρνα">${icon(HORN)}</button><button data-do="map" aria-label="Χάρτης">${icon(MAP)}</button><button data-do="radio" aria-label="Άλλος σταθμός">${icon(RADIO)}</button><button data-do="photo" aria-label="Κάρτα για φίλους">${icon(PHOTO)}</button><button data-do="smoke" aria-label="Τσιγάρο">${icon(SMOKE)}</button></div>`;
+      <div class="extras"><button data-do="horn" aria-label="Κόρνα">${icon(HORN)}</button><button data-do="map" aria-label="Χάρτης">${icon(MAP)}</button><button data-do="radio" aria-label="Ραδιόφωνο: σταθμός και ένταση">${icon(RADIO)}</button><button data-do="photo" aria-label="Κάρτα για φίλους">${icon(PHOTO)}</button><button data-do="smoke" aria-label="Τσιγάρο">${icon(SMOKE)}</button></div>`;
     root.append(box);
     const wheel = box.querySelector('.wheel'), knob = wheel.firstChild;
     let from = null;

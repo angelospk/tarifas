@@ -52,7 +52,7 @@ export class Last {
     this.kept ||= fares.t > SHORT || !!fares.ride;
     if (!this.kept) return;
     const road = nav.nearest(car.x, car.z, 40, (e) => e.name);
-    const spot = { x: car.x, z: car.z, h: car.h, dial: sound.dialAt, street: road && nav.names[road.e.name][0], ride: this.ride(fares.ride) };
+    const spot = { x: car.x, z: car.z, h: car.h, dial: sound.tuned ? sound.dialAt : -1, street: road && nav.names[road.e.name][0], ride: this.ride(fares.ride) };
     try {
       localStorage.setItem(STORE, JSON.stringify(spot));
     } catch {}

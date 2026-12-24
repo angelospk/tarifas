@@ -63,12 +63,14 @@ export async function weight() {
 export async function lately() {
   return (await rows<{ cpu: number | null }>(sql`select avg(cpu)::float8 as cpu from box where at > now() - interval '15 minutes'`))[0].cpu;
 }
+/** Percent. */
+export const full = (used: number, of: number) => (of ? Math.round((used / of) * 100) : 0);
 /** What somebody should look at, in words. Nothing to say: all is well. A new version being built keeps both processors busy for a few minutes, which is no reason to worry. */
 export function worries(b: Box, cpu: number | null): string[] {
-  const full = (used: number, of: number) => Math.round((used / of) * 100), memory = full(b.memory, b.memoryOf), disk = full(b.disk, b.diskOf);
+  const memory = full(b.memory, b.memoryOf), disk = full(b.disk, b.diskOf);
   return [
     ...(memory >= 85 ? [`memory is ${memory}% full`] : []),
-    ...(b.swapOf && b.swap / b.swapOf >= 0.5 ? [`${full(b.swap, b.swapOf)}% of the swap is in use: memory is short`] : []),
+    ...(full(b.swap, b.swapOf) >= 50 ? [`${full(b.swap, b.swapOf)}% of the swap is in use: memory is short`] : []),
     ...(disk >= 80 ? [`the disk is ${disk}% full`] : []),
     ...(cpu !== null && cpu >= 0.75 ? [`the processors were ${Math.round(cpu * 100)}% busy over the last 15 minutes`] : []),
   ];
