@@ -9,7 +9,7 @@ import { Lod } from './lod.js';
 import { NEW } from '../look.js';
 import { LEAN, SMALL } from '../level.js';
 import { ambient } from './ambient.js';
-import { load } from '../files.js';
+import { load, whole } from '../files.js';
 import { breathe } from '../breathe.js';
 import { fit } from './photo.js';
 import { FAR } from './gone.js';
@@ -55,9 +55,11 @@ export class City {
     this.grid = Float32Array.from(new Int16Array(hb), (h) => h / 10);
     this.H = makeHeight(this.grid);
     this.exists = new Set(index.map(([i, j]) => i + '_' + j));
-    this.first = { type: 'init', height: hb, look: NEW, squares: this.q.squares, fine: !SMALL };
+    this.first = { type: 'init', height: hb, look: NEW, squares: this.q.squares, fine: !SMALL, letters: true };
     this.workers = [];
     for (let k = Math.min(4, Math.max(2, (navigator.hardwareConcurrency || 4) - 4)); k--; ) this.hire();
+    // for the shop signs. Without them there are signs too, so nobody hears of it if they do not come
+    whole(new URL('./fonts/signs.bin', import.meta.url).href).then((b) => b.arrayBuffer()).catch(() => null).then((data) => { this.letters = { type: 'letters', data }; for (const w of this.workers) w.say(this.letters); });
     await breathe();
     await this.addTerrain(new Uint8Array(cover));
     this.addBackdrop(new Int16Array(back));
@@ -96,6 +98,7 @@ export class City {
       const { work } = await import('./chunk.worker.js'), w = { asked: new Map(), most: 1 };
       w.say = (m) => setTimeout(() => work(m, (a) => this.hear(w, a)));
       w.say(this.first);
+      if (this.letters) w.say(this.letters);
       this.workers.push(w);
     } catch (e) {
       this.onMissed?.(`no workers: ${e.message}`);

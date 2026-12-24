@@ -672,7 +672,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
           float t = .35, dt = .35;
           float jit = even(5.);
           t += dt * jit;
-          for (int i = 0; i < 26; i++) {
+          for (int i = 0; i < ${SMALL ? 15 : 26}; i++) { // phones take fewer and longer steps: lamps and cars have streaks of their own (gleam.js)
             vec4 c = prevVP * vec4(p + r * t, 1.);
             if (c.w <= 0.) break;
             vec2 uv = c.xy / c.w * .5 + .5;
@@ -685,7 +685,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
               return vec4(min(textureLod(prevColor, uv, rough * 6.).rgb, vec3(14.)), e.x * e.y);
             }
             t += dt;
-            dt *= 1.17;
+            dt *= ${SMALL ? '1.34' : '1.17'};
           }
           return vec4(0.);
         }`.replace('#ifdef PHOTO', '#ifdef PHOTO' + (SMALL ? '\n#define LITE' : '')))
@@ -810,7 +810,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
           float pud = hard ? smoothstep(.70 - .115 * uWet, .73 - .075 * uWet, a.r * .55 + b.r * .45 + (m.a - .5) * .1 DIP) : 0.;
           pud *= uWet;
           fWater = hard ? max(uWet * .55, pud) : uWet * .15;
-          diffuseColor.rgb *= 1. - (vLayer == 0 ? .5 : hard ? .6 : .35) * uWet;
+          diffuseColor.rgb *= 1. - ((vLayer == 0 ? .5 : hard ? .6 : .35) + (hard ? .16 * uNight : 0.)) * uWet; // at night the light goes on along the street and not back to us
           nn *= 1. - .6 * uWet; // water fills the roughest of it
           fRough = mix(fRough, vLayer == 0 ? .42 : .46, uWet * (hard ? 1. : .4));
           fRough = mix(fRough, .035, pud);
