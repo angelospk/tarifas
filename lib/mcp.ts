@@ -221,7 +221,7 @@ export const TOOLS: Record<string, Tool> = {
   read_log: tool({
     title: 'Everything that is kept', reads: true,
     about: `What the file under «Κατεβάστε τα πάντα» has, a part at a time and the oldest first. shifts: every game with what was said, where it got stuck and what broke. visits: the page was opened and no shift was started. counts: by day, what was used. guide: what the notes mean; read it first. The admin can download all of it as one file at ${HOME}/admin/export?days=7.`,
-    takes: z.strictObject({ what: z.enum(['guide', 'shifts', 'visits', 'counts']), days: z.number().int().min(1).max(3650).default(1).describe('1 is today'), after: z.uuid().optional().describe('`next` of the part before'), minutes: z.number().int().min(1).max(100_000).optional().describe('Only the shifts that started in the last so many minutes, in place of days'), only: z.array(z.string().max(20)).min(1).max(20).optional().describe('Only these notes, such as hit, unspoken and paid, and the rides without what was said: many more shifts fit in a part'), trail: z.boolean().default(false).describe('Also where the cab was, every five seconds') }),
+    takes: z.strictObject({ what: z.enum(['guide', 'shifts', 'visits', 'counts']), days: z.number().int().min(1).max(3650).default(1).describe('1 is today'), after: z.uuid().optional().describe('`next` of the part before'), minutes: z.coerce.number().int().min(1).max(100_000).optional().describe('Only the shifts that started in the last so many minutes, in place of days'), only: z.string().max(200).optional().describe('Only these notes, with commas between them, such as hit,unspoken,paid, and the rides without what was said: many more shifts fit in a part'), trail: z.boolean().default(false).describe('Also where the cab was, every five seconds') }),
     async run({ what, days, after, minutes, only, trail }) {
       if (what === 'guide') return GUIDE;
       if (what === 'counts') {
@@ -230,7 +230,8 @@ export const TOOLS: Record<string, Tool> = {
         const rows = [...by].reverse().map(([day, l]) => ({ day, ...Object.fromEntries(l.map((c) => [c.key, c.n])) })).filter((d) => (left -= JSON.stringify(d).length) > 0);
         return { newest_first: rows, ...(rows.length < by.size && { left_out: `${by.size - rows.length} older days` }) };
       }
-      const list: object[] = [], own = (l: { 1: string }[]) => l.filter((n) => (only ? only.includes(n[1]) : trail || n[1] !== 'trail'));
+      const some = only?.split(',').map((n) => n.trim()); // text and not a list, and minutes may come as text: a Claude that connected before these were here sends all it does not know that way
+      const list: object[] = [], own = (l: { 1: string }[]) => l.filter((n) => (some ? some.includes(n[1]) : trail || n[1] !== 'trail'));
       const quiet = (l: object[]) => l.map((r) => ({ ...r, answers: undefined, transcript: undefined }));
       let left = LONG, last: string | undefined, next: string | undefined;
       const from = what === 'shifts' ? shifts(days, after, minutes) : visits(days, after);
