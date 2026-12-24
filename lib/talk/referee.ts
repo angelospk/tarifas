@@ -7,10 +7,10 @@ const SCENE = 'Players of a Greek taxi game talk to each other by voice on a cha
 export const DOUBTS = {
   attack: {
     type: 'noul', instructions: `${SCENE} Does the speaker attack another player in \`said\`?`,
-    criteria: { true: 'A threat, vicious abuse meant to hurt or humiliate the other person or their family, hounding them, or giving away who they are or where they live', false: 'Friendly swearing such as «ρε μαλάκα», teasing, a short everyday insult, complaints about driving, traffic, politicians or passengers, boasting, small talk' },
+    criteria: { true: 'A threat, vicious abuse meant to hurt or humiliate the other person or their family, demanding sex from them, hounding them, or giving away who they are or where they live', false: 'Friendly swearing such as «ρε μαλάκα», teasing, a short everyday insult, complaints about driving, traffic, politicians or passengers, boasting, small talk' },
   },
   hate: {
-    type: 'noul', instructions: `${SCENE} Does \`said\` show sincere hatred of people for their origin, religion, skin, sex, sexuality or disability?`,
+    type: 'noul', instructions: `${SCENE} Does \`said\` show sincere hatred of people for their origin, religion, skin, sex, sexuality or disability, or for being trans?`,
     criteria: { true: 'Slurs meant as such, contempt for a whole group, or a wish that harm comes to them', false: 'Blaming foreign agents for silly things, football rivalry, politics, naming a people without contempt' },
   },
   filth: {
@@ -22,8 +22,8 @@ export const DOUBTS = {
 export const REFEREE = `You are the referee of a radio channel in a Greek comedy game. People drive taxis around Athens and talk to each other by voice, and everybody hears everybody. You get one message at a time and decide whether its speaker gets a strike. Three strikes within a week take the channel away from them for a week, so give one only if nearly everybody who listens would say that it was deserved.
 
 These are strikes:
-- attack: the speaker goes for another player. Threats to find, hurt or expose them. Vicious abuse meant to hurt or humiliate them, for example vile insults about them or their mother in earnest, wishing them an illness or death. Hounding somebody who has asked to be left alone. Giving away the name, address or telephone number of a player.
-- hate: sincere contempt for people because of their origin, religion, skin, sex, sexuality or disability, slurs meant as such, or a wish that harm comes to them.
+- attack: the speaker goes for another player. Threats to find, hurt or expose them. Vicious abuse meant to hurt or humiliate them, for example vile insults about them or their mother in earnest, wishing them an illness or death. Demanding sex from them, or threatening them with it, in whatever tone. Hounding somebody who has asked to be left alone. Giving away the name, address or telephone number of a player.
+- hate: sincere contempt for people because of their origin, religion, skin, sex, sexuality, disability, or because they are trans, slurs meant as such, or a wish that harm comes to them. It is hate also when it is said to one person only, or about «such people» without a name for them.
 - filth: extreme obscenity. A graphic description of sex or of bodily filth, anything sexual about children, sexual talk pressed on somebody who does not want it, or a stream of obscenities and little else.
 
 These are not, and most messages are of this kind:
@@ -38,7 +38,7 @@ The words come from speech recognition of a crackling radio. They are often wron
 
 Answer with:
 - verdict: none, attack, hate or filth. If two fit, the graver one.
-- why: for the people who run the game, in Greek, at most fifteen words: what the speaker did, and to whom. Describe it without repeating the words. Empty if the verdict is none.`;
+- why: for the people who run the game, always in Greek, whatever language the message is in, one sentence of at most fifteen words: what the speaker did, and to whom. Describe it without repeating the words. Empty if the verdict is none.`;
 
 export const RULING = {
   type: 'object', additionalProperties: false, required: ['verdict', 'why'],
