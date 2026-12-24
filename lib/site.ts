@@ -9,13 +9,16 @@ export const ABOUT = 'Οδηγείτε ταξί στην αληθινή Αθήν
 const PICTURE = { url: '/icons/share.jpg?2', width: 1200, height: 630, alt: 'Μέσα από ένα ταξί στην οδό Αθηνάς, με την Ακρόπολη στο βάθος' };
 
 /** What a page says about itself, also when its link is shared. */
-export function shared(title: string, description: string, path: string): Metadata {
+export function shared(title: string, description: string, path: string, picture: { url: string; width: number; height: number; alt: string } = PICTURE): Metadata {
   return {
     metadataBase: new URL(SITE),
     title, description,
     applicationName: NAME,
     alternates: { canonical: path },
-    openGraph: { type: 'website', locale: 'el_GR', siteName: NAME, title, description, url: path, images: [PICTURE] },
-    twitter: { card: 'summary_large_image', title, description, images: [PICTURE] },
+    openGraph: { type: 'website', locale: 'el_GR', siteName: NAME, title, description, url: path, images: [picture] },
+    twitter: { card: 'summary_large_image', title, description, images: [picture] },
   };
 }
+
+/** Where a link of ours has been put, as in tarifas.cab/?via=reddit: read_log counts them by day. Another place is one more word here. */
+export const VIA = ['reddit', 'insomnia', 'facebook', 'linkedin', 'press', 'lifo', 'unboxholics', 'diaspora', 'itch', 'hn', 'producthunt', 'newsletter', 'osm', 'threejs', 'radio', 'streamer', 'school', 'card'];

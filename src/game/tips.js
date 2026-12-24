@@ -11,9 +11,10 @@ const TIPS = [
   { id: 'look', key: 'Κλικ', el: 'Κοιτάτε γύρω με το ποντίκι', touch: 'Σύρετε το δάχτυλο για να κοιτάξετε γύρω' },
   { id: 'rain', el: 'Στη βροχή δίνουν καλύτερο τιπ, αλλά ο δρόμος γλιστράει', touch: 'Στη βροχή δίνουν καλύτερο τιπ, αλλά ο δρόμος γλιστράει', when: (g) => g.weather.rain > 0.25 },
   { id: 'smoke', key: 'F', el: 'Τσιγάρο. Με το ίδιο το πετάτε', touch: 'Πάνω δεξιά έχει και τσιγάρο. Με το ίδιο κουμπί το πετάτε' },
+  { id: 'card', key: 'P', el: 'Κάρτα με αυτό που βλέπετε, για να τη στείλετε', touch: 'Πάνω δεξιά έχει και φωτογραφική: κάρτα με αυτό που βλέπετε' },
   { id: 'horn', key: 'H', el: 'Κόρνα, για όποιον δεν ξεκινάει στο πράσινο', touch: 'Πάνω δεξιά έχει και κόρνα' },
 ];
-const KEYS = { KeyN: 'radio', ShiftLeft: 'hand', ShiftRight: 'hand', KeyQ: 'glance', KeyE: 'glance', KeyR: 'address', KeyM: 'map', KeyH: 'horn' };
+const KEYS = { KeyN: 'radio', ShiftLeft: 'hand', ShiftRight: 'hand', KeyQ: 'glance', KeyE: 'glance', KeyR: 'address', KeyM: 'map', KeyH: 'horn', KeyP: 'card' };
 const FIRST = 40, EVERY = 80, TIMES = 2, STORE = 'tarifas-tips';
 
 export class Tips {

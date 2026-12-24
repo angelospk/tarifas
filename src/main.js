@@ -25,6 +25,7 @@ import { Traffic } from './actors/traffic.js';
 import { Others } from './actors/others.js';
 import { People } from './actors/people.js';
 import { Hud, PaperMap } from './ui/hud.js';
+import { whence } from './ui/whence.js';
 import { Door } from './ui/door.js';
 import { LEVEL, LEVELS, lower, restart } from './level.js';
 import { TOUCH, Touch, hold } from './ui/touch.js';
@@ -265,7 +266,28 @@ const tune = (to) => sound.dial((st, state) => {
 }, to);
 const nextStation = () => tune();
 const light = () => (tips.used('smoke'), smoke.ask() || hud.toast('Τσιγάρο, μόλις αδειάσει το χέρι σας'));
-const touch = TOUCH && new Touch(root, { horn: (on) => (tips.used('horn'), sound.horn(on)), map: () => (tips.used('map'), map.toggle()), radio: () => (tips.used('radio'), nextStation()), smoke: light });
+/** Something for a friend: the receipt, while it is there, or else a card with what stands in front of the cab. */
+let shot = null; // whoever waits for the next picture
+async function send() {
+  if (!playing || door.open || hud.card || shot) return;
+  const slip = fares.slip, note = (what, more) => record.note(what, more);
+  note('send', slip ? 'receipt' : 'card');
+  if (gaze.free) setLook(false); // the mouse is needed here
+  const look = slip ? null : new Promise((ok) => (shot = ok)), kit = await import('./ui/share.js').catch((e) => (console.warn('[share]', e.message), null));
+  if (!kit) return (shot = null), hud.toast('Δεν έγινε. Δοκιμάστε ξανά σε λίγο.');
+  if (slip) return kit.receipt(hud, slip, note);
+  const at = nav.nearest(car.x, car.z, 40, (e) => e.main && e.name), [k, d] = fares.closest(car.x, car.z), h = clock.hour, two = (n) => String(Math.floor(n)).padStart(2, '0');
+  const now = new Date(), place = whence(d < 140 && k[0], at && nav.names[at.e.name][0]);
+  void kit.postcard(hud, await look, { place, date: `${now.getDate()}.${now.getMonth() + 1}.${now.getFullYear()}`, hour: `${two(h)}:${two((h % 1) * 60)}` }, note);
+}
+hud.onSend = () => send();
+/** What is on the screen in this very moment: later the browser may have wiped it. */
+function snap() {
+  const c = Object.assign(document.createElement('canvas'), { width: canvas.width, height: canvas.height });
+  c.getContext('2d').drawImage(canvas, 0, 0);
+  shot(c), (shot = null);
+}
+const touch = TOUCH && new Touch(root, { horn: (on) => (tips.used('horn'), sound.horn(on)), map: () => (tips.used('map'), map.toggle()), radio: () => (tips.used('radio'), nextStation()), smoke: light, photo: () => (tips.used('card'), send()) });
 const first = (game.first = new First(game));
 const tips = (game.tips = new Tips(game, touch));
 const last = new Last(game);
@@ -276,11 +298,12 @@ const gaze = { yaw: 0, pitch: -0.06, ty: 0, tp: -0.06, glance: 0 };
 let playing = false, wasReady = false;
 addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
-  if (/^(Arrow|Space)/.test(e.code) && playing) e.preventDefault();
+  if (/^(Arrow|Space)/.test(e.code) && playing && !hud.card) e.preventDefault();
   if (e.repeat) return;
   keys.add(e.code);
   if (e.key === '?' || e.code === 'Slash') return record.use('help'), hud.help();
   if (!playing) return;
+  if (hud.card && !/^(Key[WASD]|Arrow.*)$/.test(e.code)) return e.code === 'Escape' ? hud.card.close() : undefined;
   if (map.here && /^(Enter|Space|Key[WASD]|Arrow.*)$/.test(e.code)) return e.preventDefault(), map.toggle(false); // knows where they are, and off they go
   tips.used(e.code);
   if (e.code === 'KeyH') sound.horn(true);
@@ -293,6 +316,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Escape') map.toggle(false), hud.help(false);
   if (e.code === 'KeyN') nextStation();
   if (e.code === 'KeyF') light();
+  if (e.code === 'KeyP') void send();
   if (e.code === 'KeyO') hud.visit();
 });
 addEventListener('keyup', (e) => {
@@ -348,7 +372,8 @@ function readInput(dt) {
   }
   if (touch) (gas = Math.max(gas, touch.gas)), (brake = Math.max(brake, touch.brake)), (steer = touch.steer || steer);
   if (map.open) map.free(gas > 0.5 || Math.abs(steer) > 0.5);
-  if (map.open) gas = steer = 0;
+  if (hud.card) hud.card.free(gas > 0.5 || Math.abs(steer) > 0.5);
+  if (map.open || hud.card) gas = steer = 0;
   input.gas += (gas - input.gas) * Math.min(1, dt * 7);
   input.brake += (brake - input.brake) * Math.min(1, dt * 11);
   if (input.brake < 0.02) input.brake = 0;
@@ -548,6 +573,7 @@ function tick(dt, now) {
   if (!warm || (door.open && wasReady)) return; // nobody sees it
   renderer.info.reset();
   view.render(dt, mirror);
+  if (shot) snap();
   if (playing && Math.abs(car.v) < 0.05) view.eyes?.check(renderer, now);
 }
 await breathe();

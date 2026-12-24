@@ -7,6 +7,25 @@ export const DEAF = /; wv\)/.test(ua);
 /** Opens the same address there, with the code that is in it by now. */
 export const chrome = () => `intent://${location.host}${location.pathname}${location.search}#Intent;scheme=https;package=com.android.chrome;end`;
 
+let from;
+/** By which link they came: a receipt that somebody sent them (lib/share.ts), or one that we have put somewhere (VIA in lib/site.ts). It leaves the address, so that nobody passes it on. */
+export function came() {
+  if (from) return from;
+  const u = new URL(location), take = (k) => [u.searchParams.get(k)?.slice(0, 20), u.searchParams.delete(k)][0];
+  from = { sent: take('sent'), via: take('via') };
+  if (from.sent || from.via) history.replaceState(history.state, '', u);
+  return from;
+}
+/** A word about that receipt. */
+export function sentWord() {
+  let r;
+  try {
+    r = JSON.parse(sessionStorage.getItem('tarifas-sent'));
+  } catch {}
+  if (!r?.stars) return '';
+  return `Σας έστειλαν απόδειξη με ${String(r.stars).replace('.', ',')} ${r.stars === 1 ? 'αστέρι' : 'αστέρια'}. ${r.stars < 4 ? 'Δύσκολα θα τα πάτε χειρότερα.' : 'Τώρα οδηγείτε εσείς.'}`;
+}
+
 /** What the menu says about the microphone before anybody presses the button. known: they have a pass or keys, and know that it is about talking. */
 export function beforehand(known) {
   if (DEAF) return 'Παίζεται με τη φωνή σας, αλλά αυτή η εφαρμογή δεν δίνει μικρόφωνο. Ανοίξτε το στον Chrome, με το κουμπί ή από το μενού ⋮.';

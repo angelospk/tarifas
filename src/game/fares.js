@@ -6,6 +6,7 @@ import { voiceFor } from './audio.js';
 import { Detour } from './detour.js';
 import { SIGHTS, asks, asksEn, unrecorded } from './doors.js';
 import { HALT, PUTOUT } from './out.js';
+import { remark, words } from './remarks.js';
 import { hot } from './season.js';
 import { Talk } from './talk.js';
 import { PARTING, PAYING, worth } from './tales.js';
@@ -47,6 +48,7 @@ export const OUCH = [
 const SHORT = 60, HINT = 260; // metres past the circle round the destination where they still get out; metres from it at which they say how far it is
 const REST = 9, WALLET = 5; // seconds: the longest that a passenger goes on talking in a cab that has arrived, and that they wait for the verdict on a story
 const CLOSE = 150, ORDER = 60; // metres from the destination within which whoever is told to get out pays; seconds until such a word is forgotten
+const PAPER = 8; // seconds that a receipt stays for whoever goes on standing there, once the next passenger may come
 const SOON = 60, LATER = 200; // seconds: nobody waits in a street that closes that soon, or wants to go to one
 const LATELY = 'tarifas-lately', REMEMBER = 24; // destinations
 const TRIES = 6; // destinations looked at for a beginner
@@ -73,6 +75,7 @@ export class Fares {
     this.heard = [];
     this.empty = 0;
     this.detour = new Detour(this);
+    this.slip = null; // the receipt that is there to be read: { ride, line }
     this.freeAt = this.shift = 0; // since when there is no passenger, and how many rides on this shift
     this.lately = JSON.parse(localStorage.getItem(LATELY) || '[]'); // where the last passengers went, newest last
     this.known = [...game.nav.places.famous.filter((f) => !unrecorded(f[1])).map((f) => [f[0].split(',')[0], f[1], f[2] / 10, f[3] / 10]), ...EXTRA];
@@ -384,8 +387,9 @@ export class Fares {
     else if (this.state === 'paying') this.paying(dt, speed);
     else if (this.state === 'leaving') {
       this.wait -= dt;
-      if (this.wait <= 0) (this.state = 'free'), hud.receipt(null);
+      if (this.wait <= 0) (this.state = 'free'), (this.paper = PAPER);
     }
+    if (this.paper > 0 && ((this.paper -= dt) <= 0 || speed > 3 || this.state !== 'free')) (this.paper = 0), (this.slip = null), hud.receipt(null);
 
     // someone walking away after paying
     if (this.gone) {
@@ -834,7 +838,12 @@ export class Fares {
     this.stars.push(stars);
     this.save();
     this.say(...(times >= 2 ? pick(PARTING.great) : times >= 0.8 ? pick(PARTING.good) : stars >= 4.5 ? pick([['Ευχαριστώ πολύ, κρατήστε τα ρέστα!', 'Thank you, keep the change!'], ...(R.arrow ? [] : [['Τέλεια, ούτε GPS δεν χρειαστήκατε!', "Perfect, you didn't even need GPS!"]])]) : stars >= 3 ? [['Ευχαριστώ, καλή συνέχεια.', 'Thanks, have a good one.']][0] : [['Επιτέλους. Αντίο.', 'Finally. Goodbye.']][0]));
-    hud.receipt({ to: plain(R.dest.el.replace(/^(στ[ηο]ν?|στους|στις|στα) /, '')), fare, tour, tip, cut, half, stars, story: R.turns ? { sum: story, times, el: verdict?.title, remark: verdict?.remark } : null, next: this.next, rank: this.rank > before ? this.level : null });
+    // what the passenger writes on it when no story was told, and the ride by its name on the server, for whoever wants to send it to a friend
+    const line = remark({ hits: R.hits, tour, late, lost: R.lost, arrow: R.arrow, asks: R.asks, wet: R.wet, tourist: R.tourist, stars, talked: !!R.turns }, this.wrote);
+    this.wrote = [...(this.wrote || []), line].slice(-6);
+    this.slip = this.g.record.session ? { ride: R.key, line } : null;
+    this.paper = 0;
+    hud.receipt({ sends: !!this.slip, remark: words(line), to: plain(R.dest.el.replace(/^(στ[ηο]ν?|στους|στις|στα) /, '')), fare, tour, tip, cut, half, stars, story: R.turns ? { sum: story, times, el: verdict?.title, remark: verdict?.remark } : null, next: this.next, rank: this.rank > before ? this.level : null });
     sound.cash();
     this.goodbye(R, R.dest.walk);
     this.wait = R.turns ? 10 : 5.5;

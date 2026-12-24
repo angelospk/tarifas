@@ -1,6 +1,6 @@
 // Tells our own server how a shift goes: how long, which rides, what was said. See app/play. The game never waits for it, except
 // that nobody can talk before the shift has been written down (`ready`), and nothing goes wrong here if it fails.
-import { APP } from '../ui/where.js';
+import { APP, came } from '../ui/where.js';
 
 const uuid = () => crypto.randomUUID?.() ?? '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) => (+c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (+c / 4)))).toString(16));
 const send = async (what, data) => {
@@ -33,8 +33,9 @@ export class Record {
     this.known = new Set(); // what has gone wrong so far
     this.hitAt = -9;
     this.total = 0;
-    quiet(send('open', {}));
-    this.note('open', { build: process.env.BUILD, ...browser() });
+    const by = came();
+    quiet(send('open', by));
+    this.note('open', { build: process.env.BUILD, ...browser(), ...(by.sent && { sent: true }), ...(by.via && { via: by.via }) });
     addEventListener('error', (e) => this.fault('page', `${e.message} ${e.filename?.split('?')[0].split('/').pop() || ''}:${e.lineno}:${e.colno}`));
     addEventListener('unhandledrejection', (e) => this.fault('page', e.reason));
     for (const n of ['pointerdown', 'pointermove', 'keydown', 'touchstart']) addEventListener(n, () => (this.input = performance.now()), { passive: true });

@@ -16,15 +16,17 @@ const MAP = 'M9 4 3 6.2V20l6-2.2 6 2.2 6-2.2V4l-6 2.2L9 4zm.8 2.2 4.4 1.6v10l-4.
 const RADIO = 'M6.5 7 17 3.2l.6 1.6L11.4 7H20a1.6 1.6 0 0 1 1.6 1.6v9.8A1.6 1.6 0 0 1 20 20H4a1.6 1.6 0 0 1-1.6-1.6V8.6A1.6 1.6 0 0 1 4 7h2.5zM8 10.2a3.3 3.3 0 1 0 0 6.6 3.3 3.3 0 0 0 0-6.6zm5.6.6v1.8h5.4v-1.8h-5.4zm0 3.4V16h5.4v-1.8h-5.4z';
 const SMOKE = 'M2 15.4h13.4v3.4H2zm14.8 0h1.9v3.4h-1.9zm3.3 0H22v3.4h-1.9zM16.9 13.4c0-3.4-3.6-2.7-3.6-5.3 0-1.8 1.5-2.2 1.5-4.1h1.9c0 2.7-1.5 2.8-1.5 4 0 1.2 3.6 1 3.6 5.4z';
 
+const PHOTO = 'M8.6 5 7.2 7H4a1.8 1.8 0 0 0-1.8 1.8v9A1.8 1.8 0 0 0 4 19.6h16a1.8 1.8 0 0 0 1.8-1.8v-9A1.8 1.8 0 0 0 20 7h-3.2l-1.4-2zM12 9.2a4 4 0 1 1 0 8 4 4 0 0 1 0-8zm0 1.9a2.1 2.1 0 1 0 0 4.2 2.1 2.1 0 0 0 0-4.2z';
+
 export class Touch {
-  /** on: { horn(down), map(), radio(), smoke() } */
+  /** on: { horn(down), map(), radio(), smoke(), photo() } */
   constructor(root, on) {
     this.gas = this.brake = this.steer = 0;
     const box = document.createElement('div');
     box.className = 'pads';
     box.innerHTML = `<div class="wheel" aria-label="Τιμόνι"><i></i></div>
       <button class="pedal brake" aria-label="Φρένο και όπισθεν"><b>Φρένο</b></button><button class="pedal gas" aria-label="Γκάζι"><b>Γκάζι</b></button>
-      <div class="extras"><button data-do="horn" aria-label="Κόρνα">${icon(HORN)}</button><button data-do="map" aria-label="Χάρτης">${icon(MAP)}</button><button data-do="radio" aria-label="Άλλος σταθμός">${icon(RADIO)}</button><button data-do="smoke" aria-label="Τσιγάρο">${icon(SMOKE)}</button></div>`;
+      <div class="extras"><button data-do="horn" aria-label="Κόρνα">${icon(HORN)}</button><button data-do="map" aria-label="Χάρτης">${icon(MAP)}</button><button data-do="radio" aria-label="Άλλος σταθμός">${icon(RADIO)}</button><button data-do="photo" aria-label="Κάρτα για φίλους">${icon(PHOTO)}</button><button data-do="smoke" aria-label="Τσιγάρο">${icon(SMOKE)}</button></div>`;
     root.append(box);
     const wheel = box.querySelector('.wheel'), knob = wheel.firstChild;
     let from = null;
@@ -60,6 +62,7 @@ export class Touch {
     press(act('horn'), () => on.horn(true), null, () => on.horn(false));
     press(act('map'), on.map, null, () => {}); // not on a click: with the other thumb on the wheel or the gas there is none
     press(act('smoke'), on.smoke, null, () => {});
+    act('photo').onclick = on.photo;
     act('radio').onclick = on.radio; // this one has to be a click, or iPhones play nothing
   }
   /** The whole screen, sideways, where the browser allows it, and no dimming halfway through a story. */

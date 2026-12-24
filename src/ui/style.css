@@ -380,6 +380,12 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 .receipt .tale { display: block; border-top: 1px dashed #8b8879; margin-top: 8px; padding-top: 8px; font-family: var(--text); line-height: 1.35; }
 .receipt .tale b { display: block; font-size: 14px; }
 .receipt .tale i { display: block; margin-top: 7px; font-size: 13px; }
+/* the receipt can be sent to a friend */
+.receipt button { display: block; width: 100%; margin-top: 12px; padding: 10px 12px; border: 0; background: var(--ink); color: var(--cab); font: 700 14px/1.2 var(--text); cursor: pointer; }
+.receipt button:hover { background: #000; }
+.receipt button kbd { border-color: currentColor; }
+.touch .receipt button { position: sticky; bottom: 0; min-height: 44px; margin-top: 9px; } /* a long paper scrolls behind it */
+.touch .receipt kbd { display: none; }
 /* thumbs */
 .no-talk, .plain .with-talk { display: none !important; } /* what there is only for those who talk to the passengers, and only for those who do not */
 .plain .no-talk { display: inline !important; }
@@ -404,7 +410,7 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 .extras { right: 14px; top: 12px; display: grid; grid-template-columns: repeat(3, 44px); gap: 8px; }
 .extras button { width: 44px; height: 44px; border: 0; border-radius: 6px; background: rgba(10,14,22,.62); display: grid; place-items: center; }
 .extras svg { width: 23px; fill: #fff; }
-.extras [data-do=smoke] { grid-column: 3; }
+.extras [data-do=photo] { grid-column: 2; }
 .touch .talkbar { left: auto; right: 18px; bottom: 154px; translate: 0 0; flex-direction: column-reverse; align-items: flex-end; gap: 9px; }
 .touch .hold { padding: 12px 18px; min-height: 52px; }
 .touch .sub { bottom: 16px !important; width: calc(100% - 470px); min-width: 250px; }
@@ -435,7 +441,7 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 .touch .onair kbd { display: none; }
 .touch .playing:has(.onair:not([hidden])) .toast { top: 114px; }
 .touch .credit { right: auto; left: 50%; bottom: 1px; translate: -50% 0; font-size: 9px; white-space: nowrap; }
-.touch .receipt { right: auto; left: 50%; translate: -50% 110vh; z-index: 2; font-size: 12px; padding: 12px 15px; line-height: 1.4; max-height: 96%; overflow: hidden; }
+.touch .receipt { right: auto; left: 50%; translate: -50% 110vh; z-index: 2; font-size: 12px; padding: 12px 15px; line-height: 1.4; max-height: 96%; overflow: hidden auto; }
 .touch .receipt.on { translate: -50% -50%; }
 .touch .map { left: 3%; top: 4%; width: 94%; height: 92%; touch-action: none; }
 .touch .map.on ~ .pads .extras { z-index: 1; }
