@@ -502,8 +502,9 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
   .touch .receipt { top: 42%; }
   .touch .onair { max-width: 172px; flex-direction: column; align-items: stretch; gap: 1px; position: relative; z-index: 1; background: rgba(10,14,22,.94); } /* beside the passenger's note, over the card for newcomers */
   .touch .onair { padding-left: 32px; }
-  .touch .loud { position: absolute; left: 9px; top: calc(50% - 7px); width: 17px; height: 14px; }
+  .touch .onair .loud { position: absolute; left: 9px; top: calc(50% - 7px); width: 17px; height: 14px; }
   .touch .playing:has(.onair:not([hidden])) .toast { top: 124px; }
+  .touch .toast.tuner { z-index: 1; background: rgba(10,14,22,.94); } /* over the passenger's note and the sign */
   .touch .wheel { height: 220px; }
 }
 
