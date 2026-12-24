@@ -14,6 +14,8 @@ test('without a pass the talk key shows the way to one, where there is one, and 
   assert.deepEqual([g.notes.length, g.used], [0, 1]);
   for (let n = 0; n < 5; n++) tips.unheard(talk(true));
   assert.deepEqual([shown.length, g.used, g.notes], [5, 6, [['pass', { at: 'key' }]]]);
+  new Tips(g, {}).unheard(talk(true));
+  assert.deepEqual(g.notes.at(-1), ['pass', { at: 'button' }], 'on a phone');
 });
 
 const push = (tips, secs, gas = 1) => {
