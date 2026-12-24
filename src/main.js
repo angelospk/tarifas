@@ -7,7 +7,7 @@ import { City } from './world/city.js';
 import { Weather } from './world/weather.js';
 import { Signals } from './world/signals.js';
 import { Gleam } from './world/gleam.js';
-import { addLandmarks } from './world/landmarks.js';
+import { Landmarks } from './world/landmarks.js';
 import { addMonuments } from './world/monuments.js';
 import { dressSyntagma } from './world/syntagma.js';
 import { dressOmonoia } from './world/omonoia.js';
@@ -29,7 +29,7 @@ import { Others } from './actors/others.js';
 import { People } from './actors/people.js';
 import { Hud, PaperMap } from './ui/hud.js';
 import { Door } from './ui/door.js';
-import { APPLE, BELOW, FEW, HELD, HELP, LEAN, LEVEL, LEVELS, lower, restart } from './level.js';
+import { APPLE, BELOW, FEW, HELD, HELP, LEAN, LEVEL, LEVELS, lower, restart, SMALL } from './level.js';
 import { lighter } from './world/lean.js';
 import { TOUCH, Touch, hold } from './ui/touch.js';
 import { Clock } from './game/clock.js';
@@ -43,7 +43,7 @@ import { Streets } from './game/streets.js';
 import { Record } from './game/record.js';
 import { ahead, BEHIND, done, steps, warmUp } from './warm.js';
 import { breathe, hushed, inSteps } from './breathe.js';
-import { arriving, early } from './files.js';
+import { arriving, early, load } from './files.js';
 import { MBPS, PHOTOS } from './world/photo.js';
 import { Street } from './street/index.js';
 import { Smoke } from './cab/smoke.js'; // smoking
@@ -58,7 +58,7 @@ const Q = LEVELS[LEVEL];
 Q.held = HELD;
 
 // all at once, and not each when its turn comes: first what the most has to be made of, and last what one can drive without
-early(['pieces/first.json', ...['height.bin', 'index.json', 'cover.bin', 'landmarks.json', 'rail.json', 'backdrop.bin', 'far.json'].map((f) => 'map/' + f), ...(NEW ? PHOTOS : []), 'map/far.bin']);
+early(['pieces/first.json', 'pieces/landmarks.json', ...['height.bin', 'index.json', 'cover.bin', 'rail.json', 'backdrop.bin'].map((f) => 'map/' + f), ...(NEW ? PHOTOS : []), 'pieces/far.json', 'pieces/far.bin']);
 
 const stats = { ms: 16, page: 0, draw: 0, calls: 0, triangles: 0 }, record = new Record(stats); // first of all, so that it hears of it when the rest does not start
 const root = document.getElementById('ui');
@@ -97,9 +97,12 @@ const AMALIAS = { x: 73, z: 40 }, nav = new Nav(), pieces = new Pieces(nav);
 pieces.onMissed = (e) => record.fault('loading', e);
 /** Nothing stops a cab where the map ends, and out there no street would ever load: such a shift goes on from the last streets, on the way back into town. */
 const M = 250, X1 = X0 + NCX * CHUNK - M, Z1 = Z0 + NCZ * CHUNK - M, inside = (x, z) => x > X0 + M && x < X1 && z > Z0 + M && z < Z1;
-const inTown = ({ x, z }) => (inside(x, z) ? { x, z } : { x: Math.min(Math.max(x, X0 + M), X1), z: Math.min(Math.max(z, Z0 + M), Z1), side: 1500 });
-const streets = pieces.begin(was?.spot ? inTown(was.spot) : AMALIAS, was?.spot?.ride?.dest);
-streets.catch(() => {}); // heard further down
+const inTown = ({ x, z }) => (inside(x, z)
+  ? { x, z, side: SMALL ? 500 : 700 } // how far the side streets come before one can drive: a strong computer shows more of the city
+  : { x: Math.min(Math.max(x, X0 + M), X1), z: Math.min(Math.max(z, Z0 + M), Z1), side: 1500 });
+const start = inTown(was?.spot || AMALIAS), streets = pieces.begin(start, was?.spot?.ride?.dest);
+const sights = load('pieces/landmarks.json', 'json', (all) => new Landmarks(all)).then((l) => (l.ask(start, Q.skyline), l));
+for (const l of [streets, sights]) l.catch(() => {}); // heard further down
 let renderer;
 try {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -197,10 +200,13 @@ view.onThin = () => {
 };
 people.setRider(null);
 shaders();
-const landmarks = (city.landmarks = await got(addLandmarks(scene, mats)));
+const landmarks = (city.landmarks = await got(sights));
+landmarks.onMissed = city.onMissed;
+landmarks.enter(scene, mats);
+await got(landmarks.stand(start, Q.skyline));
 await breathe();
 shaders();
-addMonuments(scene, city, mats, landmarks);
+addMonuments(scene, city, mats, landmarks.all);
 await breathe();
 city.dressing = await inSteps(dressSyntagma(scene, city, mats));
 await breathe();
@@ -469,7 +475,7 @@ const door = new Door(root);
 const licence = (game.licence = new Licence(game, door, {
   move(spot) {
     const { road } = spot;
-    void go(road ? { x: road[1], z: road[2] } : spot, () => (road ? startAt(road) : asItWas(spot), traffic.anew(), people.anew()));
+    void go(road ? { x: road[1], z: road[2] } : spot, () => (road ? startAt(road) : asItWas(spot)));
   },
   on: () => (record.car ? (playing = true) : begin(picked)),
   off: () => ((playing = false), last.keep(), map.toggle(false), sound.horn(false), fares.talk.release()),
@@ -486,12 +492,13 @@ function enter(again) {
 /** To another place, which has to load first: its streets, so that `place` can put the cab onto one, and then the city around it. */
 let going = 0, goes = 0; // which move it is, or 0 when it is over; and how many there have been
 async function go(spot, place) {
-  const mine = (going = ++goes);
-  wasReady = false;
+  const mine = (going = ++goes), to = inTown(spot);
+  wasReady = pieces.calm = landmarks.calm = false; // the page is all there is to wait for
   if (began < Infinity) for (const o of [hud, licence]) o.progress(0);
-  while (!(await pieces.stand(inTown(spot), spot.ride?.dest).then(() => true, () => false))) await new Promise((ok) => setTimeout(ok, 2000)); // without them there is no way on
+  while (!(await Promise.all([pieces.stand(to, spot.ride?.dest), landmarks.stand(to, Q.skyline)]).then(() => true, () => false))) await new Promise((ok) => setTimeout(ok, 2000)); // without them there is no way on
   if (going !== mine) return; // somewhere else after all
   place();
+  traffic.anew(), people.anew(); // the streets that the others were on go now
   going = 0;
   city.most = 1;
 }
@@ -587,7 +594,11 @@ function tick(dt, now) {
       if (!door.open) hud.ready(), record.note('ready', took);
       licence.ready();
       void bringRest?.(worlds()).then(() => record.note('whole', { ms: Math.round(performance.now() - now) })), (bringRest = null);
-      if (!pieces.calm) void Promise.allSettled([pieces.rest(), map.fetch(map.about(car)), known.recall()]);
+      if (!pieces.calm) {
+        landmarks.calm = city.far.calm = true;
+        city.sx = NaN; // what else one sees from here can come now
+        void Promise.allSettled([pieces.rest(), map.fetch(map.about(car)), known.recall()]);
+      }
       if (Q !== LEVELS.least) people.passenger.load().catch((e) => record.fault('loading', e.message));
     }
   }

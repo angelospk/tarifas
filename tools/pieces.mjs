@@ -3,9 +3,10 @@
 //   usage: node tools/pieces.mjs
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 
-const read = (f) => JSON.parse(readFileSync(new URL(`../public/map/${f}.json`, import.meta.url), 'utf8'));
+const at = (f) => new URL(f, import.meta.url), read = (f) => JSON.parse(readFileSync(at(`../public/map/${f}.json`), 'utf8'));
 Object.assign(globalThis, { localStorage: { getItem: () => null, setItem() {} }, matchMedia: () => ({ matches: false }), location: new URL('http://localhost/?q=light') }); // some of what is read here thinks it is in a page
 const { Flow } = await import('../src/game/flow.js'), { LONG, square, toSteps } = await import('../src/game/pieces.js'), { Nav } = await import('../src/game/nav.js');
+const { fromSteps } = await import('./geo.mjs'), { FAR } = await import('../src/world/gone.js'), { LOW } = await import('../src/world/known.js'), { pack: packed, large, upTo } = await import('../src/world/far.js');
 const { dressed } = await import('../src/street/xmas.js'), { closing } = await import('../src/game/shut.js'), { SPOTS } = await import('../src/game/check.js');
 
 const dm = (v) => Math.round(v * 10), mm = (v) => Math.round(v * 1000) / 1000;
@@ -70,11 +71,43 @@ export function cut(g, p, halts) {
   return files;
 }
 
+/** The famous buildings: those of the map, and those that came after it (tools/more.mjs) in place of one of the same name. */
+export function famous(old, more) {
+  const near = (a, b) => a.name === b.name && Math.hypot(a.x - b.x, a.z - b.z) < 60, all = [...old.filter((l) => !more.some((m) => near(m, l))), ...more], files = new Map();
+  files.set('landmarks', all.map((l) => [l.name, l.x, l.y, l.z, l.win, l.seen || (l.y > 140 || l.name === 'Χίλτον' ? 9999 : 0), l.solid, l.signs]));
+  all.forEach((l, k) => files.set(`landmarks/${k}`, l.parts));
+  return files;
+}
+/** The houses far away: src/world/far.js. all, groups: far.bin and far.json. */
+export function houses(all, groups) {
+  const files = new Map(), first = [], index = [], high = new Map(), out = new Set(FAR); // out: famous buildings stand there now
+  for (let i = 0, k = 0; i < LOW.length; i += 2) high.set((k += LOW[i]), LOW[i + 1] * 10);
+  for (const [k, [from, count]] of groups.entries()) {
+    const list = Array.from({ length: count }, (_, i) => from + i).filter((i) => !out.has(i)).map((i) => Object.assign([...all.subarray(i * 8, i * 8 + 8)], high.has(i) && { 5: high.get(i) })), n = list.length;
+    const [xs, zs] = [0, 1].map((j) => list.map((b) => b[j])), [x0, x1] = [Math.min(...xs), Math.max(...xs)], [z0, z1] = [Math.min(...zs), Math.max(...zs)];
+    for (const b of list) (b[0] -= x0), (b[1] -= z0);
+    list.sort((a, b) => large(b) - large(a));
+    index.push([x0, z0, x1, z1, n]);
+    for (const l of [0, 1, 2]) {
+      const some = packed(list.slice(upTo(n, l - 1), upTo(n, l)));
+      if (l) files.set(`far/${k}_${l}`, some);
+      else first.push(some);
+    }
+  }
+  return files.set('far', index).set('far.bin', Buffer.concat(first));
+}
+
 if (process.argv[1] === import.meta.filename) {
-  const began = performance.now(), to = new URL('../public/pieces/', import.meta.url), files = cut(read('graph'), read('places'), read('stops'));
+  const began = performance.now(), to = at('../public/pieces/'), far = readFileSync(at('../public/map/far.bin')), more = JSON.parse(readFileSync(at('../src/world/more.json'), 'utf8'));
+  for (const l of more) for (const p of l.parts) p[8].forEach(fromSteps);
+  const files = [...cut(read('graph'), read('places'), read('stops')), ...famous(read('landmarks'), more), ...houses(new Int16Array(far.buffer, far.byteOffset, far.length / 2), read('far'))];
   rmSync(to, { recursive: true, force: true });
-  for (const d of ['wide/', 'side/', 'doors/']) mkdirSync(new URL(d, to), { recursive: true });
   let sum = 0;
-  for (const [name, v] of files) { const text = JSON.stringify(v); writeFileSync(new URL(name + '.json', to), text), (sum += text.length); }
-  console.log(`${files.size} pieces, ${Math.round(sum / 1024)} KB, in ${((performance.now() - began) / 1000).toFixed(1)} s`);
+  for (const [name, v] of files) {
+    const plain = v instanceof Uint8Array, path = new URL(name + (!plain ? '.json' : name.endsWith('.bin') ? '' : '.bin'), to), what = plain ? v : JSON.stringify(v);
+    mkdirSync(new URL('.', path), { recursive: true });
+    writeFileSync(path, what);
+    sum += what.length;
+  }
+  console.log(`${files.length} pieces, ${Math.round(sum / 1024)} KB, in ${((performance.now() - began) / 1000).toFixed(1)} s`);
 }

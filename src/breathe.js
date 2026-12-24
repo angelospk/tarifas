@@ -37,6 +37,17 @@ export async function inSteps(work) {
     await breathe();
   }
 }
+/** ... or while somebody drives: only so many ms of it in each picture ... */
+export async function gently(work, ms = () => 2) {
+  for (;;) {
+    const from = performance.now();
+    do {
+      const { done, value } = work.next();
+      if (done) return value;
+    } while (performance.now() - from < ms());
+    await new Promise((go) => { const t = setTimeout(go, 100); requestAnimationFrame(() => (clearTimeout(t), go())); }); // in the background there are no pictures
+  }
+}
 /** ... or in one go, where nobody waits. */
 export function atOnce(work) {
   for (;;) {

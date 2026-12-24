@@ -17,9 +17,9 @@ function pack(folder, quality) {
     (before += all.length), (after += small.length);
     if (!folder) console.log(`${name}: ${Math.round(all.length / 1024)} KB, packed ${Math.round(small.length / 1024)} KB`);
   }
-  if (folder) console.log(`${folder}: ${Math.round(before / 1048576)} MB, packed ${Math.round(after / 1048576)} MB`);
+  if (folder) console.log(`${folder}: ${(before / 1048576).toFixed(1)} MB, packed ${(after / 1048576).toFixed(1)} MB`);
 }
-if (name === 'pieces') for (const kind of ['', 'wide/', 'side/', 'doors/']) pack(kind, 11);
+if (name === 'pieces') for (const f of [{ name: '' }, ...readdirSync(from, { withFileTypes: true }).filter((f) => f.isDirectory())]) pack(f.name && f.name + '/', 11);
 else {
   pack('', 11); // what everybody downloads at the start
   pack('c/', 9); // the pieces of the city, more than a hundred megabytes: the last fifth would take ten minutes

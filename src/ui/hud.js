@@ -355,6 +355,7 @@ export class PaperMap {
     this.fingers.clear();
     clearTimeout(this.later);
     this.c.classList.toggle('on', on);
+    this.pieces.ms = on ? 8 : 2; // who looks at the map waits for its streets, and does not drive
     if (!on && this.here) (this.here = null), this.spot.classList.remove('on');
     if (!on) return;
     this.view ??= this.mark ? this.both() : { x: 250, z: -900, k: Math.min(innerWidth, innerHeight) / 6200 };

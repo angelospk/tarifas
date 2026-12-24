@@ -6,7 +6,7 @@
 //   doors/x_z     addresses that passengers ask for
 //   sights.json   all other places with a name, and the churches: needed only once somebody drives
 // Every street, junction and name keeps the number that it has in graph.json, so a page and the city server mean the same one.
-import { inSteps } from '../breathe.js';
+import { gently, inSteps } from '../breathe.js';
 import { load } from '../files.js';
 
 /** Metres: how large the squares are, and from where on a street counts as long. A street is in the square of its middle. */
@@ -14,7 +14,6 @@ export const SIZE = { wide: 2000, side: 1000, doors: 1000 }, LONG = 500;
 /** What has to be here before anybody drives, what comes round a cab after that, and what a passenger's destination needs. In metres, by kind: a street of up to `LONG` can reach a quarter of a kilometre into the next square. */
 export const START = { wide: 900, side: 500 }, ROUND = { wide: 7000, side: 1000 }, THERE = { wide: 900, side: 500 }, ALONG = { side: 250 };
 const KEEP = 700, STEP = 50, AGAIN = 5000; // metres further off at which a piece goes again; metres driven, or ms, between two looks at what is needed
-const WORK = 2; // ms of a picture's time to put in what has come
 
 /** The square of a place. Syntagma is in the middle of one, not at a corner of four. */
 export const square = (kind, x, z) => [x, z].map((v) => Math.floor(Math.round(v) / SIZE[kind] + 0.5)).join('_');
@@ -68,7 +67,8 @@ function* leave(nav, all) {
 export class Pieces {
   /** get: reads one of the files. */
   constructor(nav, get = (k) => load(`pieces/${k}.json`, 'json')) {
-    Object.assign(this, { nav, get, here: new Map(), work: [], holds: new Map(), calm: false, next: 0, x: NaN, z: NaN });
+    Object.assign(this, { nav, get, here: new Map(), work: [], ms: 2, holds: new Map(), calm: false, next: 0, x: NaN, z: NaN });
+    // ms: of a picture's time, to put in what has come
     this.onMissed = () => {}; // (why)
     this.onGone = () => {}; // (a set of streets)
   }
@@ -135,12 +135,9 @@ export class Pieces {
   }
   async pump() {
     while (this.work.length) {
-      const [steps, done] = this.work[0], from = performance.now();
-      let over = false;
-      if (!this.calm) await inSteps(steps), (over = true);
-      else while (performance.now() - from < WORK && !(over = steps.next().done));
-      if (over) done(), this.work.shift();
-      else await new Promise((go) => { const t = setTimeout(go, 100); requestAnimationFrame(() => (clearTimeout(t), go())); }); // in the background there are no pictures
+      const [steps, done] = this.work[0];
+      await (this.calm ? gently(steps, () => this.ms) : inSteps(steps));
+      done(), this.work.shift();
     }
   }
 

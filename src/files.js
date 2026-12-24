@@ -44,10 +44,10 @@ export const arriving = { get at() { return heard; }, get share() { return sent 
 
 const ahead = new Map(), line = [], MOST = 10; // at a time, so that on a slow line the first ones do come first
 let busy = 0, sent = 0, come = 0;
-/** Asks for files before anybody needs them, the first ones first. load() then finds them on their way, or here. */
-export function early(paths) {
-  for (const path of paths) if (!ahead.has(path)) {
-    const got = new Promise((ok, no) => line.push(() => whole(file(path)).then(ok, no).finally(() => (busy--, come++, more()))));
+/** Asks for files before anybody needs them, the first ones first. load() then finds them on their way, or here. now: before all that is still waiting. */
+export function early(paths, now) {
+  for (const path of now ? [...paths].reverse() : paths) if (!ahead.has(path)) {
+    const got = new Promise((ok, no) => line[now ? 'unshift' : 'push'](() => whole(file(path)).then(ok, no).finally(() => (busy--, come++, more()))));
     sent++;
     got.catch(() => {}); // load() hears of it, and tries again
     ahead.set(path, got);
