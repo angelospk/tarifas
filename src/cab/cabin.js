@@ -849,7 +849,7 @@ export class Cabin {
     t.needsUpdate = true;
   }
 
-  /** st: { name, fm } or null; state 'tuning' while the stream is on its way, 'ad' during an advert. volume: from 0 to 10, on the display and on its knob. */
+  /** st: { name, fm }, for the cassette { name, by }, or null; state 'tuning' while the stream is on its way, 'ad' during an advert. volume: from 0 to 10, on the display and on its knob. */
   drawRadio(st, state, volume = 7) {
     this.volume.rotation.z = 2.4 - volume * 0.48;
     const { g, t } = this.radio;
@@ -861,7 +861,7 @@ export class Cabin {
     g.fillText(!st ? 'ΚΛΕΙΣΤΟ' : state === 'ad' ? 'ΔΙΑΦΗΜΙΣΗ' : st.name, 28, 72);
     if (st) {
       g.font = '600 38px Arial';
-      g.fillText(`FM ${st.fm}`, 28, 130);
+      g.fillText(st.by || `FM ${st.fm}`, 28, 130);
       g.textAlign = 'right';
       g.font = '600 26px Arial';
       if (state === 'tuning') g.fillText('ΣΥΝΤΟΝΙΣΜΟΣ…', 612, 128);

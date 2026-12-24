@@ -1,4 +1,4 @@
-// Engine, rain, wipers and horn are synthesised. The radio plays Athens stations live.
+// Engine, rain, wipers and horn are synthesised. The radio plays Athens stations live, and a cassette.
 import { file } from '../files.js';
 import { key, levelled } from './cast.js';
 import { Relay } from './flash.js';
@@ -16,6 +16,8 @@ export const STATIONS = [
   { name: 'ΣΠΟΡ FM', fm: '94.6', url: 'https://sportfm.live24.gr/sportfm7712' },
   { name: 'ΕΡΑ ΣΠΟΡ', fm: '101.8', url: ERT + 'erasport' },
   { name: 'ΣΚΑΪ', fm: '100.3', url: 'https://skai.live24.gr/skai1003' },
+  // «Τουμπελέκι», recorded in Athens on 22 May 1931. Kostas Bezos, who called himself A. Kostis, wrote it, sang it and played the guitar. He died in 1943
+  { name: 'ΚΑΣΕΤΑ', by: 'Α. Κωστής, 1931', url: '/cab/cassette.mp3' },
 ];
 /** Decibels, as tools/voice-pack.py measures them: what the recordings are at, and what live voices arrive at. */
 const LEVEL = -17, LIVE = { anna: -37 }, USUAL = -20;
@@ -249,6 +251,7 @@ export class Sound {
   dial(tell, to = (this.dialAt ?? -1) + 1) {
     if (!this.ctx) return;
     this.live?.pause();
+    if (this.live?.loop) this.wound = this.live.currentTime; // a cassette goes on where it was stopped
     this.live?.removeAttribute('src');
     this.live?.load();
     this.live = null;
@@ -261,6 +264,7 @@ export class Sound {
     const a = (this.live = new Audio());
     a.preload = 'none';
     a.src = st.url;
+    if (st.by) (a.loop = true), (a.currentTime = this.wound || 0);
     a.volume = this.level();
     a.muted = this.silent;
     const fail = () => a === this.live && this.dial(tell);
