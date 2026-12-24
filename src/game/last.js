@@ -1,6 +1,6 @@
 // Where the last shift stopped, kept in the browser: the cab, the radio and whoever was in the back. The hour and the weather are the city's.
 import * as THREE from 'three';
-import { RANKS } from './fares.js';
+import { RANKS, title } from './fares.js';
 import { sent } from './sent.js';
 
 const STORE = 'tarifas-last';
@@ -22,7 +22,7 @@ export function recall() {
   const earned = read('tarifas'), spot = sent() || read(STORE), there = [spot?.x, spot?.z, spot?.h].every(Number.isFinite);
   if (!earned?.done && !there) return null;
   const { money = 0, done = 0, good = done, stars = [] } = earned || {};
-  return { money, stars, rank: RANKS.filter((r) => good >= r.from).at(-1).el, spot: there ? spot : null };
+  return { money, stars, get rank() { return title(RANKS.filter((r) => good >= r.from).at(-1)); }, spot: there ? spot : null };
 }
 
 /** The passenger and the ride as they were, or null if the map no longer has the destination. */
