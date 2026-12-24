@@ -83,6 +83,7 @@ type Io = {
   seal(what: string, id: string): string;
   open(ticket: string, id: string): string | null;
   chance?(): number;
+  closed?(x: number, z: number): boolean; // is there a market or a march in the street at this place, or about to be? Then no shift starts there
   sound?(ids: string[], what: Uint8Array): void; // from the radio, to these
   outside?(what: ToPlayer | Uint8Array): void; // and all of it to those who only listen, from the menu: they are not in the city
   waited?(place: number, eta: Eta, minutes: number): void; // somebody's turn has come: what they were told, and what it was
@@ -312,7 +313,7 @@ export class City {
       p.hurry = this.wanted(p, queue) ? p.hurry || now : 0;
       if (p.lost || p.told === `offer ${p.hurry}`) continue;
       p.told = `offer ${p.hurry}`;
-      p.spawn ||= spawn([...this.people.values()].flatMap((o): [number, number][] => (o.state === 'drive' && o.at ? [[o.at[0], o.at[1]]] : o.spawn && o.state !== 'wait' ? [[o.spawn[1], o.spawn[2]]] : [])), this.io.chance);
+      p.spawn ||= spawn([...this.people.values()].flatMap((o): [number, number][] => (o.state === 'drive' && o.at ? [[o.at[0], o.at[1]]] : o.spawn && o.state !== 'wait' ? [[o.spawn[1], o.spawn[2]]] : [])), this.io.chance, this.io.closed);
       this.io.send(p.id, { t: 'offer', licence: p.licence, spawn: p.spawn, secs: p.hurry ? Math.max(0, Math.round((p.hurry + T.offer - now) / S)) : null, ...(this.vip(p) && { until: p.paid!.until }) });
     }
     line.forEach((p, i) => {

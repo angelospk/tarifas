@@ -120,7 +120,8 @@ export function printSheet() {
 
 // ---------------------------------------------------------------- modelling
 /** surface: rough (negative = metal), glow (to 10: at night only; above 10: always, less ten; negative = shines back
- *  into headlights), sway in metres, paint 1 = takes the colour given to each copy, pic = a piece of the printed sheet. */
+ *  into headlights), sway in metres, paint 1 = takes the colour given to each copy, pic = a piece of the printed sheet, by its name
+ *  or, on a sheet of one's own (closed.js), as [x, y, width, height] in parts of the whole. */
 export class Kit {
   constructor() {
     this.parts = [];
@@ -133,7 +134,7 @@ export class Kit {
   add(g, colour, o = {}) {
     const n = g.attributes.position.count, own = g.attributes.color, P = g.attributes.position;
     if (!g.index) g.setIndex(Array.from({ length: n }, (_, i) => i));
-    const surf = new Float32Array(n * 4), col = new Float32Array(n * 3), uv = new Float32Array(n * 2), c = new THREE.Color(colour ?? 0xffffff), b = box(o.pic || 'white');
+    const surf = new Float32Array(n * 4), col = new Float32Array(n * 3), uv = new Float32Array(n * 2), c = new THREE.Color(colour ?? 0xffffff), b = Array.isArray(o.pic) ? o.pic : box(o.pic || 'white');
     for (let i = 0; i < n; i++) {
       surf.set([o.rough ?? 0.75, o.glow ?? 0, typeof o.sway === 'function' ? o.sway(P.getX(i), P.getY(i), P.getZ(i)) : o.sway ?? 0, o.paint ?? 0], i * 4);
       own ? col.set([own.getX(i) * c.r, own.getY(i) * c.g, own.getZ(i) * c.b], i * 3) : c.toArray(col, i * 3);

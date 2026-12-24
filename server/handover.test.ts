@@ -87,7 +87,8 @@ function traffic(secs = 40) {
 }
 const places = (s: Streets) => new Map((s.flow.cars as any[]).map((c) => [c.id, c]));
 
-test('every car goes on where it was, and drives as it would have', () => {
+test('every car goes on where it was, and drives as it would have', (ctx) => {
+  ctx.mock.method(performance, 'now', () => 0); // where a tick takes too long there are fewer cars, and this computer may be busy with something else
   const { s, now } = traffic(), next = new Streets(nav, () => {});
   assert.ok(next.load(json(s.save())));
   const a = places(s), b = places(next);

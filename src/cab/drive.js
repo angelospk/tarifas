@@ -177,7 +177,7 @@ export class Car {
         const P = ch.d?.solid;
         if (P) for (let q = 0; q < P.length; q += 3) this.box(px, pz, R, P[q], P[q + 1], P[q + 2], 2.12, 0.86, 'parked', push);
       }
-      for (const m of movers) if (Math.abs(m.x - px) < 4 + m.len / 2 && Math.abs(m.z - pz) < 4 + m.len / 2) this.box(px, pz, R, m.x, m.z, m.h, m.len / 2, m.hw ?? 0.9, 'car', push, m);
+      for (const m of movers) if (Math.abs(m.x - px) < 4 + m.len / 2 && Math.abs(m.z - pz) < 4 + m.len / 2) this.box(px, pz, R, m.x, m.z, m.h, m.len / 2, m.hw ?? 0.9, m.is ?? 'car', push, m);
     }
   }
 

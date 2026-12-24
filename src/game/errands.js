@@ -36,7 +36,7 @@ export class Trail {
     let need = back - (last.dir > 0 ? hit.s : last.e.len - hit.s);
     for (let k = t.length - 1; k >= 0; k--) {
       const { e, dir } = t[k], { n, hi } = flow.lanes(e, dir);
-      if (need < 0 && n && e.cls < 5) {
+      if (need < 0 && n && e.cls < 5 && !nav.shut.has(e)) {
         const L = flow.lane(e, dir, hi), c = place(flow, L, Math.min(Math.max(-need, 2), L.len - 1), { look: BLACK, eager: 1.3, tail: true });
         if (c) this.tails.add(c);
         return c;
@@ -63,11 +63,11 @@ export class Trail {
       // the next turning that is not yours
       const mine = want?.e ?? nav.nodes[L.node].out.find((o) => o.e.name === L.e.name && o.e !== L.e)?.e;
       if (then.e !== mine) return void (c.away = true);
-      const o = nav.nodes[L.node].out.find((o) => o.e !== L.e && o.e !== mine && o.e.main && o.e.cls <= 4 && this.flow.lanes(o.e, o.dir).n && nav.nodes[o.to].out.some((q) => q.e !== o.e && q.e.main && q.e.cls <= 4));
+      const o = nav.nodes[L.node].out.find((o) => o.e !== L.e && o.e !== mine && o.e.main && o.e.cls <= 4 && !nav.shut.has(o.e) && this.flow.lanes(o.e, o.dir).n && nav.nodes[o.to].out.some((q) => q.e !== o.e && q.e.main && q.e.cls <= 4));
       if (o) this.reroute(c, i, o), (c.away = true);
       return;
     }
-    if (want && then?.e !== want.e && want.e.cls < 5) this.reroute(c, i, want);
+    if (want && then?.e !== want.e && want.e.cls < 5 && !nav.shut.has(want.e)) this.reroute(c, i, want); // not into a closed street, it waits for you at the other end
   }
   reroute(c, i, { e, dir }) {
     const T = this.flow, L = c.route[i], { n, lo, hi } = T.lanes(e, dir);
@@ -95,7 +95,7 @@ export class Round {
     this.wait = 1.5;
     if (flow.around(car.x, car.z).some((c) => c.kind === TRUCK)) return; // somebody else's
     // a quiet street round the corner
-    const a = Math.random() * 6.283, d = 80 + Math.random() * 90, hit = nav.nearest(car.x + Math.cos(a) * d, car.z + Math.sin(a) * d, 40, (e) => e.main && (e.cls === 3 || e.cls === 4) && e.len > 30);
+    const a = Math.random() * 6.283, d = 80 + Math.random() * 90, hit = nav.nearest(car.x + Math.cos(a) * d, car.z + Math.sin(a) * d, 40, (e) => e.main && (e.cls === 3 || e.cls === 4) && e.len > 30 && !nav.shut.has(e, 100));
     if (!hit) return;
     const e = hit.e, dir = e.one || Math.random() < 0.5 ? 1 : -1;
     const { n, lo } = flow.lanes(e, dir);

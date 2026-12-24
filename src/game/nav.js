@@ -1,6 +1,7 @@
 // The street network: lookups, lane positions and routes.
 import { Hash, rnd } from '../../tools/geo.mjs';
 import { load } from '../files.js';
+import { ROUND, Shut } from './shut.js';
 import { alone, closed, lay } from './tram.js';
 
 export const ZEBRA = 26; // metres: shorter streets have none painted at the lights
@@ -8,6 +9,7 @@ export const ZEBRA = 26; // metres: shorter streets have none painted at the lig
 const BACK = { zebra: 6.4, plain: 2.9, cross: 5.2 };
 
 export class Nav {
+  shut = new Shut(this); // closed streets: none, until somebody says what time it is
   async load() {
     const [g, p] = await Promise.all(['graph', 'places'].map((f) => load(`map/${f}.json`, 'json')));
     return this.read(g, p);
@@ -231,7 +233,7 @@ export class Nav {
       if (g > best.get(n)) continue;
       if (f >= bound) break;
       for (const [en, rest, dir] of ends) if (n === en && g + rest < bound) (bound = g + rest), (found = [n, dir]);
-      for (const o of this.nodes[n].out) if (o.e.cls < 6 || o.e === goal) push(o.to, g + o.e.len * (o.e.cls <= 3 ? 1 : 1.12) + 6, n, { e: o.e, dir: o.dir });
+      for (const o of this.nodes[n].out) if (o.e.cls < 6 || o.e === goal) push(o.to, g + o.e.len * (this.shut.has(o.e) ? ROUND : o.e.cls <= 3 ? 1 : 1.12) + 6, n, { e: o.e, dir: o.dir });
     }
     if (!found) return null;
     const legs = [{ e: goal, dir: found[1] }];

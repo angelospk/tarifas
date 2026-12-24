@@ -38,7 +38,7 @@ export class Sounds {
     const dx = x - this.car.x, dz = z - this.car.z, d = Math.hypot(dx, dz), side = Math.sin(Math.atan2(dz, dx) - (this.car.gaze ?? this.car.h));
     return [vol / (1 + (d / reach) ** 1.6), side * Math.min(0.85, d / 6)];
   }
-  /** Something that goes on for as long as it is asked for: crowd, sizzle, march, scrap. */
+  /** Something that goes on for as long as it is asked for: crowd, sizzle, march, market, scrap. */
   keep(name, x, z, vol, reach) {
     if (!this.car) return;
     const [v, p] = this.where(x, z, vol, reach), w = (this.want[name] ??= { v: 0, p: 0 });
@@ -66,6 +66,14 @@ export class Sounds {
     if (name === 'crowd') for (const [f, hz] of [[430, 2.7], [620, 3.9], [980, 3.1], [1500, 5.3]]) {
       const n = noise(f, 5, 0.6, 'bandpass', 0.5 + f / 2200);
       wobble(n.v.gain, hz, 0.5), wobble(n.f.frequency, hz * 0.37, f * 0.16);
+    }
+    if (name === 'market') {
+      // many people closer by, who all have something to say about the tomatoes, and crates that are put down
+      for (const [f, hz, vol] of [[380, 3.3, 0.6], [560, 4.7, 0.7], [860, 3.7, 0.6], [1300, 5.9, 0.4], [2100, 6.7, 0.22]]) {
+        const n = noise(f, 4.5, vol, 'bandpass', 0.55 + f / 2400);
+        wobble(n.v.gain, hz, vol * 0.9), wobble(n.v.gain, hz * 0.23, vol * 0.4), wobble(n.f.frequency, hz * 0.41, f * 0.2);
+      }
+      noise(3600, 0.7, 0.05);
     }
     if (name === 'march') {
       // a drum, and many people who agree with it
@@ -136,5 +144,40 @@ export class Sounds {
   hover(x, z) { this.once(x, z, 0.035, (A, t, o) => { for (let i = 0; i < 9; i++) this.note(A, t + i * 0.24, o, 520 + 170 * Math.sin(i * 1.1), 0.36, 0.5, 'sine', 520 + 170 * Math.sin(i * 1.1 + 1.1), 0.1); }, 60); }
   jet(x, z) { this.once(x, z, 0.12, (A, t, o) => this.puff(A, t, o, 340, 0.4, 7, 0.7, 'lowpass', 120), 400); }
   rustle(x, z) { this.once(x, z, 0.09, (A, t, o) => { for (let i = 0; i < 6; i++) this.puff(A, t + i * 0.11 + Math.random() * 0.06, o, 4200, 0.9, 0.08, 0.4); }); }
+  /** Somebody calls out, too far away for the words: a voice through two formants. notes: [when, how high, first and second formant, how long]. */
+  voice(A, t, out, notes, pitch, rough = 5) {
+    const o = A.createOscillator(), v = A.createGain(), end = Math.max(...notes.map((n) => n[0] + n[4])), mouth = [2, 3].map((k) => {
+      const b = A.createBiquadFilter();
+      b.type = 'bandpass', b.frequency.value = notes[0][k], b.Q.value = rough;
+      o.connect(b).connect(v);
+      return b;
+    });
+    o.type = 'sawtooth', v.gain.value = 0;
+    v.connect(out);
+    for (const [k, f, a, b, d] of notes) {
+      o.frequency.setTargetAtTime(f * pitch, t + k, 0.025), mouth[0].frequency.setTargetAtTime(a, t + k, 0.03), mouth[1].frequency.setTargetAtTime(b, t + k, 0.03);
+      v.gain.setTargetAtTime(1.6, t + k, 0.02), v.gain.setTargetAtTime(0, t + k + d, 0.035);
+    }
+    o.start(t), o.stop(t + end + 0.4);
+  }
+  /** Someone at a stall: four ways to praise the same tomatoes. */
+  hawk(x, z, n, pitch) {
+    const CALLS = [
+      [[0, 196, 700, 1150, 0.16], [0.2, 233, 480, 1750, 0.14], [0.4, 262, 720, 1200, 0.5], [1.05, 220, 420, 850, 0.4]],
+      [[0, 247, 720, 1180, 0.1], [0.14, 247, 500, 900, 0.1], [0.28, 294, 720, 1200, 0.36], [0.78, 247, 720, 1180, 0.1], [0.92, 247, 500, 900, 0.1], [1.06, 220, 700, 1150, 0.44]],
+      [[0, 220, 420, 1900, 0.12], [0.17, 262, 700, 1200, 0.62], [0.86, 196, 460, 820, 0.36]],
+      [[0, 262, 460, 820, 0.12], [0.18, 262, 700, 1200, 0.12], [0.36, 262, 420, 1900, 0.12], [0.54, 330, 720, 1250, 0.5], [1.12, 262, 480, 1700, 0.3]],
+    ];
+    this.once(x, z, 0.12, (A, t, o) => this.voice(A, t, o, CALLS[n % 4], pitch), 12);
+  }
+  /** The loudhailer of a march says half a verse, and the rest of them the other half. */
+  hail(x, z, n) {
+    const HALVES = [[0, 0.22, 0.44, 0.88], [0, 0.44, 0.66, 0.88, 1.1], [0, 0.22, 0.44, 0.66, 0.88], [0, 0.44, 0.88]], b = HALVES[n % 4];
+    this.once(x, z, 0.1, (A, t, o) => {
+      this.puff(A, t, o, 3100, 3, 0.05, 0.4); // the button
+      this.voice(A, t + 0.08, o, b.map((k, i) => [k, i === b.length - 1 ? 175 : 208, i % 2 ? 480 : 700, i % 3 ? 1150 : 1700, 0.15]), 1, 8);
+      for (const k of b) for (const f of [520, 780, 1150]) this.puff(A, t + 1.76 + k, o, f, 4, 0.2, 2.6);
+    }, 20);
+  }
   boo(x, z) { this.once(x, z, 0.04, (A, t, o) => { this.note(A, t, o, 420, 1.1, 0.6, 'sine', 300, 0.25), this.note(A, t, o, 424, 1.1, 0.4, 'triangle', 298, 0.25); }, 14); }
 }

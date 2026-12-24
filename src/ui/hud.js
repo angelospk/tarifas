@@ -617,6 +617,7 @@ export class PaperMap {
     if (!this.open || now - this.cabsAt < 300) return;
     this.cabsAt = now;
     this.cabs = cabs;
+    if (this.turned !== this.nav.shut.turn) this.draw(); // a street has closed or opened meanwhile
     this.over();
   }
   over() {
@@ -672,6 +673,18 @@ export class PaperMap {
         g.strokeStyle = pass ? ['#e2934a', '#eeb055', '#f5d27a', '#fffbe9', '#cfc4a8', '#d8cfb8', '#ddd5c0'][e.cls] : '#a58e63';
         g.stroke();
       }
+    // closed streets, as they are on a real one: red and white, with the reason
+    this.turned = this.nav.shut.turn;
+    for (const o of this.nav.shut.on) for (const [ink, dash, more] of [['#b3261e', [], 3], ['#fff', [7, 9], 0]]) {
+      g.beginPath();
+      for (const { e, dir } of o.way) (dir > 0 ? e.pts : [...e.pts].reverse()).forEach(([a, b]) => g.lineTo(X(a), Z(b)));
+      g.strokeStyle = ink;
+      g.lineCap = 'butt';
+      g.setLineDash(dash);
+      g.lineWidth = Math.max(5, width(o.way[0].e)) + more;
+      g.stroke();
+      g.setLineDash([]);
+    }
     // street names along their longest visible piece, important ones first
     const best = new Map();
     for (const e of list) if (e.name && (e.cls < 4 || k > 0.32)) {
@@ -679,6 +692,7 @@ export class PaperMap {
       if (!b || e.len > b.len) best.set(e.name, e);
     }
     const boxes = [];
+    for (const { mid, title } of this.nav.shut.on) boxes.push([X(mid.x), Z(mid.z) - 24, title.length * 4.5]); // see below
     const free = (cx, cy, r) => boxes.every((b) => Math.hypot(b[0] - cx, b[1] - cy) > b[2] + r) && boxes.push([cx, cy, r]);
     g.textAlign = 'center';
     g.textBaseline = 'middle';
@@ -711,6 +725,7 @@ export class PaperMap {
       g.fillText(t, 0, 0);
       g.restore();
     }
+    for (const { mid, title } of this.nav.shut.on) this.label(g, title, X(mid.x), Z(mid.z) - 24, '#b3261e');
     if (this.mark) {
       // the passenger circles the place in pen
       const a = X(this.mark.x), b = Z(this.mark.z);

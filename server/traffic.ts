@@ -61,6 +61,7 @@ export class Streets {
       if (pressed) flow.honk(p);
     }
     const all = [...this.pages.values()];
+    this.nav.shut.set(now);
     flow.time = now / 1000;
     flow.cabs = all.filter((p) => p.here);
     flow.people = { walkers: all.flatMap((p) => (now - p.walked < CROSSING ? p.walkers : [])) };
@@ -95,6 +96,7 @@ export class Streets {
   load(was: ReturnType<Streets['save']>) {
     const { flow } = this;
     this.empty();
+    this.nav.shut.set(was.last), flow.detour(); // which streets are closed, before anybody plans a way
     this.pages = new Map(was.pages.map((p) => [p.id, { ...p, told: null, streets: null, trail: new Trail(flow), round: new Round(flow, p.round.wait) }]));
     const find = unload(flow, was.cars, this.pages), some = flow.cars.length >= was.cars.length / 2;
     for (const p of was.pages) {
@@ -161,6 +163,11 @@ export class Streets {
     if (p) p.told = null;
   }
 
+  /** Is the main road at this place closed (src/game/shut.js), or will it be before somebody has got going there? */
+  closed(x: number, z: number) {
+    const hit = this.nav.nearest(x, z, 60, (e: { main: boolean; name: number }) => e.main && e.name);
+    return !!hit && this.nav.shut.off(hit.e, 120);
+  }
   private find(id: number) {
     return (this.flow.cars as Car[]).find((c) => c.id === id);
   }

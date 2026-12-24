@@ -3,6 +3,9 @@ const HOUR = 50_000; // milliseconds: an hour of the day passes in fifty seconds
 const FIRST = 17; // the hour in the city when any real hour begins: at seven, when people come, it is a late afternoon
 
 export const hourAt = (ms) => (ms / HOUR + FIRST) % 24;
+/** The days of the city, twenty minutes each, counted from midnight to midnight, and the moment of an hour on one of them. */
+export const dayAt = (ms) => Math.floor((ms / HOUR + FIRST) / 24);
+export const momentOf = (day, hour) => (day * 24 + hour - FIRST) * HOUR;
 
 /** Clouds and rain. Two slow waves, of 17 and of 7.3 minutes, that never meet the same way twice: it rains about a fifth of the time, a few minutes at a stretch. */
 export function skyAt(ms) {
@@ -40,6 +43,10 @@ export class Clock {
   }
   get hour() {
     return (hourAt(this.frame) + this.moved + 24) % 24;
+  }
+  /** The moment that is being drawn, with the hours that a test has moved it by. */
+  get moment() {
+    return this.frame + this.moved * HOUR;
   }
   set hour(h) {
     this.moved = h - hourAt(this.frame);

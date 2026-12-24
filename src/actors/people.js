@@ -127,19 +127,20 @@ function seated() {
   return mergeGeometries(parts);
 }
 
-const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const pick = (a, r = Math.random) => a[Math.floor(r() * a.length)];
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const TOPS = [0x2a3548, 0x6e2a28, 0xdedad0, 0x37503f, 0x17181c, 0x7e8790, 0xb8a47e, 0x4e3a55, 0x9c4a35, 0x486580, 0xcfcabd, 0x5c6040, 0x22252b, 0x3a3c40, 0x8b9bb0, 0xc7b9a4];
 const LEGS = [0x1d2638, 0x1c1e22, 0x54514a, 0x35476a, 0x7d7059, 0x242424, 0x2b3a57, 0x44423e];
 const HAIR = [0x120d0a, 0x20150e, 0x32241a, 0x7f7b76, 0xb8b4ae, 0x5a3f25, 0x160f0b, 0x24190f];
 const SKIN = [0xd0a07e, 0xbf8a66, 0xa87251, 0xdcae90, 0x7d5139, 0xc79473];
-export function look() {
-  const f = Math.random() < 0.5, skirt = f && Math.random() < 0.28;
+/** Somebody. r: where chance comes from; what everybody should see alike brings its own (src/street/paper.js). */
+export function look(r = Math.random) {
+  const f = r() < 0.5, skirt = f && r() < 0.28;
   // build: narrower shoulders, long hair, skirt, what they carry (0 nothing, 1 rucksack, 2 bag), plain/striped/checked
   return {
-    top: new THREE.Color(pick(TOPS)), legs: new THREE.Color(pick(LEGS)), hair: new THREE.Color(pick(HAIR)), skin: new THREE.Color(pick(SKIN)),
-    size: (f ? 0.9 : 0.96) + Math.random() * 0.1,
-    kind: [f ? 0.86 + Math.random() * 0.05 : 0.98 + Math.random() * 0.12, f && Math.random() < 0.72 ? 1 : 0, skirt ? 1 : 0, Math.floor(Math.random() * 3) + (Math.random() < 0.25 ? 4 : 0)],
+    top: new THREE.Color(pick(TOPS, r)), legs: new THREE.Color(pick(LEGS, r)), hair: new THREE.Color(pick(HAIR, r)), skin: new THREE.Color(pick(SKIN, r)),
+    size: (f ? 0.9 : 0.96) + r() * 0.1,
+    kind: [f ? 0.86 + r() * 0.05 : 0.98 + r() * 0.12, f && r() < 0.72 ? 1 : 0, skirt ? 1 : 0, Math.floor(r() * 3) + (r() < 0.25 ? 4 : 0)],
   };
 }
 
@@ -315,9 +316,11 @@ export class People {
     return [q[0], q[1], q[2] * turned, q[3] * turned];
   }
 
+  /** Can one walk along it? Not where the stalls of a market stand: who shops there is in src/street/market.js. */
+  open(e) { return e.cls < 5 && this.nav.shut.why(e)?.kind !== 'market'; }
   spawn(px, pz, near) {
     const a = Math.random() * 6.283, d = (near ? 8 : 95) + Math.random() * 95;
-    const hit = this.nav.nearest(px + Math.cos(a) * d, pz + Math.sin(a) * d, 40, (e) => e.cls < 5 && (this.path(e, 1) || this.path(e, -1)));
+    const hit = this.nav.nearest(px + Math.cos(a) * d, pz + Math.sin(a) * d, 40, (e) => this.open(e) && (this.path(e, 1) || this.path(e, -1)));
     if (!hit) return;
     const sgn = !this.path(hit.e, 1) ? -1 : !this.path(hit.e, -1) ? 1 : Math.random() < 0.5 ? 1 : -1, P = this.path(hit.e, sgn);
     const p = { lane: Math.random(), shy: 0, h: 0, v: 1.05 + Math.random() * 0.5, phase: Math.random() * 6, stride: 0, look: look(), dodge: 0, brolly: Math.random() < 0.72, held: 0 };
@@ -364,7 +367,7 @@ export class People {
   onward(p, dir, crossNow) {
     const { nav } = this, end = dir > 0 ? 1 : 0, P = this.path(p.e, p.sgn), at = P[end ? 1 : 0], [cx, cz, dx, dz] = this.spot(p.e, p.sgn, at, p.lane);
     const zeb = this.zebra(p.e, end), zs = zeb === null ? at : Math.min(Math.max(zeb, P[0]), P[1]), [zx, zz] = this.spot(p.e, p.sgn, zs, p.lane), near = new Set();
-    for (const { e } of nav.hash.query(cx - 34, cz - 34, cx + 34, cz + 34)) if (e.cls < 5) near.add(e);
+    for (const { e } of nav.hash.query(cx - 34, cz - 34, cx + 34, cz + 34)) if (this.open(e)) near.add(e);
     const corners = [], across = [];
     for (const e of near) for (const sgn of [1, -1]) {
       const Q = this.path(e, sgn);

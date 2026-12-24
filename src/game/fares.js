@@ -3,6 +3,7 @@ import { walk } from '../actors/gait.js';
 import { look } from '../actors/people.js';
 import { nextTalk, HERS } from './chat.js';
 import { voiceFor } from './audio.js';
+import { Detour } from './detour.js';
 import { Talk } from './talk.js';
 import { PARTING, PAYING, worth } from './tales.js';
 import { Way, bare, bareEn, metres } from './way.js';
@@ -40,6 +41,7 @@ export const OUCH = [
 ];
 
 // Which way things lie, the way Athenians say it.
+const SOON = 60, LATER = 200; // seconds: nobody waits in a street that closes that soon, or wants to go to one
 export const TOWARDS = [['προς Ζωγράφου', 'towards Zografou'], ['προς Παγκράτι και Βύρωνα', 'towards Pangrati and Vyronas'], ['προς τη θάλασσα', 'towards the sea'], ['προς Πειραιά', 'towards Piraeus'], ['προς Αιγάλεω', 'towards Egaleo'], ['προς Περιστέρι', 'towards Peristeri'], ['προς Πατήσια', 'towards Patisia'], ['προς Αμπελοκήπους', 'towards Ambelokipi']];
 // known to everyone, missing from the map's list of famous places
 export const EXTRA = [['στο Καλλιμάρμαρο', 'Kallimarmaro Stadium', 553, 800], ['στα Εξάρχεια', 'Exarchia', 10, -1200]];
@@ -61,6 +63,7 @@ export class Fares {
     this.hush = 0;
     this.heard = [];
     this.empty = 0;
+    this.detour = new Detour(this);
     this.freeAt = this.shift = 0; // since when there is no passenger, and how many rides on this shift
     this.known = [...game.nav.places.famous.map((f) => [f[0].split(',')[0], f[1], f[2] / 10, f[3] / 10]), ...EXTRA];
     this.ways = new Way(game.nav, this.known);
@@ -202,7 +205,7 @@ export class Fares {
     const { nav, car } = this.g;
     for (let k = 0; k < 10; k++) {
       const a = ahead ? car.h + (Math.random() - 0.5) * 0.7 : Math.random() * 6.283, d = min + Math.random() * (max - min);
-      const hit = nav.nearest(car.x + Math.cos(a) * d, car.z + Math.sin(a) * d, 60, (e) => e.main && e.cls <= 4 && e.name && e.len > 24);
+      const hit = nav.nearest(car.x + Math.cos(a) * d, car.z + Math.sin(a) * d, 60, (e) => e.main && e.cls <= 4 && e.name && e.len > 24 && !nav.shut.off(e, SOON));
       if (!hit) continue;
       const e = hit.e, s = Math.min(Math.max(hit.s, 9), e.len - 9);
       let sgn = Math.random() < 0.5 ? 1 : -1;
@@ -228,19 +231,20 @@ export class Fares {
   destination() {
     const { nav, car } = this.g, P = nav.places, r = this.rank;
     const span = [Math.min(900, 350 + this.good * 60), Math.min(6500, 900 + this.good * 380)]; // close by at first, all over town in the end
-    const ok = (x, z) => {
+    const open = (i) => !nav.shut.off(nav.edges[i], LATER);
+    const ok = (x, z, i) => {
       const d = Math.hypot(x / 10 - car.x, z / 10 - car.z);
-      return d > span[0] && d < span[1];
+      return d > span[0] && d < span[1] && open(i);
     };
     const mk = (x, z, i, el, en, radius, ask, px, pz) => {
       const e = nav.edges[i], hit = nav.nearest(x / 10, z / 10, 25, (q) => q === e);
       return { x: x / 10, z: z / 10, px: (px ?? x) / 10, pz: (pz ?? z) / 10, e, s: hit ? hit.s : e.len / 2, el, en, radius, ask };
     };
     const famous = () => {
-      const l = P.famous.filter((f) => ok(f[2], f[3]) && f[1] !== this.last);
+      const l = P.famous.filter((f) => ok(f[2], f[3], f[4]) && f[1] !== this.last);
       if (!l.length) {
         // nothing that well known within reach: the nearest one that is a ride at all
-        const far = (f) => Math.hypot(f[2] / 10 - car.x, f[3] / 10 - car.z), next = P.famous.filter((f) => far(f) > span[0] && f[1] !== this.last).sort((a, b) => far(a) - far(b))[0];
+        const far = (f) => Math.hypot(f[2] / 10 - car.x, f[3] / 10 - car.z), next = P.famous.filter((f) => far(f) > span[0] && open(f[4]) && f[1] !== this.last).sort((a, b) => far(a) - far(b))[0];
         if (r || !next) return null;
         l.push(next);
       }
@@ -249,7 +253,7 @@ export class Fares {
       return mk(x, z, i, to, en, 80, [pick([`Καλησπέρα! ${cap(to)}, παρακαλώ.`, `Γεια σας, πάμε ${to};`, `${cap(to)}, όσο πιο γρήγορα γίνεται.`]), `To ${en}, please.`], px, pz);
     };
     const landmark = () => {
-      const l = P.landmarks.filter((f) => ok(f[4], f[5]) && f[2] !== 'station' && f[0].length < 46);
+      const l = P.landmarks.filter((f) => ok(f[4], f[5], f[6]) && f[2] !== 'station' && f[0].length < 46);
       if (!l.length) return null;
       const [name, en, kind, si, x, z, i] = pick(l);
       const what = { museum: 'museum', hotel: 'hotel', theatre: 'theatre', cinema: 'cinema', hospital: 'hospital', university: 'university', stadium: 'stadium' }[kind];
@@ -259,7 +263,7 @@ export class Fares {
     const address = (max) => {
       for (let k = 0; k < 400; k++) {
         const a = pick(P.addresses);
-        if (!ok(a[2], a[3]) || nav.edges[a[4]].cls > max) continue;
+        if (!ok(a[2], a[3], a[4]) || nav.edges[a[4]].cls > max) continue;
         const st = nav.names[a[0]];
         return mk(a[2], a[3], a[4], `${st[0]} ${a[1]}`, `${st[1] || st[0]} ${a[1]}`, 34, [pick([`Καλησπέρα. ${st[0]} ${a[1]}, παρακαλώ.`, `Καλησπέρα, ${st[0]} ${a[1]}.`, `Καλησπέρα! Πάμε ${st[0]} ${a[1]};`]), `${st[1] || st[0]} ${a[1]}, please.`], a[5], a[6]);
       }
@@ -282,6 +286,7 @@ export class Fares {
     const { car, nav, people, hud, sound, weather, cabin, clock } = this.g;
     this.t += dt;
     this.converse(dt);
+    this.detour.update(dt);
     const speed = Math.abs(car.v);
     this.stopFor = speed < 0.6 ? this.stopFor + dt : 0;
     const wetNow = weather.rain > 0.12;
@@ -291,7 +296,7 @@ export class Fares {
       p.umbrella = wetNow;
       p.wave += ((this.state === 'free' && d < 120 ? 1 : 0) - p.wave) * Math.min(1, dt * 4);
       if (p.wave > 0.5) p.h += Math.atan2(Math.sin(Math.atan2(car.z - p.z, car.x - p.x) - p.h), Math.cos(Math.atan2(car.z - p.z, car.x - p.x) - p.h)) * Math.min(1, dt * 2);
-      if (d > 560) this.drop(p);
+      if (d > 560 || (p.away && (d > 90 || (p.x - car.x) * Math.cos(car.h) + (p.z - car.z) * Math.sin(car.h) < 0))) this.drop(p);
     }
     // on the first fares there is always somebody a little further down the road
     if (!this.rank && this.state === 'free' && this.empty > 3 && this.hail.length < 10 && Math.random() < 0.1) this.addHailer(80, 170, true);
@@ -408,6 +413,7 @@ export class Fares {
     if (!was) sound.door();
     if (sound.mute) hud.toast('Οι φωνές είναι κλειστές. Με το K ανοίγουν.');
     this.state = 'ride';
+    if (was) this.detour.turn = -1; // meanwhile a street may have closed
     const plan = this.ways.plan(car, dest), dist = plan ? plan.dist : Math.hypot(dest.x - car.x, dest.z - car.z) * 1.4;
     this.ride = {
       p, dest, plan, dist, left: dist, best: dist, expect: dist / this.level.pace + 35, t: 0, held: 0, km: 0, wait: 0, hits: 0, asks: 0, help: 0, lead: 0, mood: 0, tourist: this.tourist,

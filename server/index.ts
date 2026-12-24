@@ -53,6 +53,7 @@ const city = new City({
   seal: (what, id) => seal(what, `city ${id} `),
   open: (ticket, id) => signed(ticket, `city ${id} `),
   waited: (place, eta, minutes) => void (key('DATABASE_URL') && remember(place, eta, minutes).catch((e) => console.warn('[city] waited:', e.message))),
+  closed: (x, z) => traffic.closed(x, z),
 });
 
 const traffic = new Streets(streets(), (id, m) => post(here.get(id), JSON.stringify(m)));

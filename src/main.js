@@ -108,6 +108,7 @@ const city = new City(scene, mats, Q);
 const nav = new Nav();
 city.onMissed = (e) => record.fault('loading', e.split('\n')[0]);
 await got(Promise.all([city.init(), nav.load()]));
+nav.shut.set(clock.moment);
 if (NEW) ambient.init(renderer, city.grid, sky);
 const vehicles = new Vehicles(mats);
 city.parked = (...a) => vehicles.parked(...a);
@@ -192,7 +193,7 @@ function onRoad({ e, s }) {
 }
 /** A new shift starts in Syntagma: on Amalias, the square to the left and Parliament to the right. */
 function atSyntagma() {
-  onRoad(nav.nearest(73, 40, 60, (q) => q.main && /Αμαλίας/.test(nav.names[q.name]?.[0])) || nav.nearest(0, 0, 200, (q) => q.main));
+  onRoad(nav.nearest(73, 40, 60, (q) => q.main && /Αμαλίας/.test(nav.names[q.name]?.[0]) && !nav.shut.off(q)) || nav.nearest(0, 0, 200, (q) => q.main && !nav.shut.off(q)));
 }
 /** Nothing stops a cab where the map ends, and out there no street would ever load: such a shift goes on from the last streets, on the way back into town. */
 function backInTown(x, z) {
@@ -206,12 +207,12 @@ function backInTown(x, z) {
 /** And an old one where it stopped, or on the nearest road if that was not a place for a car. */
 function asItWas({ x, z, h }) {
   if (nav.offRoad(x, z) && backInTown(x, z)) return;
-  const road = nav.offRoad(x, z) && nav.nearest(x, z, 600, (e) => e.main);
+  const road = (nav.offRoad(x, z) || nav.shut.has(nav.nearest(x, z, 20)?.e)) && nav.nearest(x, z, 600, (e) => e.main && !nav.shut.off(e));
   if (road) onRoad(road);
   else car.place(x, z, h);
 }
 /** One of the city's starting points, on the main road there. */
-const startAt = ([, x, z]) => onRoad(nav.nearest(x, z, 60, (q) => q.main && q.name) || nav.nearest(x, z, 300, (q) => q.main));
+const startAt = ([, x, z]) => onRoad(nav.nearest(x, z, 60, (q) => q.main && q.name && !nav.shut.off(q)) || nav.nearest(x, z, 300, (q) => q.main && !nav.shut.off(q)));
 if (was?.spot) asItWas(was.spot);
 else atSyntagma();
 
@@ -408,12 +409,13 @@ function frame(now) {
 function tick(dt, now) {
   U.time.value = now / 1000;
   if (clock.tick(dt, now)) weather.snap();
+  nav.shut.set(clock.moment);
   input.hand = false;
   if (playing && !door.open) readInput(dt);
   else if (playing) (input.gas = input.steer = 0), (input.hand = true); // reads something on the black screen
   else input.gas = input.brake = input.steer = 0;
 
-  car.update(dt, input, weather.wet, [...traffic.cars, ...others.solid, ...trams.solid]);
+  car.update(dt, input, weather.wet, [...traffic.cars, ...others.solid, ...trams.solid, ...street.closed.solid]);
   if (playing) for (const h of car.hits) sound.crash(h.force), record.hit(h, car.v), h.by && licence.ran(h);
   if (car.kerb) sound.kerb(car.kerb), (car.kerb = 0);
   city.update(car.x, car.z, dt, playing ? 1 : 3);

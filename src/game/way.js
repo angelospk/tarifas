@@ -1,5 +1,7 @@
 // The way to a place, worked out from the map and put the way a passenger would put it:
 // at which light, into which street, on which side, and what comes right after. Nothing in here is guessed.
+import { ROUND } from './shut.js';
+
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
@@ -64,9 +66,9 @@ export class Way {
       return [Math.atan2(b[1] - a[1], b[0] - a[0]), Math.atan2(d[1] - c[1], d[0] - c[0])];
     }));
   }
-  /** The way a cab would go: legal, along the avenues where possible, and without needless turns. As [{ e, dir }]. */
+  /** The way a cab would go: legal (unless a policeman sends it back from a closed street), along the avenues where possible, and without needless turns. As [{ e, dir }]. */
   route(from, h, dest) {
-    const { nav } = this, E = nav.edges, goal = dest.e, id = (e, dir) => e.i * 2 + (dir < 0 ? 1 : 0), W = [1, 1, 1, 1.06, 1.25, 1.5];
+    const { nav } = this, { shut } = nav, sent = shut.cut(from.e), E = nav.edges, goal = dest.e, id = (e, dir) => e.i * 2 + (dir < 0 ? 1 : 0), W = [1, 1, 1, 1.06, 1.25, 1.5];
     this.ends ??= this.headings();
     const best = new Float64Array(E.length * 2).fill(Infinity), came = new Int32Array(E.length * 2).fill(-1), heap = [];
     const push = (e, dir, g, prev) => {
@@ -95,7 +97,7 @@ export class Way {
     let bound = Infinity, found = null; // found: [state before the last street, direction in it]
     const finish = (g, prev, dir) => g < bound && ((bound = g), (found = [prev, dir]));
     const { e, s } = from, [, , dx, dz] = nav.at(e, s, 1), ahead = e.one || Math.cos(h) * dx + Math.sin(h) * dz >= 0 ? 1 : -1;
-    for (const [dir, extra] of e.one ? [[1, 0]] : [[ahead, 0], [-ahead, e.cls < 3 ? 500 : 220]]) {
+    for (const [dir, extra] of sent ? [[-1, 0]] : e.one ? [[1, 0]] : [[ahead, 0], [-ahead, e.cls < 3 ? 500 : 220]]) {
       const past = dir > 0 ? s : e.len - s, to = dir > 0 ? dest.s : e.len - dest.s;
       if (e === goal && to >= past) finish(to - past + extra, -1, dir);
       push(e, dir, (e.len - past) * W[e.cls] + extra, -1);
@@ -106,10 +108,10 @@ export class Way {
       if (g > best[st]) continue;
       const q = E[st >> 1], course = this.ends[st][1];
       for (const o of this.arms(st & 1 ? q.a : q.b)) {
-        if (!o.open || o.e === q || (o.e.cls > 5 && o.e !== goal)) continue;
+        if ((!o.open && !(sent && shut.cut(o.e))) || o.e === q || (o.e.cls > 5 && o.e !== goal)) continue;
         const a = Math.abs(wrap(this.ends[id(o.e, o.dir)][0] - course)), turn = g + (a < 0.35 ? 0 : a * 38 + (a > 2.2 ? 60 : 0));
         if (o.e === goal) finish(turn + (o.dir > 0 ? dest.s : o.e.len - dest.s), st, o.dir);
-        push(o.e, o.dir, turn + o.e.len * (W[o.e.cls] ?? 1.6), st);
+        push(o.e, o.dir, turn + o.e.len * (shut.has(o.e) ? ROUND : W[o.e.cls] ?? 1.6), st);
       }
     }
     if (!found) return null;
@@ -120,7 +122,7 @@ export class Way {
 
   /** The whole way from a cab to a place: { dist, turns, side, back, on, ahead }. old: the last answer, still good while the cab keeps to it. */
   plan(car, dest, old) {
-    const { nav } = this, from = this.here(car.x, car.z, car.h);
+    const { nav } = this, { turn } = nav.shut, from = this.here(car.x, car.z, car.h);
     if (!from) return null;
     let legs = null;
     const k = old?.dest === dest ? old.legs.findIndex((l) => l.e === from.e) : -1;
@@ -128,6 +130,7 @@ export class Way {
       const { e, dir } = old.legs[k], [, , dx, dz] = nav.at(e, from.s, dir), left = (dir > 0 ? dest.s - from.s : from.s - dest.s);
       if (dx * Math.cos(car.h) + dz * Math.sin(car.h) > -0.2 && (k < old.legs.length - 1 || left > -6)) legs = old.legs.slice(k);
     }
+    if (legs && old.turn !== turn && legs.some((l) => nav.shut.has(l.e))) legs = null; // one of them has just closed
     const kept = !!legs; // still on the way that was given
     legs ??= this.route(from, car.h, dest);
     if (!legs) return null;
@@ -220,7 +223,7 @@ export class Way {
       if (a.at < 450 && turns.length < 2) for (const [s, o] of sides) if (nav.names[o.e.name]?.[0]) ahead.push({ at: Math.round(Math.max(0, a.at)), side: s, name: nav.names[o.e.name][0], open: free.includes(o) });
     }
     const [ex, ez, dx, dz] = spot(dist), side = dx * (dest.pz - ez) - dz * (dest.px - ex) > 0 ? 1 : -1, [, , hx, hz] = nav.at(L.e, from.s, L.dir);
-    return { from, dest, legs, kept, dist, turns, side, ahead, on: nameAt(0, 1, 30), back: hx * Math.cos(car.h) + hz * Math.sin(car.h) < -0.3 };
+    return { from, dest, legs, kept, turn, dist, turns, side, ahead, on: nameAt(0, 1, 30), back: hx * Math.cos(car.h) + hz * Math.sin(car.h) < -0.3 };
   }
 
   /** Would somebody who just drives on end up in another street here? */
@@ -301,6 +304,7 @@ export class Way {
       `Destination: ${dest.el}, ${Math.round(w.dist / 10) * 10} m to go by road, on the ${s(w.side)} at the end.`,
       `Next turns: ${w.turns.slice(0, 4).map((t, i) => `${i + 1}) ${i ? 'then after' : 'in'} ${Math.round(((i ? t.at - at : t.at), (at = t.at), i ? t.gap : t.at) / 10) * 10} m${t.light ? `, at traffic light number ${t.lights}` : ''}: ${t.kind === 'back' ? 'U-turn' : t.kind === 'over' ? 'straight across' : (t.kind === 'keep' ? 'keep ' : '') + s(t.side)}${t.street ? ` into ${t.street[0]}` : ''}`).join('; ') || 'none, straight on'}.`,
       w.ahead.length ? `Side streets ahead before that: ${w.ahead.slice(0, 7).map((a) => `${a.at} m ${s(a.side)} ${bare(a.name)}${a.open ? '' : ' (one-way, no entry)'}`).join('; ')}. None of these is the way unless it is a turn above.` : '',
+      this.nav.shut.on.length ? `Closed to all traffic right now, and the way above avoids it: ${this.nav.shut.on.map((o) => `${o.name} (${o.title})`).join(', ')}.` : '',
     ].filter(Boolean).join('\n');
   }
 }

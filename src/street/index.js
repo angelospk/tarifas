@@ -10,6 +10,7 @@ import { Stage } from './stage.js';
 import { Wheels } from './wheels.js';
 import { Trails } from './trails.js';
 import { Omens } from './omens.js';
+import { Closed } from './closed.js';
 import { SHOUTS } from './lines.js';
 import { dayAt, decked } from '../game/season.js';
 import { Xmas } from './xmas.js';
@@ -18,7 +19,7 @@ import { Fireworks } from './fireworks.js';
 import { fir } from './fir.js';
 export { STREET_LINES } from './lines.js';
 
-const SHARE = { high: 1, medium: 0.75, low: 0.45, phone: 0.4, light: 0.25 };
+const SHARE = { high: 1, medium: 0.75, low: 0.45, phone: 0.4, light: 0.25, least: 0.2 };
 const BELLS = [[-330, -110], [-190, 40], [560, -420], [-900, -330], [-60, -1050], [820, 1180], [1000, -500], [-450, -1900]]; // parish churches, near enough to hear one from anywhere in the centre
 
 export class Street {
@@ -40,6 +41,7 @@ export class Street {
     this.wheels = new Wheels(this);
     this.places.stage = new Stage(g, this.places);
     this.omens = new Omens(this, this.places.stage, this.wheels, new Trails(g.scene, g.sky));
+    this.closed = new Closed(this, quality);
     /** What the driver and the passenger have just seen, newest last: { el, en, theme, at: { x, z, time } }. */
     this.sights = [];
   }
@@ -69,6 +71,7 @@ export class Street {
     this.wheels.update(playing ? dt : 0);
     this.omens.update(dt, playing);
     this.omens.trails.update(dt);
+    this.closed.update(playing);
     this.pigeons.update(dt, car, !!sound.h, this.t, 150);
     this.dusk.update(dt, car, sky, clock.hour, city.H.bind(city), this.month);
     if (this.frame % 2) this.folk.update(this.t, car.x, car.z, 1);
@@ -87,6 +90,7 @@ export class Street {
       else if (on && m.geometry.isInstancedBufferGeometry) m.geometry.instanceCount ||= 1;
       m.visible = on;
     }
+    this.closed.warm(on);
     if (!on) puffs.lay(), things.cull(this.g.car.x, this.g.car.z, 1);
   }
   /** The nearest church counts the hour. Every third one: an hour is over in less than a minute. */

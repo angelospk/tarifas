@@ -4,7 +4,7 @@ import { look, pool, write, flush } from '../actors/people.js';
 const step = (a, b, v) => { const t = Math.min(Math.max((v - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
 
 /** Bends arms (and legs) of the standing figure. arms: per side [raise, elbow, towards the middle]; angles forward and up. */
-function posed(src, arms, sit) {
+export function posed(src, arms, sit) {
   const g = src.clone(), P = g.attributes.position, N = g.attributes.normal, limb = g.attributes.limb, slot = g.attributes.slot;
   const turn = (i, a, px, py) => {
     const c = Math.cos(a), s = Math.sin(a), x = P.getX(i) - px, y = P.getY(i) - py, nx = N.getX(i), ny = N.getY(i);
