@@ -1,5 +1,6 @@
 // The car around the driver: glass, pillars, doors and roof, and what the windows show of its outside.
 import * as THREE from 'three';
+import { EYE, WING } from './cabin.js';
 import { glassMaterial } from './glass.js';
 import { curve, lerp, oval, panel, puff, rbox, skin, sm, stuff, sweep, tube, V } from './kit.js';
 import { buildWipers } from './wipers.js';
@@ -184,21 +185,24 @@ export function* buildBody(cab, { add, facing }) {
 
     yield;
     // ---------------------------------------------------------------- outside mirror
-    const mg = new THREE.Group(), th = s * (s < 0 ? 0.3 : 0.52);
+    const mg = new THREE.Group(), head = new THREE.Group();
     mg.position.set(0.69, 1.005, s * 0.945);
     S.add(mg);
     cab.hideRear.push(mg);
+    mg.add(head);
+    // turned in towards the driver, half of the way: what they see in its middle lies WING outwards from straight behind
+    head.rotation.y = (-s * (Math.atan2(Math.abs(mg.position.z - EYE.z), mg.position.x - EYE.x) - WING)) / 2;
     const shell = puff(0.062, 0.072, 0.112, 0.62, 0.62);
     shell.translate(0.036, 0, 0);
-    out(shell, M.paint, 0, 0, 0, mg).rotation.y = th;
+    out(shell, M.paint, 0, 0, 0, head);
     out(sweep(curve([[0.05, -0.05, -s * 0.03], [0.055, -0.056, -s * 0.09], [0.05, -0.052, -s * 0.17]], 10), (t) => oval(lerp(0.036, 0.042, t), 0.016, 18, 0.7)), M.plastic, 0, 0, 0, mg);
     const gm = new THREE.Group();
-    gm.position.set(-Math.cos(th) * 0.034, 0.002, Math.sin(th) * 0.034);
-    gm.rotation.y = -Math.PI / 2 + th;
-    mg.add(gm);
+    gm.position.set(-0.034, 0.002, 0);
+    gm.rotation.y = -Math.PI / 2;
+    head.add(gm);
     out(rbox(0.2, 0.124, 0.02, 0.009, 4), M.rubber, 0, 0, -0.012, gm);
     out(panel(0.186, 0.11, 0.026), cab.mirrorMaterial(s), 0, 0, 0.0012, gm);
-    out(rbox(0.012, 0.012, 0.09, 0.005), stuff({ color: 0xe06a10, roughness: 0.2, clearcoat: 1 }), 0.092, 0.01, s * 0.05, mg);
+    out(rbox(0.012, 0.012, 0.07, 0.005), stuff({ color: 0xe06a10, roughness: 0.2, clearcoat: 1 }), 0.092, 0.01, s * 0.05, head);
   }
   roof(cab, add, M);
 

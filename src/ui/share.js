@@ -27,7 +27,7 @@ const LOOKS = `
 let looks;
 
 /** The page over the street. While it is open the cab drives itself nowhere: whoever steps on the gas has seen enough of it. todo: [label, what it does, how it is counted], the first one is the one that is meant. */
-function lay(hud, { head, says, alt, shape, todo }, note) {
+export function lay(hud, { head, says, alt, shape, todo }, note) {
   looks ??= document.head.appendChild(Object.assign(document.createElement('style'), { textContent: LOOKS }));
   const e = el('div', 'send', `<div role="dialog" tabindex="-1" aria-modal="true" aria-label="${esc(head)}"><button class="shut" aria-label="Κλείσιμο">×</button><figure style="--shape:${shape}"><span>Τυπώνεται…</span></figure><div class="do"><h2>${esc(head)}</h2><p>${esc(says)}</p></div></div>`);
   const figure = e.querySelector('figure'), box = e.querySelector('.do'), card = {
@@ -50,7 +50,8 @@ function lay(hud, { head, says, alt, shape, todo }, note) {
       });
     },
     ready: (...ids) => buttons.forEach((b, i) => ids.includes(todo[i][2]) && (b.disabled = false)),
-    fail: (why) => (figure.firstChild.textContent = why),
+    fail: (why) => figure.replaceChildren(el('span', '', esc(why))),
+    figure, box,
   };
   const buttons = todo.map(([label, act, id]) => {
     const b = el('button', '', esc(label));
@@ -65,7 +66,7 @@ function lay(hud, { head, says, alt, shape, todo }, note) {
     box.append(b);
     return b;
   });
-  e.onclick = (ev) => ev.target === e && card.close();
+  e.onclick = (ev) => void (ev.target === e && card.close()); // false would undo the click on a switch inside
   e.querySelector('.shut').onclick = card.close;
   hud.root.append((hud.card = card).e = e);
   e.firstChild.focus({ preventScroll: true });
@@ -73,7 +74,7 @@ function lay(hud, { head, says, alt, shape, todo }, note) {
 }
 
 const copy = (text) => navigator.clipboard?.writeText(text).then(() => true, () => false) ?? Promise.resolve(false);
-const sends = (file) => TOUCH && !!navigator.canShare?.({ files: [file] });
+export const sends = (file) => TOUCH && !!navigator.canShare?.({ files: [file] });
 const get = (url) => fetch(url).then((r) => (r.ok ? r.blob() : Promise.reject(new Error('HTTP ' + r.status))));
 
 /** Where a receipt can be seen from now on. The ride may be on its way to the server still. */

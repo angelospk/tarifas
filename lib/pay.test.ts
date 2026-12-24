@@ -60,7 +60,8 @@ test('whoever pays on a page of ours stays there, and without the key for it, or
   process.env.STRIPE_PUBLISHABLE_KEY = 'pk_test_abc';
   assert.deepEqual(await checkout(A, PASS, false, good.at), URL, 'an old page, that does not know how');
   assert.deepEqual(await checkout(A, PASS, true, good.at), { id: 'cs_test_1', secret: 'cs_test_1_secret_x', key: 'pk_test_abc' });
-  const { ui_mode, redirect_on_completion, return_url, success_url, cancel_url } = good.asked[2];
+  const { ui_mode, redirect_on_completion, return_url, success_url, cancel_url, branding_settings: { icon, display_name } = {} } = good.asked[2];
+  assert.deepEqual([icon, display_name], [undefined, good.asked[1].branding_settings!.display_name], 'our name, and no picture: Stripe refuses it there');
   assert.deepEqual([ui_mode, redirect_on_completion, success_url, cancel_url], ['embedded_page', 'if_required', undefined, undefined]);
   assert.match(return_url!, /\?pay=\{CHECKOUT_SESSION_ID\}$/); // a card whose bank wants a page of its own comes back like before
   assert.deepEqual(await checkout(A, PASS, true, bad.at), URL);

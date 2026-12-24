@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const part = () => ({ textContent: '', offsetHeight: 0, children: {}, append() {}, remove() {}, querySelector(s) { return (this.children[s] ??= part()); } });
+const part = () => ({ textContent: '', offsetHeight: 0, children: {}, append() {}, remove() {}, addEventListener(is, f) { this[is] = f; }, querySelector(s) { return (this.children[s] ??= part()); } });
 const gone = [];
 let form, head = (e) => queueMicrotask(e.onload), tall;
 Object.assign(globalThis, {
@@ -25,6 +25,8 @@ function visit({ start = { id: 'cs_1', secret: 's', key: 'pk_test_x' }, back = '
   return v;
 }
 const soon = () => new Promise((ok) => setTimeout(ok, 5)), page = (v) => v.e.children['.page'];
+/** Stripe's frame has its place, and then the form is in it. */
+const stands = (v) => ((v.e.children['.form'].offsetHeight = 500), tall()), loads = (v, src = 'https://js.stripe.com/x') => v.e.children['.form'].load({ target: { src } });
 
 test('where Stripe is neither let through nor refused, they go to its page after a while', async (t) => {
   const was = head;
@@ -41,7 +43,7 @@ test('whoever pays gets the pass on the same page, and the button leads back', a
   const v = visit({ back: 'ok' });
   await soon();
   assert.deepEqual([v.up, v.key, v.asked[0][1]], [true, 'pk_test_x', { hours: 4, here: true }]);
-  v.e.children['.form'].offsetHeight = 500, tall();
+  stands(v), loads(v);
   v.complete(), v.complete();
   await soon();
   assert.match(page(v).innerHTML, /AEHK-3479[^]*Πίσω στο ταξί/);
@@ -53,12 +55,23 @@ test('whoever thinks better of it is back where they were, and what they paid fo
   for (const [is, got] of [['wait', 0], ['ok', 1]]) {
     const v = visit({ back: is });
     await soon();
-    v.e.children['.form'].offsetHeight = 500, tall();
+    stands(v), loads(v);
     v.sheets.left();
     assert.equal(await v.over, '');
     await soon();
     assert.deepEqual([v.got, v.late, v.dropped, v.notes.at(-1), gone], [got, got, 1, 'closed', []]);
   }
+});
+test('an empty frame is not a form', async () => {
+  const v = visit({ back: 'unknown' });
+  await soon();
+  const says = Object.assign(v.e.children['[role=status]'], { textContent: 'Ανοίγει…' });
+  stands(v), loads(v, 'about:blank');
+  assert.deepEqual([v.notes, says.textContent], [['open'], 'Ανοίγει…']);
+  loads(v), loads(v), tall();
+  assert.deepEqual([v.notes, says.textContent], [['open', 'ready'], '']);
+  v.sheets.left();
+  await soon();
 });
 test('nobody is told that the pass is theirs before the game knows of it', async () => {
   const v = visit({ back: 'ok', deaf: 1 });
