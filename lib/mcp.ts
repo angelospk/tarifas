@@ -113,7 +113,7 @@ export const TOOLS: Record<string, Tool> = {
     async run() {
       const [s, city, eta, sold, b, { cpu, calm }, copy, voice] = await Promise.all([settled(), state(), guesses(), sales(), look(), lately(), copied(), left()]), wrong = [...worries(b, cpu, copy), ...short(voice)];
       return {
-        settings: { free_licences: s.licences, free_licences_at_most: MOST, finer_pass_for_sale: s.fine, prices: [...PLAIN, DEAR].map((p) => ({ pass: p.fine ? FINER : 'plain', euros: euro(p.cents), hours: p.hours })), driver_radio: !!s.radio, minutes_between_radio_breaks: s.breaks },
+        settings: { free_licences: s.licences, free_licences_at_most: MOST, finer_pass_for_sale: s.fine, prices: [...PLAIN, DEAR].map((p) => ({ pass: p.fine ? FINER : 'plain', euros: euro(p.cents), hours: p.hours })), driver_radio: !!s.radio, southern_suburbs: s.south, minutes_between_radio_breaks: s.breaks },
         ...(city ? {
           waiting: city.waiting, driving: city.drivers.length,
           drivers: city.drivers.map((d) => ({ driver: d.id.slice(0, 8), taxi: d.licence, since: when(d.since), at_metres_east_and_south_of_syntagma: d.at, ...brief({ with_code: d.paid, lost_connection: d.away, not_at_the_wheel: d.idle, radio_on: d.radio, silenced: d.quiet }) })),
@@ -323,22 +323,23 @@ export const TOOLS: Record<string, Tool> = {
     },
   }),
   change_settings: tool({
-    title: 'Settings of the city', does: ['license', 'finer', 'wireless', 'breaks'], ends: true, again: true,
+    title: 'Settings of the city', does: ['license', 'finer', 'wireless', 'south', 'breaks'], ends: true, again: true,
     about: `Changes one or more settings, at once and for everybody; what is left out stays as it is. get_city shows how they are now.`,
     takes: z.strictObject({
       free_licences: z.number().int().min(1).max(MOST).optional().describe('How many play for nothing at the same time. Whoever is driving already goes on'),
       finer_pass_for_sale: z.boolean().optional().describe(`Whether players can buy ${FINER}. Those who have it keep it`),
       driver_radio: z.boolean().optional().describe('Whether drivers can talk to each other. Off cuts it for all at once'),
+      southern_suburbs: z.boolean().optional().describe('Whether everybody can drive to Piraeus and Glyfada. It counts from the next time somebody opens the game: whoever drives there goes on. Off: only with the link /?notia'),
       minutes_between_radio_breaks: z.number().int().min(EVERY[0]).max(EVERY[1]).optional().describe('Minutes of music between two breaks with adverts'),
     }),
     async run(i) {
       const done: string[] = [], wrong: string[] = [], say = (t: Told) => void (t?.error ? wrong.push(t.error) : done.push(t?.ok || ''));
       if (!Object.keys(i).length) return { error: 'Δεν ζητήθηκε καμία αλλαγή.' };
       if (i.free_licences !== undefined) say(await license(i.free_licences));
-      if (i.finer_pass_for_sale !== undefined || i.driver_radio !== undefined) await change({ ...(i.finer_pass_for_sale !== undefined && { fine: i.finer_pass_for_sale }), ...(i.driver_radio !== undefined && { radio: i.driver_radio }) });
+      await change({ ...(i.finer_pass_for_sale !== undefined && { fine: i.finer_pass_for_sale }), ...(i.driver_radio !== undefined && { radio: i.driver_radio }), ...(i.southern_suburbs !== undefined && { south: i.southern_suburbs }) });
       if (i.minutes_between_radio_breaks !== undefined) say(await breaks(i.minutes_between_radio_breaks));
       const s = await settled();
-      return { ...(wrong.length ? { error: wrong.join(' ') } : { ok: done.filter((d, n) => d && done.indexOf(d) === n).join(' ') || 'Αποθηκεύτηκε.' }), now: { free_licences: s.licences, finer_pass_for_sale: s.fine, driver_radio: !!s.radio, minutes_between_radio_breaks: s.breaks } };
+      return { ...(wrong.length ? { error: wrong.join(' ') } : { ok: done.filter((d, n) => d && done.indexOf(d) === n).join(' ') || 'Αποθηκεύτηκε.' }), now: { free_licences: s.licences, finer_pass_for_sale: s.fine, driver_radio: !!s.radio, southern_suburbs: s.south, minutes_between_radio_breaks: s.breaks } };
     },
   }),
   silence_driver: tool({

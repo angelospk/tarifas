@@ -59,14 +59,15 @@ const DEBUG = import.meta.env.DEV || !!process.env.NEXT_PUBLIC_DEBUG; // window.
 const params = new URLSearchParams(location.search);
 const ALONE = DEBUG && params.has('alone'); // for tests: no city server, no other players
 const DATE = (DEBUG && Date.parse(params.get('date') + '+02:00')) || undefined; // for tests, with ?alone: ?date=2026-12-31T23:59:40
-const SET = params.has('notia') ? NOTIA : ''; // the southern suburbs are not for everybody yet: only whoever has the link with ?notia can drive there
+const OPENED = 'south' in document.documentElement.dataset; // an admin has opened the southern suburbs for everybody. Until then only whoever has the link with ?notia can drive there, and ?notia=0 is always without them
+const SET = params.get('notia') !== '0' && (OPENED || params.has('notia')) ? NOTIA : '';
 const Q = LEVELS[LEVEL];
 Q.held = HELD;
 
 // all at once, and not each when its turn comes: first what the most has to be made of, and last what one can drive without
 early([`pieces/${SET}first.json`, `pieces/${SET}landmarks.json`, ...['height.bin', 'index.json', 'cover.bin', 'rail.json', 'backdrop.bin'].map((f) => 'map/' + f), ...(NEW ? PHOTOS : []), 'pieces/far.json', 'pieces/far.bin']);
 
-const stats = { ms: 16, page: 0, draw: 0, calls: 0, triangles: 0 }, record = new Record(stats); // first of all, so that it hears of it when the rest does not start
+const stats = { ms: 16, page: 0, draw: 0, calls: 0, triangles: 0 }, record = new Record(stats, !!SET); // first of all, so that it hears of it when the rest does not start
 const root = document.getElementById('ui');
 let stage = 'pictures'; // what the start is waiting for ...
 const took = { ...(MBPS < 1e6 && { mbps: +MBPS.toFixed(1) }) }; // ... and how many ms each of them has taken
@@ -80,6 +81,7 @@ hud.onUse = (what) => record.use(what);
 hud.onPress = (fit) => record.note('press', { early: !fit });
 const follow = new Follow(record, (on) => hud.follow(on));
 hud.follows = !follow.opened;
+hud.south = OPENED; // the menu says so
 hud.onFollows = () => follow.seen('load');
 hud.onFollow = (at) => follow.open(at);
 hud.menu((again) => enter(again), was);

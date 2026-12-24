@@ -115,8 +115,8 @@ export async function license(n: number): Promise<Told> {
   await settle({ licences: n });
   return { ok: n === 1 ? 'Η πόλη έχει τώρα 1 άδεια.' : `Η πόλη έχει τώρα ${n} άδειες.` };
 }
-/** fine: whether the finer of the two passes is for sale; those that are out there stay good. radio: the one between drivers, for the whole city. */
-export async function change({ radio, ...rest }: { fine?: boolean; radio?: boolean }) {
+/** fine: whether the finer of the two passes is for sale; those that are out there stay good. south: whether the southern suburbs are for everybody. radio: the one between drivers, for the whole city. */
+export async function change({ radio, ...rest }: { fine?: boolean; radio?: boolean; south?: boolean }) {
   const set: Partial<Settings> = rest;
   if (radio !== undefined && radio !== !!(await settled()).radio) set.radio = radio ? Date.now() : 0; // the time says since when: another one, and everybody is asked again
   if (Object.keys(set).length) await settle(set);

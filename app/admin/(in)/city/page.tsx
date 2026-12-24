@@ -3,7 +3,7 @@ import { requireAdmin } from '@/lib/admin';
 import { state } from '@/lib/city';
 import { MOST, settled } from '@/lib/settings';
 import { guesses } from '@/lib/stats';
-import { wireless } from '../../actions';
+import { south as southward, wireless } from '../../actions';
 import { Fresh, Licences } from './forms';
 import { City } from './map';
 
@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: 'Πόλη' };
 
 export default async function Page() {
   await requireAdmin();
-  const [{ licences, radio }, city, eta] = await Promise.all([settled(), state(), guesses()]), usual = city?.drivers.filter((d) => !d.paid).length || 0, extra = (city?.drivers.length || 0) - usual;
+  const [{ licences, radio, south }, city, eta] = await Promise.all([settled(), state(), guesses()]), usual = city?.drivers.filter((d) => !d.paid).length || 0, extra = (city?.drivers.length || 0) - usual;
   return (
     <>
       <div className="head">
@@ -25,6 +25,12 @@ export default async function Page() {
           <p className="soft">{radio ? 'Οι οδηγοί μιλούν μεταξύ τους με τη φωνή τους, ένας κάθε φορά. Τους ακούν και όσοι περιμένουν στην ουρά ή τον ανοίξουν από την αρχική σελίδα, κι εσείς με το κουμπί κάτω δεξιά. Όποιον βάλουν τρεις σε σίγαση, δεν μιλάει για 10 λεπτά. Αν τον κλείσετε, κόβεται αμέσως σε όλους.' : 'Οι οδηγοί θα μπορούν να μιλούν μεταξύ τους με τη φωνή τους, και θα τους ακούν και όσοι περιμένουν στην ουρά ή τον ανοίξουν από την αρχική σελίδα. Όσο είναι κλειστός δεν αναφέρεται πουθενά στο παιχνίδι.'}</p>
           <input type="hidden" name="to" value={radio ? 'off' : 'on'} />
           <button className={radio ? 'plain' : 'go'}>{radio ? 'Κλείστε τον' : 'Ανοίξτε τον'}</button>
+        </form>
+        <form className="form" action={southward}>
+          <h2>Νότια προάστια <span className="soft">{south ? 'ανοιχτά' : 'κλειστά'}</span></h2>
+          <p className="soft">{south ? 'Όποιος ανοίγει το παιχνίδι οδηγεί ως τον Πειραιά και τη Γλυφάδα. Αν τα κλείσετε, όσοι οδηγούν ήδη εκεί συνεχίζουν ώσπου να ξανανοίξουν τη σελίδα.' : 'Ο Πειραιάς, η Γλυφάδα και ό,τι είναι ανάμεσα ανοίγουν μόνο με τον σύνδεσμο tarifas.cab/?notia.'}</p>
+          <input type="hidden" name="to" value={south ? 'off' : 'on'} />
+          <button className={south ? 'plain' : 'go'}>{south ? 'Κλείστε τα' : 'Ανοίξτε τα για όλους'}</button>
         </form>
       </div>
       <City drivers={city?.drivers || []} radio={!!radio} />

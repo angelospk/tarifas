@@ -37,7 +37,7 @@ export class South {
     await people.trams.join();
     letter(true);
     this.here = true;
-    record.note('south', Math.round(came - from), Math.round(performance.now() - came));
+    record.note('south', { came: Math.round(came - from), stood: Math.round(performance.now() - came) });
   }
   leave() {
     const { city, people } = this.g;
