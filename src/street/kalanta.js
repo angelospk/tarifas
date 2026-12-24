@@ -24,7 +24,7 @@ export class Kalanta {
     const { car, fares, hud, map, weather, clock, cabin, nav } = this.g, { first } = fares.g, R = fares.ride, T = fares.talk, at = (p) => Math.hypot(p.x - car.x, p.z - car.z);
     return {
       carol: carol(clock.now), hour: clock.hour, rain: weather.rain, still: this.still, since: Math.abs(clock.now - this.last) / 1000, shift: this.shift, done: fares.done, learning: !!first?.on,
-      busy: hud.busy || map.open || T.busy || !!fares.asking || !!fares.queue.length || fares.hush > -0.5 || !!R?.waiting || fares.turning || !!cabin.smoker?.on || !!cabin.crosser?.on || !!(nav.shut.on.length && nav.shut.has(nav.nearest(car.x, car.z, 20)?.e)), // nor against the drum of a march
+      busy: hud.busy || map.open || T.busy || !!fares.asking || !!fares.queue.length || fares.hush > -0.5 || !!R?.waiting || fares.turning || !!cabin.smoker?.on || !!cabin.crosser?.on || !!this.st.police?.holds || !!(nav.shut.on.length && nav.shut.has(nav.nearest(car.x, car.z, 20)?.e)), // nor against the drum of a march
       state: fares.state, ride: R?.t ?? 0, left: R ? Math.min(at(R.dest), Math.hypot(R.dest.px - car.x, R.dest.pz - car.z)) : 1e9, hailer: Math.min(1e9, ...fares.hail.map(at)),
     };
   }

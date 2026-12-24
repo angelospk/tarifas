@@ -50,6 +50,7 @@ export const GUIDE = {
     insta: 'our Instagram. at: where it stood, as under `counts`; opened: they opened it',
     streets: 'somebody paid, and on so many streets the driver has been, on all shifts together',
     kalanta: 'children sang at the window. yes: let them; coin: euros it cost, left: drove off in the middle',
+    check: 'an alcohol test. secs: how long they waited for it, again: they had just been at another one and were waved through, left: drove off in the middle, ran: did not stop at all',
     away: 'the page was hidden, and in the middle of what. stage: it was still loading, and this part of it', back: 'and looked at again', gone: 'closed. alone: seconds without a passenger',
   },
 };
