@@ -250,7 +250,7 @@ export class Flow {
   }
   /** How far a bus that is in this street can still go, up to 700 metres, and the same for a trolley under its wires. 0 where it would sooner or later come to a street with no way out for it. */
   reach(e, dir, wired) {
-    const far = (this.far ??= [this.measure(0), this.measure(1)])[wired ? 1 : 0], k = id(e, dir);
+    const far = (this.far ??= [atOnce(this.measure(0)), atOnce(this.measure(1))])[wired ? 1 : 0], k = id(e, dir);
     return this.dead?.[wired ? 2 : 1].has(k) ? 0 : far.get(k) || 0;
   }
   /** Where a bus can go on from the end of a street. */
@@ -258,18 +258,19 @@ export class Flow {
     const { nav } = this, [, , dx, dz] = nav.at(e, e.len - 0.1, dir);
     return this.onward(e, dir).filter((o) => o.e !== e && this.fits(o.e, o.dir, wired) && (([, , x, z]) => dx * x + dz * z)(nav.at(o.e, 0.1, o.dir)) > -0.4).map((o) => id(o.e, o.dir));
   }
-  measure(wired) {
+  *measure(wired) {
     const { nav } = this, far = new Map(), all = [];
     for (const e of nav.edges) for (const dir of [1, -1]) if (this.fits(e, dir, wired)) all.push({ e, dir, key: id(e, dir), on: null });
     for (const w of all) {
+      if (far.size % 200 === 199) yield;
       far.set(w.key, w.e.len);
       w.on = this.rides(w.e, w.dir, wired);
     }
-    for (let more = true; more; ) {
+    for (let more = true; more; yield) {
       more = false;
       for (const w of all) if (far.get(w.key) && !w.on.some((o) => far.get(o))) far.set(w.key, 0), (more = true);
     }
-    for (let k = 0, more = true; more && k < 80; k++) {
+    for (let k = 0, more = true; more && k < 80; k++, k % 4 || (yield)) {
       more = false;
       for (const w of all) if (far.get(w.key)) {
         let best = 0;
@@ -363,6 +364,12 @@ export class Flow {
       for (const [k, out] of on) if (open.has(k) && !out.some((o) => open.has(o))) open.delete(k), (more = true);
     }
     this.open = open;
+  }
+  /** Streets have come or gone (south.js), so what was worked out about them is out of date. other: is this one of those? Nobody may be driving there. */
+  *renew(other) {
+    for (const [k, p] of this.pieces) if (other(p.e || p.from.e) || other(p.e || p.to.e)) this.pieces.delete(k);
+    yield* this.opening();
+    this.far = [yield* this.measure(0), yield* this.measure(1)];
   }
   /** Where a car can go on from the end of a street, without turning round. */
   goes(e, dir) {

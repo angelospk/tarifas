@@ -61,14 +61,11 @@ export class Way {
   constructor(nav, known) {
     this.nav = nav;
     this.known = known;
+    this.forget();
   }
   /** Every street that meets at a node, also those that may not be entered. */
   arms(n) {
-    if (!this.at) {
-      this.at = this.nav.nodes.map(() => []);
-      for (const e of this.nav.edges) this.at[e.a].push({ e, dir: 1, open: true }), this.at[e.b].push({ e, dir: -1, open: !e.one });
-    }
-    return this.at[n];
+    return (this.at[n] ??= this.nav.nodes[n].all.flatMap((e) => [...(e.a === n ? [{ e, dir: 1, open: true }] : []), ...(e.b === n ? [{ e, dir: -1, open: !e.one }] : [])]));
   }
   /** The street the cab is really on: near, and running the way the cab points, so that a side street never wins. */
   here(x, z, h) {
@@ -84,18 +81,21 @@ export class Way {
     return hit || nav.nearest(x, z, 160, (e) => e.main && e.cls < 6);
   }
 
-  /** Which way every street sets off and arrives, for both directions. */
-  headings() {
-    const { nav } = this;
-    return nav.edges.flatMap((e) => [1, -1].map((dir) => {
-      const a = nav.at(e, 0, dir), b = nav.at(e, Math.min(12, e.len), dir), c = nav.at(e, Math.max(0, e.len - 12), dir), d = nav.at(e, e.len, dir);
-      return [Math.atan2(b[1] - a[1], b[0] - a[0]), Math.atan2(d[1] - c[1], d[0] - c[0])];
-    }));
+  /** Which way a street sets off and arrives, in one direction. */
+  heading(e, dir) {
+    const { nav } = this, s = e.i * 2 + (dir < 0 ? 1 : 0);
+    if (this.ends[s]) return this.ends[s];
+    const a = nav.at(e, 0, dir), b = nav.at(e, Math.min(12, e.len), dir), c = nav.at(e, Math.max(0, e.len - 12), dir), d = nav.at(e, e.len, dir);
+    return (this.ends[s] = [Math.atan2(b[1] - a[1], b[0] - a[0]), Math.atan2(d[1] - c[1], d[0] - c[0])]);
+  }
+  /** What was worked out about the streets, only for those that a way has led past. */
+  forget() {
+    this.at = [];
+    this.ends = [];
   }
   /** The way a cab would go: legal (unless a policeman sends it back from a closed street), along the avenues where possible, and without needless turns. As [{ e, dir }]. */
   route(from, h, dest) {
     const { nav } = this, { shut } = nav, sent = shut.cut(from.e), E = nav.edges, goal = dest.e, id = (e, dir) => e.i * 2 + (dir < 0 ? 1 : 0), W = [1, 1, 1, 1.06, 1.25, 1.5];
-    this.ends ??= this.headings();
     const best = new Float64Array(E.length * 2).fill(Infinity), came = new Int32Array(E.length * 2).fill(-1), heap = [];
     const push = (e, dir, g, prev) => {
       const s = id(e, dir);
@@ -132,10 +132,10 @@ export class Way {
       const [f, st, g] = pop();
       if (f >= bound) break;
       if (g > best[st]) continue;
-      const q = E[st >> 1], course = this.ends[st][1];
+      const q = E[st >> 1], course = this.heading(q, st & 1 ? -1 : 1)[1];
       for (const o of this.arms(st & 1 ? q.a : q.b)) {
         if ((!o.open && !(sent && shut.cut(o.e))) || o.e === q || ((o.e.cls > 5 || !o.e.main) && o.e !== goal)) continue;
-        const a = Math.abs(wrap(this.ends[id(o.e, o.dir)][0] - course)), turn = g + (a < 0.35 ? 0 : a * 38 + (a > 2.2 ? 60 : 0));
+        const a = Math.abs(wrap(this.heading(o.e, o.dir)[0] - course)), turn = g + (a < 0.35 ? 0 : a * 38 + (a > 2.2 ? 60 : 0));
         if (o.e === goal) finish(turn + (o.dir > 0 ? dest.s : o.e.len - dest.s), st, o.dir);
         push(o.e, o.dir, turn + o.e.len * (shut.has(o.e) ? ROUND : W[o.e.cls] ?? 1.6), st);
       }
@@ -160,7 +160,6 @@ export class Way {
     const kept = !!legs; // still on the way that was given
     legs ??= this.route(from, car.h, dest);
     if (!legs) return null;
-    this.ends ??= this.headings();
     const L = legs[0], start = [L.dir > 0 ? -from.s : from.s - from.e.len];
     for (let k = 1; k < legs.length; k++) start[k] = start[k - 1] + legs[k - 1].e.len;
     const end = legs.length - 1, dist = Math.max(0, start[end] + (legs[end].dir > 0 ? dest.s : legs[end].e.len - dest.s));
@@ -254,7 +253,7 @@ export class Way {
 
   /** Would somebody who just drives on end up in another street here? */
   tempts(A, B, n) {
-    const course = this.ends[A.e.i * 2 + (A.dir < 0)][1], ang = (o) => Math.abs(wrap(this.ends[o.e.i * 2 + (o.dir < 0)][0] - course)), mine = ang(B);
+    const course = this.heading(A.e, A.dir)[1], ang = (o) => Math.abs(wrap(this.heading(o.e, o.dir)[0] - course)), mine = ang(B);
     return mine > 0.4 && this.arms(n).some((o) => o.open && o.e.cls < 6 && o.e !== A.e && o.e !== B.e && ang(o) < mine - 0.22);
   }
 
