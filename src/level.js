@@ -19,7 +19,7 @@ export const LEVELS = {
   // and twice: whatever it takes to drive at all
   least: { squares: 5, mirror: [256, 77], pixelRatio: 0.75, most: 0.35e6, screen: 0.7e6, msaa: 0, shadow: 512, radius: 240, detail: 80, traffic: 16, cars: 24, people: 6, near: 16, close: 20, skyline: 500, slow: 40, tile: 256, sheet: 512 },
 };
-const BELOW = { high: 'medium', medium: 'low', low: 'light', phone: 'light', light: 'least' };
+export const BELOW = { high: 'medium', medium: 'low', low: 'light', phone: 'light', light: 'least' };
 const STORE = 'tarifas-level', KEEP = 14 * 86400e3;
 
 /** What this machine could take the last time, for two weeks. */
@@ -79,8 +79,6 @@ export function restart() {
   location.reload();
 }
 
-/** What the level below draws, for a machine that cannot wait for the next time. */
-export const LESS = LEVELS[BELOW[LEVEL]];
 /** From the next time the page opens, one level less. False if there is none. */
 export function lower() {
   const level = BELOW[LEVEL];
