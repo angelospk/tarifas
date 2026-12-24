@@ -656,7 +656,7 @@ export class Flow {
       if (this.watched(c.x, c.z, drivers, start && player)) continue;
       if (this.around(c.x, c.z).some((o) => Math.hypot(o.x - c.x, o.z - c.z) < (o.len + len) / 2 + 7) || this.cabs.some((o) => Math.hypot(o.x - c.x, o.z - c.z) < len / 2 + 11.5)) continue;
       this.plan(c);
-      if (c.route.length < 3 || c.rails?.some((g) => g.from - s < 30 && g.to > s - len / 2 && nav.trams.due(g, this.time, 12))) continue; // nor right before a tram
+      if ((c.end && c.route.length < 3) || c.rails?.some((g) => g.from - s < 30 && g.to > s - len / 2 && nav.trams.due(g, this.time, 12))) continue; // nor right before a tram
       if (long(o.kind)) player.long++;
       c.v = c.quay?.on === L ? Math.min(L.v * 0.7, Math.sqrt(GENTLE * (c.quay.s - s))) : L.v * 0.7; // slowly, right before a stop
       this.add(c);
