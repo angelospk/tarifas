@@ -500,7 +500,7 @@ export class Talk {
     // one that was written a minute ago has no recording yet: a live voice reads it
     const line = [o.el, o.en, o.id];
     if (this.g.sound.recorded(line[R.tourist ? 1 : 0], R.p.voice) || !this.speak([line])) this.f.tell([[o.el, o.en, undefined, undefined, o.id]]);
-    if (this.tales.length < 4 && o.go) setTimeout(() => R === this.f.ride && R.waiting === o && this.g.hud.advice(this.tales.length || this.g.first.on ? null : ADVICE.start, o.go), 2200);
+    if (this.tales.length < 4 && o.go) setTimeout(() => R === this.f.ride && R.waiting === o && this.g.hud.advice(this.tales.length ? null : ADVICE.start, o.go), 2200);
   }
 
   // ---- hold to talk

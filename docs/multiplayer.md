@@ -167,17 +167,11 @@ The one with the music. An admin uploads a recording in `/admin/radio`, says how
 
 ## The black screen
 
-Shown before every first shift, and again whenever the radio has been switched on since. Drafts:
+Whoever plays for nothing and does not have to wait sees it only for as long as their street loads: «Πάμε στο ταξί σας…». One press leads from the menu to the street. There used to be two pages to read on the way, and about one in ten new players left there.
 
-> **Η πόλη έχει 20 άδειες ταξί. Η δική σας είναι η 7.**
->
-> Τα ταξί με αριθμό στην οροφή τα οδηγούν άλλοι παίκτες, αυτή τη στιγμή. Στον χάρτη βλέπετε πού βρίσκονται. Τα υπόλοιπα αυτοκίνητα είναι του παιχνιδιού.
->
-> Όσα λέτε στους πελάτες δεν τα ακούν οι άλλοι οδηγοί.
->
-> Όταν περιμένει κόσμος, η άδεια περνάει στον επόμενο αν λείψετε 3 λεπτά. Αλλιώς οδηγείτε όσο θέλετε.
+There is a page to read, with the licence and a button, for whoever comes out of the queue, and for whoever has a pass, the first time: it has their code and a look at the microphone.
 
-Only when the radio is on, a second page, and the shift does not begin without an answer:
+The wireless has a page of its own. Nobody is on the air without having read it. A button next to the steering opens it, once the first passenger has paid:
 
 > **ΣΤΟΝ ΑΕΡΑ**
 >
@@ -191,7 +185,7 @@ Only when the radio is on, a second page, and the shift does not begin without a
 >
 > [ Με ασύρματο ]  [ Χωρίς ασύρματο ]
 
-The answer is kept in the browser until the radio is switched on anew. Whoever is driving when it is switched on gets a small sign next to the steering, and this page when they press it. Until they answer they neither hear nor are heard.
+The answer is kept in the browser until the radio is switched on anew.
 
 The waiting room is the same screen with the place, the ETA and a live map of the cabs. The radio can be listened to there, off until pressed. The 3D picture is not drawn behind it, to spare batteries, but it finishes loading.
 

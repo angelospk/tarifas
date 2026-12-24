@@ -70,8 +70,8 @@ export class Menu {
         <p class="need" role="status"></p>
         <p class="nokeys">Η κουβέντα είναι κλειστή προς το παρόν. Μπορείτε όμως να οδηγήσετε.</p>
         <section class="offer"><p>&nbsp;</p><div class="tickets two">${BLANK}${BLANK}</div></section>
-        <nav class="more"><a href="/odigos" data-page="how">Πώς παίζεται</a><button data-page="code">Έχω κωδικό</button><button data-page="own">Δικά σας κλειδιά</button></nav>
-        <p class="foot"><a href="mailto:${MAIL}">${MAIL}</a> <a href="https://x.com/${TWITTER}" target="_blank" rel="me noopener">Twitter</a> <a class="insta" href="${PAGE}" target="_blank" rel="me noopener">Instagram</a> <a href="/aporrito" target="_blank">Τι κρατάμε</a> <a href="/oroi" target="_blank">Όροι</a></p></div>
+        <nav class="more"><a href="/odigos" data-page="how">Πώς παίζεται</a><button data-page="code">Έχω κωδικό</button><button data-page="own" hidden>Τα κλειδιά σας</button></nav>
+        <p class="foot"><a href="mailto:${MAIL}">Email</a> <a href="https://x.com/${TWITTER}" target="_blank" rel="me noopener">Twitter</a> <a class="insta" href="${PAGE}" target="_blank" rel="me noopener">Instagram</a> <a href="/aporrito" target="_blank">Τι κρατάμε</a> <a href="/oroi" target="_blank">Όροι</a></p></div>
       </div>
       <div class="city"><figure class="others" hidden><figcaption></figcaption><div class="athens"></div></figure></div>`));
     hud.root.append(m);
@@ -175,7 +175,7 @@ export class Menu {
     this.at('.pal').textContent = paid ? '' : told || (friend && think ? 'Έχετε κλειδί φίλου: οι πελάτες σάς απαντούν.' : stale ? 'Το κλειδί του συνδέσμου δεν ισχύει πια.' : sentWord());
     this.at('[data-page=code]').hidden = !!paid || DEAF;
     if (DEAF) this.at('.chrome').href = chrome();
-    this.at('[data-page=own]').textContent = own ? 'Τα κλειδιά σας' : 'Δικά σας κλειδιά';
+    this.at('[data-page=own]').hidden = !own; // whoever has none yet finds the way on the page for codes
     if (!this.need.classList.contains('no')) this.need.textContent = [restarted && 'Τα γραφικά ζορίστηκαν και ξαναφόρτωσαν πιο ελαφριά.', think && beforehand(!!paid || friend || own)].filter(Boolean).join(' ');
     this.label();
   }
@@ -229,6 +229,8 @@ export class Menu {
       if (!wrong) this.sheets.back();
       return wrong;
     }, true));
+    e.querySelector('.page').append(el('p', 'small', 'Οι πελάτες απαντούν και με δικά σας κλειδιά Anthropic και ElevenLabs. <button type="button">Βάλτε τα εδώ</button>'));
+    e.querySelector('.small button').onclick = () => this.page('own', from);
   }
   /** The form for the driver's own keys. */
   own(e) {

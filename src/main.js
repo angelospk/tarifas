@@ -452,7 +452,7 @@ canvas.addEventListener('pointermove', (e) => {
 });
 addEventListener('resize', () => view.resize());
 
-const backOut = (stuck) => touch && touch.back(car.v, stuck);
+const pedals = (stuck) => touch && (touch.back(car.v, stuck), touch.go(first.still && !input.gas));
 function readInput(dt) {
   const on = (...k) => k.some((c) => keys.has(c));
   const pad = navigator.getGamepads?.()[0];
@@ -515,7 +515,7 @@ function load() {
 }
 /** again: the old shift goes on. Otherwise a new one starts from nothing. */
 function begin(again) {
-  if (!again) fares.reset(), first.reset(), last.clear(), hud.stats(fares);
+  if (!again) fares.reset(), last.clear(), hud.stats(fares);
   if (!again && was) known.forget();
   record.start({ touch: !!TOUCH, quality: LEVEL, hour: clock.hour, weather: weather.rain > 0.1 ? 'rain' : 'dry', loadMs: hud.readyAt || 0 }, car);
   playing = true;
@@ -615,7 +615,7 @@ function tick(dt, now) {
   signals.update(traffic.time, car.x, car.z);
   trams.update(dt, car, traffic.time, sound, traffic.shared ? traffic.lag / 1000 : 0);
   metro.trains.update(car.x, car.z, traffic.time);
-  if (playing && !hud.card?.holds) fares.update(dt), map.here || (first.update(dt), tips.update(dt), backOut(tips.blocked(dt, input.gas)), follow.update(dt, game));
+  if (playing && !hud.card?.holds) fares.update(dt), map.here || (tips.update(dt), pedals(tips.blocked(dt, input.gas)), follow.update(dt, game));
   if (playing) last.update(dt), known.update(dt), record.tick(dt, Math.abs(car.v) * dt);
   if (shop.paying) record.input = performance.now();
   people.update(dt, car, weather.rain);
