@@ -20,7 +20,7 @@ export async function keep({ visit, items }: z.infer<typeof Log>, headers: Heade
 }
 
 /** The first line of the file, for whoever reads it without this code at hand. */
-const GUIDE = {
+export const GUIDE = {
   file: 'One JSON object on every line. Times are UTC. Places are metres east (x) and south (z) of Syntagma in the game, never where a person is.',
   lines: {
     shift: 'One game, from the start button until the page was closed, with its rides (what was said, and the marks and money for it) and its notes.',
@@ -49,42 +49,50 @@ const GUIDE = {
 const PAGE = 40;
 const short = (id: string) => id.slice(0, 8); // enough to tell people apart
 
+const since = (days: number) => (days ? sql`((${today} - ${days - 1}::int)::timestamp at time zone 'Europe/Athens')` : sql`'-infinity'::timestamptz`);
 /** Everything of the last days, today included, line by line. 0 for all there is. */
 export async function* everything(days: number): AsyncGenerator<string> {
-  const d = await db(), line = (kind: string, o: object) => JSON.stringify({ kind, ...o }) + '\n';
-  const from = days ? sql`((${today} - ${days - 1}::int)::timestamp at time zone 'Europe/Athens')` : sql`'-infinity'::timestamptz`;
+  const line = (kind: string, o: object) => JSON.stringify({ kind, ...o }) + '\n';
   yield line('about', { made: new Date(), days: days || 'all', ...GUIDE });
-  yield line('questions', { list: await d.select({ id: prompts.id, el: prompts.el, en: prompts.en, moment: prompts.moment, tourist: prompts.tourist, status: prompts.status, source: prompts.source }).from(prompts) });
-  yield line('counts', { list: await d.select().from(usage).where(and(sql`${usage.key} !~ '^(player|ip|login|paid|refund):'`, days ? sql`${usage.day} > ${today} - ${days}::int` : undefined)).orderBy(asc(usage.day)) });
-
-  for (let last: { at: string; id: string } | undefined; ; ) {
-    const at = sql<string>`${sessions.startedAt}::text`; // a Date would lose the microseconds and with them the place
+  yield line('questions', { list: await (await db()).select({ id: prompts.id, el: prompts.el, en: prompts.en, moment: prompts.moment, tourist: prompts.tourist, status: prompts.status, source: prompts.source }).from(prompts) });
+  yield line('counts', { list: await counts(days) });
+  for await (const s of shifts(days)) yield line('shift', s);
+  for await (const [, v] of visits(days)) yield line('visit', v);
+}
+/** What was counted, by day, without what is counted for one person. */
+export const counts = async (days: number) => (await db()).select().from(usage).where(and(sql`${usage.key} !~ '^(player|ip|login|paid|refund):'`, days ? sql`${usage.day} > ${today} - ${days}::int` : undefined)).orderBy(asc(usage.day));
+/** The oldest first. after: the id of one, to go on from there. */
+export async function* shifts(days: number, after?: string) {
+  const d = await db(), at = sql<string>`${sessions.startedAt}::text`; // a Date would lose the microseconds and with them the place
+  for (let last = after ? (await d.select({ at, id: sessions.id }).from(sessions).where(eq(sessions.id, after)))[0] : undefined; ; ) {
     const page = await d.select({ s: sessions, country: players.country, at }).from(sessions).innerJoin(players, eq(players.id, sessions.playerId))
-      .where(and(gte(sessions.startedAt, from), last && sql`(${sessions.startedAt}, ${sessions.id}) > (${last.at}::timestamptz, ${last.id}::uuid)`)).orderBy(asc(sessions.startedAt), asc(sessions.id)).limit(PAGE);
+      .where(and(gte(sessions.startedAt, since(days)), last && sql`(${sessions.startedAt}, ${sessions.id}) > (${last.at}::timestamptz, ${last.id}::uuid)`)).orderBy(asc(sessions.startedAt), asc(sessions.id)).limit(PAGE);
     if (!page.length) break;
-    const ids = page.map(({ s }) => s.id), visits = page.flatMap(({ s }) => s.visit || []);
+    const ids = page.map(({ s }) => s.id), seen = page.flatMap(({ s }) => s.visit || []);
     const [trips, told, notes] = await Promise.all([
       d.select().from(rides).where(inArray(rides.sessionId, ids)).orderBy(asc(rides.startedAt)),
       d.select({ a: answers }).from(answers).innerJoin(rides, eq(rides.id, answers.rideId)).where(inArray(rides.sessionId, ids)).orderBy(asc(answers.createdAt)),
-      visits.length ? d.select().from(logs).where(inArray(logs.visit, visits)).orderBy(asc(logs.createdAt)) : [],
+      seen.length ? d.select().from(logs).where(inArray(logs.visit, seen)).orderBy(asc(logs.createdAt)) : [],
     ]);
     for (const { s: { playerId, visit, ...s }, country } of page)
-      yield line('shift', {
+      yield {
         ...s, player: short(playerId), country,
         rides: trips.filter((r) => r.sessionId === s.id).map(({ playerId: _, sessionId: __, ...r }) => ({ ...r, answers: told.filter(({ a }) => a.rideId === r.id).map(({ a: { id: _, rideId: __, playerId: ___, ...a } }) => a) })),
         notes: notes.filter((l) => l.visit === visit).flatMap((l) => l.items),
-      });
+      };
     last = { at: page.at(-1)!.at, id: page.at(-1)!.s.id };
   }
-
-  const alone = notExists(d.select({ one: sql`1` }).from(sessions).where(eq(sessions.visit, logs.visit)));
-  for (let last: string | undefined; ; ) {
-    const page = await d.selectDistinct({ visit: logs.visit }).from(logs).where(and(gte(logs.createdAt, from), alone, last ? gt(logs.visit, last) : undefined)).orderBy(asc(logs.visit)).limit(PAGE * 5);
+}
+/** Pages that were opened and no shift was started, by a number each has, which says where to go on. */
+export async function* visits(days: number, after?: string): AsyncGenerator<[visit: string, { at: Date; notes: Note[] }]> {
+  const d = await db(), alone = notExists(d.select({ one: sql`1` }).from(sessions).where(eq(sessions.visit, logs.visit)));
+  for (let last = after; ; ) {
+    const page = await d.selectDistinct({ visit: logs.visit }).from(logs).where(and(gte(logs.createdAt, since(days)), alone, last ? gt(logs.visit, last) : undefined)).orderBy(asc(logs.visit)).limit(PAGE * 5);
     if (!page.length) break;
     const notes = await d.select().from(logs).where(inArray(logs.visit, page.map((v) => v.visit))).orderBy(asc(logs.createdAt));
     for (const { visit } of page) {
       const mine = notes.filter((l) => l.visit === visit);
-      yield line('visit', { at: mine[0].createdAt, notes: mine.flatMap((l) => l.items) });
+      yield [visit, { at: mine[0].createdAt, notes: mine.flatMap((l) => l.items) }];
     }
     last = page.at(-1)!.visit;
   }

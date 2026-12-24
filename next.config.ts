@@ -25,13 +25,14 @@ export default function config(phase: string): NextConfig {
     devIndicators: false,
     turbopack: { root: import.meta.dirname },
     env: { FILE_VERSIONS: process.env.FILE_VERSIONS || '', BUILD: (process.env.BUILD_SHA || process.env.VERCEL_GIT_COMMIT_SHA || 'home').slice(0, 7) },
-    serverExternalPackages: ['@electric-sql/pglite'], // the database at home; on Vercel it is a real Postgres
+    serverExternalPackages: ['@electric-sql/pglite', 'mpg123-decoder'], // the database at home; on Vercel it is a real Postgres. And what opens an MP3 (lib/files.ts)
     outputFileTracingExcludes: { '/*': ['node_modules/@electric-sql/**', 'public/**', 'data/**', '.data/**', '.env*', 'tools/**'] },
     // On our own server the web before this one runs on for an hour (deploy/). A page from before asks for its own map: this web does not have it, and says so, and Caddy asks the other one.
     rewrites: async () => ({ beforeFiles: process.env.BUILD_SHA ? Object.entries(files).map(([f, value]) => ({ source: `/${f}/:file*`, has: [{ type: 'query' as const, key: 'v' }], missing: [{ type: 'query' as const, key: 'v', value }], destination: '/not-here' })) : [] }),
     headers: async () => [
       ...FOLDERS.map((f) => ({ source: `/${f}/:file*`, has: [{ type: 'query' as const, key: 'v' }], headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] })),
       { source: '/:path*', headers: [{ key: 'X-Content-Type-Options', value: 'nosniff' }, { key: 'X-Frame-Options', value: 'DENY' }, { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' }] },
+      { source: '/admin/:path*', headers: [{ key: 'Content-Security-Policy', value: "frame-ancestors 'none'" }] },
     ],
   };
 }

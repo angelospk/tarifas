@@ -81,9 +81,10 @@ export async function keep({ id, name, link: typed = '', sound, gain = 1 }: Chan
   await d.insert(radioAds).values({ id: 'r' + randomBytes(6).toString('hex'), name, link, ...file! });
   return null;
 }
-export const turnOn = async (id: string, on: boolean) => void (await (await db()).update(radioAds).set({ on, updatedAt: sql`now()` }).where(eq(radioAds.id, id)));
+/** These say whether there was one. */
+export const turnOn = async (id: string, on: boolean) => (await (await db()).update(radioAds).set({ on, updatedAt: sql`now()` }).where(eq(radioAds.id, id)).returning({ id: radioAds.id })).length > 0;
 /** Together with everything that was counted for it. */
-export const drop = async (id: string) => void (await (await db()).delete(radioAds).where(eq(radioAds.id, id)));
+export const drop = async (id: string) => (await (await db()).delete(radioAds).where(eq(radioAds.id, id)).returning({ id: radioAds.id })).length > 0;
 
 // ---- for the city server
 /** Everything that can go out, also what is switched off: an admin may play that by hand. */

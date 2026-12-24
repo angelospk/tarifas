@@ -40,7 +40,7 @@ test("the game's own can be switched off, and never deleted", async () => {
   assert.equal('error' in (await hangUp({ id: 'sheep', name: 'Άλλο', picture: png() })), true);
 });
 test('an uploaded one has an address that changes with the picture', async () => {
-  assert.deepEqual(await hangUp({ name: 'Μία', picture: png() }), { on: true });
+  assert.partialDeepStrictEqual(await hangUp({ name: 'Μία', picture: png() }), { on: true });
   const [a] = (await adverts()).slice(12);
   assert.deepEqual([(await showing()).on.at(-1), (await picture(a.hash!))?.type], [a.hash, 'image/png']);
   assert.deepEqual((await picture(a.hash!))?.picture, png());
@@ -54,8 +54,8 @@ test('an uploaded one has an address that changes with the picture', async () =>
   for (const no of [{ name: '', picture: png() }, { name: 'Χωρίς εικόνα' }, { name: 'Λάθος', picture: Buffer.from('όχι') }]) assert.equal('error' in (await hangUp(no)), true);
 });
 test('there is room for so many at once, and a new one waits, switched off', async () => {
-  for (let i = 12; i < MOST; i++) assert.deepEqual(await hangUp({ name: 'n' + i, picture: jpeg(W, H, [i, ...rest]) }), { on: true });
-  assert.deepEqual(await hangUp({ name: 'μία ακόμα', picture: jpeg(W, H, [99, ...rest]) }), { on: false });
+  for (let i = 12; i < MOST; i++) assert.partialDeepStrictEqual(await hangUp({ name: 'n' + i, picture: jpeg(W, H, [i, ...rest]) }), { on: true });
+  assert.partialDeepStrictEqual(await hangUp({ name: 'μία ακόμα', picture: jpeg(W, H, [99, ...rest]) }), { on: false });
   const last = (await adverts()).at(-1)!;
   assert.match((await light(last.id, true))!, /Βγάλτε πρώτα μία/);
   await light('metro', false);

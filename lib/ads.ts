@@ -68,18 +68,18 @@ export async function light(id: string, on: boolean): Promise<string | null> {
   return null;
 }
 /** A new one, or with an id a new name and, if there is one, a new picture. A new one starts switched off when there is no room for it. */
-export async function hangUp({ id, name, picture }: { id?: string; name: string; picture?: Buffer }): Promise<{ error: string } | { on: boolean }> {
+export async function hangUp({ id, name, picture }: { id?: string; name: string; picture?: Buffer }): Promise<{ error: string } | { id: string; on: boolean }> {
   const error = !name ? 'Γράψτε ένα όνομα.' : !id && !picture ? 'Διαλέξτε μια εικόνα.' : picture && wrong(picture);
   if (error) return { error };
   const d = await db(), all = await adverts(), file = picture && { picture, type: look(picture)!.type, hash: createHash('sha256').update(picture).digest('hex').slice(0, 24) };
   if (id) {
-    const [r] = await d.update(ads).set({ name, ...file, updatedAt: sql`now()` }).where(and(eq(ads.id, id), isNotNull(ads.hash))).returning({ on: ads.on });
+    const [r] = await d.update(ads).set({ name, ...file, updatedAt: sql`now()` }).where(and(eq(ads.id, id), isNotNull(ads.hash))).returning({ id: ads.id, on: ads.on });
     return r || { error: 'Δεν υπάρχει πια.' };
   }
   if (all.filter((a) => a.hash).length >= KEPT) return { error: `Χωράνε ως ${KEPT} δικές σας εικόνες. Σβήστε πρώτα μία.` };
-  const on = all.filter((a) => a.on).length < MOST;
-  await d.insert(ads).values({ id: 'a' + randomBytes(6).toString('hex'), name, on, ...file });
-  return { on };
+  const made = { id: 'a' + randomBytes(6).toString('hex'), on: all.filter((a) => a.on).length < MOST };
+  await d.insert(ads).values({ ...made, name, ...file });
+  return made;
 }
-/** The game's own can only be switched off. */
-export const takeDown = async (id: string) => void (await (await db()).delete(ads).where(and(eq(ads.id, id), isNotNull(ads.hash))));
+/** The game's own can only be switched off. Says whether there was one. */
+export const takeDown = async (id: string) => (await (await db()).delete(ads).where(and(eq(ads.id, id), isNotNull(ads.hash))).returning({ id: ads.id })).length > 0;

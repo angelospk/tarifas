@@ -31,21 +31,20 @@ export async function give({ kind, name, hours, fine = false, n = 1 }: { kind: E
   await (await db()).insert(passes).values(made);
   return made.map((m) => m.code);
 }
-/** Takes one back, or makes the same one good again. Meanwhile its hours go on, and those of the others that its player has are not touched. The city looks at once: whoever drives with nothing else loses the licence. Those that were paid for end at Stripe, together with the money. */
-export async function allow(id: string, to: boolean) {
-  await alone(async (t, now) => {
+/** Takes one back, or makes the same one good again. Meanwhile its hours go on, and those of the others that its player has are not touched. The city looks at once: whoever drives with nothing else loses the licence. Those that were paid for end at Stripe, together with the money. Says whether there is such a code. */
+export async function allow(id: string, to: boolean): Promise<boolean> {
+  return alone(async (t, now) => {
     const [p] = await t.select({ ...getTableColumns(passes), fine: FINER }).from(passes).where(and(eq(passes.id, id), ne(passes.kind, 'paid')));
-    if (!p || !p.refundedAt === to) return; // that is how it is
+    if (!p || !p.refundedAt === to) return !!p; // that is how it is
     const has = await row(t, p.playerId, now), it = has.find((o) => o.id === id), left = p.until ? +p.until - now : 0;
     await t.update(passes).set({ refundedAt: to ? null : new Date(now), ...(it && { until: new Date(now + it.left) }) }).where(eq(passes.id, id));
     if (!to) await lay(t, p.playerId, has.filter((o) => o !== it), now);
     else if (left > 0) await lay(t, p.playerId, put(has, own(p, left)), now, has);
+    return true;
   });
 }
 /** For good. Only one that nobody has typed in, or whose time is over: until then a browser may hold it, and the city asks us which are taken back. */
-export async function drop(id: string) {
-  await (await db()).delete(passes).where(and(eq(passes.id, id), ne(passes.kind, 'paid'), or(isNull(passes.until), lt(passes.until, sql`now()`))));
-}
+export const drop = async (id: string) => (await (await db()).delete(passes).where(and(eq(passes.id, id), ne(passes.kind, 'paid'), or(isNull(passes.until), lt(passes.until, sql`now()`)))).returning({ id: passes.id })).length > 0;
 
 export type Code = { id: string; code: string | null; kind: Kind; fine: boolean; name: string | null; hours: number; cents: number; at: Date; until: Date | null; said: number; is: 'new' | 'good' | 'over' | 'gone' };
 /** All that are good or could still be, and of the others the last ones. The newest first. said: answers of passengers so far. */

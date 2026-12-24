@@ -225,3 +225,34 @@ export const openings = pgTable('openings', {
   playerId: uuid('player_id').notNull().references(() => players.id, { onDelete: 'cascade' }),
   times: integer().notNull().default(1),
 }, (t) => [primaryKey({ columns: [t.at, t.playerId] }), index('openings_player').on(t.playerId)]);
+
+/** Programs that have asked to be connected to the panel, by their own word: anybody can register, and it gives them nothing. See lib/connect.ts. */
+export const connectors = pgTable('connectors', {
+  id: text().primaryKey(),
+  name: text().notNull(),
+  redirects: jsonb().$type<string[]>().notNull(), // where an answer may be sent
+  createdAt: now('created_at'),
+  usedAt: timestamp('used_at', { withTimezone: true }), // when the admin last let it in
+});
+
+/** What the admin has let in: whoever holds its token can do all that the panel can. It ends with its row. */
+export const connections = pgTable('connections', {
+  id: text().primaryKey(),
+  client: text().notNull(), // the program: an id from `connectors`, or the address of its own description
+  name: text().notNull(),
+  host: text().notNull(), // where the answer was sent
+  lock: text().notNull(), // made from the admin's password and our address: with another one it is good for nothing
+  createdAt: now('created_at'),
+  usedAt: timestamp('used_at', { withTimezone: true }),
+});
+
+/** The codes and tokens of a connection, only as hashes. One that was used stays until its time is over: if it comes again, somebody has a copy. */
+export const tokens = pgTable('tokens', {
+  hash: text().primaryKey(),
+  connectionId: text('connection_id').notNull().references(() => connections.id, { onDelete: 'cascade' }),
+  kind: text({ enum: ['code', 'access', 'refresh'] }).notNull(),
+  until: timestamp({ withTimezone: true }).notNull(),
+  usedAt: timestamp('used_at', { withTimezone: true }),
+  redirect: text(), // of a code: where it was sent, and what its verifier has to match
+  challenge: text(),
+}, (t) => [index('tokens_connection').on(t.connectionId)]);

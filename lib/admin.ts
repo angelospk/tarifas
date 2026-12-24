@@ -4,13 +4,16 @@ import { sql } from 'drizzle-orm';
 import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { rows } from './db';
-import { cookie, seal, signed, today, where } from './guard';
+import { cookie, seal, sign, signed, today, where } from './guard';
 import { key, secret } from './keys';
 
 const NAME = 'tarifas_admin', DAYS = 14, TRIES = 8;
 const hash = (s: string) => createHash('sha256').update(s).digest();
 /** The cookies are tied to the password: a new one signs everybody out. */
 const purpose = () => 'admin' + hash(key('ADMIN_PASSWORD')).toString('hex');
+
+/** What Claude was let in with is tied to it in the same way (lib/connect.ts), and to one address of ours. */
+export const lock = (what: string) => sign(`lock ${what} ${purpose()}`);
 
 /** Without a password of a decent length nobody gets in at all. */
 export const closed = () => key('ADMIN_PASSWORD').length < 10 || !secret();
@@ -34,6 +37,10 @@ export async function signIn(password: string): Promise<string | null> {
   (await cookies()).set(NAME, seal(String(Date.now() + DAYS * 86400e3), purpose()), { ...cookie, sameSite: 'strict', path: '/admin', maxAge: DAYS * 86400 });
   return null;
 }
+/** Goes into a form and comes back with it: made from the cookie of whoever is signed in, so that no other page can have written that form for them. */
+export const slip = async (what: string) => sign(`slip ${(await cookies()).get(NAME)?.value} ${what}`);
+/** Where to after the login: at most back to the page on which a program waits for an answer. */
+export const onward = (to: unknown) => (typeof to === 'string' && /^\/admin\/connect\?ask=[\w.-]+$/.test(to) ? to : '/admin');
 export async function signOut() {
   (await cookies()).delete({ name: NAME, path: '/admin' });
 }
