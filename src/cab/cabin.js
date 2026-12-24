@@ -6,7 +6,7 @@ import { buildBack } from './back.js';
 import { buildBody } from './body.js';
 import { WIPE } from './glass.js';
 import { buildHands, FOREARM, WRIST } from './hands.js';
-import { curve, felt, frame, hide, lerp, oval, panel, puff, rbox, skin, sm, sweep, textured, tube, V, weave } from './kit.js';
+import { BARE, curve, felt, frame, hide, lerp, oval, panel, puff, rbox, skin, sm, stuff, sweep, textured, tube, V, weave } from './kit.js';
 import { packing } from './pack.js';
 import { paintMaterial } from './paint.js';
 
@@ -94,32 +94,31 @@ export class Cabin {
 
     const T = { hide: yield* hide(), weave: yield* weave(), felt: yield* felt() };
     const std = (o, tx) => textured(new THREE.MeshStandardMaterial(o), { tex: T.hide, ...tx });
-    const phys = (o, tx) => textured(new THREE.MeshPhysicalMaterial(o), { tex: T.felt, size: 0.03, amount: 0, ...tx });
+    const phys = (o, tx) => textured(new THREE.MeshPhysicalMaterial({ clearcoat: BARE, ...o }), { tex: T.felt, size: 0.03, amount: 0, ...tx });
     const M = (this.mat = {
       dash: std({ color: 0x2b2a29, roughness: 0.7 }, { size: 0.045, amount: 0.34, dust: 0.03 }),
       lower: std({ color: 0x4b4842, roughness: 0.7 }, { size: 0.045, amount: 0.3 }),
       plastic: std({ color: 0x242527, roughness: 0.5 }, { tex: T.felt, size: 0.02, amount: 0.1 }),
       rubber: std({ color: 0x141414, roughness: 0.85 }, { tex: T.felt, size: 0.03, amount: 0.12 }),
-      void: new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 1, side: THREE.DoubleSide }),
+      void: stuff({ color: 0x050505, roughness: 1, side: THREE.DoubleSide }),
       gloss: phys({ color: 0x08090a, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.05 }, { smudge: 0.18 }),
       satin: std({ color: 0x9a9da0, roughness: 0.34, metalness: 0.92 }, { tex: T.felt, size: 0.012, amount: 0.05, smudge: 0.1 }),
       chrome: phys({ color: 0xd4d7da, roughness: 0.12, metalness: 1 }, { smudge: 0.08 }),
       wood: phys({ color: 0x43301f, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.08 }, { smudge: 0.1 }),
       leather: std({ color: 0x232222, roughness: 0.56 }, { size: 0.034, amount: 0.42, smudge: 0.4 }),
       pillar: std({ color: 0x9c988f, roughness: 0.95 }, { tex: T.felt, size: 0.03, amount: 0.3 }),
-      // the lining catches light thrown up from seats and street, most of it close to the glass
-      roof: std({ color: 0xaea89d, roughness: 1 }, { tex: T.felt, size: 0.03, amount: 0.34, glow: '.5 + 1.1 * exp(-3.2 * max(0., .26 - vOP.x)) + .6 * smoothstep(.25, .6, abs(vOP.z))' }),
+      roof: std({ color: 0xaea89d, roughness: 1 }, { tex: T.felt, size: 0.03, amount: 0.34 }),
       carpet: std({ color: 0x201f1e, roughness: 1 }, { tex: T.felt, size: 0.06, amount: 0.9 }),
       cloth: std({ color: 0x5a564f, roughness: 0.96 }, { tex: T.weave, size: 0.075, amount: 0.5 }),
       seat: std({ color: 0x403f3e, roughness: 0.96 }, { tex: T.weave, size: 0.075, amount: 0.5 }),
       seatSide: std({ color: 0x262524, roughness: 0.62 }, { size: 0.04, amount: 0.4 }),
-      thread: new THREE.MeshStandardMaterial({ color: 0x9b9488, roughness: 0.9 }),
+      thread: stuff({ color: 0x9b9488, roughness: 0.9 }),
       belt: std({ color: 0x1a1b1d, roughness: 0.7 }, { tex: T.weave, size: 0.028, amount: 0.4 }),
       sleeve: std({ color: 0x5e6670, roughness: 0.96 }, { tex: T.weave, size: 0.03, amount: 0.5 }),
       jeans: std({ color: 0x262e3b, roughness: 0.98 }, { tex: T.weave, size: 0.03, amount: 0.6 }),
       paint: paintMaterial(view, this.camera),
       cowl: std({ color: 0x1b1c1e, roughness: 0.72 }, { tex: T.felt, size: 0.03, amount: 0.2 }),
-      grille: new THREE.MeshStandardMaterial({ map: slats(), roughness: 0.75, side: THREE.DoubleSide }),
+      grille: stuff({ map: slats(), roughness: 0.75, side: THREE.DoubleSide }),
       wiper: std({ color: 0x0c0c0d, roughness: 0.5 }, { tex: T.felt, size: 0.03, amount: 0.06 }),
       glassSeal: std({ color: 0x101011, roughness: 0.8 }, { tex: T.felt, size: 0.03, amount: 0.1 }),
     });
@@ -261,15 +260,14 @@ export class Cabin {
     const cl = facing(0.588, 0.884, DZ, 0.27);
     add(panel(0.37, 0.17, 0.05), M.void, 0, -0.008, -0.004, cl);
     this.dial = canvas(1536, 640);
-    this.dialMat = new THREE.MeshStandardMaterial({ color: 0x3a3a3a, roughness: 0.55, map: this.dial.t, emissive: 0xffffff, emissiveMap: this.dial.t, emissiveIntensity: 0.6 });
+    this.dialMat = stuff({ color: 0x3a3a3a, roughness: 0.55, map: this.dial.t, emissive: 0xffffff, emissiveMap: this.dial.t, emissiveIntensity: 0.6 });
     add(new THREE.PlaneGeometry(0.336, 0.14), this.dialMat, 0, 0, 0, cl).castShadow = false;
     // The small screen between the dials is a picture of its own. Its clock moves on every second, and the dials are 5 MB to send to the graphics card.
     this.info = canvas(172, 268);
     this.infoMat = this.dialMat.clone();
     this.infoMat.map = this.infoMat.emissiveMap = this.info.t;
-    this.infoMat.alphaTest = 0.5; // round corners
-    add(new THREE.PlaneGeometry((172 / 1536) * 0.336, (268 / 640) * 0.14), this.infoMat, 0, (-10 / 640) * 0.14, 0.0004, cl).castShadow = false;
-    const needleMat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, color: 0xd22a10, roughness: 0.4, emissive: 0xff3a12, emissiveIntensity: 0.5 });
+    add(panel((172 / 1536) * 0.336, (268 / 640) * 0.14, (12 / 1536) * 0.336), this.infoMat, 0, (-10 / 640) * 0.14, 0.0004, cl).castShadow = false;
+    const needleMat = stuff({ side: THREE.DoubleSide, color: 0xd22a10, roughness: 0.4, emissive: 0xff3a12, emissiveIntensity: 0.5 });
     this.needleMat = needleMat;
     this.needles = [-0.0875, 0.0875].map((x) => {
       const bez = add(new THREE.TorusGeometry(0.0615, 0.0026, 10, 72), M.chrome, x, 0, 0.004, cl);
@@ -284,7 +282,7 @@ export class Cabin {
       add(new THREE.CylinderGeometry(0.0082, 0.0095, 0.006, 32).rotateX(Math.PI / 2), M.gloss, 0, 0, 0.0005, n);
       return n;
     });
-    const lens = add(panel(0.36, 0.158, 0.045), new THREE.MeshPhysicalMaterial({ color: 0x000000, transparent: true, opacity: 0.06, roughness: 0.04, specularIntensity: 1 }), 0, -0.004, 0.019, cl);
+    const lens = add(panel(0.36, 0.158, 0.045), stuff({ color: 0x000000, transparent: true, opacity: 0.06, roughness: 0.04, specularIntensity: 1 }), 0, -0.004, 0.019, cl);
     lens.castShadow = lens.receiveShadow = false;
     lens.rotation.x = 0.16;
 
@@ -352,7 +350,7 @@ export class Cabin {
       g.rotation.set(0, s * -0.1, s * -0.06);
       wheel.add(g);
       add(rbox(0.044, 0.044, 0.008, 0.01, 4), M.satin, 0, 0, -0.0015, g);
-      add(panel(0.038, 0.038, 0.008), new THREE.MeshPhysicalMaterial({ map: pod.t, emissive: 0xffffff, emissiveMap: pod.t, emissiveIntensity: 0.15, roughness: 0.3, clearcoat: 0.6 }), 0, 0, 0.0029, g);
+      add(panel(0.038, 0.038, 0.008), stuff({ map: pod.t, emissive: 0xffffff, emissiveMap: pod.t, emissiveIntensity: 0.15, roughness: 0.3, clearcoat: 0.6 }), 0, 0, 0.0029, g);
     }
     add(puff(0.079, 0.06, 0.026, 0.55, 0.62, 64, 36), M.dash, 0, -0.004, -0.004, wheel);
     const crease = (a, b, z, r) => {
@@ -402,7 +400,7 @@ export class Cabin {
       strap.scale(0.88, 3.6, 1.18);
       add(strap, M.leather, 0, 0, 0, watch);
       add(new THREE.CylinderGeometry(0.0175, 0.0185, 0.008, 48).rotateZ(Math.PI / 2), M.chrome, -0.0262, 0, 0, watch);
-      add(new THREE.CylinderGeometry(0.0152, 0.0152, 0.0006, 48).rotateZ(Math.PI / 2), new THREE.MeshPhysicalMaterial({ color: 0xf1efe8, roughness: 0.3, clearcoat: 1 }), -0.0304, 0, 0, watch);
+      add(new THREE.CylinderGeometry(0.0152, 0.0152, 0.0006, 48).rotateZ(Math.PI / 2), stuff({ color: 0xf1efe8, roughness: 0.3, clearcoat: 1 }), -0.0304, 0, 0, watch);
     }
     this.arms = [-1, 1].map((s) => {
       // denim-blue sleeve, folds bunching towards the elbow
@@ -437,10 +435,10 @@ export class Cabin {
     add(frame(0.248, 0.168, 0.012, 0.0015), M.satin, 0, 0, 0.0002, stack);
     const print = canvas(1024, 694);
     this.paintStack(print.g);
-    this.stackMat = new THREE.MeshPhysicalMaterial({ map: print.t, roughness: 0.24, clearcoat: 0.8, clearcoatRoughness: 0.12, emissive: 0xffffff, emissiveMap: print.t, emissiveIntensity: 0.05 });
+    this.stackMat = stuff({ map: print.t, roughness: 0.24, clearcoat: 0.8, clearcoatRoughness: 0.12, emissive: 0xffffff, emissiveMap: print.t, emissiveIntensity: 0.05 });
     add(panel(0.246, 0.1667, 0.011), this.stackMat, 0, 0, 0.0004, stack);
     this.radio = canvas(640, 160);
-    this.radioMat = new THREE.MeshPhysicalMaterial({ color: 0x050505, roughness: 0.12, clearcoat: 1, emissive: 0xffffff, emissiveMap: this.radio.t, emissiveIntensity: 0.95 });
+    this.radioMat = stuff({ color: 0x050505, roughness: 0.12, clearcoat: 1, emissive: 0xffffff, emissiveMap: this.radio.t, emissiveIntensity: 0.95 });
     add(panel(0.148, 0.037, 0.004), this.radioMat, 0, 0.054, 0.0012, stack);
     const knob = (x, y, r, h) => {
       const g = new THREE.Group();
@@ -461,7 +459,7 @@ export class Cabin {
     knob(0.099, 0.054, 0.0115, 0.013);
     for (let i = 0; i < 6; i++) add(rbox(0.0205, 0.0125, 0.006, 0.0022), M.plastic, -0.0615 + i * 0.0246, 0.0195, 0.0008, stack);
     for (const x of [-0.078, 0, 0.078]) knob(x, -0.041, 0.0195, 0.017);
-    const hz = add(rbox(0.019, 0.015, 0.006, 0.003), new THREE.MeshPhysicalMaterial({ color: 0x8c0f0a, roughness: 0.35, clearcoat: 0.6 }), 0.0985, 0.0195, 0.0008, stack);
+    const hz = add(rbox(0.019, 0.015, 0.006, 0.003), stuff({ color: 0x8c0f0a, roughness: 0.35, clearcoat: 0.6 }), 0.0985, 0.0195, 0.0008, stack);
     void hz;
 
     yield;
@@ -488,8 +486,8 @@ export class Cabin {
     [[0, '#efe3cf'], [0.26, '#e3cda9'], [0.36, '#9c6b41'], [0.55, '#4a2814'], [1, '#2a140a']].forEach(([o, c0]) => gr.addColorStop(o, c0));
     freddo.g.fillStyle = gr;
     freddo.g.fillRect(0, 0, 8, 256);
-    add(new THREE.CylinderGeometry(0.0375, 0.027, 0.11, 40), new THREE.MeshPhysicalMaterial({ map: freddo.t, roughness: 0.18, clearcoat: 1 }), 0, 0.06, 0, cup);
-    const clear = new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.2, roughness: 0.08, clearcoat: 1, side: THREE.DoubleSide });
+    add(new THREE.CylinderGeometry(0.0375, 0.027, 0.11, 40), stuff({ map: freddo.t, roughness: 0.18, clearcoat: 1 }), 0, 0.06, 0, cup);
+    const clear = stuff({ color: 0xffffff, transparent: true, opacity: 0.2, roughness: 0.08, clearcoat: 1, side: THREE.DoubleSide });
     add(new THREE.SphereGeometry(0.0385, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.72, 1), clear, 0, 0.116, 0, cup).castShadow = false;
     add(new THREE.TorusGeometry(0.0392, 0.0018, 8, 40).rotateX(Math.PI / 2), clear, 0, 0.116, 0, cup).castShadow = false;
     add(new THREE.CylinderGeometry(0.003, 0.003, 0.17, 12), M.rubber, 0.004, 0.125, 0.006, cup).rotation.z = -0.1;
@@ -500,9 +498,9 @@ export class Cabin {
     const box = facing(0.66, 0.952, -0.055, 0.12, 0.34);
     add(rbox(0.176, 0.066, 0.046, 0.009, 4), M.plastic, 0, 0, 0, box);
     add(rbox(0.05, 0.03, 0.03, 0.006), M.plastic, 0, -0.042, -0.004, box);
-    this.meterMat = new THREE.MeshPhysicalMaterial({ color: 0x060404, roughness: 0.1, clearcoat: 1, emissive: 0xffffff, emissiveMap: this.meter.t, emissiveIntensity: 1.35 });
+    this.meterMat = stuff({ color: 0x060404, roughness: 0.1, clearcoat: 1, emissive: 0xffffff, emissiveMap: this.meter.t, emissiveIntensity: 1.35 });
     add(panel(0.134, 0.046, 0.004), this.meterMat, -0.0145, 0.003, 0.0232, box).castShadow = false;
-    [0x1f8a45, 0xa31d14, 0xc9ccd0, 0xc9ccd0].forEach((c0, i) => add(rbox(0.018, 0.0085, 0.005, 0.0025), new THREE.MeshStandardMaterial({ color: c0, roughness: 0.45 }), 0.0705, 0.019 - i * 0.0115, 0.0235, box));
+    [0x1f8a45, 0xa31d14, 0xc9ccd0, 0xc9ccd0].forEach((c0, i) => add(rbox(0.018, 0.0085, 0.005, 0.0025), stuff({ color: c0, roughness: 0.45 }), 0.0705, 0.019 - i * 0.0115, 0.0235, box));
     this.drawMeter(0, 1, false);
     this.drawRadio(null);
 
@@ -511,20 +509,20 @@ export class Cabin {
     this.paintIcon(icon.g);
     const ic = facing(0.72, 0.946, 0.155, 0.2, 0.42);
     add(rbox(0.052, 0.066, 0.007, 0.002), M.wood, 0, 0, 0, ic);
-    add(panel(0.044, 0.0567, 0.001), new THREE.MeshPhysicalMaterial({ map: icon.t, roughness: 0.32, metalness: 0.35 }), 0, 0, 0.0038, ic);
-    add(frame(0.0455, 0.058, 0.001, 0.0011), new THREE.MeshStandardMaterial({ color: 0xc9983c, metalness: 1, roughness: 0.3 }), 0, 0, 0.004, ic);
+    add(panel(0.044, 0.0567, 0.001), stuff({ map: icon.t, roughness: 0.32, metalness: 0.35 }), 0, 0, 0.0038, ic);
+    add(frame(0.0455, 0.058, 0.001, 0.0011), stuff({ color: 0xc9983c, metalness: 1, roughness: 0.3 }), 0, 0, 0.004, ic);
     // licence card
     const card = canvas(512, 330);
     this.paintCard(card.g);
     const cd = facing(0.553, 0.873, 0.36, 0.5, 0.12);
-    add(panel(0.074, 0.0477, 0.003), new THREE.MeshPhysicalMaterial({ map: card.t, roughness: 0.4, clearcoat: 0.9, side: THREE.DoubleSide }), 0, 0.02, 0.012, cd);
+    add(panel(0.074, 0.0477, 0.003), stuff({ map: card.t, roughness: 0.4, clearcoat: 0.9, side: THREE.DoubleSide }), 0, 0.02, 0.012, cd);
 
     // a notice for the passengers, faded by many summers, right where the driver holds his cigarette
     const ban = canvas(768, 256);
     this.paintBan(ban.g);
     const bn = facing(0.655, 0.937, -0.612, 0.3, -0.1);
     add(rbox(0.128, 0.0445, 0.0026, 0.0012), M.plastic, 0, 0, -0.0017, bn);
-    add(panel(0.125, 0.0417, 0.004), new THREE.MeshStandardMaterial({ map: ban.t, roughness: 0.55 }), 0, 0, 0, bn).castShadow = false;
+    add(panel(0.125, 0.0417, 0.004), stuff({ map: ban.t, roughness: 0.55 }), 0, 0, 0, bn).castShadow = false;
 
     yield;
     // ---------------------------------------------------------------- glass, pillars, doors, roof, bonnet
@@ -566,7 +564,7 @@ export class Cabin {
     S.add(this.charm);
     this.hideRear.push(this.charm);
     add(new THREE.CylinderGeometry(0.0008, 0.0008, 0.05, 5), M.thread, 0, -0.025, 0, this.charm);
-    const amber = new THREE.MeshPhysicalMaterial({ color: 0xb5560c, roughness: 0.1, clearcoat: 1, emissive: 0x6a2600, emissiveIntensity: 0.25 });
+    const amber = stuff({ color: 0xb5560c, roughness: 0.1, clearcoat: 1, emissive: 0x6a2600, emissiveIntensity: 0.25 });
     for (let i = 0; i < 17; i++) {
       const a = (i / 17) * Math.PI * 2;
       add(new THREE.SphereGeometry(0.0046, 16, 12), amber, Math.sin(a) * 0.006, -0.083 + Math.cos(a) * 0.034, Math.sin(a) * 0.0145, this.charm);
@@ -575,9 +573,9 @@ export class Cabin {
     eye.position.y = -0.142;
     eye.rotation.y = -Math.PI / 2 - 0.3;
     this.charm.add(eye);
-    add(puff(0.0165, 0.0165, 0.0042, 0.9, 1), new THREE.MeshPhysicalMaterial({ color: 0x0c2a9c, roughness: 0.05, clearcoat: 1 }), 0, 0, 0, eye);
+    add(puff(0.0165, 0.0165, 0.0042, 0.9, 1), stuff({ color: 0x0c2a9c, roughness: 0.05, clearcoat: 1 }), 0, 0, 0, eye);
     [[0.0108, 0xf4f6f8, 0.0032], [0.0074, 0x58aee6, 0.0038], [0.0038, 0x05060a, 0.0043]].forEach(([r, c0, z]) =>
-      add(puff(r, r, 0.0012, 0.9, 1, 32, 12), new THREE.MeshPhysicalMaterial({ color: c0, roughness: 0.06, clearcoat: 1 }), 0, 0, z, eye));
+      add(puff(r, r, 0.0012, 0.9, 1, 32, 12), stuff({ color: c0, roughness: 0.06, clearcoat: 1 }), 0, 0, z, eye));
     this.swing = { a: 0, va: 0, b: 0, vb: 0 };
 
     this.sew(M);

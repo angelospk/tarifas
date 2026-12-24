@@ -1,7 +1,7 @@
 // The car around the driver: glass, pillars, doors and roof, and what the windows show of its outside.
 import * as THREE from 'three';
 import { glassMaterial } from './glass.js';
-import { curve, lerp, oval, panel, puff, rbox, skin, sm, sweep, tube, V } from './kit.js';
+import { curve, lerp, oval, panel, puff, rbox, skin, sm, stuff, sweep, tube, V } from './kit.js';
 import { buildWipers } from './wipers.js';
 
 const wb = (z) => [1.03 - z * z * 0.19, 0.905, z]; // base of the windscreen
@@ -198,7 +198,7 @@ export function* buildBody(cab, { add, facing }) {
     mg.add(gm);
     out(rbox(0.2, 0.124, 0.02, 0.009, 4), M.rubber, 0, 0, -0.012, gm);
     out(panel(0.186, 0.11, 0.026), cab.mirrorMaterial(s), 0, 0, 0.0012, gm);
-    out(rbox(0.012, 0.012, 0.09, 0.005), new THREE.MeshPhysicalMaterial({ color: 0xe06a10, roughness: 0.2, clearcoat: 1 }), 0.092, 0.01, s * 0.05, mg);
+    out(rbox(0.012, 0.012, 0.09, 0.005), stuff({ color: 0xe06a10, roughness: 0.2, clearcoat: 1 }), 0.092, 0.01, s * 0.05, mg);
   }
   roof(cab, add, M);
 
@@ -281,5 +281,5 @@ function roof(cab, add, M) {
     add(new THREE.CylinderGeometry(0.0045, 0.0045, 0.07, 12).rotateX(Math.PI / 2), M.plastic, 0.075, 0.004, s * 0.2, v);
   }
   add(rbox(0.15, 0.022, 0.1, 0.01, 4), M.pillar, 0.13, 1.42, 0);
-  for (const s of [-1, 1]) add(rbox(0.04, 0.004, 0.034, 0.002), new THREE.MeshPhysicalMaterial({ color: 0xdfdccf, roughness: 0.3, clearcoat: 1 }), 0.12, 1.4085, s * 0.024);
+  for (const s of [-1, 1]) add(rbox(0.04, 0.004, 0.034, 0.002), stuff({ color: 0xdfdccf, roughness: 0.3, clearcoat: 1 }), 0.12, 1.4085, s * 0.024);
 }

@@ -39,7 +39,7 @@ import { Last, recall, revive } from './game/last.js';
 import { Tips } from './game/tips.js';
 import { Streets } from './game/streets.js';
 import { Record } from './game/record.js';
-import { ahead, done, steps, warmUp } from './warm.js';
+import { ahead, BEHIND, done, steps, warmUp } from './warm.js';
 import { breathe, hushed, inSteps } from './breathe.js';
 import { arriving, early } from './files.js';
 import { MBPS, PHOTOS } from './world/photo.js';
@@ -635,7 +635,7 @@ shaders();
 while (![...city.chunks.values()].some((c) => c.detail === 'on')) await new Promise((go) => setTimeout(go, 30));
 if (lean) await Promise.race([lean, new Promise((go) => setTimeout(go, 3000))]); // best before anything is made of it. A slow one gets them while it drives
 next('compile');
-bringRest = await warmUp(renderer, worlds(), (whole) => ((view.frame = 2), view.render(0.016, mirror, whole)), () => record.fault('picture', 'shaders take over a minute'), next, photos, FEW);
+bringRest = await warmUp(renderer, worlds(), (whole) => ((view.frame = 2), view.render(0.016, mirror, whole)), () => record.fault('picture', 'shaders take over a minute'), next, photos, FEW && (was?.spot ? [] : BEHIND));
 next('light');
 if (NEW) await ambient.catchUp(camera.position.x, camera.position.z, () => done(renderer.getContext()));
 if (steps.deaf >= 3) record.fault('picture', 'the card never says that it is done');
