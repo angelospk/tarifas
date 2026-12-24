@@ -117,7 +117,6 @@ function corporal(site) {
   a.until(11.6).go(u0 + c * BEHIND, n * BEHIND, undefined, 'quick').turn(along + Math.PI, 0.6);
   return a.until(QUIT).bars;
 }
-export const SHOUTS = [-11.6, -9.9, 0.4, 14.9]; // seconds from the change: his commands
 for (const site of [TOMB, GATE]) Object.assign(site, { score: { '-1': guard(site, -1), 1: guard(site, 1), 0: corporal(site) }, line3: rule(site.way) });
 
 /** What a score says at a moment: { u, v, h, gun, kind, k: which step, f: how far into it, far: metres of it }. */
@@ -194,7 +193,7 @@ function ground(x, p, drop) {
   return [t, k, p - t + k];
 }
 const mix = (a, b, w) => a.map((v, i) => v + (b[i] - v) * w), HIGH = [1.5, 0.02, 0.12];
-export const DOWN = 0.84; // when in a slow step the foot strikes the marble
+const DOWN = 0.84; // when in a slow step the foot strikes the marble
 
 /** The slow step of the guards. f: how far into it, far: its length in the figure's own metres. The free foot scrapes back, swings up in front of the body with the leg straight and the toes up, stays there, and comes down with a slap.
     Fills in: foot on the ground, free foot, and how much lower than standing the body is. */

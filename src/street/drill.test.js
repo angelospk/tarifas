@@ -6,7 +6,7 @@ import { dayAt, momentOf } from '../game/clock.js';
 import { Nav } from '../game/nav.js';
 import { plan } from '../game/shut.js';
 import { BOXES, LANTERNS, tend, walls } from '../world/grounds.js';
-import { changed, dress, GATE, PACE, parade, place, ROUND, SHOUTS, slow, STAFF, sunday, TOMB, WATCH } from './drill.js';
+import { changed, dress, GATE, PACE, parade, place, ROUND, slow, STAFF, sunday, TOMB, WATCH } from './drill.js';
 
 const read = (f) => JSON.parse(readFileSync(new URL(`../../public/map/${f}.json`, import.meta.url), 'utf8')), nav = new Nav().read(read('graph'), read('places'));
 const T = momentOf(300, 0), CYCLE = ROUND * 50_000, SITES = [['monument', TOMB], ['mansion', GATE]];
@@ -88,8 +88,7 @@ test('white on Sundays and feast days, the long coat by the season on the others
   assert.ok(seen.has('white') && [...seen].every((s) => ['white', 'winter', 'summer'].includes(s)));
 });
 
-test('the commands come while the corporal is there, and nobody stands in the way of the relief', () => {
-  for (const s of SHOUTS) assert.ok(s > -12 && s < 15.5);
+test('nobody stands in the way of the relief', () => {
   const c = Math.cos(TOMB.yaw), n = Math.sin(TOMB.yaw);
   for (const [who, x, z] of WATCH) { const v = -n * (x - TOMB.x) + c * (z - TOMB.z); assert.ok(Math.abs(v) > 1.2, `${who} at v ${v}`); }
   assert.ok(near({ x: place(TOMB, 0, 0)[0], z: 15.6 }, TOMB, 0.01) && PACE > 1);
