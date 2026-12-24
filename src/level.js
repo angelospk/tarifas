@@ -51,6 +51,8 @@ export const LEVEL = LEVELS[asked] ? asked : known() || first();
 /** Phones get smaller pictures: a third of the download and a quarter of the memory. */
 export const LIGHT = LEVEL === 'light' || LEVEL === 'least';
 export const SMALL = LEVEL === 'phone' || LIGHT;
+/** Whose card chokes on triangles before it does on pixels: the same shapes with fewer of them. */
+export const LEAN = SMALL || LEVEL === 'low';
 
 const AGAIN = 'tarifas-again';
 /** Whether the page has just started over by itself. */

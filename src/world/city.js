@@ -7,7 +7,7 @@ import { U, lamplight } from './materials.js';
 import { LampLight } from './lamplight.js';
 import { Lod } from './lod.js';
 import { NEW } from '../look.js';
-import { SMALL } from '../level.js';
+import { LEAN, SMALL } from '../level.js';
 import { ambient } from './ambient.js';
 import { load } from '../files.js';
 import { breathe } from '../breathe.js';
@@ -128,12 +128,14 @@ export class City {
     const B = 50, blocks = [];
     for (let v = 0; v < HNZ - 1; v += B, await breathe())
       for (let u = 0; u < HNX - 1; u += B) {
-        const nu = Math.min(B, HNX - 1 - u), nv = Math.min(B, HNZ - 1 - v), idx = new Uint32Array(nu * nv * 6);
-        let q = 0;
-        for (let j = v; j < v + nv; j++)
-          for (let i = u; i < u + nu; i++, q += 6) {
-            const a = j * HNX + i, b = a + 1, d = a + HNX;
-            idx.set([a, d, b, b, d, d + 1], q);
+        const nu = Math.min(B, HNX - 1 - u), nv = Math.min(B, HNZ - 1 - v);
+        let q = 0, lo = 1e9, hi = -1e9;
+        for (let j = v; j <= v + nv; j++) for (let i = u; i <= u + nu; i++) (lo = Math.min(lo, this.grid[j * HNX + i])), (hi = Math.max(hi, this.grid[j * HNX + i]));
+        const s = LEAN && hi - lo < 60 && !(nu % 2 || nv % 2) ? 2 : 1, idx = new Uint32Array((nu * nv * 6) / s ** 2); // every second point will do where there is no hill
+        for (let j = v; j < v + nv; j += s)
+          for (let i = u; i < u + nu; i += s, q += 6) {
+            const a = j * HNX + i, b = a + s, d = a + s * HNX;
+            idx.set([a, d, b, b, d, d + s], q);
           }
         blocks.push(idx);
       }
@@ -299,7 +301,10 @@ export class City {
     if (!(Math.hypot(x - this.sx, z - this.sz) < 40)) { // the first time as well, when there is no last place yet
       Object.assign(this, { sx: x, sz: z });
       const full = this.q.skyline || 2200;
-      for (const s of this.skyline) s.g.instanceCount = Math.ceil(s.count * Math.min(1, Math.max(0.18, full / Math.max(1, Math.hypot(s.x - x, s.z - z) - s.r))));
+      for (const s of this.skyline) {
+        const share = Math.min(1, full / Math.max(1, Math.hypot(s.x - x, s.z - z) - s.r));
+        s.g.instanceCount = Math.ceil(s.count * (LEAN ? Math.max(0.03, share ** 2) : Math.max(0.18, share)));
+      }
       // a palace goes with the houses round it; a tower, or what stands on a hill, is seen from everywhere; of the newer ones we know from how far
       for (const m of this.landmarks || []) { const { seen } = m.userData, d = Math.hypot(m.position.x - x, m.position.z - z); m.visible = seen ? d < Math.min(full, seen) : m.position.y > 140 || m.name === 'Χίλτον' || d < full; }
     }

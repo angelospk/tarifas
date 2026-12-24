@@ -27,7 +27,8 @@ import { People } from './actors/people.js';
 import { Hud, PaperMap } from './ui/hud.js';
 import { whence } from './ui/whence.js';
 import { Door } from './ui/door.js';
-import { LEVEL, LEVELS, lower, restart } from './level.js';
+import { LEAN, LEVEL, LEVELS, lower, restart } from './level.js';
+import { lighter } from './world/lean.js';
 import { TOUCH, Touch, hold } from './ui/touch.js';
 import { Clock } from './game/clock.js';
 import { Licence } from './game/licence.js';
@@ -124,6 +125,7 @@ const sky = new Sky(renderer, scene, mats.csm);
 view.sky = sky;
 const cabin = new Cabin(view);
 await inSteps(cabin.build());
+const lean = LEAN && lighter(cabin.scene, 0.0007); // less than a pixel, at arm's length
 view.glass = cabin.glass;
 view.resize();
 
@@ -615,6 +617,7 @@ if (DEBUG) {
 }
 
 while (![...city.chunks.values()].some((c) => c.detail === 'on')) await new Promise((go) => setTimeout(go, 30));
+if (lean) await Promise.race([lean, new Promise((go) => setTimeout(go, 3000))]); // best before anything is made of it. A slow one gets them while it drives
 next('compile');
 await warmUp(renderer, [[view.current, scene, camera], [view.cab, cabin.scene, cabin.camera]], (whole) => ((view.frame = 2), view.render(0.016, mirror, whole)), () => record.fault('picture', 'shaders take over a minute'), next, photos);
 next('light');
