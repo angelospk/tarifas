@@ -122,22 +122,25 @@ export function lift(streets, { fixed, tracks = [], names, log = () => {} }) {
   const wanted = crossings(edges).filter((c) => (driven(c.up) || driven(c.low)) && (c.up.floor > 0 || driven(c.low)));
   const net = network(edges), done = new Float64Array(net.count), flat = [];
   // Two that go up or down side by side without room for a wall between them do it together, or there would be a step between them. Which ones that are shows only afterwards
-  let open = places(wanted).map((list) => ({ list, best: solve(list, edges, net, isFixed) }));
-  for (const p of open) if (p.best) {
-    const before = climb(edges, net, p.best.to); // metres up and down on all of its streets: nobody wants a tunnel that comes up for air on the way
-    const all = groups(knit(edges, net, p.best.to)), with_ = (list) => { net.ties = new Map(list.flat()); const best = solve(p.list, edges, net, isFixed); net.ties = null; return best && climb(edges, net, best.to) < before + 4 ? best : null; };
-    let best = all.length && with_(all);
+  const settle = (list) => {
+    let best = solve(list, edges, net, isFixed);
+    if (!best) return best;
+    // nobody wants a tunnel that comes up for air on the way: no more metres up and down than a few, for each of those that hang together
+    const all = groups(knit(edges, net, best.to)), tied = (ties) => { net.ties = new Map(ties.flat()); const b = solve(list, edges, net, isFixed); net.ties = null; return b && climb(edges, net, b.to) < climb(edges, net, best.to) + 4 ? b : null; };
+    const whole = all.length && tied(all);
+    if (whole || all.length < 2) return whole || best;
     // where that does not work out for all of them it may for some
-    if (all.length > 1 && !best) for (let k = 0, kept = []; k < all.length; k++) { const more = with_([...kept, all[k]]); if (more) kept.push(all[k]), (best = more); }
-    if (best) p.best = best;
-  }
+    for (let k = 0, kept = []; k < all.length; k++) { const more = tied([...kept, all[k]]); if (more) kept.push(all[k]), (best = more); }
+    return best;
+  };
+  let open = places(wanted).map((list) => ({ list, best: settle(list) }));
   // what reaches into the streets of another place has to be solved together with it
   for (let a = 0; a < open.length; a++) {
     const p = open[a], b = p.best && open.findIndex((q, k) => k > a && q.best && q.best.to.some((v, i) => v && p.best.to[i]));
     if (!p.best || b < 0) continue;
     const list = [...p.list, ...open[b].list];
     open = open.filter((_, k) => k !== a && k !== b);
-    open.unshift({ list, best: solve(list, edges, net, isFixed) });
+    open.unshift({ list, best: settle(list) });
     a = -1;
   }
   for (const { list, best } of open) best ? best.to.forEach((v, i) => { if (v) done[i] = v; }) : flat.push(...list);

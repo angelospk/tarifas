@@ -14,6 +14,7 @@ const EVERY = 24; // metres between pillars
 const GAP = 12; // metres: a shorter gap between two roofs of a tunnel is closed
 const SHORT = 6; // metres: a shorter piece of ground between two ramps goes with them
 const ROOMY = 2.4; // metres under the beginning of a roof
+const WEDGE = 1.5, ISLAND = 150; // metres and square metres: half of a gap that is closed up there, and the largest hole
 const TALL = 3.9; // metres that a road has to be down to have a pavement over it
 const TILED = 2.45, STRIPE = 0.24, LAMPS = [10, 5, 0.62, 0.13]; // metres: tiles in a tunnel and the blue band on them; its lamps: one every so many, how long, how far to the side (as a share), and half as wide
 const DAY = 18; // metres that daylight gets into a tunnel
@@ -102,8 +103,17 @@ export function decksOf(c, ox, oz, H) {
     const all = parts.filter((p) => p.band === band).flatMap((p) => { const stubs = beyond(p); return stubs.length ? op(ctDifference, ribbons([p.path]), op(ctDifference, ribbons(stubs, BLUNT), ribbons([p.path], BLUNT))) : ribbons([p.path]); });
     return all.length ? offset(offset(op(ctUnion, all, []), 0.4, CLOSED), -0.4, CLOSED) : [];
   });
+  const low = onGround(edges).filter((e) => !e.high && e.cls < 6), streets = low.length ? ribbons(low.map((e) => [toC(e.pts, ox, oz), e.hw])) : [];
+  // Up there nobody leaves a small triangle open between two lanes that meet, or a narrow gap: that is road as well, as far as nothing else is there
+  const filled = [];
+  for (const band of [RAMP, ...DECKS]) if (area[band].length) {
+    const whole = tree(ctUnion, offset(offset(area[band], WEDGE, CLOSED), -WEDGE, CLOSED), []).flatMap(({ outer, holes }) => [outer, ...holes.filter((h) => Math.abs(G.ringArea(h.map((p) => [p.X / SC, p.Y / SC]))) > ISLAND)]);
+    const more = op(ctDifference, whole, band === RAMP ? [...area.flat(), ...streets] : [...area[RAMP], ...DECKS.flatMap((k) => area[k])]);
+    if (!more.length) continue;
+    filled.push(...more), (area[band] = offset(offset(op(ctUnion, [...area[band], ...more], []), 0.05, CLOSED), -0.05, CLOSED));
+  }
   // a pit has a roof where a street, a ramp or the tram passes over it, and further down also under a pavement and where the map says that it is a tunnel
-  const over = (e, beside) => [toC(e.pts, ox, oz), e.hw + beside], low = area[PIT].length ? onGround(edges).filter((e) => !e.high && e.cls < 6) : [];
+  const over = (e, beside) => [toC(e.pts, ox, oz), e.hw + beside];
   const above = [...ribbons(low.map((e) => over(e, 0.3))), ...area[RAMP], ...c.clear.map((t) => orient(toC(t.rings[0], ox, oz)))];
   const shade = deep.length ? op(ctIntersection, ribbons(deep), [...ribbons(low.map((e) => over(e, e.walk))), ...ribbons(tunnels, BLUNT)]) : [];
   // It begins and ends straight across the road, where half of the road or more is under something, and a short gap between two roofs has one as well
@@ -301,7 +311,7 @@ export function decksOf(c, ox, oz, H) {
   }
   const up = (e, x, z) => decks.at(x, z, liftAt(e, onStreet(e, x, z)[1]));
   return {
-    pos, idx, rails, holes, clear, roofed, dark, up,
+    pos, idx, rails, holes, clear, filled, roofed, dark, up,
     /** For a line across a road that is up or down: how high it is there. */
     across([x0, z0, x1, z1]) {
       const x = (x0 + x1) / 2, z = (z0 + z1) / 2, l = Math.hypot(x1 - x0, z1 - z0);

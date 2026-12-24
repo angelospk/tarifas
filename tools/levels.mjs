@@ -190,7 +190,7 @@ function patch(name) {
     markHigh.push(...row, Math.round(a * 100), Math.round(b * 100));
   }
   c.s.mark = Int16Array.from(mark);
-  const keep = (S, n, what, m) => { if (!S) return S; const out = []; for (let k = 0; k < S.length; k += n) { if (on(X(S[k]), Z(S[k + 1]), m)) count(gone, what); else out.push(...S.slice(k, k + n)); } return S.constructor.from(out); };
+  const keep = (S, n, what, m) => { if (!S) return S; const out = []; for (let k = 0; k < S.length; k += n) { if (on(X(S[k]), Z(S[k + 1]), m) || (d.filled.length && within(d.filled, S[k] * TO, S[k + 1] * TO))) count(gone, what); else out.push(...S.slice(k, k + n)); } return S.constructor.from(out); };
   c.s.cars = keep(c.s.cars, 4, 'parked cars', 1.6), c.s.trees = keep(c.s.trees, 4, 'trees', DECK_WALL + 0.5), c.s.stuff = keep(c.s.stuff, 4, 'things on the pavement', DECK_WALL + 0.3), c.s.lamps = keep(c.s.lamps, 4, 'lamps', DECK_WALL + 0.15), c.s.signals = keep(c.s.signals, 5, 'traffic lights', DECK_WALL);
   const mine = lamps.filter(([x, z]) => x >= ox && x < ox + G.CHUNK && z >= oz && z < oz + G.CHUNK);
   if (mine.length) c.s.lamps = Int16Array.from([...(c.s.lamps || []), ...mine.flatMap(([x, z, a, up]) => [Math.round((x - ox) * Q), Math.round((z - oz) * Q), Math.round(a * 1000), 10 + Math.round(up * Q)])]);
