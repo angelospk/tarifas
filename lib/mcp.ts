@@ -90,7 +90,7 @@ export const TOOLS: Record<string, Tool> = {
     about: 'Who is driving right now and where, how many wait in the queue, the settings of the city, how often the waiting time that was promised came true, the last payments, and how full the server is (more in get_server). Gives the short name of each driver that silence_driver and expel_driver want.',
     takes: z.strictObject({}),
     async run() {
-      const [s, city, eta, sold, open, b, cpu] = await Promise.all([settled(), state(), guesses(), sales(), gate(), look(), lately()]), wrong = worries(b, cpu);
+      const [s, city, eta, sold, open, b, { cpu, calm }] = await Promise.all([settled(), state(), guesses(), sales(), gate(), look(), lately()]), wrong = worries(b, cpu);
       return {
         settings: { free_licences: s.licences, free_licences_at_most: MOST, conversations: s.talk ? 'everyone' : 'with_code', game: open === 'open' ? 'open' : open === 'shut' ? `closed by the admin until ${OPENS}:00` : `today's free conversations are used up, more at ${OPENS}:00`, finer_pass_for_sale: s.fine, prices: [...PLAIN, DEAR].map((p) => ({ pass: p.fine ? FINER : 'plain', euros: euro(p.cents), hours: p.hours })), driver_radio: !!s.radio, minutes_between_radio_breaks: s.breaks },
         ...(city ? {
@@ -98,22 +98,22 @@ export const TOOLS: Record<string, Tool> = {
           drivers: city.drivers.map((d) => ({ driver: d.id.slice(0, 8), taxi: d.licence, since: when(d.since), at_metres_east_and_south_of_syntagma: d.at, ...brief({ with_code: d.paid, lost_connection: d.away, not_at_the_wheel: d.idle, radio_on: d.radio, silenced: d.quiet }) })),
         } : { city: CITY }),
         promised_waiting_time_was_right: `${eta.right} of ${eta.n} in 30 days`,
-        server: { ...(wrong.length && { look_at: wrong }), memory_percent: full(b.memory, b.memoryOf), swap_percent: full(b.swap, b.swapOf), disk_percent: full(b.disk, b.diskOf), processors_percent_last_15_minutes: cpu === null ? null : full(cpu, 1) },
+        server: { ...(wrong.length && { look_at: wrong }), memory_percent: full(b.memory, b.memoryOf), swap_percent: full(b.swap, b.swapOf), disk_percent: full(b.disk, b.diskOf), processors_percent_last_15_minutes: cpu === null ? null : full(cpu, 1), processors_percent_in_calm_minutes_of_the_last_hour: calm === null ? null : full(calm, 1) },
         payments: { last_30_days: sold.n, euros: euro(sold.cents), ...(testing() && { note: 'test key, no real money' }), last: sold.last.map((p) => ({ at: when(p.at), euros: euro(p.cents), good_until: when(p.until), ...brief({ finer: p.fine, refunded: p.refunded }) })) },
       };
     },
   }),
   get_server: tool({
     title: 'The machine', reads: true,
-    about: 'How the server that the game runs on is doing: memory, swap, processors and disk now and over the last 1, 7 or 30 days, how big the database is, and under `look_at` what is running short. No `look_at`: all is well. While a new version is built, after every push, the processors are busy for a few minutes.',
+    about: 'How the server that the game runs on is doing: memory, swap, processors and disk now and over the last 1, 7 or 30 days, how big the database is, and under `look_at` what is running short. No `look_at`: all is well. While a new version is built, after every push, the processors are busy for a few minutes: the calm minutes show what the game alone takes.',
     takes: z.strictObject({ days: z.union([z.literal(1), z.literal(7), z.literal(30)]).default(1).describe('How far back the history goes') }),
     async run({ days }) {
-      const busy = meter(), [b, cpu, list, base] = await Promise.all([look(), lately(), past(days as Range), weight(), new Promise((ok) => setTimeout(ok, 1000))]), wrong = worries(b, cpu);
+      const busy = meter(), [b, { cpu, calm }, list, base] = await Promise.all([look(), lately(), past(days as Range), weight(), new Promise((ok) => setTimeout(ok, 1000))]), wrong = worries(b, cpu);
       const of = (used: number, all: number) => ({ used_mb: used, of_mb: all, percent: full(used, all) }), percent = (v: number | null) => v === null ? null : full(v, 1);
       return {
         ...(wrong.length && { look_at: wrong }),
         memory: of(b.memory, b.memoryOf), swap: of(b.swap, b.swapOf), disk: of(b.disk, b.diskOf),
-        processors: { count: b.processors, busy_percent_now: percent(busy()), busy_percent_last_15_minutes: percent(cpu) },
+        processors: { count: b.processors, busy_percent_now: percent(busy()), busy_percent_last_15_minutes: percent(cpu), busy_percent_in_calm_minutes_of_the_last_hour: percent(calm) },
         on_for_days: n1(b.hours / 24), this_web_server_mb: Math.round(process.memoryUsage().rss / 2 ** 20),
         database: { mb: n1(base.mb), biggest_tables: base.tables.map((t) => [t.name, n1(t.mb)]) },
         history: { minutes_per_row: RANGES[days as Range], columns: ['from', 'processors % on average', 'processors % in the busiest minute', 'most memory mb', 'most swap mb', 'most disk mb', 'most driving'], rows: list.map((m) => [when(m.from), percent(m.cpu), percent(m.peak), m.memory, m.swap, m.disk, m.driving]) },

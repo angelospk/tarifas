@@ -7,6 +7,7 @@ import { busStops } from './stops.js';
 import { GONE } from './gone.js';
 import { KNOWN } from './known.js';
 import { build, tend, walls } from './grounds.js';
+import { periptero } from './kiosk.js';
 import { PICTURES, within, beside, forsaken, works, flats, lived, rooftop, sideWalls, scaffold, recess, church } from './houses.js';
 
 const KERB = 0.14;
@@ -978,33 +979,6 @@ const CROSS = [[[-ARM, -1], [ARM, -1], [ARM, 1], [-ARM, 1]], [[-1, -ARM], [-ARM,
 const SIDES = [0xa9adaf, 0x3a3d40, 0x3b2616, 0x55585a, 0x8d8574]; // the rims of the boards, look by look
 const PAINTS = ['blue', 'red', 'white', 'gold', 'green', 'yellow', 'rosso', 'brown', 'azure', 'black', 'cream', 'teal', 'wine', 'orange', 'grey'];
 
-/** A periptero: papers on the walls, fridges round it, an awning over everything. */
-function periptero(P, x, y, z, a, wide, pick) {
-  const r = [Math.cos(a), Math.sin(a)], n = [-r[1], r[0]], hw = wide / 2, hd = Math.min(1.1, hw * 0.75);
-  const at = (u, v, h) => [x + r[0] * u + n[0] * v, y + h, z + r[1] * u + n[1] * v];
-  const trim = pick < 0.6 ? 0xd9b23a : 0xe7e4da, cloth = pick < 0.4 ? 0xf0ede4 : pick < 0.7 ? 0x2f6b4a : 0xc9782f;
-  P.box([x, y, z], r, n, hw, hd, 2.35, L.plain, trim);
-  // the hatch he looks out of
-  P.box(at(0, hd + 0.02, 1.0), r, n, 0.55, 0.03, 0.75, L.plain, 0x1b1c1e);
-  P.box(at(0, hd + 0.16, 0.92), r, n, 0.62, 0.18, 0.06, L.plain, 0x8d8a80);
-  for (const s of [-1, 1]) {
-    P.box(at(s * (hw * 0.5 + 0.32), hd + 0.05, 0.55), r, n, Math.max(0.2, hw * 0.5 - 0.3), 0.04, 1.6, L.press, 0xffffff);
-    P.box(at(s * (hw + 0.05), 0, 0.5), n, [-r[0], -r[1]], hd * 0.9, 0.04, 1.65, L.press, 0xffffff);
-    P.box(at(s * (hw + 0.75), -0.1, 0), r, n, 0.36, 0.36, 1.85, L.plain, s < 0 ? 0xb8242c : 0x2b5fae, L.fridge, 0xffffff);
-    P.box(at(s * (hw + 0.5), hd + 0.75, 0), r, n, 0.42, 0.28, 0.85, L.press, 0xe8e8e4);
-  }
-  P.box(at(0, -hd - 0.05, 0.4), r, n, hw * 0.92, 0.04, 1.75, L.press, 0xffffff, L.press, 0xffffff);
-  const W = hw + 1.35, D = hd + 1.3, top = 2.62, low = 2.28, N = (u, v) => { const l = Math.hypot(u, 0.94, v); return [(r[0] * u + n[0] * v) / l, 0.94 / l, (r[1] * u + n[1] * v) / l]; };
-  P.box(at(0, 0, 2.35), r, n, hw, hd, 0.27, L.plain, trim);
-  P.quad(at(-W, D, low), at(W, D, low), at(hw, hd, top), at(-hw, hd, top), N(0, 0.34), L.stripes, cloth, 3, 1);
-  P.quad(at(W, -D, low), at(-W, -D, low), at(-hw, -hd, top), at(hw, -hd, top), N(0, -0.34), L.stripes, cloth, 3, 1);
-  P.quad(at(W, D, low), at(W, -D, low), at(hw, -hd, top), at(hw, hd, top), N(0.34, 0), L.stripes, cloth, 2, 1);
-  P.quad(at(-W, -D, low), at(-W, D, low), at(-hw, hd, top), at(-hw, -hd, top), N(-0.34, 0), L.stripes, cloth, 2, 1);
-  for (const [p, q, m] of [[[-W, D], [W, D], [n[0], 0, n[1]]], [[W, -D], [-W, -D], [-n[0], 0, -n[1]]], [[W, D], [W, -D], [r[0], 0, r[1]]], [[-W, -D], [-W, D], [-r[0], 0, -r[1]]]])
-    P.quad(at(p[0], p[1], low - 0.24), at(q[0], q[1], low - 0.24), at(q[0], q[1], low), at(p[0], p[1], low), m, L.stripes, cloth, 3, 0.2);
-  for (const u of [-W + 0.05, W - 0.05]) for (const v of [-D + 0.05, D - 0.05]) P.box(at(u, v, 0), r, n, 0.025, 0.025, low, L.plain, 0x9a9c9a);
-}
-
 /** Everything on the pavement that is not a tree or a scooter; a = direction of the street. */
 /** Things at eye level along a house front: pipes, cables, meters, doorsteps, pots, a cafe under its awning. */
 function doorway(P, b, w, i, len, at, axes, ox, oz) {
@@ -1235,7 +1209,7 @@ function detail(c, i, j) {
   }
   for (const b of c.list) if (b.style !== 6) sideWalls(P, b, c.list, FINE);
   const shops = fronts(c, ox, oz);
-  for (const [x, z, ang, wide] of c.kiosks) periptero(P, x * Q, H(ox + x * Q, oz + z * Q) + KERB, z * Q, ang / 1000, wide / 100, rnd(x, z, 7));
+  for (const [x, z, ang, wide] of c.kiosks) periptero(P, L, x * Q, H(ox + x * Q, oz + z * Q) + KERB, z * Q, ang / 1000, wide / 100, rnd(x, z, 7));
   const F = c.s.fences || NONE;
   for (let k = 0; k < F.length; k += 6) {
     // a gate between two posts: iron bars, shut
@@ -1259,7 +1233,7 @@ function detail(c, i, j) {
   for (const k of c.kiosks) spots.push(ox + k[0] * Q, oz + k[1] * Q, 2.1);
   // light spilling from kiosks and lit shops, and (stops.js) bus shelters: x, y, z, reach, colour
   const glows = [];
-  for (const [x, z] of c.kiosks) glows.push(x * Q, H(ox + x * Q, oz + z * Q) + KERB, z * Q, 3.2, 3.4, 3.2, 2.7);
+  for (const [x, z] of c.kiosks) glows.push(x * Q, H(ox + x * Q, oz + z * Q) + KERB, z * Q, 3.6, 4.6, 4.5, 3.9);
   for (let k = 0; k < S0.length; k += 4) if (S0[k + 3] === 8) glows.push(S0[k] * Q, H(ox + S0[k] * Q, oz + S0[k + 1] * Q) + KERB, S0[k + 1] * Q, 3.7, 4.6, 3.4, 2.1);
   const stops = busStops(P, L, c.halts, (x, z) => H(ox + x, oz + z) + KERB, ox, oz, spots, glows);
   for (const s of shops) {

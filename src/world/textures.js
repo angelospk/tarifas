@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { LIGHT, SMALL } from '../level.js';
 import { housePictures } from './pictures.js';
+import { cold, press } from './kiosk.js';
 import { groundPictures } from './grounds.js';
 import { breathe } from '../breathe.js';
 import { spent } from './photo.js';
@@ -731,13 +732,15 @@ export async function propTextures() {
         g.stroke();
       }
     },
+    // 3 striped awning cloth: where it is not quite solid the material leaves it undyed
     (g) => {
       g.fillStyle = '#fff';
       g.fillRect(0, 0, N, N);
-      g.fillStyle = 'rgba(245,240,225,1)';
-      for (let i = 0; i < 8; i++) g.fillRect(i * 64, 0, 30, N);
-      g.fillStyle = 'rgba(40,40,40,.55)';
-      for (let i = 0; i < 8; i++) g.fillRect(i * 64 + 30, 0, 4, N);
+      for (let i = 0; i < 8; i++) {
+        for (const [x, w] of [[i * 64 + 34, 26], [i * 64 + 4, 3], [i * 64 + 24, 3]]) g.clearRect(x, 0, w, N), (g.fillStyle = 'rgba(255,255,255,.7)'), g.fillRect(x, 0, w, N);
+        g.fillStyle = 'rgba(0,0,0,.05)';
+        g.fillRect(i * 64 + 12, 0, 6, N);
+      }
     },
     (g) => {
       g.fillStyle = '#fff';
@@ -797,49 +800,9 @@ export async function propTextures() {
       g.fillRect(0, 0, N, 26);
       g.fillRect(0, 0, 14, N);
     },
-    // 9 rows of magazines and newspapers
-    (g) => {
-      const r = lattice(71);
-      g.fillStyle = '#26282a';
-      g.fillRect(0, 0, N, N);
-      for (let j = 0; j < 6; j++)
-        for (let i = 0; i < 8; i++) {
-          const x = i * 64 + 4, y = j * 85 + 6, paper = j > 3, h = r() * 360;
-          g.fillStyle = paper ? '#dedacd' : `hsl(${h},${40 + r() * 40}%,${30 + r() * 40}%)`;
-          g.fillRect(x, y, 57, 74);
-          g.fillStyle = paper ? '#a22' : `hsl(${h + 180},70%,${r() < 0.5 ? 88 : 22}%)`;
-          g.fillRect(x + 4, y + 4, 48, 13);
-          g.fillStyle = paper ? 'rgba(20,20,20,.55)' : `hsl(${h + 40 + r() * 60},40%,${40 + r() * 35}%)`;
-          if (paper) for (let k = 0; k < 9; k++) g.fillRect(x + 5, y + 22 + k * 5.6, 46 - r() * 14, 2);
-          else g.beginPath(), g.ellipse(x + 28, y + 50, 15 + r() * 6, 20, 0, 0, 7), g.fill();
-        }
-    },
-    // 10 drinks fridge
-    (g) => {
-      const r = lattice(83);
-      g.fillStyle = '#c21f2a';
-      g.fillRect(0, 0, N, N);
-      g.fillStyle = '#f5f3ee';
-      g.fillRect(60, 22, N - 120, 44);
-      g.fillStyle = '#e8f1f4';
-      g.fillRect(34, 86, N - 68, N - 150);
-      for (let j = 0; j < 5; j++) {
-        g.fillStyle = '#9aa5a8';
-        g.fillRect(34, 156 + j * 72, N - 68, 6);
-        for (let i = 0; i < 14; i++) {
-          g.fillStyle = ['#b81d24', '#e9e9e4', '#2a7a3c', '#e98a1a', '#1d4f9c', '#d7e9ef'][Math.floor((r() * 0.4 + j * 0.19 + (i >> 2) * 0.13) * 6) % 6];
-          g.fillRect(42 + i * 31, 104 + j * 72, 21, 52);
-          g.fillRect(48 + i * 31, 94 + j * 72, 9, 12);
-        }
-      }
-      g.fillStyle = 'rgba(255,255,255,.18)';
-      g.beginPath();
-      g.moveTo(60, 86);
-      g.lineTo(190, 86);
-      g.lineTo(90, N - 64);
-      g.lineTo(34, N - 64);
-      g.fill();
-    },
+    // 9 and 10 what a periptero sells
+    (g) => press(g, lattice(71)),
+    (g) => cold(g, lattice(83)),
     // 11 telecom cabinet, tagged and postered
     (g) => {
       const r = lattice(97);

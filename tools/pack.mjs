@@ -1,13 +1,22 @@
-// node tools/pack.mjs <map> <out>: every file of the map as tight as it gets, x.bin becomes x.bin.br. deploy/Dockerfile runs it, and next.config.ts hands them out.
-// The pieces of the city are more than a hundred megabytes, and the last few per cent of those would take ten minutes: they get a quicker pass.
-import { brotliCompressSync, constants as z } from 'node:zlib';
-import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
-import path from 'node:path';
+// Compresses the map once, before the site is built, instead of again for every visitor or not at all: that was most of the work of a visit for the server, and a third of what a phone has to download.
+// It goes to public/packed, and next.config.ts sends whoever understands Brotli there. Without it, as at home, everything works as well.
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { brotliCompressSync, constants } from 'node:zlib';
 
-const [from, to] = process.argv.slice(2);
-for (const f of readdirSync(from, { recursive: true, encoding: 'utf8' })) {
-  if (!statSync(path.join(from, f)).isFile()) continue;
-  const b = readFileSync(path.join(from, f)), out = path.join(to, f + '.br');
-  mkdirSync(path.dirname(out), { recursive: true });
-  writeFileSync(out, brotliCompressSync(b, { params: { [z.BROTLI_PARAM_QUALITY]: path.dirname(f) === '.' ? 11 : 9, [z.BROTLI_PARAM_SIZE_HINT]: b.length } }));
+const from = new URL('../public/map/', import.meta.url), to = new URL('../public/packed/map/', import.meta.url);
+rmSync(to, { recursive: true, force: true });
+/** All files of a folder, as small as `quality` makes them. */
+function pack(folder, quality) {
+  let before = 0, after = 0;
+  mkdirSync(new URL(folder, to), { recursive: true });
+  for (const { name } of readdirSync(new URL(folder, from), { withFileTypes: true }).filter((f) => f.isFile())) {
+    const all = readFileSync(new URL(folder + name, from)), text = name.endsWith('.json');
+    const small = brotliCompressSync(all, { params: { [constants.BROTLI_PARAM_MODE]: text ? constants.BROTLI_MODE_TEXT : constants.BROTLI_MODE_GENERIC, [constants.BROTLI_PARAM_QUALITY]: quality, [constants.BROTLI_PARAM_LGWIN]: 24, [constants.BROTLI_PARAM_SIZE_HINT]: all.length } });
+    writeFileSync(new URL(`${folder + name}.br`, to), small);
+    (before += all.length), (after += small.length);
+    if (!folder) console.log(`${name}: ${Math.round(all.length / 1024)} KB, packed ${Math.round(small.length / 1024)} KB`);
+  }
+  if (folder) console.log(`${folder}: ${Math.round(before / 1048576)} MB, packed ${Math.round(after / 1048576)} MB`);
 }
+pack('', 11); // what everybody downloads at the start
+pack('c/', 9); // the pieces of the city, more than a hundred megabytes: the last fifth would take ten minutes

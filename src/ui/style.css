@@ -37,6 +37,8 @@ html, body { margin: 0; height: 100%; background: #0d1016; overflow: hidden; fon
 @keyframes wave { from { opacity: .25; } }
 @keyframes notice { to { background: #4d3c0c; box-shadow: 0 0 0 2px var(--cab), 0 0 16px rgba(255,196,0,.45); } }
 .onair span { text-decoration: underline; text-underline-offset: 3px; }
+.onair.insta { animation-name: slip; animation-duration: .4s; animation-delay: 0s; } /* nobody pays for this one: it does not blink */
+.insta i { font-style: normal; }
 @keyframes slip { from { opacity: 0; translate: 10px 0; } }
 .help:hover, .help[aria-expanded="true"] { background: rgba(10,14,22,.94); }
 .hint { display: grid; gap: 6px; justify-items: end; opacity: 0; translate: 10px 0; transition: opacity .4s, translate .4s cubic-bezier(.2,.8,.2,1); }
@@ -89,8 +91,12 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 /* the way in. It works from the first moment; a thin line and a small cab say how far the city has loaded */
 .begin { position: relative; display: flex; gap: 8px; margin-top: 34px; }
 .road { --cab-w: 74px; position: absolute; bottom: calc(100% - 1px); left: calc(var(--done, 0) * (100% - var(--cab-w) - 42px)); display: flex; align-items: center; gap: 8px; transition: left .5s cubic-bezier(.3,.6,.3,1); pointer-events: none; }
-.road svg { width: var(--cab-w); fill: var(--ink); }
+.road > svg { width: var(--cab-w); fill: var(--ink); }
 .road small { font-size: 13.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+/* our Instagram, behind it: takes no room, and goes when there is a street to drive on */
+.tow { position: absolute; right: calc(100% + 9px); bottom: 3px; display: flex; align-items: center; gap: 5px; color: inherit; font-size: 13px; line-height: 1.4; font-weight: 600; white-space: nowrap; text-underline-offset: 3px; visibility: hidden; opacity: 0; transition: opacity .5s, visibility .5s; pointer-events: auto; }
+.tow.on { visibility: visible; opacity: 1; }
+.tow svg { width: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
 .road:has(~ .fit) { left: calc(100% - var(--cab-w)); transition-duration: .8s; } /* it has arrived, and the sign on its roof lights up */
 .road:has(~ .fit) small { display: none; }
 .lamp { transition: fill .2s .7s; }
@@ -299,7 +305,7 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 .spot button:hover { background: #fff; }
 .spot button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 .error { position: absolute; inset: 0; display: grid; place-content: center; background: #0d1016; padding: 40px; max-width: none; text-align: center; }
-@media (prefers-reduced-motion: reduce) { .onair, .loud path { animation: none !important; } .onair { box-shadow: 0 0 0 2px var(--cab); } }
+@media (prefers-reduced-motion: reduce) { .onair, .loud path { animation: none !important; } .onair:not(.insta) { box-shadow: 0 0 0 2px var(--cab); } }
 @media (prefers-reduced-motion: reduce) { .receipt, .map, .spot, .fold, .prompt, .hint { transition: none; } }
 
 /* talking */
@@ -451,6 +457,7 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 .touch .playing:has(.toast.on) .hint { opacity: 0; }
 .touch .onair { max-width: 240px; min-height: 40px; align-items: center; padding-inline: 13px; }
 .touch .onair kbd { display: none; }
+.touch .onair.insta { max-width: 172px; padding-left: 13px; line-height: 1.35; white-space: normal; text-wrap: balance; }
 .touch .playing:has(.onair:not([hidden])) .toast { top: 114px; }
 .touch .credit { right: auto; left: 50%; bottom: 1px; translate: -50% 0; font-size: 9px; white-space: nowrap; }
 .touch .receipt { right: auto; left: 50%; translate: -50% 110vh; z-index: 2; font-size: 12px; padding: 12px 15px; line-height: 1.4; max-height: 96%; overflow: hidden auto; }

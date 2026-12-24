@@ -178,10 +178,10 @@ class Air {
         }`,
     }));
     this.mix = new Quad(new THREE.ShaderMaterial({
-      uniforms: { t: { value: null }, tBeams: { value: this.beams?.out.texture ?? null }, ao: { value: null }, tDepth: { value: null }, clip: U.clip, sunV: { value: new THREE.Vector3() }, sunCol: { value: new THREE.Color() }, air: { value: new THREE.Color() }, thick: { value: 0 }, k: { value: new THREE.Vector2() }, upV: { value: new THREE.Vector3() }, light: { value: new THREE.Vector3(1, 0, 6) } },
+      uniforms: { t: { value: null }, tBeams: { value: this.beams?.out.texture ?? null }, ao: { value: null }, tDepth: { value: null }, clip: U.clip, sunV: { value: new THREE.Vector3() }, sunCol: { value: new THREE.Color() }, air: { value: new THREE.Color() }, thick: { value: 0 }, dusk: { value: 0 }, k: { value: new THREE.Vector2() }, upV: { value: new THREE.Vector3() }, light: { value: new THREE.Vector3(1, 0, 6) } },
       depthTest: false, depthWrite: false, vertexShader: FS,
       fragmentShader: /* glsl */ `
-        uniform sampler2D t, ao, tDepth, tBeams; uniform vec2 clip, k; uniform vec3 sunV, sunCol, air, upV, light; uniform float thick; varying vec2 u;
+        uniform sampler2D t, ao, tDepth, tBeams; uniform vec2 clip, k; uniform vec3 sunV, sunCol, air, upV, light; uniform float thick, dusk; varying vec2 u;
         /** Eyes open to a shady corner and narrow to a sunny one within the same view: how much brighter this part looks. light: exposure, how strongly, level of the blurred picture. */
         float squint(){
           vec2 o = .5 * exp2(light.z) / vec2(textureSize(t, 0)); vec3 s = vec3(0.);
@@ -216,7 +216,8 @@ class Air {
           c *= pow(vec3(occ), vec3(1.2, 1.28, 1.34));
           vec3 v = normalize(vec3((u * 2. - 1.) * k, -1.));
           float toSun = max(dot(v, sunV), 0.), up = dot(v, upV), dist = z / -v.z;
-          vec3 glow = air + sunCol * (pow(toSun, 5.) * .16 + pow(toSun, 40.) * .22);
+          // when the sun goes down behind Aigaleo, Hymettus turns violet
+          vec3 glow = air * mix(vec3(1.), vec3(.82, .68, 1.12), dusk * smoothstep(.35, -.5, dot(v, sunV))) + sunCol * (pow(toSun, 5.) * .16 + pow(toSun, 40.) * .22);
           AIR
           gl_FragColor = vec4(SQUINT * c, 1.);
         }`.replace('AIR', NEW ? /* glsl */ `
@@ -252,6 +253,7 @@ class Air {
     m.sunCol.value.copy(sky.uniforms.sunCol.value).multiplyScalar(sky.uniforms.glow.value);
     m.air.value.copy(sky.scene.fog.color);
     m.thick.value = sky.haze;
+    m.dusk.value = sky.dusk.value;
     m.light.value.set(r.toneMappingExposure, 0.38 * (1 - 0.6 * U.night.value), Math.log2(src.width / 22));
     r.setRenderTarget(this.out);
     this.mix.render(r);
