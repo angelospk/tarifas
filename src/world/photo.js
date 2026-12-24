@@ -1,19 +1,32 @@
 // Photographed surfaces (CC0, from ambientCG and Poly Haven), packed by tools/photo-pack.py into the same
 // layered layout as the painted ones: colour in one array; normal xy, roughness and height in the other.
 import * as THREE from 'three';
-import { LEVEL, LEVELS, SMALL } from '../level.js';
+import { LEVEL, LEVELS } from '../level.js';
 import { load } from '../files.js';
 import { breathe } from '../breathe.js';
 
-const { tile: N = 1024, sheet: MOST = Infinity } = LEVELS[LEVEL];
+const { tile, sheet: MOST = Infinity } = LEVELS[LEVEL];
+/** Megabits a second, by what the page itself has come with: less than the line gives, as that much is hardly enough to get up to speed. Infinity if it came from the browser's own store. */
+export const MBPS = (() => {
+  const all = (globalThis.performance?.getEntriesByType?.('resource') || []).filter((e) => e.transferSize > 0 && /\.js/.test(e.name)), sum = (f) => all.reduce((n, e) => n + f(e), 0);
+  const bytes = sum((e) => e.transferSize), ms = Math.max(...all.map((e) => e.responseEnd)) - Math.min(...all.map((e) => e.startTime));
+  return bytes > 3e5 && ms > 0 ? (bytes * 8) / 1000 / ms : Infinity;
+})();
+/** Pixels across. All of them are sixteen megabytes, and the small ones four: on a slow line that is the difference between a street and a closed tab. */
+const N = tile ?? (MBPS < 7 ? 512 : 1024);
 const GROUND = ['asphalt', 'walk', 'ped', 'grass', 'forest', null, null, 'rock', 'plain', 'kerb', 'asphalt_cracked', 'asphalt_worn'];
 const WALL = ['roughcast', 'stucco', 'plaster_cracked', 'plaster_mottled', 'weathered', 'ruined', 'concrete', 'marble_slabs', 'marble', 'travertine', 'granite', 'shutter', 'wood', 'tiles', 'roof'];
 /** Metres covered by one photograph. */
 export const GROUND_SIZE = [2.2, 2.4, 2.0, 2.0, 3.2, 5, 9, 4.3, 2.6, 1.1, 3.0, 2.4];
 export const WALL_SIZE = [2.4, 2.0, 2.6, 2.6, 3.0, 2.4, 2.7, 1.9, 1.5, 1.3, 0.9, 2.0, 1.0, 2.5, 3.0];
 
+const address = (name) => `photo/${N > 512 ? '' : '512/'}${name}.jpg`;
+const heights = (kind, names) => Array.from({ length: Math.ceil(names.length / 3) }, (_, i) => `${kind}_h${i}`);
+/** What there is to download, for files.js. */
+export const PHOTOS = [...['decals', 'leaf0', 'leaf1', 'clouds'].map((n) => `photo/${n}.avif`), ...[['g', GROUND], ['w', WALL]].flatMap(([kind, names]) => [...names.filter(Boolean).flatMap((n) => [`${kind}_${n}`, `${kind}_${n}_m`]), ...heights(kind, names)]).map(address)];
+
 async function pixels(name) {
-  const r = await load(`photo/${SMALL ? '512/' : ''}${name}.jpg`, 'blob'); // JPEG: larger than AVIF, but opened several times faster
+  const r = await load(address(name), 'blob'); // JPEG: larger than AVIF, but opened several times faster
   const b = await createImageBitmap(r, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
   const g = new OffscreenCanvas(N, N).getContext('2d', { willReadFrequently: true });
   await breathe();
@@ -38,9 +51,13 @@ export function fit(image) {
 /** Ground layers that come as photographs. */
 export const photographed = (l) => !!GROUND[l];
 
-async function stack(kind, names, painted) {
+/** The two pictures as they will be, and `full`: when everything is in them. Until then there is nothing to draw with, but all the rest can be made. */
+function stack(kind, names, painted) {
+  const S = N * N, L = names.length, col = new Uint32Array(S * L), mat = new Uint32Array(S * L), map = layers(col, L, true), more = layers(mat, L, false);
+  return { map, mat: more, full: fill(kind, names, painted, col, mat).then(() => (map.needsUpdate = more.needsUpdate = true)) };
+}
+async function fill(kind, names, painted, col, mat) {
   const S = N * N, L = names.length;
-  const col = new Uint32Array(S * L), mat = new Uint32Array(S * L);
   await Promise.all(names.map(async (n, l) => {
     if (n) {
       const [c, m] = await Promise.all([pixels(`${kind}_${n}`), pixels(`${kind}_${n}_m`)]);
@@ -52,14 +69,13 @@ async function stack(kind, names, painted) {
     for (let y = 0; y < N; y++, await breathe()) for (let x = 0; x < N; x++) (col[l * S + y * N + x] = c[Math.floor(y / z) * P + Math.floor(x / z)]), (mat[l * S + y * N + x] = m[Math.floor(y / z) * P + Math.floor(x / z)]);
   }));
   // heights come three to a picture and go into alpha
-  await Promise.all(Array.from({ length: Math.ceil(L / 3) }, async (_, i) => {
-    const h = await pixels(`${kind}_h${i}`);
+  await Promise.all(heights(kind, names).map(async (name, i) => {
+    const h = await pixels(name);
     for (let q = 0; q < 3; q++, await breathe()) {
       const l = i * 3 + q;
       if (l < L && names[l]) for (let k = 0, o = l * S; k < S; k++, o++) mat[o] = (mat[o] & 0xffffff) | (((h[k] >> (8 * q)) & 255) << 24);
     }
   }));
-  return { map: layers(col, L, true), mat: layers(mat, L, false) };
 }
 
 function layers(data, L, srgb) {
@@ -71,15 +87,14 @@ function layers(data, L, srgb) {
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.anisotropy = 8;
   t.generateMipmaps = true;
-  t.needsUpdate = true;
   t.onUpdate = () => ((t.image.data = null), (t.onUpdate = null)); // the card has it now
   return t;
 }
 
-/** Everything the photographed look needs, or null for the painted look. */
-export async function loadPhotos(painted) {
-  const [ground, wall] = await Promise.all([stack('g', GROUND, painted), stack('w', WALL)]);
-  return { ground, wall };
+/** Everything the photographed look needs. full: when it has all arrived. */
+export function loadPhotos(painted) {
+  const { full: a, ...ground } = stack('g', GROUND, painted), { full: b, ...wall } = stack('w', WALL);
+  return { ground, wall, full: Promise.all([a, b]) };
 }
 
 async function picture(name, colour) {

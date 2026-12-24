@@ -48,9 +48,10 @@ export class City {
 
   async init() {
     const get = (f, as) => load('map/' + f, as);
-    const [hb, index, far, farIdx, cover, back] = await Promise.all([
-      get('height.bin'), get('index.json', 'json'), get('far.bin'), get('far.json', 'json'), get('cover.bin'), get('backdrop.bin'),
-    ]);
+    // the houses of all the city beyond the streets: the largest file of them, and one can drive before it is here
+    const far = Promise.all([get('far.bin'), get('far.json', 'json')]);
+    far.catch(() => {});
+    const [hb, index, cover, back] = await Promise.all([get('height.bin'), get('index.json', 'json'), get('cover.bin'), get('backdrop.bin')]);
     this.grid = Float32Array.from(new Int16Array(hb), (h) => h / 10);
     this.H = makeHeight(this.grid);
     this.exists = new Set(index.map(([i, j]) => i + '_' + j));
@@ -61,7 +62,8 @@ export class City {
     await this.addTerrain(new Uint8Array(cover));
     this.addBackdrop(new Int16Array(back));
     await breathe();
-    await this.addSkyline(new Int16Array(far), farIdx);
+    const fill = this.addSkyline();
+    far.then(([data, groups]) => fill(new Int16Array(data), groups)).catch((e) => this.onMissed?.(e.message));
   }
 
   // ---------------------------------------------------------------- who builds the pieces
@@ -193,9 +195,8 @@ export class City {
     this.scene.add(new THREE.Mesh(g, this.m.lit('terrain', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }))));
   }
 
-  async addSkyline(data, groups) {
-    for (const k of FAR) data[k * 8 + 6] = -9000; // famous buildings stand there now
-    for (let i = 0, k = 0; i < LOW.length; i += 2) data[(k += LOW[i]) * 8 + 5] = LOW[i + 1] * 10;
+  /** What comes back puts them there. Until then one lies under the ground, so that their shader is ready with the others. */
+  addSkyline() {
     const box = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
     const mat = this.m.lit('skyline', new THREE.MeshStandardMaterial({ roughness: 0.85 }), (s) => {
       s.uniforms.tMask = { value: this.maskTex };
@@ -229,32 +230,46 @@ export class City {
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .25, side * win * fade);');
     });
     const sides = box.index.array.filter((_, i) => i < 18 || i > 23); // nobody sees the bottoms
-    const all = [];
-    for (const [start, count] of groups) {
-      await breathe();
-      // the largest first, so that far away the small ones can be left out
-      const size = (k) => data[k * 8 + 2] * data[k * 8 + 3] * data[k * 8 + 5] ** 2, order = Array.from({ length: count }, (_, k) => start + k).sort((a, b) => size(b) - size(a));
+    const shape = (A, B) => {
       const g = new THREE.InstancedBufferGeometry();
       g.setIndex(new THREE.BufferAttribute(sides, 1));
       g.setAttribute('position', box.attributes.position);
       g.setAttribute('normal', box.attributes.normal);
-      const A = new Float32Array(count * 4), B = new Float32Array(count * 4);
-      let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
-      for (let k = 0; k < count; k++) {
-        const o = order[k] * 8;
-        for (let i = 0; i < 4; i++) (A[k * 4 + i] = data[o + i]), (B[k * 4 + i] = data[o + 4 + i]);
-        const x = data[o] / 5, z = data[o + 1] / 5;
-        (x0 = Math.min(x0, x)), (x1 = Math.max(x1, x)), (z0 = Math.min(z0, z)), (z1 = Math.max(z1, z));
-      }
       g.setAttribute('iA', new THREE.InstancedBufferAttribute(A, 4));
       g.setAttribute('iB', new THREE.InstancedBufferAttribute(B, 4));
-      g.instanceCount = count;
-      const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-      g.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, this.H(cx, cz), cz), Math.hypot(x1 - x0, z1 - z0) / 2 + 120);
-      this.scene.add(new THREE.Mesh(g, mat));
-      all.push({ g, count, x: cx, z: cz, r: Math.hypot(x1 - x0, z1 - z0) / 2 });
-    }
-    this.skyline = all;
+      return g;
+    };
+    this.skyline = [];
+    const one = new THREE.Mesh(shape(new Float32Array(4), new Float32Array([0, 1, -9000, 0])), mat);
+    one.geometry.instanceCount = 1;
+    one.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, -900, 0), 1);
+    this.scene.add(one);
+    return async (data, groups) => {
+      for (const k of FAR) data[k * 8 + 6] = -9000; // famous buildings stand there now
+      for (let i = 0, k = 0; i < LOW.length; i += 2) data[(k += LOW[i]) * 8 + 5] = LOW[i + 1] * 10;
+      const all = [];
+      for (const [start, count] of groups) {
+        await breathe();
+        // the largest first, so that far away the small ones can be left out
+        const size = (k) => data[k * 8 + 2] * data[k * 8 + 3] * data[k * 8 + 5] ** 2, order = Array.from({ length: count }, (_, k) => start + k).sort((a, b) => size(b) - size(a));
+        const A = new Float32Array(count * 4), B = new Float32Array(count * 4);
+        let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+        for (let k = 0; k < count; k++) {
+          const o = order[k] * 8;
+          for (let i = 0; i < 4; i++) (A[k * 4 + i] = data[o + i]), (B[k * 4 + i] = data[o + 4 + i]);
+          const x = data[o] / 5, z = data[o + 1] / 5;
+          (x0 = Math.min(x0, x)), (x1 = Math.max(x1, x)), (z0 = Math.min(z0, z)), (z1 = Math.max(z1, z));
+        }
+        const g = shape(A, B);
+        g.instanceCount = count;
+        const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+        g.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, this.H(cx, cz), cz), Math.hypot(x1 - x0, z1 - z0) / 2 + 120);
+        this.scene.add(new THREE.Mesh(g, mat));
+        all.push({ g, count, x: cx, z: cz, r: Math.hypot(x1 - x0, z1 - z0) / 2 });
+      }
+      this.skyline = all;
+      this.sx = undefined; // how much of it is seen from here
+    };
   }
 
   // ---------------------------------------------------------------- streaming

@@ -11,13 +11,15 @@ const server = createServer((req, res) => {
     for (let k = 0; k < 6; k++) setTimeout(() => (res.write('x'), k === 5 && res.end()), k * 60);
     return;
   }
+  if (path === 'last') return void setTimeout(() => res.end('here'), 320); // its turn comes after the slow one
   if (path === 'broken.json') return res.end(n === 1 ? '{"a":' : '{"a":1}');
+  if (path === 'ahead.json') return res.end('{"b":2}');
   if (path === 'short.bin') return res.end(Buffer.from(n === 1 ? [1, 2] : [1, 2, 3, 4]));
   res.writeHead(404).end();
 });
 await new Promise((ok) => server.listen(0, ok));
 process.env.NEXT_PUBLIC_FILES = `http://localhost:${server.address().port}`;
-const { load, whole } = await import('../files.js'), at = (p) => `${process.env.NEXT_PUBLIC_FILES}/${p}`;
+const { arriving, early, load, whole } = await import('../files.js'), at = (p) => `${process.env.NEXT_PUBLIC_FILES}/${p}`;
 after(() => (server.closeAllConnections(), server.close()));
 
 test('a connection that goes silent counts as broken', async () => {
@@ -25,6 +27,19 @@ test('a connection that goes silent counts as broken', async () => {
 });
 test('a slow one does not, as long as something comes', async () => {
   assert.equal(await (await whole(at('slow'), {}, 150)).text(), 'xxxxxx');
+});
+test('nor does one that has to wait for the others', async () => {
+  const [, last] = await Promise.all([whole(at('slow'), {}, 150), whole(at('last'), {}, 150)]);
+  assert.equal(await last.text(), 'here');
+});
+test('what was asked for ahead is not asked for twice', async () => {
+  early(['ahead.json', 'ahead.json', 'gone.too']);
+  assert.ok(arriving.share < 1);
+  assert.deepEqual(await load('ahead.json', 'json'), { b: 2 });
+  assert.equal(asked['ahead.json'], 1);
+  await assert.rejects(load('gone.too'), /HTTP 404/);
+  assert.equal(asked['gone.too'], 3);
+  assert.equal(arriving.share, 1);
 });
 test('a file that is broken is asked for again', async () => {
   assert.deepEqual(await load('broken.json', 'json'), { a: 1 });

@@ -104,6 +104,7 @@ export class Menu {
   async press() {
     if (this.going) return;
     this.going = true;
+    this.hud.onPress?.(this.fit);
     this.label();
     await this.hud.heard;
     const why = await this.hud.onAllow?.();
