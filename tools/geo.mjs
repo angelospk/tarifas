@@ -25,6 +25,12 @@ export const HNZ = (NCZ * CHUNK) / CELL + 1;
 export const sheet = (i0, j0, ni, nj) => ({ i0, j0, ni, nj, x0: X0 + i0 * CHUNK, z0: Z0 + j0 * CHUNK, nx: (ni * CHUNK) / CELL + 1, nz: (nj * CHUNK) / CELL + 1 });
 export const CENTRE = sheet(0, 0, NCX, NCZ);
 export const SOUTH = sheet(-25, 30, 64, 54);
+/** How its far.bin counts, to fit 16 bits: from where, and so many steps to the metre. */
+SOUTH.at = [-2750, 7500, 4];
+/** Both in one. */
+export const WHOLE = sheet(SOUTH.i0, CENTRE.j0, SOUTH.ni, SOUTH.j0 + SOUTH.nj);
+/** Where one goes by the centre: outside it by the south, if that is there. Where they overlap both say the same. */
+export const central = (x, z) => x >= CENTRE.x0 && z <= CENTRE.z0 + (CENTRE.nz - 1) * CELL;
 
 /** Piecewise-linear terrain height: every cell is split along its x+z diagonal. */
 export function makeHeight(grid, { x0, z0, nx, nz } = CENTRE) {

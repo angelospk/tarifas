@@ -16,7 +16,8 @@ import { Trams } from './actors/trams.js';
 import { View } from './view.js';
 import { Cabin, EYE } from './cab/cabin.js';
 import { Car } from './cab/drive.js';
-import { X0, Z0, NCX, NCZ, CHUNK } from '../tools/geo.mjs';
+import { CELL, CENTRE, SOUTH } from '../tools/geo.mjs';
+import { goes, South } from './south.js';
 import { Nav } from './game/nav.js';
 import { Fares } from './game/fares.js';
 import { status } from './game/talk.js';
@@ -40,7 +41,7 @@ import { Tips } from './game/tips.js';
 import { Streets } from './game/streets.js';
 import { Record } from './game/record.js';
 import { ahead, done, steps, warmUp } from './warm.js';
-import { breathe, hushed, inSteps } from './breathe.js';
+import { breathe, gently, hushed, inSteps } from './breathe.js';
 import { arriving, early } from './files.js';
 import { MBPS, PHOTOS } from './world/photo.js';
 import { Street } from './street/index.js';
@@ -152,7 +153,7 @@ await got(Promise.all([city.init(), nav.load()]));
 next('city');
 shaders();
 nav.shut.set(clock.moment);
-if (NEW) ambient.init(renderer, city.grid, sky);
+if (NEW) ambient.init(renderer, city.grid, sky, city.H);
 const vehicles = new Vehicles(mats);
 await inSteps(vehicles.build());
 city.parked = (...a) => vehicles.parked(...a);
@@ -255,10 +256,12 @@ function atSyntagma() {
 }
 /** Nothing stops a cab where the map ends, and out there no street would ever load: such a shift goes on from the last streets, on the way back into town. */
 function backInTown(x, z) {
-  const M = 250, X1 = X0 + NCX * CHUNK - M, Z1 = Z0 + NCZ * CHUNK - M, inside = (x, z) => x > X0 + M && x < X1 && z > Z0 + M && z < Z1;
+  const M = 250, sheets = (city.south ? [CENTRE, SOUTH] : [CENTRE]).map(({ x0, z0, nx, nz }) => [x0 + M, z0 + M, x0 + (nx - 1) * CELL - M, z0 + (nz - 1) * CELL - M]);
+  const inside = (x, z) => sheets.some(([x0, z0, x1, z1]) => x > x0 && x < x1 && z > z0 && z < z1);
   if (inside(x, z)) return false;
+  const [x0, z0, x1, z1] = sheets.at(-1);
   const back = (e) => { const [ex, ez, dx, dz] = nav.at(e, e.len / 2, 1); return e.main && inside(ex, ez) && ex * dx + ez * dz < 0; };
-  const road = nav.nearest(Math.min(Math.max(x, X0 + M), X1), Math.min(Math.max(z, Z0 + M), Z1), 1500, back);
+  const road = nav.nearest(Math.min(Math.max(x, x0), x1), Math.min(Math.max(z, z0), z1), 1500, back);
   if (road) onRoad(road);
   return !!road;
 }
@@ -271,6 +274,8 @@ function asItWas({ x, z, h }) {
 }
 /** One of the city's starting points, on the main road there. */
 const startAt = ([, x, z]) => onRoad(nav.nearest(x, z, 60, (q) => q.main && q.name && !nav.shut.off(q)) || nav.nearest(x, z, 300, (q) => q.main && !nav.shut.off(q)));
+const south = (game.south = new South(game, Q.radius));
+if (goes(was?.spot)) await south.want();
 if (was?.spot) asItWas(was.spot);
 else atSyntagma();
 
@@ -326,7 +331,7 @@ hud.onVisit = () => onair.opened();
 hud.note.onclick = () => (tips.used('address'), fares.repeat());
 const input = { gas: 0, brake: 0, steer: 0, hand: false };
 const gaze = { yaw: 0, pitch: -0.06, ty: 0, tp: -0.06, glance: 0 };
-let playing = false, wasReady = false;
+let playing = false, wasReady = false, moving = false; // moving: to a place whose streets are still on their way
 addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (/^(Arrow|Space)/.test(e.code) && playing && !hud.card) e.preventDefault();
@@ -425,10 +430,11 @@ let picked = null; // in the menu: whether the old shift goes on
 const door = new Door(root);
 const licence = (game.licence = new Licence(game, door, {
   move(spot) {
-    if (spot.road) startAt(spot.road);
-    else asItWas(spot);
     load();
-    traffic.anew(), people.anew();
+    const go = () => (spot.road ? startAt(spot.road) : asItWas(spot), load(), traffic.anew(), people.anew());
+    if (spot.road || !goes(spot) || south.here) return go();
+    moving = true;
+    void south.want().then(() => ((moving = false), go()));
   },
   on: () => (record.car ? (playing = true) : begin(picked)),
   off: () => ((playing = false), last.keep(), map.toggle(false), sound.horn(false), fares.talk.release()),
@@ -519,12 +525,13 @@ function tick(dt, now) {
   if (playing) for (const h of car.hits) sound.crash(h.force), record.hit(h, car.v), h.by && licence.ran(h);
   if (car.kerb) sound.kerb(car.kerb), (car.kerb = 0);
   city.update(car.x, car.z, dt, playing ? 1 : 3);
+  if (wasReady && playing) south.update(dt, car, fares.ride?.dest);
   if (!wasReady) {
     const near = [...city.chunks.values()].filter((c) => c.detail === 'on').length;
     city.most = Math.max(city.most || 1, city.pending);
     streets = Math.max(streets, 1 - city.pending / city.most);
     if (began < Infinity) for (const o of [hud, licence]) o.progress(Math.min(0.99, 1 - city.pending / city.most)); // another place, for which the rest is there
-    if (warm && near >= Math.max(1, Math.floor(Q.detail / 80)) && city.pending < 3) { // in the middle of a block a phone needs no other
+    if (warm && !moving && near >= Math.max(1, Math.floor(Q.detail / 80)) && city.pending < 3) { // in the middle of a block a phone needs no other
       wasReady = true;
       began = now;
       clearInterval(meter);
@@ -534,7 +541,8 @@ function tick(dt, now) {
       next('drive');
       if (!door.open) hud.ready(), record.note('ready', took);
       licence.ready();
-      void nav.loadStops();
+      gently(true);
+      void nav.loadStops().then(() => south.buses());
       if (Q !== LEVELS.least) people.passenger.load().catch((e) => record.fault('loading', e.message));
     }
   }

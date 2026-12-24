@@ -13,7 +13,7 @@ const back = (o, was) => { for (const k in o) if (!(k in was)) delete o[k]; Obje
 export function* join(nav, g, p, halts) {
   const { names, nodes, edges, hash } = nav, [N, J, E] = g.after, was = new Map(), keep = (o) => was.has(o) || was.set(o, copy(o));
   if (names.length !== N || nodes.length !== J || edges.length !== E) throw new Error('the south was made for another centre');
-  nav.south = { names: N, nodes: J, edges: E, was, churches: nav.churches.length, places: {}, halts: new Map() };
+  nav.south = { names: N, nodes: J, edges: E, was, churches: nav.churches.length, places: {}, halts: null, now: g.now.edges.map(([i]) => i) };
   names.push(...g.names);
   for (const t of g.nodes) nodes.push(junction(t));
   const met = new Set(); // junctions of the centre where something is different
@@ -51,7 +51,7 @@ export function* join(nav, g, p, halts) {
   nav.churches.push(...(p?.churches || []));
   if (p && nav.places) for (const k of ['addresses', 'landmarks', 'famous']) (nav.south.places[k] = nav.places[k].length), p[k].forEach((v) => nav.places[k].push(v));
   if (p) nav.towns = p.towns;
-  if (halts && nav.halts) serve(nav, halts, new Set(g.now.edges.map(([i]) => i)));
+  if (halts && nav.halts) serve(nav, halts);
   return nav;
 }
 
@@ -65,7 +65,7 @@ export function part(nav) {
   for (const [e] of was) if (e.pts) tidy(nav, e);
   nav.edges.length = edges, nav.nodes.length = nodes, nav.names.length = names, nav.churches.length = churches;
   for (const k in places) nav.places[k].length = places[k];
-  for (const [k, l] of halts) l ? nav.halts.set(k, l) : nav.halts.delete(k);
+  for (const [k, l] of halts || []) l ? nav.halts.set(k, l) : nav.halts.delete(k);
   nav.stops = stops;
   nav.south = nav.towns = null;
   return nav;
@@ -103,9 +103,9 @@ function settle(n) {
   if (on.length) (n.deg = on.reduce((s, e) => s + (e.a === e.b ? 2 : 1), 0)), (n.hw = Math.max(...on.map((e) => e.hw)));
   else delete n.deg, (n.hw = 0);
 }
-/** Stops of the buses, as in Nav.serve. now: the streets whose old list is out of date. */
-function serve(nav, list, now) {
-  const { halts } = nav, was = nav.south.halts, clear = (k) => was.has(k) || (was.set(k, halts.get(k)), halts.has(k) && halts.set(k, now.has(k < 0 ? -1 - k : k) ? [] : [...halts.get(k)]));
+/** Stops of the buses, as in Nav.serve. Streets that are different now have a new list. */
+export function serve(nav, list) {
+  const { halts } = nav, now = new Set(nav.south.now), was = (nav.south.halts = new Map()), clear = (k) => was.has(k) || (was.set(k, halts.get(k)), halts.has(k) && halts.set(k, now.has(k < 0 ? -1 - k : k) ? [] : [...halts.get(k)]));
   for (const i of now) clear(i), clear(-1 - i);
   for (const [i, side] of list) clear(side > 0 ? i : -1 - i);
   nav.serve(list, halts);

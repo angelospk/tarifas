@@ -78,8 +78,9 @@ export class Fares {
     this.slip = null; // the receipt that is there to be read: { ride, line }
     this.freeAt = this.shift = 0; // since when there is no passenger, and how many rides on this shift
     this.lately = JSON.parse(localStorage.getItem(LATELY) || '[]'); // where the last passengers went, newest last
-    this.known = [...game.nav.places.famous.filter((f) => !unrecorded(f[1])).map((f) => [f[0].split(',')[0], f[1], f[2] / 10, f[3] / 10]), ...EXTRA];
+    this.known = [];
     this.ways = new Way(game.nav, this.known);
+    this.changed();
     this.talk = new Talk(this);
   }
   save() {
@@ -260,6 +261,11 @@ export class Fares {
       if (d < least || !best) (best = f), (least = d);
     }
     return best;
+  }
+  /** The places that everybody knows, as those here now: the south comes and goes (../south.js). */
+  changed() {
+    this.known.splice(0, this.known.length, ...this.g.nav.places.famous.filter((f) => !unrecorded(f[1])).map((f) => [f[0].split(',')[0], f[1], f[2] / 10, f[3] / 10]), ...EXTRA);
+    this.ways.forget();
   }
   went(name) {
     this.lately = [...this.lately.filter((n) => n !== name), name].slice(-REMEMBER);

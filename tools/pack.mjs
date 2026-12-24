@@ -1,10 +1,11 @@
 // Compresses the map once, before the site is built, instead of again for every visitor or not at all: that was most of the work of a visit for the server, and a third of what a phone has to download.
 // It goes to public/packed, and next.config.ts sends whoever understands Brotli there. Without it, as at home, everything works as well.
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { brotliCompressSync, constants } from 'node:zlib';
 
-const from = new URL('../public/map/', import.meta.url), to = new URL('../public/packed/map/', import.meta.url);
+const of = process.argv[2] || 'map', from = new URL(`../public/${of}/`, import.meta.url), to = new URL(`../public/packed/${of}/`, import.meta.url); // or south
 rmSync(to, { recursive: true, force: true });
+if (!existsSync(from)) process.exit();
 /** All files of a folder, as small as `quality` makes them. */
 function pack(folder, quality) {
   let before = 0, after = 0;

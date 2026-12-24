@@ -650,7 +650,7 @@ fs.writeFileSync(path.join(OUT, 'places.json'), JSON.stringify({ addresses, land
 // Every building as a simple box for the distant skyline, grouped by square kilometre.
 {
   const SUP = 4; // chunks per side of a group
-  const groups = new Map(), [FX, FZ, FINE] = SOUTH ? [-2750, 7500, 4] : [0, 0, 5]; // the middle, and steps to the metre: they have to fit 16 bits
+  const groups = new Map(), [FX, FZ, FINE] = SOUTH ? G.SOUTH.at : [0, 0, 5]; // the middle, and steps to the metre: they have to fit 16 bits
   const before = SOUTH && new Set(S.idsOf(RAW));
   for (const b of buildings) {
     const ci = Math.floor((b.cx - G.X0) / G.CHUNK), cj = Math.floor((b.cz - G.Z0) / G.CHUNK);

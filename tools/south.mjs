@@ -6,8 +6,8 @@ import path from 'node:path';
 import ClipperLib from 'clipper-lib';
 import * as G from './geo.mjs';
 
-/** What one build looks at: both sheets in one. */
-export const WHOLE = G.sheet(G.SOUTH.i0, G.CENTRE.j0, G.SOUTH.ni, G.SOUTH.j0 + G.SOUTH.nj);
+/** What one build looks at. */
+export const { WHOLE } = G;
 // The centre was made from data that ends here (see fetch-osm.mjs): its last row of chunks in the south, and the first column in the west, are half empty.
 const LAST = { x: G.toX(23.6855), z: G.toZ(37.9475) };
 /** The chunks this sheet has: all that the centre lacks, and those it has only half of. */

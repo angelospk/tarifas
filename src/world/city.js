@@ -1,7 +1,7 @@
 // Streams 250 m chunks of Athens around the player.
 import * as THREE from 'three';
 import { casts, CLOSE, MIDDLE, WIDE } from './rings.js';
-import { X0, Z0, CHUNK, CELL, HNX, HNZ, NCX, NCZ, makeHeight, Hash, TINTS } from '../../tools/geo.mjs';
+import { X0, Z0, CHUNK, CELL, CENTRE, SOUTH, WHOLE, central, makeHeight, Hash, TINTS } from '../../tools/geo.mjs';
 import { treeKinds, lampGeometry, bracketGeometry, signalGeometry, distantScooter, tombGeometry } from './props.js';
 import { scooterGeometry } from './scooters.js';
 import { U, lamplight } from './materials.js';
@@ -20,6 +20,11 @@ import { mirrored } from './round.js';
 const attr = (a, n, norm = false) => new THREE.BufferAttribute(a, n, norm);
 /** The same, for what nobody reads again once the graphics card has it. */
 const gone = (...a) => attr(...a).onUpload(function () { this.array = null; });
+
+/** Squares of the whole map, both sheets of it, as the shaders ask for them. */
+const spot = (i, j) => (j - WHOLE.j0) * WHOLE.ni + i - WHOLE.i0;
+const IN = `- vec2(${WHOLE.x0}., ${WHOLE.z0}.)) / vec2(${WHOLE.ni * CHUNK}., ${WHOLE.nj * CHUNK}.)`;
+const OPEN_SEA = 7; // in cover.bin
 
 export class City {
   constructor(scene, mats, quality) {
@@ -44,8 +49,8 @@ export class City {
     this.version = 0; // bumped whenever street lights come or go
     this.wireMat = new THREE.LineBasicMaterial({ color: 0x17181a, transparent: true, opacity: 0.8 });
     this.signals = new Map(); // chunk key -> list
-    this.mask = new Uint8Array(NCX * NCZ);
-    this.maskTex = new THREE.DataTexture(this.mask, NCX, NCZ, THREE.RedFormat);
+    this.mask = new Uint8Array(WHOLE.ni * WHOLE.nj);
+    this.maskTex = new THREE.DataTexture(this.mask, WHOLE.ni, WHOLE.nj, THREE.RedFormat);
     this.lampHead = new THREE.MeshBasicMaterial({ color: 0xffd6a0 });
   }
 
@@ -56,19 +61,60 @@ export class City {
     far.catch(() => {});
     const [hb, index, cover, back] = await Promise.all([get('height.bin'), get('index.json', 'json'), get('cover.bin'), get('backdrop.bin')]);
     this.grid = Float32Array.from(new Int16Array(hb), (h) => h / 10);
-    this.H = makeHeight(this.grid);
-    this.exists = new Set(index.map(([i, j]) => i + '_' + j));
+    const here = makeHeight(this.grid);
+    this.H = (x, z) => (!this.south || central(x, z) ? here(x, z) : this.south.H(x, z));
+    this.exists = new Map(index.map(([i, j]) => [i + '_' + j, 'map'])); // and which sheet has it
     this.first = { type: 'init', height: hb, look: NEW, squares: this.q.squares, fine: !SMALL, letters: true };
     this.workers = [];
     for (let k = Math.min(4, Math.max(2, (navigator.hardwareConcurrency || 4) - 4)); k--; ) this.hire();
     // for the shop signs. Without them there are signs too, so nobody hears of it if they do not come
     whole(new URL('./fonts/signs.bin', import.meta.url).href).then((b) => b.arrayBuffer()).catch(() => null).then((data) => { this.letters = { type: 'letters', data }; for (const w of this.workers) w.say(this.letters); });
     await breathe();
-    await this.addTerrain(new Uint8Array(cover));
+    await this.addTerrain(new Uint8Array(cover), this.grid, CENTRE);
     this.addBackdrop(new Int16Array(back));
     await breathe();
     const fill = this.addSkyline();
-    far.then(([data, groups]) => fill(new Int16Array(data), groups)).catch((e) => this.onMissed?.(e.message));
+    this.fill = async (data, groups, ...where) => this.skyline.push(...(await fill(data, groups, ...where))) && (this.sx = undefined); // how much of it is seen from here
+    far.then(([data, groups]) => {
+      data = new Int16Array(data);
+      for (const k of FAR) data[k * 8 + 6] = -9000; // famous buildings stand there now
+      for (let i = 0, k = 0; i < LOW.length; i += 2) data[(k += LOW[i]) * 8 + 5] = LOW[i + 1] * 10;
+      return this.fill(data, groups);
+    }).catch((e) => this.onMissed?.(e.message));
+  }
+
+  // ---------------------------------------------------------------- the southern suburbs, see ../south.js
+  /** The files of the south are here: its hills, its houses far away, and where its pieces are. */
+  async join({ height, index, cover, far, groups }) {
+    const south = { grid: Float32Array.from(new Int16Array(height), (h) => h / 10), meshes: [], was: [], message: { type: 'south', height } };
+    south.H = makeHeight(south.grid, SOUTH);
+    for (const w of this.workers) w.say(south.message);
+    this.south = south;
+    for (const [i, j] of index) this.sheet(i + '_' + j, 'south');
+    await breathe();
+    const had = this.scene.children.length;
+    await this.addTerrain(new Uint8Array(cover), south.grid, SOUTH);
+    await this.fill(new Int16Array(far), groups, SOUTH);
+    south.meshes.push(...this.scene.children.slice(had).filter((o) => o.userData.south));
+    this.sink(true);
+  }
+  part() {
+    const { south } = this;
+    this.south = null;
+    for (const w of this.workers) w.say({ type: 'south' });
+    for (const [k, was] of south.was) this.sheet(k, was);
+    for (const m of south.meshes) this.scene.remove(m), m.geometry.dispose();
+    this.skyline = this.skyline.filter((s) => !south.meshes.some((m) => m.geometry === s.g));
+    this.sink(false);
+  }
+  /** From now on another sheet has this piece, or none. */
+  sheet(k, from) {
+    const was = this.exists.get(k), c = this.chunks.get(k);
+    if (this.south) this.south.was.push([k, was]);
+    from ? this.exists.set(k, from) : this.exists.delete(k);
+    if (!c || was === from) return;
+    if (c.base === 'on') this.unload(k, c);
+    else this.chunks.delete(k); // what is on its way is for nobody
   }
 
   // ---------------------------------------------------------------- who builds the pieces
@@ -101,6 +147,7 @@ export class City {
       const { work } = await import('./chunk.worker.js'), w = { asked: new Map(), most: 1 };
       w.say = (m) => setTimeout(() => work(m, (a) => this.hear(w, a)));
       w.say(this.first);
+      if (this.south) w.say(this.south.message);
       if (this.letters) w.say(this.letters);
       this.workers.push(w);
     } catch (e) {
@@ -110,6 +157,7 @@ export class City {
   hear(w, m) {
     if (m.up) return (w.up = true);
     w.asked.delete(m.type + m.i + '_' + m.j);
+    if (m.from !== this.exists.get(m.i + '_' + m.j)) return; // from the other sheet
     if (m.error) this.missed(m);
     else this.ready.push(m);
   }
@@ -120,30 +168,32 @@ export class City {
   }
 
   // ---------------------------------------------------------------- far scenery
-  async addTerrain(cover) {
-    const n = HNX * HNZ;
+  async addTerrain(cover, grid, { x0, z0, nx, nz }) {
+    const n = nx * nz, south = grid !== this.grid;
     const pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
-    const pal = { 0: 0x8d8678, 1: 0x6d7348, 2: 0x59643a, 3: 0x6f7a55, 4: 0x3d5a63, 5: 0x948b7a, 6: 0x737a55 };
+    const pal = { 0: 0x8d8678, 1: 0x6d7348, 2: 0x59643a, 3: 0x6f7a55, 4: 0x3d5a63, 5: 0x948b7a, 6: 0x737a55, [OPEN_SEA]: 0xa79c86 };
     const c = new THREE.Color();
-    for (let j = 0, k = 0; j < HNZ; j++, await breathe())
-      for (let i = 0; i < HNX; i++, k++) {
-        pos.set([X0 + i * CELL, this.grid[k] - 0.55, Z0 + j * CELL], k * 3);
+    for (let j = 0, k = 0; j < nz; j++, await breathe())
+      for (let i = 0; i < nx; i++, k++) {
+        pos.set([x0 + i * CELL, grid[k] - 0.55, z0 + j * CELL], k * 3);
         c.set(pal[cover[k]] ?? pal[0]).toArray(col, k * 3);
       }
     // in blocks, so that only what lies ahead is drawn
     const B = 50, blocks = [];
-    for (let v = 0; v < HNZ - 1; v += B, await breathe())
-      for (let u = 0; u < HNX - 1; u += B) {
-        const nu = Math.min(B, HNX - 1 - u), nv = Math.min(B, HNZ - 1 - v);
-        let q = 0, lo = 1e9, hi = -1e9;
-        for (let j = v; j <= v + nv; j++) for (let i = u; i <= u + nu; i++) (lo = Math.min(lo, this.grid[j * HNX + i])), (hi = Math.max(hi, this.grid[j * HNX + i]));
-        const s = LEAN && hi - lo < 60 && !(nu % 2 || nv % 2) ? 2 : 1, idx = new Uint32Array((nu * nv * 6) / s ** 2); // every second point will do where there is no hill
+    for (let v = 0; v < nz - 1; v += B, await breathe())
+      for (let u = 0; u < nx - 1; u += B) {
+        const nu = Math.min(B, nx - 1 - u), nv = Math.min(B, nz - 1 - v);
+        let q = 0, lo = 1e9, hi = -1e9, sea = 0;
+        for (let j = v; j <= v + nv; j++) for (let i = u; i <= u + nu; i++) (lo = Math.min(lo, grid[j * nx + i])), (hi = Math.max(hi, grid[j * nx + i])), (sea += cover[j * nx + i] === OPEN_SEA);
+        const s = LEAN && hi - lo < 60 && !sea && !(nu % 2 || nv % 2) ? 2 : 1, idx = new Uint32Array((nu * nv * 6) / s ** 2); // every second point will do where there is no hill
         for (let j = v; j < v + nv; j += s)
-          for (let i = u; i < u + nu; i += s, q += 6) {
-            const a = j * HNX + i, b = a + s, d = a + s * HNX;
-            idx.set([a, d, b, b, d, d + s], q);
+          for (let i = u; i < u + nu; i += s) {
+            const a = j * nx + i, b = a + s, d = a + s * nx;
+            // nobody sees the bottom of the sea, nor the south under the centre
+            if (south && ((sea && [a, b, d, d + s].every((k) => cover[k] === OPEN_SEA)) || (central(x0 + i * CELL, z0 + j * CELL) && central(x0 + (i + s) * CELL, z0 + (j + s) * CELL)))) continue;
+            idx.set([a, d, b, b, d, d + s], q), (q += 6);
           }
-        blocks.push(idx);
+        if (q) blocks.push(q < idx.length ? idx.slice(0, q) : idx);
       }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', attr(pos, 3));
@@ -155,13 +205,14 @@ export class City {
     await breathe();
     g.computeVertexNormals();
     await breathe();
+    if (south) await this.trim(g, blocks); // half of its points are in the sea
     // under the chunks that are there it sinks, or one would see it in the stairs of the metro
-    const mat = this.m.lit('terrain-near', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), (s) => {
+    const mat = (this.near ??= this.m.lit('terrain-near', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), (s) => {
       s.uniforms.tMask = { value: this.maskTex };
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform sampler2D tMask;').replace('#include <begin_vertex>', `#include <begin_vertex>
-        vec2 at = position.xz - vec2(${X0}., ${Z0}.), size = vec2(${NCX * CHUNK}., ${NCZ * CHUNK}.);
-        transformed.y -= 8. * min(min(texture2D(tMask, (at + 1.) / size).r, texture2D(tMask, (at - 1.) / size).r), min(texture2D(tMask, (at + vec2(1., -1.)) / size).r, texture2D(tMask, (at + vec2(-1., 1.)) / size).r));`);
-    }), v = new THREE.Vector3(), span = new THREE.Box3();
+        vec2 at = position.xz;
+        transformed.y -= 8. * min(min(texture2D(tMask, (at + 1. ${IN}).r, texture2D(tMask, (at - 1. ${IN}).r), min(texture2D(tMask, (at + vec2(1., -1.) ${IN}).r, texture2D(tMask, (at + vec2(-1., 1.) ${IN}).r));`);
+    })), v = new THREE.Vector3(), span = new THREE.Box3();
     for (const idx of blocks) {
       const part = new THREE.BufferGeometry();
       for (const n of ['position', 'color', 'normal']) part.setAttribute(n, g.attributes[n]);
@@ -171,7 +222,21 @@ export class City {
       part.boundingSphere = span.getBoundingSphere(new THREE.Sphere());
       const m = new THREE.Mesh(part, mat);
       m.receiveShadow = true;
+      m.userData.south = south;
       this.scene.add(m);
+      await breathe();
+    }
+  }
+
+  /** Leaves only the points that somebody uses. */
+  async trim(g, blocks) {
+    const to = new Int32Array(g.attributes.position.count).fill(-1), used = [];
+    for (const idx of blocks) for (let k = 0; k < idx.length; k++) idx[k] = to[idx[k]] < 0 ? (to[idx[k]] = used.push(idx[k]) - 1) : to[idx[k]];
+    await breathe();
+    for (const n of ['position', 'color', 'normal']) {
+      const was = g.attributes[n].array, now = new Float32Array(used.length * 3);
+      used.forEach((v, k) => { for (let q = 0; q < 3; q++) now[k * 3 + q] = was[v * 3 + q]; });
+      g.setAttribute(n, attr(now, 3));
       await breathe();
     }
   }
@@ -180,7 +245,7 @@ export class City {
     const n = 121, step = 500, half = ((n - 1) / 2) * step;
     const pos = new Float32Array(n * n * 3), col = new Float32Array(n * n * 3);
     const c = new THREE.Color();
-    const x1 = X0 + NCX * CHUNK, z1 = Z0 + NCZ * CHUNK;
+    const x1 = X0 + (CENTRE.nx - 1) * CELL, z1 = Z0 + (CENTRE.nz - 1) * CELL;
     for (let j = 0, k = 0; j < n; j++)
       for (let i = 0; i < n; i++, k++) {
         const x = i * step - half, z = j * step - half;
@@ -201,6 +266,16 @@ export class City {
     g.setIndex(idx);
     g.computeVertexNormals();
     this.scene.add(new THREE.Mesh(g, this.m.lit('terrain', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }))));
+    /** Where the south has its own hills these go down, and come up again when it is gone. */
+    this.sink = (down) => {
+      const at = g.attributes.position, { x0, z0, nx, nz } = SOUTH;
+      this.rough ??= at.array.slice();
+      for (let k = 0; k < n * n; k++) {
+        const x = at.getX(k), z = at.getZ(k), in_ = x > x0 && x < x0 + (nx - 1) * CELL && z > z0 && z < z0 + (nz - 1) * CELL;
+        if (in_ && !central(x, z)) at.setY(k, down ? Math.min(this.H(x, z), 0) - 45 : this.rough[k * 3 + 1]);
+      }
+      at.needsUpdate = true;
+    };
   }
 
   /** What comes back puts them there. Until then one lies under the ground, so that their shader is ready with the others. */
@@ -218,7 +293,7 @@ export class City {
           vec3 objectNormal = vec3(normal.x * ca - normal.z * sa, normal.y, normal.x * sa + normal.z * ca);`)
         .replace('#include <begin_vertex>', `
           vec2 ctr = iA.xy * .2; vec2 sz = iA.zw * .1;
-          vec2 ch = (ctr - vec2(${X0}., ${Z0}.)) / vec2(${NCX * CHUNK}., ${NCZ * CHUNK}.);
+          vec2 ch = (ctr ${IN};
           float gone = texture2D(tMask, ch).r > .5 ? 0. : 1.;
           vec2 q = position.xz * sz;
           vec3 transformed = vec3(ctr.x + q.x * ca - q.y * sa, iB.z * .1 - .5 + position.y * iB.y * .1, ctr.y + q.x * sa + q.y * ca) * vec3(1., 1., 1.);
@@ -252,9 +327,8 @@ export class City {
     one.geometry.instanceCount = 1;
     one.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, -900, 0), 1);
     this.scene.add(one);
-    return async (data, groups) => {
-      for (const k of FAR) data[k * 8 + 6] = -9000; // famous buildings stand there now
-      for (let i = 0, k = 0; i < LOW.length; i += 2) data[(k += LOW[i]) * 8 + 5] = LOW[i + 1] * 10;
+    /** at: where the places are counted from, and how many steps to the metre; for the centre as the shader has it. */
+    return async (data, groups, { at: [ax, az, step] = [0, 0, 5] } = {}) => {
       const all = [];
       for (const [start, count] of groups) {
         await breathe();
@@ -265,18 +339,20 @@ export class City {
         for (let k = 0; k < count; k++) {
           const o = order[k] * 8;
           for (let i = 0; i < 4; i++) (A[k * 4 + i] = data[o + i]), (B[k * 4 + i] = data[o + 4 + i]);
-          const x = data[o] / 5, z = data[o + 1] / 5;
+          const x = ax + data[o] / step, z = az + data[o + 1] / step;
+          (A[k * 4] = x * 5), (A[k * 4 + 1] = z * 5);
           (x0 = Math.min(x0, x)), (x1 = Math.max(x1, x)), (z0 = Math.min(z0, z)), (z1 = Math.max(z1, z));
         }
         const g = shape(A, B);
         g.instanceCount = count;
         const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
         g.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, this.H(cx, cz), cz), Math.hypot(x1 - x0, z1 - z0) / 2 + 120);
-        this.scene.add(new THREE.Mesh(g, mat));
+        const m = new THREE.Mesh(g, mat);
+        m.userData.south = step !== 5;
+        this.scene.add(m);
         all.push({ g, count, x: cx, z: cz, r: Math.hypot(x1 - x0, z1 - z0) / 2 });
       }
-      this.skyline = all;
-      this.sx = undefined; // how much of it is seen from here
+      return all;
     };
   }
 
@@ -297,7 +373,7 @@ export class City {
     if (!w || w.asked.size >= w.most) return false;
     w.asked.set(type + i + '_' + j, { i, j, type, c });
     c[type] = 'loading';
-    w.say({ type, i, j });
+    w.say({ type, i, j, from: this.exists.get(i + '_' + j) });
     return true;
   }
 
@@ -430,7 +506,7 @@ export class City {
       }
       c.solid = r.solid;
       c.base = 'on';
-      this.mask[j * NCX + i] = 255;
+      this.mask[spot(i, j)] = 255;
       this.maskTex.needsUpdate = true;
       return;
     }
@@ -538,7 +614,7 @@ export class City {
     this.scene.remove(c.group);
     for (const drop of c.lod) drop();
     for (const o of c.own) o.dispose();
-    this.mask[c.j * NCX + c.i] = 0;
+    this.mask[spot(c.i, c.j)] = 0;
     this.maskTex.needsUpdate = true;
     this.chunks.delete(k);
   }
