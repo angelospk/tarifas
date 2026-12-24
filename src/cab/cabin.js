@@ -282,6 +282,18 @@ export class Cabin {
       add(new THREE.CylinderGeometry(0.0082, 0.0095, 0.006, 32).rotateX(Math.PI / 2), M.gloss, 0, 0, 0.0005, n);
       return n;
     });
+    // the arrows of the indicators, drawn on their own: the dials are not sent again twice a second
+    const arrow = new THREE.Shape([[-0.0085, 0], [0, 0.007], [0, 0.003], [0.0075, 0.003], [0.0075, -0.003], [0, -0.003], [0, -0.007]].map((p) => new THREE.Vector2(...p)));
+    const flashes = new THREE.Group(), green = stuff({ color: 0x04140a, roughness: 0.5, emissive: 0x18e858, emissiveIntensity: 1 });
+    cl.add(flashes);
+    this.hideRear.push(flashes);
+    this.arrows = [-1, 1].map((s) => {
+      const m = add(new THREE.ShapeGeometry(arrow), green, s * 0.03, 0.0455, 0.0008, flashes);
+      if (s > 0) m.rotation.z = Math.PI;
+      m.castShadow = m.visible = false;
+      m.userData.loose = true;
+      return m;
+    });
     const lens = add(panel(0.36, 0.158, 0.045), stuff({ color: 0x000000, transparent: true, opacity: 0.06, roughness: 0.04, specularIntensity: 1 }), 0, -0.004, 0.019, cl);
     lens.castShadow = lens.receiveShadow = false;
     lens.rotation.x = 0.16;
@@ -1048,6 +1060,7 @@ export class Cabin {
     this.dialMat.emissiveIntensity = this.infoMat.emissiveIntensity = 0.55 - 0.1 * n;
     this.needleMat.emissiveIntensity = 0.45 + 0.5 * n;
     this.stackMat.emissiveIntensity = 0.03 + 0.4 * n;
+    this.arrows.forEach((m, i) => (m.visible = s.flash === (i ? 1 : -1)));
     this.dashGlow.intensity = 0.05 * n;
     this.street.intensity = n * (0.9 + 1.4 * Math.pow(0.5 + 0.5 * Math.sin(s.travel * 0.23), 6)); // street lamps sweeping past
     this.glass.sunCol.value.copy(sky.uniforms.sunCol.value).multiplyScalar(sky.uniforms.glow.value * L0.intensity * this.lightLevel);

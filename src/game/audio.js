@@ -1,6 +1,7 @@
 // Engine, rain, wipers and horn are synthesised. The radio plays Athens stations live.
 import { file } from '../files.js';
 import { key, levelled } from './cast.js';
+import { Relay } from './flash.js';
 import { Rain } from './rain.js';
 const ERT = 'https://radiostreaming.ert.gr/ert-';
 export const STATIONS = [
@@ -111,6 +112,7 @@ export class Sound {
     this.road = this.loop('bandpass', 420, 0.6);
     this.wind = this.loop('lowpass', 500, 0.3);
     this.rain = new Rain(A, this.out);
+    this.relay = new Relay(A, this.out);
     this.spray = this.loop('bandpass', 700, 0.4);
     this.skid = this.loop('bandpass', 1050, 5);
     this.town = this.loop('lowpass', 190, 0.4);

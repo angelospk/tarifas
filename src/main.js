@@ -36,6 +36,7 @@ import { Clock } from './game/clock.js';
 import { Licence } from './game/licence.js';
 import { OnAir } from './game/onair.js';
 import { First } from './game/first.js';
+import { Flash } from './game/flash.js';
 import { Follow } from './game/follow.js';
 import { Last, recall, revive } from './game/last.js';
 import { Tips } from './game/tips.js';
@@ -380,6 +381,7 @@ hud.onShop = browse;
 const touch = TOUCH && new Touch(root, { horn: (on) => (tips.used('horn'), sound.horn(on)), map: () => (tips.used('map'), map.toggle()), radio: () => (tips.used('radio'), radioButton()), smoke: light, wheel: (end) => record.use(end ? 'wheel end' : 'wheel') });
 const first = (game.first = new First(game));
 const tips = (game.tips = new Tips(game, touch));
+const flash = (game.flash = new Flash(sound));
 const last = new Last(game);
 hud.onVisit = () => onair.opened();
 hud.note.onclick = () => (tips.used('address'), fares.repeat());
@@ -409,6 +411,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Escape') map.toggle(false), hud.help(false);
   if (e.code === 'KeyN') nextStation();
   if (e.code === 'KeyF') light();
+  if (e.code === 'KeyZ' || e.code === 'KeyX') flash.press(e.code === 'KeyZ' ? -1 : 1);
   if (e.code === 'KeyP') void send();
   if (e.code === 'KeyO') hud.visit();
 });
@@ -497,7 +500,7 @@ const licence = (game.licence = new Licence(game, door, {
   },
   on: () => (record.car ? (playing = true) : begin(picked)),
   buy: (what, from, sheets) => buy(hud, what, from, sheets, { on: 'Στην πόλη', renew: true }),
-  off: () => ((playing = false), last.keep(), map.toggle(false), sound.horn(false), fares.talk.release()),
+  off: () => ((playing = false), last.keep(), map.toggle(false), sound.horn(false), flash.set(0), fares.talk.release()),
 }));
 function enter(again) {
   sound.start();
@@ -519,6 +522,7 @@ function begin(again) {
   if (!again && was) known.forget();
   record.start({ touch: !!TOUCH, quality: LEVEL, hour: clock.hour, weather: weather.rain > 0.1 ? 'rain' : 'dry', loadMs: hud.readyAt || 0 }, car);
   playing = true;
+  if (!touch) void sound.relay?.load(); // the indicators have keys only
   if (again && was.spot) goOn();
   fares.whereabouts();
 }
@@ -619,6 +623,7 @@ function tick(dt, now) {
   if (playing) last.update(dt), known.update(dt), record.tick(dt, Math.abs(car.v) * dt);
   if (shop.paying) record.input = performance.now();
   people.update(dt, car, weather.rain);
+  flash.update(dt, now, car);
   licence.update();
   map.update(others.all);
   if (fares.ride) {
@@ -663,7 +668,7 @@ function tick(dt, now) {
   const lights = U.night.value > 0.2 || weather.rain > 0.1;
   cabin.update(dt, {
     wheelAngle: car.steer * 5.2 * (1 + Math.abs(car.v) * 0.05), accel: car.accel, lateral: car.lateral, rain: weather.rain, quat: car.quat,
-    sunlit, travel: car.travel, speed: Math.abs(car.v), onWipe: () => playing && sound.wipe(),
+    sunlit, flash: flash.lit ? flash.side : 0, travel: car.travel, speed: Math.abs(car.v), onWipe: () => playing && sound.wipe(),
   }, sky);
   better.update(dt, hud.mn?.shown === 'fine');
   smoke.update(dt, playing); // smoking: after the cabin, before the sounds
