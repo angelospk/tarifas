@@ -170,11 +170,28 @@ export function soak({ ring, islands }, { x0, z0, nx, nz }) {
   return wet;
 }
 const QUAY = 1.4; // metres above the sea: no land is lower, but for the edge of a beach
+// The source has seen the roofs, and round a small harbour it takes the land for ten metres higher than it is. So many metres from the water it is no higher than this:
+const RISE = (d) => 1.8 + d * 0.05 + (d / 45) ** 2, INLAND = 500;
+/** How far the points of a grid are from the coast, in metres, up to INLAND. */
+function fromCoast({ ring, islands }, { x0, z0, nx, nz }) {
+  const out = new Float32Array(nx * nz).fill(INLAND), C = G.CELL;
+  for (const r of [ring.slice(0, -3), ...islands.map((r) => [...r, r[0]])])
+    for (let n = 1; n < r.length; n++) {
+      const [ax, az] = r[n - 1], [bx, bz] = r[n], dx = bx - ax, dz = bz - az, ll = dx * dx + dz * dz || 1;
+      for (let j = Math.max(0, Math.ceil((Math.min(az, bz) - INLAND - z0) / C)); j < nz && z0 + j * C < Math.max(az, bz) + INLAND; j++)
+        for (let i = Math.max(0, Math.ceil((Math.min(ax, bx) - INLAND - x0) / C)); i < nx && x0 + i * C < Math.max(ax, bx) + INLAND; i++) {
+          const x = x0 + i * C - ax, z = z0 + j * C - az, t = Math.min(1, Math.max(0, (x * dx + z * dz) / ll)), k = j * nx + i;
+          out[k] = Math.min(out[k], Math.hypot(x - t * dx, z - t * dz));
+        }
+    }
+  return out;
+}
 
 /** The ground by the sea, and where the two sheets meet: the centre's heights are what they are, and the south's run into them. Changes `h`. */
 export function shore(h, { grid, wet, coast, centre }) {
   const { x0, z0, nx, nz } = grid, C = G.CENTRE, o = [(C.x0 - x0) / G.CELL, (C.z0 - z0) / G.CELL], on = (i, j) => i >= o[0] && j >= o[1] && i < o[0] + C.nx && j < o[1] + C.nz;
-  for (let k = 0; k < h.length; k++) if (h[k] || !wet[k]) h[k] = Math.max(h[k], QUAY);
+  const d = fromCoast(coast, grid);
+  for (let k = 0; k < h.length; k++) if (h[k] || !wet[k]) h[k] = Math.max(Math.min(h[k], RISE(wet[k] ? 0 : d[k])), QUAY);
   const old = (i, j) => centre[(j - o[1]) * C.nx + i - o[0]] / 10, was = h.slice(), REACH = 14; // cells
   for (let j = 0; j < nz; j++)
     for (let i = 0; i < nx; i++) {

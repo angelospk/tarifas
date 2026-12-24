@@ -736,7 +736,10 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
               t.rgb *= (.8 + .3 * h21(vec2(floor(along), 3.))) * (1. - .55 * (1. - smoothstep(.004, .004 + w, .5 - j)));
               float soot = texture2D(tNoise, vec2(along * .19, vWP.y * .8 + dot(p, vec2(.03)))).g, scuff = texture2D(tNoise, vec2(along * .043, vWP.y * 2.1)).r;
               t.rgb *= top ? .86 + .14 * b.g - .16 * smoothstep(.5, .72, soot) : .74 - .26 * smoothstep(.42, .7, soot) - .22 * smoothstep(.56, .7, scuff); // splashed, and rubbed by tyres
-            } else if (vLayer != 5 && vLayer != 6) { t = loose(vLayer, p, gx, gy, mm); m = vec4(mm.xy * .5 + .5, mm.zw); }
+            } else if (vLayer != 5 && vLayer != 6) {
+              t = loose(vLayer, p, gx, gy, mm); m = vec4(mm.xy * .5 + .5, mm.zw);
+              if (vLayer == 4 && vTurn > 1.) t.rgb = vec3(.50, .42, .30) * (.82 + .5 * dot(t.rgb, vec3(1.))), m = vec4(mix(vec2(.5), m.xy, .5), .95, m.a); // a beach
+            }
           }
         #endif
         float wear = .72 + .34 * a.r + .22 * b.g;
@@ -755,6 +758,13 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
         #endif
         diffuseColor.rgb = t.rgb * wear;
         vec2 nn = m.xy * 2. - 1.;
+        if (vLayer == 6 && vWP.y < .05) { // the sea: three sorts of waves, and far away only the longest
+          vec2 p = vWP.xz; float d = length(vWP - cameraPosition), far = smoothstep(15., 600., d);
+          nn = (texture(tSurfMat, vec3(p * .07 + uTime * vec2(.016, .009), 6.)).xy * 2. - 1.) * (1. - far) + (texture(tSurfMat, vec3(p.yx * .021 - uTime * vec2(.005, .008), 6.)).xy + texture(tSurfMat, vec3(p * .0047 + uTime * .0016, 6.)).xy) * 2. - 2.;
+          nn *= mix(.55, .25, far);
+          diffuseColor.rgb = mix(vec3(.012, .062, .085), vec3(.022, .105, .12), a.r);
+          fRough = mix(.09, .3, far);
+        }
         #ifndef PHOTO
         if (vLayer == 0) {
           // trenches dug and refilled, each a slightly different black

@@ -95,6 +95,7 @@ export class City {
     const had = this.scene.children.length;
     await this.addTerrain(new Uint8Array(cover), south.grid, SOUTH);
     await this.fill(new Int16Array(far), groups, SOUTH);
+    this.addSea();
     south.meshes.push(...this.scene.children.slice(had).filter((o) => o.userData.south));
     this.sink(true);
   }
@@ -175,7 +176,7 @@ export class City {
     const c = new THREE.Color();
     for (let j = 0, k = 0; j < nz; j++, await breathe())
       for (let i = 0; i < nx; i++, k++) {
-        pos.set([x0 + i * CELL, grid[k] - 0.55, z0 + j * CELL], k * 3);
+        pos.set([x0 + i * CELL, cover[k] === OPEN_SEA ? Math.min(grid[k], -3) : grid[k] - 0.55, z0 + j * CELL], k * 3);
         c.set(pal[cover[k]] ?? pal[0]).toArray(col, k * 3);
       }
     // in blocks, so that only what lies ahead is drawn
@@ -226,6 +227,23 @@ export class City {
       this.scene.add(m);
       await breathe();
     }
+  }
+
+  /** One sheet of water from here to the horizon, under all of the land. The ground's shader knows it by its height, so it costs no other. */
+  addSea() {
+    const at = [0, 20, 60, 160, 400, 1000, 3000, 9000, 40000], line = [...at.slice(1).reverse().map((v) => -v), ...at], n = line.length, g = new THREE.BufferGeometry(), idx = [];
+    for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i; idx.push(a, a + n, a + 1, a + 1, a + n, a + n + 1); }
+    g.setAttribute('position', attr(Float32Array.from({ length: n * n * 3 }, (_, k) => [line[Math.floor(k / 3) % n], 0, line[Math.floor(k / 3 / n)]][k % 3]), 3));
+    g.setAttribute('normal', attr(Int8Array.from({ length: n * n * 4 }, (_, k) => (k % 4 === 1 ? 127 : 0)), 4, true));
+    g.setAttribute('layer', attr(new Uint8Array(n * n).fill(6), 1));
+    if (NEW) g.setAttribute('turn', attr(new Uint8Array(n * n), 1, true));
+    g.setIndex(idx);
+    const m = new THREE.Mesh(g, this.m.ground);
+    m.frustumCulled = false;
+    m.renderOrder = 1; // after the land that hides most of it
+    m.receiveShadow = true;
+    m.userData.south = true;
+    this.scene.add((this.south.sea = m));
   }
 
   /** Leaves only the points that somebody uses. */
@@ -415,6 +433,7 @@ export class City {
     this.lampHead.color.setRGB(0.55, 0.55, 0.52).lerp(this.hot ??= new THREE.Color().setRGB(11, 7.4, 4), U.night.value);
     this.dressing?.bulbs.color.setRGB(0.8, 0.79, 0.74).lerp(this.warm ??= new THREE.Color().setRGB(4.6, 3.5, 2.2), U.night.value);
     for (const l of this.lods) l.update(x, z);
+    this.south?.sea?.position.set(Math.round(x), 0, Math.round(z));
     if (U.night.value > 0.01) lamplight.update(x, z, [...this.around(x, z, 150), { d: this.dressing }], this.version, this.H.bind(this));
     this.pending = want.length + this.ready.length + this.workers.reduce((s, w) => s + w.asked.size, 0);
     for (let b = 0; b < budget && this.ready.length; b++) this.mount(this.ready.shift());

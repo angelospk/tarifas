@@ -45,7 +45,8 @@ function groundNormal(x, z) {
 }
 
 // ------------------------------------------------------------------ base
-const LAYERS = ['asphalt', 'walk', 'ped', 'grass', 'forest', 'pitch', 'water', 'rock', 'ground'];
+const LAYERS = ['asphalt', 'walk', 'ped', 'grass', 'forest', 'pitch', 'water', 'rock', 'ground', 'sand'], SAND = 9; // sand is drawn as the ground under trees is, and has a mark
+const BED = -1.6; // metres: a wall in the sea goes down to here
 
 /** Paving runs square to the street: the main direction of each separate pavement, as a turn of 0..90 degrees. */
 function turns(P, I) {
@@ -81,9 +82,9 @@ function surfaces(c, ox, oz) {
   let nv = 0, ni = 0;
   for (const l of LAYERS) if (c.s[l + 'P']) (nv += c.s[l + 'P'].length / 2), (ni += c.s[l + 'I'].length);
   const K = c.s.kerb || NONE;
-  const nk = K.length / 4, per = NEW ? 2 : 1;
-  nv += nk * 4 * per;
-  ni += nk * 6 * per;
+  const nk = K.length / 4, per = NEW ? 2 : 1, W = c.s.quay || NONE;
+  nv += nk * 4 * per + W.length;
+  ni += nk * 6 * per + W.length * 1.5;
   const pos = new Float32Array(nv * 3), nrm = new Int8Array(nv * 4), lay = new Uint8Array(nv), turn = new Uint8Array(nv), idx = new Uint32Array(ni);
   let v = 0, q = 0;
   LAYERS.forEach((l, li) => {
@@ -92,6 +93,7 @@ function surfaces(c, ox, oz) {
     const lift = li === 0 ? 0 : li === 6 ? -0.1 : KERB;
     const base = v;
     if (NEW && (li === 1 || li === 2 || li === 8)) turn.set(turns(P, I), v);
+    if (li === SAND) turn.fill(255, v, v + P.length / 2), (li = NEW ? 4 : 8);
     for (let k = 0; k < P.length; k += 2, v++) {
       const x = P[k] * Q, z = P[k + 1] * Q;
       pos[v * 3] = x;
@@ -137,6 +139,17 @@ function surfaces(c, ox, oz) {
       lay[v++] = 9;
     }
     idx.set([top, top + 1, top + 2, top, top + 2, top + 3], q);
+    q += 6;
+  }
+  // where the land ends a wall goes down into the sea
+  for (let k = 0; k < W.length; k += 4) {
+    const ax = W[k] * Q, az = W[k + 1] * Q, bx = W[k + 2] * Q, bz = W[k + 3] * Q, dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1, base = v;
+    for (const [x, y, z] of [[ax, BED, az], [bx, BED, bz], [bx, H(ox + bx, oz + bz) + KERB, bz], [ax, H(ox + ax, oz + az) + KERB, az]]) {
+      pos.set([x, y, z], v * 3);
+      (nrm[v * 4] = (-dz / l) * 127), (nrm[v * 4 + 2] = (dx / l) * 127);
+      lay[v++] = 9;
+    }
+    idx.set([base, base + 1, base + 2, base, base + 2, base + 3], q);
     q += 6;
   }
   return { pos, nrm, lay, turn, idx };
@@ -486,6 +499,8 @@ function buildings(c, ox, oz) {
 /** The walls of cemeteries, plastered, under a marble coping. Their gates are drawn with the other ironwork in detail(). */
 function fences(c, ox, oz, tri, idx, p, col) {
   for (const [ax, az, bx, bz] of walls((ox - X0) / CHUNK, (oz - Z0) / CHUNK)) col.push(ax, az, bx, bz, Math.max(H(ax, az), H(bx, bz)) + 2);
+  const W = c.s.quay || NONE; // nobody drives into the sea
+  for (let k = 0; k < W.length; k += 4) { const [ax, az, bx, bz] = [W[k], W[k + 1], W[k + 2], W[k + 3]].map((v) => v * Q); col.push(ox + ax, oz + az, ox + bx, oz + bz, Math.max(H(ox + ax, oz + az), H(ox + bx, oz + bz)) + 0.6); }
   const F = c.s.fences || NONE, none = { flag: 0, n: 1, b0: 0, b1: 0, door: 0 };
   for (let k = 0; k < F.length; k += 6) {
     const [ax, az, bx, bz] = [F[k], F[k + 1], F[k + 2], F[k + 3]].map((v) => v * Q), h = F[k + 4] / 10, l = Math.hypot(bx - ax, bz - az) || 1, dx = (bx - ax) / l, dz = (bz - az) / l, ya = H(ox + ax, oz + az) + KERB, yb = H(ox + bx, oz + bz) + KERB;
