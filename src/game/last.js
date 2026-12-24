@@ -1,6 +1,7 @@
 // Where the last shift stopped, kept in the browser: the cab, the radio and whoever was in the back. The hour and the weather are the city's.
 import * as THREE from 'three';
 import { RANKS } from './fares.js';
+import { sent } from './sent.js';
 
 const STORE = 'tarifas-last';
 const EVERY = 5, SHORT = 30; // seconds: how often it is written down, and what is too short to go back to
@@ -16,9 +17,9 @@ function read(key) {
   }
 }
 
-/** The shift to go back to, or null. money, done, good and stars are the earnings, spot is where the cab was. */
+/** The shift to go back to, or null. money, done, good and stars are the earnings, spot is where the cab was, or where an admin wants it. */
 export function recall() {
-  const earned = read('tarifas'), spot = read(STORE), there = [spot?.x, spot?.z, spot?.h].every(Number.isFinite);
+  const earned = read('tarifas'), spot = sent() || read(STORE), there = [spot?.x, spot?.z, spot?.h].every(Number.isFinite);
   if (!earned?.done && !there) return null;
   const { money = 0, done = 0, good = done, stars = [] } = earned || {};
   return { money, stars, rank: RANKS.filter((r) => good >= r.from).at(-1).el, spot: there ? spot : null };
