@@ -1,6 +1,7 @@
 // What has changed in the streets since the map in public/map was drawn, and where a cab really stops for places that have no door on an avenue.
 // Nav lays it over the map when it has read it, so the pages, the city server and the tools all know the same. Nobody has to load the map again,
 // every street keeps its number, and a map drawn anew needs no other rule: streets are found by name and place.
+import { raised } from './decks.js';
 
 /** Drives behind gates that are not opened for a cab: nobody is led through them or set down there. A place on each. */
 const GUARDED = [[496, 222], [513, 309]];
@@ -74,9 +75,10 @@ export function amend(nav, p) {
   for (const [x, z] of GUARDED) { const hit = nav.nearest(x, z, 12, (e) => e.cls === 6); if (hit) hit.e.main = 0; }
   if (!p?.famous) return p;
   const famous = p.famous.filter((f) => !unrecorded(f[1])), dm = (v) => Math.round(v * 10);
-  for (const [to, en, street, x, z, px, pz, off, walk] of [...DOORS, ...PLACES]) {
+  for (const [to, en, street, x, z, px, pz, ...more] of [...DOORS, ...PLACES]) {
     const hit = nav.nearest(x, z, 25, (e) => e.main && is(e, street));
-    if (hit) famous.push([to, en, dm(hit.x), dm(hit.z), hit.e.i, dm(px), dm(pz), off, walk]);
+    if (hit) famous.push([to, en, dm(hit.x), dm(hit.z), hit.e.i, dm(px), dm(pz), ...more]);
   }
-  return { ...p, famous };
+  // nobody gets out in a tunnel or on a bridge
+  return { ...p, famous, addresses: p.addresses?.filter((a) => !raised(nav.edges[a[4]], a[2] / 10, a[3] / 10)) };
 }

@@ -16,7 +16,7 @@ if (globalThis.window?.addEventListener) for (const n of ['pointerdown', 'keydow
 
 /** To be awaited in long work, as often as one likes: it only stops when there has been enough of it. */
 export async function breathe() {
-  if (performance.now() - since < SLICE) return;
+  if (performance.now() - since < SLICE || !globalThis.window) return; // the tests have no page, and nobody waits
   if (!port) { // and no timer: those crawl in a background tab
     const c = new MessageChannel();
     c.port1.onmessage = () => waiting.shift()();
@@ -35,6 +35,17 @@ export async function inSteps(work) {
     const { done, value } = work.next();
     if (done) return value;
     await breathe();
+  }
+}
+/** ... or while somebody drives: only so many ms of it in each picture ... */
+export async function gently(work, ms = () => 2) {
+  for (;;) {
+    const from = performance.now();
+    do {
+      const { done, value } = work.next();
+      if (done) return value;
+    } while (performance.now() - from < ms());
+    await new Promise((go) => { const t = setTimeout(go, 100); requestAnimationFrame(() => (clearTimeout(t), go())); }); // in the background there are no pictures
   }
 }
 /** ... or in one go, where nobody waits. */

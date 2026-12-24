@@ -1,18 +1,14 @@
 // Builds the landmarks that OpenStreetMap describes part by part: prisms with colours and shaped roofs.
 import * as THREE from 'three';
 import earcut from 'earcut';
-import { load } from '../files.js';
+import { early, load } from '../files.js';
 import { fit, spent } from './photo.js';
 import { mirrored } from './round.js';
 import { STONE } from './grain.js';
 import { LEAN, SMALL } from '../level.js';
-import { ladder } from './lean.js';
-import { breathe } from '../breathe.js';
+import { ladder, once } from './lean.js';
+import { gently, inSteps } from '../breathe.js';
 import { casts, CLOSE, MIDDLE } from './rings.js';
-import { fromSteps } from '../../tools/geo.mjs';
-import more from './more.json'; // those that came after the map: tools/more.mjs
-
-for (const l of more) for (const p of l.parts) p[8].forEach(fromSteps);
 
 const linear = new Float32Array(256).map((_, i) => Math.round(255 * Math.min(1, new THREE.Color().setRGB(i / 255, 0, 0, THREE.SRGBColorSpace).r)));
 
@@ -249,9 +245,7 @@ function lettering(signs, mats) {
   return m;
 }
 
-export async function addLandmarks(scene, mats) {
-  const all = [...(await load('map/landmarks.json', 'json')).filter((l) => !more.some((m) => m.name === l.name && Math.hypot(m.x - l.x, m.z - l.z) < 60)), ...more];
-  const mat = mats.lit('landmark', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82 }), (s) => {
+const stone = (mats) => mats.lit('landmark', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82 }), (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 wall; varying vec3 vW; varying vec3 vM; varying vec3 vNo;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvM = position; vW = wall; vNo = normal;');
     s.fragmentShader = s.fragmentShader
@@ -363,32 +357,79 @@ export async function addLandmarks(scene, mats) {
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += (diffuseColor.rgb * vec3(1., .74, .42) * vColor.a * (vW.z > 3.5 ? .62 : max(0., .75 - .018 * vM.y)) + fPane * fLit * (vW.z > 3.5 ? vec3(.34, .215, .095) : vec3(.5, .34, .16))) * uNight;');
     s.grainLess = '1. - fPane';
   }, { relief: [STONE, 1.1, 0.3, 0.3] });
-  const list = [], signs = [];
-  for (const L of all) {
-    await breathe(); // not between its parts: they all go through one bench
+
+const EVER = 9999, AHEAD = 300, AFTER = 900, THERE = 500; // metres: seen from all over the city; further than one sees them, at which they come, and go; from a place to which somebody moves, at which they have arrived
+/** The famous buildings of the whole map, of which only those are built that are in sight. pieces/landmarks.json has all but their shapes: [name, x, y, z, windows, from how far they
+    are seen, walls that stop a cab, signs, the mark in the name of its file]. A palace goes with the houses round it (0); a tower, or what stands on a hill, is seen from everywhere; of the newer ones we know from how far. */
+export class Landmarks {
+  constructor(all) {
+    this.all = all.map(([name, x, y, z, win, seen, solid, signs, mark], k) => ({ file: `pieces/landmarks/${k}.${mark}.json`, name, x, y, z, win, seen, solid, signs, mesh: null, coming: null }));
+    this.last = Promise.resolve();
+    this.calm = false; // somebody drives
+    this.due = null; // the place to which the cab will move, and what has to stand there by then
+    this.onMissed = () => {}; // (why)
+  }
+  /** full: metres up to which one sees all houses. */
+  near(x, z, full, more = 0) {
+    return this.all.filter((L) => Math.hypot(L.x - x, L.z - z) < (L.seen === EVER ? EVER : Math.min(full, L.seen || full)) + more);
+  }
+  /** The names on them are there from the start: a few letters each, and one picture for all. */
+  enter(scene, mats) {
+    Object.assign(this, { scene, stone: stone(mats) });
+    const signs = this.all.flatMap((L) => (L.signs || []).map((s) => [L, s]));
+    if (signs.length) scene.add(lettering(signs, mats));
+  }
+  /** Asks for the shapes of those in sight from a place, before anybody needs them. */
+  ask({ x, z }, full) {
+    early(this.near(x, z, full).map((L) => L.file), true);
+  }
+  /** Before somebody moves to a place. The promise is kept when all in sight from there stand. One that does not come keeps nobody from driving: `look` asks for it again. */
+  stand({ x, z }, full) {
+    const all = this.near(x, z, full);
+    this.due = { x, z, all: new Set(all) };
+    return Promise.allSettled(all.map((L) => this.bring(L)));
+  }
+  /** Which of them one sees from there, which should come, and which can go. */
+  look(x, z, full) {
+    this.at = [x, z, full];
+    if (this.due && Math.hypot(this.due.x - x, this.due.z - z) < THERE) this.due = null;
+    const seen = new Set(this.near(x, z, full)), stay = new Set(this.near(x, z, full, AFTER));
+    if (this.calm) for (const L of this.near(x, z, full, AHEAD)) this.bring(L).catch(() => {});
+    for (const L of this.all) if (L.mesh) (L.mesh.visible = seen.has(L)), stay.has(L) || this.due?.all.has(L) || this.drop(L);
+  }
+  bring(L) {
+    return (L.coming ??= load(L.file, 'json').then((parts) => (this.last = this.last.catch(() => {}).then(() => (this.calm ? gently : inSteps)(this.build(L, parts))))).catch((e) => {
+      if (e.status !== 404) L.coming = null; // whoever drives on asks for it again
+      this.onMissed(e.message);
+      throw e;
+    }));
+  }
+  /** One after the other, never two at a time: they all go through one bench. */
+  *build(L, parts) {
     const S = new Solid();
-    for (const p of L.parts) part(S, p, L.win);
+    for (const p of parts) part(S, p, L.win), yield;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(P.slice(0, S.size * 3), 3));
     g.setAttribute('normal', new THREE.BufferAttribute(N.slice(0, S.size * 4), 4, true));
     g.setAttribute('color', new THREE.BufferAttribute(C.slice(0, S.size * 4), 4, true));
     g.setAttribute('wall', new THREE.BufferAttribute(W.slice(0, S.size * 3), 3));
     g.computeBoundingSphere();
-    const m = new THREE.Mesh(g, mat);
+    const m = (L.mesh = new THREE.Mesh(g, this.stone));
     m.position.set(L.x, L.y, L.z);
     m.name = L.name;
-    m.userData.solid = L.solid;
-    m.userData.seen = L.seen;
     m.receiveShadow = true;
-    if (SMALL && L.seen) casts(m, CLOSE | MIDDLE); // a phone does without the shadows of small ones far away
+    if (SMALL && L.seen && L.seen < EVER) casts(m, CLOSE | MIDDLE); // a phone does without the shadows of small ones far away
     else m.castShadow = true;
     m.matrixAutoUpdate = false;
     m.updateMatrix();
-    scene.add(mirrored(m));
-    list.push(m);
-    if (L.signs) for (const s of L.signs) signs.push([L, s]);
+    this.scene.add(mirrored(m));
+    if (this.at) this.look(...this.at);
+    if (LEAN) this.thin = Promise.resolve(this.thin).then(() => L.mesh === m && ladder(m)); // one after the other: a copy of them all would be large
+    else once(g);
   }
-  if (LEAN) void (async () => { for (const m of list) await ladder(m); })(); // one after the other: a copy of them all would be large
-  if (signs.length) scene.add(lettering(signs, mats));
-  return list;
+  drop(L) {
+    this.scene.remove(L.mesh);
+    L.mesh.geometry.dispose();
+    L.mesh = L.coming = null;
+  }
 }

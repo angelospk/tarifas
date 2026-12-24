@@ -3,18 +3,18 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { PHASE_PRODUCTION_BUILD } from 'next/constants';
 
-const FOLDERS = ['map', 'levels', 'photo', 'voices'], SMALLER = ['map', 'levels']; // these as tools/pack.mjs has compressed them, where it has been
+const FOLDERS = ['map', 'levels', 'pieces', 'photo', 'voices'], PACKED = ['map', 'levels', 'pieces']; // these as tools/pack.mjs has compressed them, where it has been
 /** Changes whenever anything in one of the big folders of public/ does. */
 function version(folder: string) {
   const hash = createHash('sha1'), dir = `${import.meta.dirname}/public/${folder}`;
-  if (!existsSync(dir)) throw new Error(`public/${folder} is missing: the game cannot run without it`);
+  if (!existsSync(dir)) throw new Error(`public/${folder} is missing: the game cannot run without it${folder === 'pieces' ? '. node tools/pieces.mjs makes it' : ''}`);
   for (const f of readdirSync(dir, { recursive: true, encoding: 'utf8' }).sort()) if (statSync(`${dir}/${f}`).isFile()) hash.update(f).update(readFileSync(`${dir}/${f}`));
   return hash.digest('hex').slice(0, 10);
 }
 
 /** What a browser has to ask for to get the map like that: the version of today, and in Brotli. Nothing at home. */
 function packed(versions: Record<string, string>) {
-  return SMALLER.filter((f) => existsSync(`${import.meta.dirname}/public/packed/${f}`)).map((f) => ({ source: `/${f}/:file*`, has: [{ type: 'query' as const, key: 'v', value: versions[f] }, { type: 'header' as const, key: 'accept-encoding', value: '.*\\bbr\\b.*' }] }));
+  return PACKED.filter((f) => existsSync(`${import.meta.dirname}/public/packed/${f}`)).map((f) => ({ source: `/${f}/:file*`, has: [{ type: 'query' as const, key: 'v', value: versions[f] }, { type: 'header' as const, key: 'accept-encoding', value: '.*\\bbr\\b.*' }] }));
 }
 
 export default function config(phase: string): NextConfig {

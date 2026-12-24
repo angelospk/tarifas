@@ -405,8 +405,8 @@ const LONE = 5000; // the crossings that have no traffic lights of their own are
 /** The street network has been read: here are its tracks, if it has any, and what they change for the cars. */
 export function lay(data, nav) {
   nav.trams = all = data ? new Trams(data) : null;
-  if (!all) return;
-  const { nodes, edges } = nav, wait = (e, dir, s, cl) => nav.stops.push(((e.stop ??= {})[dir] = { e, dir, s, node: dir > 0 ? e.b : e.a, m: 0, zebra: false, way: [[e, dir]], cl, ph: 0 }));
+  if (!all) return [];
+  const { nodes, edges } = nav, gates = [...data.gates], wait = (e, dir, s, cl) => nav.stops.push(((e.stop ??= {})[dir] = { e, dir, s, node: dir > 0 ? e.b : e.a, m: 0, zebra: false, way: [[e, dir]], cl, ph: 0 }));
   // [street, line, from, to, and the same for the street]: every spot where the track runs over a street, all in dm
   data.over.forEach(([i, l, s0, s1, e0, e1], k) => {
     if (Math.abs(liftAt(edges[i], (e0 + e1) / 20)) > ROOM) return; // the street goes under the tracks, or over them
@@ -424,8 +424,9 @@ export function lay(data, nav) {
         }
       if (e.stop?.[dir]?.s < here && alone(e.stop[dir].cl)) own.add(e.stop[dir].cl);
     }
-    for (const cl of own) all.gate(cl, l, s0, s1);
+    for (const cl of own) all.gate(cl, l, s0, s1), gates.push([cl, l, s0, s1]);
   });
+  return gates;
 }
 export const trams = () => all;
 export const closed = (cl, t) => (all ? all.closed(cl, t) : 0);

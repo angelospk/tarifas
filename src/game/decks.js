@@ -27,20 +27,29 @@ export function onStreet({ pts, cum }, x, z) {
   }
   return [d, s];
 }
+/** Is a street not on the ground at x, z, but in a tunnel, on a bridge or on the way there? Nobody gets in or out there. Of one that is not here (pieces.js) nobody knows. */
+export const raised = (e, x, z) => !!e?.up && Math.abs(liftAt(e, onStreet(e, x, z)[1])) > 0.3;
 
 export class Decks {
   constructor(nav) {
-    this.nav = nav;
+    this.nav = nav; // which says what comes and what goes
     this.cells = new Map();
-    for (const e of nav.edges) {
-      if (!e.up) continue;
-      const far = e.hw + RIM + 3, seen = new Set();
-      for (let k = 1; k < e.pts.length; k++) {
-        const [ax, az] = e.pts[k - 1], [bx, bz] = e.pts[k];
-        for (let i = Math.floor((Math.min(ax, bx) - far) / CELL); i <= Math.floor((Math.max(ax, bx) + far) / CELL); i++)
-          for (let j = Math.floor((Math.min(az, bz) - far) / CELL); j <= Math.floor((Math.max(az, bz) + far) / CELL); j++) seen.add(i * 100003 + j);
-      }
-      for (const k of seen) this.cells.has(k) ? this.cells.get(k).push(e) : this.cells.set(k, [e]);
+  }
+  /** The squares that a street runs through. */
+  squares({ pts, hw }) {
+    const far = hw + RIM + 3, seen = new Set();
+    for (let k = 1; k < pts.length; k++) {
+      const [ax, az] = pts[k - 1], [bx, bz] = pts[k];
+      for (let i = Math.floor((Math.min(ax, bx) - far) / CELL); i <= Math.floor((Math.max(ax, bx) + far) / CELL); i++)
+        for (let j = Math.floor((Math.min(az, bz) - far) / CELL); j <= Math.floor((Math.max(az, bz) + far) / CELL); j++) seen.add(i * 100003 + j);
+    }
+    return seen;
+  }
+  add(e) { for (const k of this.squares(e)) this.cells.has(k) ? this.cells.get(k).push(e) : this.cells.set(k, [e]); }
+  remove(e) {
+    for (const k of this.squares(e)) {
+      const left = this.cells.get(k).filter((o) => o !== e);
+      left.length ? this.cells.set(k, left) : this.cells.delete(k);
     }
   }
   near(x, z) { return this.cells.get(Math.floor(x / CELL) * 100003 + Math.floor(z / CELL)); }

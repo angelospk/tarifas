@@ -75,6 +75,7 @@ export function decksOf(c, ox, oz, H) {
   if (!lifted.length) return null;
   edges.forEach(measure);
   const S = G.CHUNK, decks = new Decks({ edges }), square = [[{ X: 0, Y: 0 }, { X: S * SC, Y: 0 }, { X: S * SC, Y: S * SC }, { X: 0, Y: S * SC }]];
+  for (const e of lifted) decks.add(e);
   const line = (e, a, b) => toC(part(e, a, b).pts, ox, oz);
 
   // ---- what they cover, band by band
