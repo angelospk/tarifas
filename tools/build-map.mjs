@@ -12,6 +12,7 @@ import { Worker } from 'node:worker_threads';
 import pngjs from 'pngjs';
 import { Decks, liftAt, onLevel } from '../src/game/decks.js';
 import { lift } from './bridges.mjs';
+import { lampsOf } from './decks.mjs';
 import { gentle, streetsOf } from './gentle.mjs';
 import * as G from './geo.mjs';
 import { landmarks as modelled, MODELLED } from './landmarks.mjs';
@@ -26,8 +27,7 @@ import { signs } from './signs.mjs';
 import { COURT, walls } from './cemetery.mjs';
 import { covered, finish as metro, GONE, open as cuttings, railway, stations, unnamed } from './rail.mjs';
 import { southern, tram } from './tram.mjs';
-import { extend, lay } from '../src/game/tram.js';
-import { atOnce } from '../src/breathe.js';
+import { lay } from '../src/game/tram.js';
 import { Nav, ZEBRA } from '../src/game/nav.js';
 import { beside, number, places, stops } from './stops.mjs';
 import * as S from './south.mjs';
@@ -508,7 +508,7 @@ if (SOUTH) {
   // where one road runs over another, or over the tram. The streets of the centre stay as they are
   const raise = (tracks) => { for (const [e, up] of lift(edges, { fixed: (e) => e.i < base.edges.length, tracks, names, log })) e.up = nav.edges[e.i].up = up; };
   const more = southern(rails, { ...alongside, raise }, base.tram);
-  lay(base.tram, nav), atOnce(extend(more.data, nav));
+  lay({ ...base.tram, south: more.data }, nav);
   trams = { data: more.data, strips: [...trams.strips, ...more.strips] };
   log('tram in the south', more.data.lines.map((l) => `${l.to} ${l.stops.length} stops`).join(', '), 'tracks moved by up to', more.moved.toFixed(1), 'm');
 }
@@ -780,7 +780,7 @@ const bin = (x0, z0, x1, z1, field, v) => {
       if (!made(i, j)) continue;
       const k = i + '_' + j;
       let c = bins.get(k);
-      if (!c) bins.set(k, (c = { i, j, edges: [], buildings: [], peds: [], parks: [], trees: [], pois: [], nodes: [], lights: [], stopLines: [], crossings: [], fences: [], signposts: [], holes: [], clear: [], halts: [], ...(SOUTH && { fields: [], water: water(i, j), sand: coast.beaches }) }));
+      if (!c) bins.set(k, (c = { i, j, edges: [], buildings: [], peds: [], parks: [], trees: [], pois: [], nodes: [], lights: [], stopLines: [], crossings: [], fences: [], signposts: [], holes: [], clear: [], halts: [], high: [], ...(SOUTH && { fields: [], water: water(i, j), sand: coast.beaches }) }));
       c[field].push(v);
     }
 };
@@ -825,6 +825,8 @@ gNodes.forEach((n, id) => {
   const e = n.e.find((e) => e.cls < 6), [, , dx, dz] = along(gNodes[e.a] === n ? e.pts : e.pts.slice().reverse(), 0.1);
   bin(n.x, n.z, n.x, n.z, 'crossings', { x: n.x, z: n.z, dx, dz, hw: Math.min(...n.e.filter((e) => e.cls < 6).map((e) => e.hw)) });
 });
+
+for (const l of lampsOf(nav.edges.filter((e) => e.up && edges[e.i].up))) bin(l[0], l[1], l[0], l[1], 'high', l);
 
 const pool = Array.from({ length: Math.min(8, os.cpus().length - 1) }, () => new Worker(new URL('./chunk-worker.mjs', import.meta.url), { workerData: { heights, sheet: GRID, out: path.join(OUT, 'c') } }));
 /** Shares out the jobs; each is made only when somebody is free for it. */

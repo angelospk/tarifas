@@ -8,6 +8,8 @@ import { busStops } from './stops.js';
 import { GONE } from './gone.js';
 import { KNOWN } from './known.js';
 import { build, tend, walls } from './grounds.js';
+import { PIECES } from '../game/centre.js';
+import { spans } from './spans.js';
 import { periptero } from './kiosk.js';
 import { AWNINGS, CLOTH, DISHES, EXARCHIA, KOLONAKI, local, paint, paintDishes, paintSheet, PLAKA, quarter, rack, roller, SHEETS } from './quarters.js';
 import { PICTURES, within, beside, forsaken, works, flats, lived, rooftop, sideWalls, scaffold, recess, church } from './houses.js';
@@ -16,10 +18,11 @@ const KERB = 0.14;
 const PARISH = [0xf0ebe0, 0xf0ebe0, 0xf0e6cd, 0xe9d8b4, 0xe6cfae, 0xe4c9b4]; // what churches are painted
 const Q = 1 / 50;
 let H, NEW = false, FINE = false; // FINE: a machine with room for more shapes
-const files = new Map();
+const files = new Map(), levels = new Set(PIECES.split(' ')); // those with bridges or underpasses have been made once more
 
+/** from: the sheet that has it, map or south. */
 async function load(i, j, from = 'map') {
-  const k = i + '_' + j, name = `${from}/c/${k}.bin`;
+  const k = i + '_' + j, name = `${from === 'map' && levels.has(k) ? 'levels' : from}/c/${k}.bin`;
   if (files.has(name)) return files.get(name);
   const c = await fetched(name, 'arrayBuffer', unpack);
   (c.gone = GONE[k]), (c.known = KNOWN[k]);
@@ -80,13 +83,13 @@ function turns(P, I) {
   });
 }
 
-function surfaces(c, ox, oz) {
+function surfaces(c, ox, oz, road) {
   let nv = 0, ni = 0;
   for (const l of LAYERS) if (c.s[l + 'P']) (nv += c.s[l + 'P'].length / 2), (ni += c.s[l + 'I'].length);
   const K = c.s.kerb || NONE;
   const nk = K.length / 4, per = NEW ? 2 : 1, W = c.s.quay || NONE;
-  nv += nk * 4 * per + W.length;
-  ni += nk * 6 * per + W.length * 1.5;
+  nv += nk * 4 * per + W.length + (road ? road.pos.length / 3 : 0);
+  ni += nk * 6 * per + W.length * 1.5 + (road ? road.idx.length : 0);
   const pos = new Float32Array(nv * 3), nrm = new Int8Array(nv * 4), lay = new Uint8Array(nv), turn = new Uint8Array(nv), idx = new Uint32Array(ni);
   let v = 0, q = 0;
   LAYERS.forEach((l, li) => {
@@ -154,26 +157,14 @@ function surfaces(c, ox, oz) {
     idx.set([base, base + 1, base + 2, base, base + 2, base + 3], q);
     q += 6;
   }
+  // the roads on bridges and in underpasses are asphalt as well
+  if (road) pos.set(road.pos, v * 3), nrm.set(road.nrm, v * 4), turn.set(road.turn, v), road.idx.forEach((k) => (idx[q++] = v + k));
   return { pos, nrm, lay, turn, idx };
 }
 
-/** The bridges and underpasses of tools/decks.mjs: roads that are not on the ground, with their walls. And what a car runs into there: from, to, and between which heights. */
-function decks(c, ox, oz) {
-  const P = c.s.deckP, I = c.s.deckI, R = c.s.rails || NONE;
-  if (!P) return null;
-  const n = P.length / 4, pos = new Float32Array(n * 3), sum = new Float32Array(n * 3), nrm = new Int8Array(n * 4), lay = new Uint8Array(n), col = new Float32Array(R.length);
-  for (let v = 0; v < n; v++) (pos[v * 3] = P[v * 4] * Q), (pos[v * 3 + 1] = P[v * 4 + 2] * Q), (pos[v * 3 + 2] = P[v * 4 + 1] * Q), (lay[v] = P[v * 4 + 3]);
-  for (let k = 0; k < I.length; k += 3) {
-    const [a, b, d] = [I[k] * 3, I[k + 1] * 3, I[k + 2] * 3], ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2], vx = pos[d] - pos[a], vy = pos[d + 1] - pos[a + 1], vz = pos[d + 2] - pos[a + 2];
-    for (const v of [a, b, d]) (sum[v] += uy * vz - uz * vy), (sum[v + 1] += uz * vx - ux * vz), (sum[v + 2] += ux * vy - uy * vx);
-  }
-  for (let v = 0; v < n; v++) { const l = Math.hypot(sum[v * 3], sum[v * 3 + 1], sum[v * 3 + 2]) || 1; for (let k = 0; k < 3; k++) nrm[v * 4 + k] = (sum[v * 3 + k] / l) * 127; }
-  for (let k = 0; k < R.length; k++) col[k] = R[k] * Q + (k % 6 > 3 ? 0 : k % 2 ? oz : ox);
-  return { pos, nrm, lay, turn: new Uint8Array(n), idx: Uint32Array.from(I), col };
-}
 function markings(c, ox, oz) {
-  const L = c.s.mark || NONE, U = c.s.markHigh || NONE, low = L.length / 6;
-  const M = U.length ? Int16Array.from([...L, ...U.filter((_, k) => k % 8 < 6)]) : L, up = (k, i) => (k < low ? 0 : U[(k - low) * 8 + (i % 3 ? 7 : 6)] / 100); // those on a bridge say how high it is at either end
+  const L = c.s.mark || NONE, U = c.s.markHigh || NONE, low = L.length / 6; // those on a bridge or below the street say how high it is at either end
+  const M = U.length ? Int16Array.from([...L, ...U.filter((_, k) => k % 8 < 6)]) : L, up = (k, i) => (k < low ? 0 : U[(k - low) * 8 + (i % 3 ? 7 : 6)] / 100);
   const n = M.length / 6;
   const pos = new Float32Array(n * 12), typ = new Uint8Array(n * 4), idx = new Uint32Array(n * 6);
   for (let k = 0; k < n; k++) {
@@ -367,6 +358,9 @@ function raster(c, ox, oz) {
       }
     }
   }
+  // under a street there is no house: that tells how dark it is there
+  const D = c.s.dark || NONE;
+  for (let k = 0; k < D.length; k += 3) { const o = ((D[k + 1] + 25) * S + D[k] + 25) * 4; if (!out[o + 3]) out.fill(D[k + 2], o, o + 3); }
   return out;
 }
 
@@ -576,7 +570,8 @@ function base(c, i, j) {
     list.forEach((k, n) => { const x = B[k] * Q, z = B[k + 1] * Q; matrix(m, n * 16, x, H(ox + x, oz + z) + KERB, z, B[k + 2] / 1000, (B[k + 3] % 1000) / 100); });
     return m;
   });
-  return { surf: surfaces(c, ox, oz), decks: decks(c, ox, oz), tombs, marks: markings(c, ox, oz), bld: buildings(c, ox, oz), trees, solid: Float32Array.from(solid), rast: NEW ? raster(c, ox, oz) : null };
+  const decks = spans(c, ox, oz);
+  return { surf: surfaces(c, ox, oz, decks?.road), decks: decks && { ...decks, road: null }, tombs, marks: markings(c, ox, oz), bld: buildings(c, ox, oz), trees, solid: Float32Array.from(solid), rast: NEW ? raster(c, ox, oz) : null };
 }
 
 // ------------------------------------------------------------------ detail (only near the player)
@@ -1346,7 +1341,7 @@ function detail(c, i, j) {
   const lamps = new Float32Array(posts.length * 16), brackets = new Float32Array(arms.length * 16);
   posts.forEach((k, n) => {
     const x = A[k] * Q, z = A[k + 1] * Q;
-    matrix(lamps, n * 16, x, H(ox + x, oz + z) + KERB, z, A[k + 2] / 1000, A[k + 3] ? 1.25 : 1);
+    matrix(lamps, n * 16, x, H(ox + x, oz + z) + (A[k + 3] > 9 ? (A[k + 3] - 10) * Q : KERB), z, A[k + 2] / 1000, A[k + 3] ? 1.25 : 1); // from 10 on: so high up, on the wall of a bridge
   });
   // lamps on the walls of narrow streets
   arms.forEach(([k, less], n) => {

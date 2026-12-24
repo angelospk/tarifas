@@ -1,11 +1,11 @@
 // Compresses the map once, before the site is built, instead of again for every visitor or not at all: that was most of the work of a visit for the server, and a third of what a phone has to download.
+//   usage: node tools/pack.mjs [map | pieces]
 // It goes to public/packed, and next.config.ts sends whoever understands Brotli there. Without it, as at home, everything works as well.
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { brotliCompressSync, constants } from 'node:zlib';
 
-const of = process.argv[2] || 'map', from = new URL(`../public/${of}/`, import.meta.url), to = new URL(`../public/packed/${of}/`, import.meta.url); // or south
+const [name = 'map'] = process.argv.slice(2), from = new URL(`../public/${name}/`, import.meta.url), to = new URL(`../public/packed/${name}/`, import.meta.url);
 rmSync(to, { recursive: true, force: true });
-if (!existsSync(from)) process.exit();
 /** All files of a folder, as small as `quality` makes them. */
 function pack(folder, quality) {
   let before = 0, after = 0;
@@ -17,7 +17,10 @@ function pack(folder, quality) {
     (before += all.length), (after += small.length);
     if (!folder) console.log(`${name}: ${Math.round(all.length / 1024)} KB, packed ${Math.round(small.length / 1024)} KB`);
   }
-  if (folder) console.log(`${folder}: ${Math.round(before / 1048576)} MB, packed ${Math.round(after / 1048576)} MB`);
+  if (folder) console.log(`${folder}: ${(before / 1048576).toFixed(1)} MB, packed ${(after / 1048576).toFixed(1)} MB`);
 }
-pack('', 11); // what everybody downloads at the start
-pack('c/', 9); // the pieces of the city, more than a hundred megabytes: the last fifth would take ten minutes
+if (name === 'pieces') for (const f of [{ name: '' }, ...readdirSync(from, { withFileTypes: true }).filter((f) => f.isDirectory())]) pack(f.name && f.name + '/', 11);
+else {
+  pack('', 11); // what everybody downloads at the start
+  pack('c/', 9); // the pieces of the city, more than a hundred megabytes: the last fifth would take ten minutes
+}

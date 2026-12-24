@@ -7,7 +7,7 @@ globalThis.innerWidth = 390, (globalThis.innerHeight = 844), (globalThis.matchMe
 const { Road, lips, pieces, plan } = await import('./plan.js'), { FPS } = await import('./able.js');
 
 const p = (duration, text = 'Και τι έγινε;') => ({ who: 'p', text, gap: 0, sound: [{ duration, sampleRate: 1000, getChannelData: () => new Float32Array(duration * 1000).map((_, i) => Math.sin(i) * (i < 500 ? 0.4 : 0.02)) }] }), d = (secs, text = 'Τίποτα.') => ({ who: 'd', text, gap: 0, sound: [new Int16Array(secs * 16000)] });
-const drive = (secs, v = 10) => Array.from({ length: secs * 10 + 1 }, (_, i) => ({ t: i / 10, time: i / 10, x: i * 0.1 * v, z: 0, h: 0, v, steer: 0, accel: 0, lateral: 0, travel: i * 0.1 * v, rpm: 1, gear: 2, deck: 0, cars: [], moves: new Float32Array() }));
+const drive = (secs, v = 10) => Array.from({ length: secs * 10 + 1 }, (_, i) => ({ t: i / 10, time: i / 10, x: i * 0.1 * v, z: 0, h: 0, v, steer: 0, accel: 0, lateral: 0, travel: i * 0.1 * v, rpm: 1, gear: 2, deck: i / 10, cars: [], moves: new Float32Array() }));
 
 test('the driver looks at whoever speaks, and ahead while they speak themselves', () => {
   const f = plan({ lines: [p(3), d(4), p(5), d(4), p(2)], road: drive(40) });
@@ -44,9 +44,9 @@ test('between two places that were noted the cab goes on smoothly, also over nor
 });
 test('the other cars are where they were, and stay as they are for the game', () => {
   const road = drive(1), c = { kind: 1, x: 5, z: 0, h: 0, v: 9, licence: 7 };
-  road.forEach((s, i) => ((s.cars = [c]), (s.moves = Float32Array.of(100 + i, 2, 0, 10, 0, 0, i < 5 ? 0 : 6))));
+  road.forEach((s, i) => ((s.cars = [c]), (s.moves = Float32Array.of(100 + i, 2, 0, 10, 0, 0, -5))));
   const [o] = new Road(road).at(0.55).cars;
   assert.ok(Math.abs(o.x - 105.5) < 1e-3 && o !== c && c.x === 5);
-  assert.equal(o.deck, 6); // on the bridge
+  assert.ok(o.deck === -5 && Math.abs(new Road(road).at(0.55).deck - 0.55) < 1e-6); // on a bridge or below it
   assert.equal(o.licence, 0); // nobody's number is in somebody else's film
 });

@@ -2,9 +2,11 @@
 // city server see the same without a word. Only one that has to brake for somebody is late, and then the city says how late (`drive`, `tell`).
 // No picture in here, that is src/world/tram.js.
 //   the whole trip: up from the edge of the map to Syntagma, a rest there, and back down on the other track
-//   with the southern suburbs (south.js) it goes on from there: down to Pikrodafni, a rest, and up again until it is where the next one began. And a
+//   with the southern suburbs (sheets.js) it goes on from there: down to Pikrodafni, a rest, and up again until it is where the next one began. And a
 //   second route runs along the sea, from Piraeus to Voula and back. What is in the centre stays as it is, to the second
 import { atOnce } from '../breathe.js';
+
+import { liftAt, ROOM } from './decks.js';
 
 export const EVERY = 240; // seconds from one tram to the next
 export const PARTS = [7.2, 5.6, 6.4, 5.6, 7.2]; // metres: five parts, joined so that they bend
@@ -115,7 +117,7 @@ export class Trams {
     this.bulges = [];
     atOnce(this.add(data));
   }
-  /** In steps. data: `tram` in graph.json, see tools/tram.mjs. lines: [to Syntagma, back], and in the south [on to Pikrodafni, back, Piraeus to Voula, back]; stops: [place, name,
+  /** In steps. data: `tram` in graph.json, and `south` in it, see tools/tram.mjs. lines: [to Syntagma, back], and in the south [on to Pikrodafni, back, Piraeus to Voula, back]; stops: [place, name,
       latin, side of the platform, its length and depth], in dm; gates: [group of lights, line, from, to] in dm; over: see lay; at: when the first tram of the second route leaves. */
   *add({ lines, gates, at = 0 }) {
     const n = this.lines.length, all = lines.map((l) => ({ no: l.no || 6, rail: new Rail(open(l.pts)), to: l.to, latin: l.latin, bare: l.bare || [], stops: l.stops.map(([s, name, latin, side, long, deep]) => ({ s: s / 10, name, latin, side, long: long / 10, deep: deep / 10 })) }));
@@ -142,15 +144,6 @@ export class Trams {
       if (!on) this.routes.push(r);
     }
     for (const [cl, l, s0, s1] of gates) this.gate(cl, n + l, s0, s1);
-  }
-  /** Only the first two lines stay. */
-  cut() {
-    const { lines, routes: [r], gates, cells, late } = this, few = (m, stays) => { for (const [k, l] of m) { const left = l.filter(stays); if (left.length < l.length) left.length ? m.set(k, left) : m.delete(k); } };
-    lines.length = this.bulges.length = 2, this.routes.length = 1;
-    (r.lines = [0, 1]), (r.ring = 0), (r.end = lines[1].from + lines[1].run.time);
-    few(gates, (g) => g[3] < 2), few(cells, (c) => c[0] < 2);
-    this.tight = this.tight.filter((n) => n[0]);
-    for (const [id, o] of late) if (id >= OTHER || o.u > r.end || o.u < r.begin) late.delete(id);
   }
   /** Seconds that the trip of the first route takes. */
   get trip() {
@@ -481,19 +474,18 @@ const LONE = 5000; // the crossings that have no traffic lights of their own are
 /** The street network has been read: here are its tracks, if it has any, and what they change for the cars. */
 export function lay(data, nav) {
   nav.trams = all = data ? new Trams(data) : null;
-  if (all) cross(data, nav, 0, LONE);
+  if (!all) return null;
+  const done = cross(data, nav, 0, LONE);
+  if (!data.south) return done;
+  atOnce(all.add(data.south));
+  return { ...done, south: cross(data.south, nav, 2, LONE * 2) };
 }
-/** In steps: those of the southern suburbs as well (south.js). */
-export function* extend(data, nav) {
-  const first = nav.trams.lines.length;
-  yield* nav.trams.add(data);
-  cross(data, nav, first, LONE * 2);
-}
-/** first: the number of its first line, own: and of the first lights that it brings along. */
+/** Returns the same tracks with all their lights, for a page that does not have the streets (tools/pieces.mjs). first: the number of the first of these lines, own: and of the first lights that they bring along. */
 function cross(data, nav, first, own) {
-  const { nodes, edges } = nav, wait = (e, dir, s, cl) => nav.stops.push(((e.stop ??= {})[dir] = { e, dir, s, node: dir > 0 ? e.b : e.a, m: 0, zebra: false, way: [[e, dir]], cl, ph: 0 }));
+  const { nodes, edges } = nav, gates = [...data.gates], wait = (e, dir, s, cl) => nav.stops.push(((e.stop ??= {})[dir] = { e, dir, s, node: dir > 0 ? e.b : e.a, m: 0, zebra: false, way: [[e, dir]], cl, ph: 0 }));
   // [street, line, from, to, and the same for the street]: every spot where the track runs over a street, all in dm
   data.over.forEach(([i, l, s0, s1, e0, e1], k) => {
+    if (Math.abs(liftAt(edges[i], (e0 + e1) / 20)) > ROOM) return; // the street goes under the tracks, or over them
     const e = edges[i], lights = new Set(); // those that wait for a tram at this spot
     for (const dir of e.one ? [1] : [1, -1]) {
       const here = dir > 0 ? e0 / 10 : e.len - e1 / 10, n = dir > 0 ? e.a : e.b, from = nodes[n], to = nodes[dir > 0 ? e.b : e.a], s = Math.min(here - 2.6, to.deg > 2 ? e.len - to.hw - 2.9 : 1e9), room = s > (from.deg > 2 ? Math.min(from.hw + 1.4, e.len * 0.36) : 0) + 1, stop = e.stop?.[dir];
@@ -508,8 +500,9 @@ function cross(data, nav, first, own) {
         }
       if (e.stop?.[dir]?.s < here && alone(e.stop[dir].cl)) lights.add(e.stop[dir].cl);
     }
-    for (const cl of lights) nav.trams.gate(cl, first + l, s0, s1);
+    for (const cl of lights) all.gate(cl, first + l, s0, s1), gates.push([cl, l, s0, s1]);
   });
+  return { ...data, gates, over: [] };
 }
 export const trams = () => all;
 export const closed = (cl, t) => (all ? all.closed(cl, t) : 0);

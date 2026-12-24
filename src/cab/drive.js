@@ -4,8 +4,8 @@ import { apart, ROOM } from '../game/decks.js';
 
 const G = 9.81;
 export const WHEELBASE = 2.7;
-const TALL = 1.6; // metres
 const EASE = 2; // metres a second every second that a cab loses when nobody gives gas, see help.js
+const TALL = 1.6; // metres
 /** How far the front wheels turn at full lock, in radians: less and less with speed. */
 export const lockAt = (v) => 0.6 / (1 + v * v * 0.011);
 const clamp = THREE.MathUtils.clamp;
@@ -167,11 +167,12 @@ export class Car {
         pz += nz * depth;
       };
       // walls belong to the square their building's middle is in, and a stadium reaches far out of it
-      const { rocks, south } = this.city, walls = [rocks, south?.rocks, south?.walls];
+      const walls = [this.city.rocks];
+      if (this.city.south?.rocks) walls.push(this.city.south.rocks);
       for (const ch of this.city.around(px, pz, 170)) walls.push(ch.walls), ch.rails && walls.push(ch.rails);
       for (const W of walls)
         for (const w of W?.query(px - R, pz - R, px + R, pz + R) || []) {
-          if (this.y + TALL < w[5] || (this.y > w[4] && (this.deck || w.length > 5))) continue; // it is on the bridge above us, or we are on one above it
+          if (this.y + TALL < w[5] || (this.y > w[4] && (this.deck || w.length > 5)) || (this.deck < -ROOM && w.length < 6)) continue; // it is on the bridge above us, or we are on one above it, or it is a house on the ground while we are below
           const dx = w[2] - w[0], dz = w[3] - w[1];
           const t = clamp(((px - w[0]) * dx + (pz - w[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1);
           const ex = px - (w[0] + dx * t), ez = pz - (w[1] + dz * t), d = Math.hypot(ex, ez);
@@ -253,10 +254,13 @@ export class Car {
     this.pos.set(this.x, this.y + L.y * 0.5, this.z);
   }
 
+  /** Is it under a street? */
+  get roofed() { return this.deck < -ROOM && !!this.city.roofed?.(this.x, this.z); }
+
   /** Is the sun on the car, or hidden behind a building? */
   checkSun(dir) {
     const flat = Math.hypot(dir.x, dir.z);
-    if (dir.y < 0.04) return 0;
+    if (dir.y < 0.04 || this.roofed) return 0;
     if (flat < 1e-3) return 1;
     const dx = dir.x / flat, dz = dir.z / flat, rise = dir.y / flat;
     const y0 = this.y + 1.1, reach = Math.min(130, 34 / rise);

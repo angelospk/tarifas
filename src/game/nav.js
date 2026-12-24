@@ -4,18 +4,26 @@ import { load } from '../files.js';
 import { amend } from './doors.js';
 import { atOnce, inSteps } from '../breathe.js';
 import { Checks } from './check.js';
-import { onLevel } from './decks.js';
+import { Decks, liftAt, onLevel } from './decks.js';
+import { LIFTS } from './centre.js';
+import { STREETS } from './lifts.js';
 import { ROUND, Shut } from './shut.js';
 import { alone, closed, lay } from './tram.js';
 
 export const ZEBRA = 26; // metres: shorter streets have none painted at the lights
 // metres from the edge of the junction, or from the middle of a crossing, to the front of the first car that waits
 const BACK = { zebra: 6.4, plain: 2.9, cross: 5.2 };
+const EVEN = 0.05, LEAST = 10; // metres: a street so little above the ground is on it, and how long a pavement has to be
 
-/** A junction, from what graph.json says about it. */
-export const junction = ([x, z, cl, axis]) => ({ x: x / 10, z: z / 10, cl: cl || 0, axis: axis || 0, out: [], hw: 0 });
 /** The box round a stretch between two points of a street. */
-export const span = (p, q) => [Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[0], q[0]), Math.max(p[1], q[1])];
+const span = (p, q) => [Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[0], q[0]), Math.max(p[1], q[1])];
+/** Into a list of streets that is in the order of their numbers, whichever comes first: who looks for the best of them always looks in the same order. */
+const into = (list, v, number) => {
+  let k = list.length;
+  while (k && number(list[k - 1]) > number(v)) k--;
+  list.splice(k, 0, v);
+};
+const OF = (o) => o.e.i, OWN = (e) => e.i;
 
 export class Nav {
   shut = new Shut(this); // closed streets: none, until somebody says what time it is
@@ -24,18 +32,30 @@ export class Nav {
   tell(ms) {
     this.shut.set(ms), this.checks.set(ms);
   }
+  /** The whole map at once, for /admin. The game only has what is near, piece by piece: pieces.js. */
   async load() {
     const [g, p] = await Promise.all(['graph', 'places'].map((f) => load(`map/${f}.json`, 'json')));
     return inSteps(this.reading(g, p));
   }
 
-  /** Where the buses stop. A page is in no hurry for that. */
-  loadStops() {
-    return load('map/stops.json', 'json').then((l) => this.serve(l), () => {});
+  /** A network without streets, which pieces.js fills. first: its first.json. */
+  begin({ edges, nodes, named, tram, boundary, famous, towns }) {
+    this.names = [];
+    (this.nodes = Array(nodes).fill(null)), (this.edges = Array(edges).fill(null)); // null: not here
+    this.hash = new Hash(40, OF), (this.decks = new Decks(this));
+    this.halts = new Map();
+    this.open = new Set(), (this.far = [new Map(), new Map()]); // see flow.js
+    this.grown = 0; // goes up whenever a piece comes or goes
+    this.named = named; // how many streets with a name there are in town
+    this.churches = [];
+    this.places = { famous, landmarks: [] };
+    this.towns = towns; // if the southern suburbs are in it
+    lay(tram, this);
+    this.rim(boundary);
   }
   /** stops.json, already read: the stops of buses and trolleys by street and direction, as in `id` of flow.js. Without it they drive past them. */
-  serve(list, to = new Map()) {
-    this.halts = to;
+  serve(list) {
+    this.halts = new Map();
     for (const [i, side, d, x, z, , , said] of list) {
       const e = this.edges[i], key = side > 0 ? i : -1 - i, lines = said.split(' '), all = this.halts.get(key) || this.halts.set(key, []).get(key);
       all.push({ s: side > 0 ? d / 10 : e.len - d / 10, x: x / 10, z: z / 10, bus: lines.some((l) => !l.endsWith('*')), wired: !said || lines.some((l) => l.endsWith('*')) });
@@ -49,25 +69,33 @@ export class Nav {
   *reading(g, p) {
     this.names = g.names;
     this.churches = p?.churches || []; // [x, z, how far the walls reach, name]
-    this.nodes = g.nodes.map(junction);
-    this.hash = new Hash(40);
+    this.nodes = g.nodes.map(([x, z, cl, axis]) => ({ x: x / 10, z: z / 10, cl: cl || 0, axis: axis || 0, out: [], hw: 0 }));
+    this.hash = new Hash(40, OF), (this.decks = new Decks(this));
     this.edges = [];
+    const lifts = new Map(g.lifts || (g.edges.length === STREETS ? LIFTS : [])); // which run over or under others: see `street`
     for (const [i, t] of g.edges.entries()) {
       if (i % 200 === 199) yield;
-      this.edges.push(this.link(this.street(i, t)));
+      const e = this.link(this.street(i, t, lifts.get(i)));
+      if (e.cls < 6) for (const n of [e.a, e.b]) (this.nodes[n].deg = (this.nodes[n].deg || 0) + 1), (this.nodes[n].hw = Math.max(this.nodes[n].hw, e.hw));
     }
     yield;
     this.lights();
     yield;
-    this.trams = this.halts = this.decks = null;
-    lay(g.tram, this);
+    this.trams = this.halts = null;
+    this.tram = lay(g.tram, this);
+    (this.towns = p?.towns), (this.lines = g.lines); // only with the southern suburbs, see sheets.js: the names of the towns there, and which buses call where
     this.places = amend(this, p);
-    this.boundary = [];
-    for (let k = 0; k < g.boundary.length; k += 2) this.boundary.push([g.boundary[k] / 10, g.boundary[k + 1] / 10]);
+    this.rim(g.boundary);
     return this;
   }
-  /** A street, from what graph.json says about it. */
-  street(i, [a, b, cls, name, one, hw, speed, main, lanes, flat, walk, park, sides, own = 0]) {
+  /** Where the map ends. */
+  rim(flat) {
+    this.boundary = [];
+    for (let k = 0; k < flat.length; k += 2) this.boundary.push([flat[k] / 10, flat[k + 1] / 10]);
+  }
+
+  /** A street, from what graph.json says about it. up: if it runs over another one or under it, cm above the ground at so many places evenly from one end to the other. Nobody walks there. */
+  street(i, [a, b, cls, name, one, hw, speed, main, lanes, flat, walk, park, sides, own = 0], up) {
     const pts = [], cum = [0];
     for (let k = 0; k < flat.length; k += 2) {
       pts.push([flat[k] / 10, flat[k + 1] / 10]);
@@ -75,19 +103,37 @@ export class Nav {
       if (n > 1) cum.push(cum[n - 2] + Math.hypot(pts[n - 1][0] - pts[n - 2][0], pts[n - 1][1] - pts[n - 2][1]));
     }
     const e = { i, a, b, cls, name, one, hw: hw / 10, speed, main, lanes, pts, cum, walk: (walk ?? 15) / 10, kerbside: (park || 0) / 10, sides: sides ? [0, 4].map((k) => (sides[k + 1] ? sides.slice(k, k + 4).map((v) => v / 10) : null)) : [null, null], bus: own & 3, wire: own >> 2, len: cum[cum.length - 1] };
+    if (up) (e.up = up.map((v) => v / 100)), (e.sides = e.sides.map((s) => s && this.level(e, s)));
     this.lanesOf(e);
     return e;
   }
   /** Puts a street where it can be found: into the squares it runs through, and at the junctions it joins. */
   link(e) {
-    const { a, b, pts } = e;
+    const { a, b, pts } = e, A = this.nodes[a], B = this.nodes[b];
     for (let k = 1; k < pts.length; k++) this.hash.insert(...span(pts[k - 1], pts[k]), { e, k });
-    this.nodes[a].out.push({ e, dir: 1, to: b });
-    if (!e.one) this.nodes[b].out.push({ e, dir: -1, to: a });
-    else if (e.contra !== null) (this.nodes[b].buses ??= []).push({ e, dir: -1, to: a });
-    for (const n of a === b ? [a] : [a, b]) (this.nodes[n].all ??= []).push(e);
-    if (e.cls < 6) for (const n of [a, b]) (this.nodes[n].deg = (this.nodes[n].deg || 0) + 1), (this.nodes[n].hw = Math.max(this.nodes[n].hw, e.hw));
-    return e;
+    into(A.out, { e, dir: 1, to: b }, OF);
+    if (!e.one) into(B.out, { e, dir: -1, to: a }, OF);
+    else if (e.contra !== null) into((B.buses ??= []), { e, dir: -1, to: a }, OF);
+    for (const N of new Set([A, B])) into((N.all ??= []), e, OWN), this.stale(N);
+    if (e.up) this.decks.add(e);
+    return (this.edges[e.i] = e);
+  }
+  /** And takes it out again. A junction without streets goes too. */
+  unlink(e) {
+    const { a, b, pts } = e;
+    for (let k = 1; k < pts.length; k++) this.hash.remove(...span(pts[k - 1], pts[k]), (v) => v.e === e);
+    for (const n of new Set([a, b])) {
+      const N = this.nodes[n], left = (l) => l?.filter((o) => o.e !== e);
+      (N.out = left(N.out)), (N.buses = left(N.buses)), (N.all = N.all.filter((o) => o !== e)), this.stale(N);
+      if (!N.all.length) this.nodes[n] = null;
+    }
+    if (e.up) this.decks.remove(e);
+    this.edges[e.i] = null;
+  }
+  /** What others have worked out about a junction, and about where one can go on from the streets that lead there, no longer holds. */
+  stale(N) {
+    N.arms = null; // way.js
+    for (const e of N.all) e.ends = null; // flow.js
   }
 
   /** Lane centre offsets (to the right of travel) - mirrors the parking rules in the map builder. */
@@ -117,16 +163,13 @@ export class Nav {
 
   /** Where cars wait for the lights: stops, and on every edge `stop` by direction. Traffic, people and the map builder all go by this one
       list, so nobody waits for a light that is not there. s: metres from where one enters the street to the front of the first car.
-      tight: junctions so close before the lights that nobody can wait in between; the map builder gives those lights as well.
-      only: the groups of lights to look at once more, because streets were added there (south.js). */
-  lights(only) {
-    const again = (cl) => !only || only.has(cl);
-    if (only) for (const s of this.stops) again(s.cl) && delete s.e.stop?.[s.dir];
-    this.stops = only ? this.stops.filter((s) => !again(s.cl)) : [];
+      tight: junctions so close before the lights that nobody can wait in between; the map builder gives those lights as well. */
+  lights() {
+    this.stops = [];
     this.tight = new Set();
-    const before = this.stops.length, junctions = new Set(this.nodes.map((n) => (n.deg > 2 ? n.cl : 0)));
+    const junctions = new Set(this.nodes.map((n) => (n.deg > 2 ? n.cl : 0)));
     this.nodes.forEach((N, node) => {
-      if (!N.cl || !again(N.cl)) return;
+      if (!N.cl) return;
       N.cross = !junctions.has(N.cl); // only people cross here
       for (const last of N.all) for (const dir of [1, -1]) {
         if (last.cls > 5 || last.a === last.b || (dir > 0 ? last.b : last.a) !== node || (dir < 0 && last.one)) continue;
@@ -153,15 +196,14 @@ export class Nav {
         }
       }
     });
-    const fresh = this.stops.slice(before);
-    this.split(fresh);
-    for (const s of fresh) s.ph = this.phase(this.nodes[s.node], ...s.from), delete s.from;
+    this.split();
+    for (const s of this.stops) s.ph = this.phase(this.nodes[s.node], ...s.from), delete s.from;
   }
   /** Which streets of a junction have their green together: those that run rather along the main road, and those that rather cross it. Where they meet at
       a slant, 45 degrees may leave two streets that cross on the same side, so the line is drawn where there is the most room between them. */
-  split(stops) {
+  split() {
     const all = new Map();
-    for (const { node, from: [x, z] } of stops) {
+    for (const { node, from: [x, z] } of this.stops) {
       const n = this.nodes[node];
       if (!n.cross) (all.get(n.cl) ?? all.set(n.cl, []).get(n.cl)).push(Math.acos(Math.min(1, Math.abs(x * Math.cos(n.axis) + z * Math.sin(n.axis)))));
     }
@@ -207,6 +249,16 @@ export class Nav {
     return hit;
   }
 
+  /** The longest part of a pavement where the street is still on the ground, if that is worth a walk. */
+  level(e, [from, to, ...wide]) {
+    let best = null, a = null;
+    for (let s = from; s <= to; s += 1) {
+      const flat = Math.abs(liftAt(e, s)) < EVEN;
+      if (flat) a ??= s;
+      if (a !== null && (!flat || s + 1 > to)) { if (s - a > Math.max(LEAST, best ? best[1] - best[0] : 0)) best = [a, flat ? to : s - 1]; a = null; }
+    }
+    return best && [...best, ...wide];
+  }
   /** The nearest street to somebody, and not one that runs over or under theirs. */
   under(who, R, ok) {
     const { x, z, deck } = who;

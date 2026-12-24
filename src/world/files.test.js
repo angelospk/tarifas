@@ -15,11 +15,11 @@ const server = createServer((req, res) => {
   if (path === 'broken.json') return res.end(n === 1 ? '{"a":' : '{"a":1}');
   if (path === 'ahead.json') return res.end('{"b":2}');
   if (path === 'short.bin') return res.end(Buffer.from(n === 1 ? [1, 2] : [1, 2, 3, 4]));
-  res.writeHead(404).end();
+  res.writeHead(path.startsWith('down') ? 503 : 404).end();
 });
 await new Promise((ok) => server.listen(0, ok));
 process.env.NEXT_PUBLIC_FILES = `http://localhost:${server.address().port}`;
-const { arriving, early, load, whole } = await import('../files.js'), at = (p) => `${process.env.NEXT_PUBLIC_FILES}/${p}`;
+const { arriving, early, load, sure, whole } = await import('../files.js'), at = (p) => `${process.env.NEXT_PUBLIC_FILES}/${p}`;
 after(() => (server.closeAllConnections(), server.close()));
 
 test('a connection that goes silent counts as broken', async () => {
@@ -45,7 +45,7 @@ test('what was asked for ahead is not asked for twice', async () => {
   assert.deepEqual(await load('ahead.json', 'json'), { b: 2 });
   assert.equal(asked['ahead.json'], 1);
   await assert.rejects(load('gone.too'), /HTTP 404/);
-  assert.equal(asked['gone.too'], 3);
+  assert.equal(asked['gone.too'], 1);
   assert.equal(arriving.share, 1);
 });
 test('a file that is broken is asked for again', async () => {
@@ -54,6 +54,17 @@ test('a file that is broken is asked for again', async () => {
   assert.equal(asked['short.bin'], 2);
 });
 test('after three tries it says which file and why', async () => {
-  await assert.rejects(load('gone.bin'), /gone.bin: HTTP 404/);
-  assert.equal(asked['gone.bin'], 3);
+  await assert.rejects(load('down.bin'), /down.bin: HTTP 503/);
+  assert.equal(asked['down.bin'], 3);
+});
+test('one that the server does not have is asked for once', async () => {
+  await assert.rejects(load('gone.bin'), (e) => e.status === 404 && /gone.bin: HTTP 404/.test(e.message));
+  assert.equal(asked['gone.bin'], 1);
+});
+test('what one can drive without is tried until it is there, or known to be nowhere', async () => {
+  const missed = [], fails = (n, status) => async () => { if (missed.length < n) throw Object.assign(new Error('no'), { status }); return 'here'; };
+  assert.equal(await sure(fails(3), (e) => missed.push(e), 1), 'here');
+  assert.equal(missed.length, 3);
+  assert.equal(await sure(fails(9, 404), (e) => missed.push(e), 1), undefined);
+  assert.equal(missed.length, 4);
 });

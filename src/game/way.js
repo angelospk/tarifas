@@ -1,6 +1,6 @@
 // The way to a place, worked out from the map and put the way a passenger would put it:
 // at which light, into which street, on which side, and what comes right after. Nothing in here is guessed.
-import { onLevel } from './decks.js';
+import { liftAt, onLevel, ROOM } from './decks.js';
 import { ROUND } from './shut.js';
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -44,8 +44,9 @@ const SIDES = [['δεξιά', 'right'], ['αριστερά', 'left']];
 /** What to do, by kind of turn: to the right, to the left. */
 const ACTS = {
   turn: SIDES.map(([el, en]) => [el, 'turn ' + en]), slant: SIDES.map(([el, en]) => ['λοξά ' + el, 'slightly ' + en]), sharp: SIDES.map(([el, en]) => ['κλειστή στροφή ' + el, 'sharp ' + en]), keep: SIDES.map(([el, en]) => ['κρατήστε ' + el, 'keep ' + en]),
-  over: Array(2).fill(['απέναντι', 'straight across']), back: Array(2).fill(['κάντε αναστροφή', 'make a U-turn']),
+  over: Array(2).fill(['απέναντι', 'straight across']), under: Array(2).fill(['πάρτε την υπόγεια διάβαση', 'take the underpass']), bridge: Array(2).fill(['ανεβείτε στη γέφυρα', 'go up the bridge']), back: Array(2).fill(['κάντε αναστροφή', 'make a U-turn']),
 };
+const SOON = 220; // metres in which a ramp gets to where it goes
 const HERE = ['Εδώ', 'Here'], LIGHT = ['Εδώ στο φανάρι', 'Here at the lights'];
 const nth = { light: (n) => [`Στο ${NTH[n][0]} φανάρι`, `At the ${NTH[n][1]} set of lights`], lane: (n) => [`Στο ${NTH[n][0]} στενό`, `At the ${NTH[n][1]} side street`], street: (n) => [`Στον ${NTH[n][0]} δρόμο`, `At the ${NTH[n][1]} street`] };
 const RIGHT = ['Θα το δείτε στα δεξιά σας.', 'You will see it on your right.'], LEFT = ['Θα το δείτε στα αριστερά σας.', 'You will see it on your left.'];
@@ -69,14 +70,14 @@ export class Way {
   constructor(nav, known) {
     this.nav = nav;
     this.known = known;
-    this.forget();
   }
   /** Every street that meets at a node, also those that may not be entered. */
   arms(n) {
-    return (this.at[n] ??= this.nav.nodes[n].all.flatMap((e) => [...(e.a === n ? [{ e, dir: 1, open: true }] : []), ...(e.b === n ? [{ e, dir: -1, open: !e.one }] : [])]));
+    const N = this.nav.nodes[n];
+    return (N.arms ??= N.all.flatMap((e) => [...(e.a === n ? [{ e, dir: 1, open: true }] : []), ...(e.b === n ? [{ e, dir: -1, open: !e.one }] : [])]));
   }
   /** The street the cab is really on: near, and running the way the cab points, so that a side street never wins. */
-  here(x, z, h, deck) {
+  here({ x, z, h, deck }) {
     const { nav } = this, c = Math.cos(h), s = Math.sin(h), levels = nav.decks?.near(x, z);
     let hit = null, best = 34;
     for (const { e, k } of nav.hash.query(x - 28, z - 28, x + 28, z + 28)) {
@@ -89,17 +90,12 @@ export class Way {
     return hit || nav.nearest(x, z, 160, (e) => e.main && e.cls < 6);
   }
 
-  /** Which way a street sets off and arrives, in one direction. */
+  /** Which way a street sets off and arrives. */
   heading(e, dir) {
-    const { nav } = this, s = e.i * 2 + (dir < 0 ? 1 : 0);
-    if (this.ends[s]) return this.ends[s];
+    const { nav } = this, known = (e.headings ??= {});
+    if (known[dir]) return known[dir];
     const a = nav.at(e, 0, dir), b = nav.at(e, Math.min(12, e.len), dir), c = nav.at(e, Math.max(0, e.len - 12), dir), d = nav.at(e, e.len, dir);
-    return (this.ends[s] = [Math.atan2(b[1] - a[1], b[0] - a[0]), Math.atan2(d[1] - c[1], d[0] - c[0])]);
-  }
-  /** What was worked out about the streets, only for those that a way has led past. */
-  forget() {
-    this.at = [];
-    this.ends = [];
+    return (known[dir] = [Math.atan2(b[1] - a[1], b[0] - a[0]), Math.atan2(d[1] - c[1], d[0] - c[0])]);
   }
   /** The way a cab would go: legal (unless a policeman sends it back from a closed street), along the avenues where possible, and without needless turns. As [{ e, dir }]. */
   route(from, h, dest) {
@@ -156,7 +152,7 @@ export class Way {
 
   /** The whole way from a cab to a place: { dist, turns, side, back, on, ahead }. old: the last answer, still good while the cab keeps to it. */
   plan(car, dest, old) {
-    const { nav } = this, { turn } = nav.shut, from = this.here(car.x, car.z, car.h, car.deck);
+    const { nav } = this, { turn } = nav.shut, from = this.here(car);
     if (!from) return null;
     let legs = null;
     const k = old?.dest === dest ? old.legs.findIndex((l) => l.e === from.e) : -1;
@@ -236,6 +232,9 @@ export class Way {
         // over a crossing where the street does not quite line up, with something straighter to be tempted by
         else if (tempting()) kind = abs < 0.4 ? 'over' : 'slant';
       }
+      // down into an underpass or up a bridge, where the street next to it stays on the ground
+      const to = abs < 0.85 && this.climbs(legs.slice(b.k));
+      if (to && free.some((o) => Math.abs(o.w - ang) < 0.9 && o.e.main && this.climbs([o]) !== to)) kind = to < 0 ? 'under' : 'bridge';
       const sides = new Map();
       for (const o of others) {
         const s = Math.sign(o.w), w = Math.abs(o.w);
@@ -259,6 +258,15 @@ export class Way {
     return { from, dest, legs, kept, turn, dist, turns, side, ahead, on: nameAt(0, 1, 30), back: hx * Math.cos(car.h) + hz * Math.sin(car.h) < -0.3 };
   }
 
+  /** Does this way soon go down (-1) or up (1), to another level than the ground? */
+  climbs(legs) {
+    let from = 0;
+    for (const { e, dir } of legs) {
+      for (let s = 5; e.up && s < e.len && from + s < SOON; s += 5) { const up = liftAt(e, dir > 0 ? s : e.len - s); if (Math.abs(up) > ROOM) return Math.sign(up); }
+      if ((from += e.len) > SOON) break;
+    }
+    return 0;
+  }
   /** Would somebody who just drives on end up in another street here? */
   tempts(A, B, n) {
     const course = this.heading(A.e, A.dir)[1], ang = (o) => Math.abs(wrap(this.heading(o.e, o.dir)[0] - course)), mine = ang(B);
@@ -269,6 +277,7 @@ export class Way {
   /** «δεξιά στη Σταδίου» */
   act(t) {
     const [a, b] = ACTS[t.kind][t.side > 0 ? 0 : 1];
+    if (t.kind === 'under' || t.kind === 'bridge') return [a, b];
     if (t.street) return [`${a} σ${an(t.street[0])}`, `${b} onto ${t.street[1]}`];
     if (t.stay) return [`${a}, συνεχίζει ${the(t.stay[0])}`, `${b}, staying on ${t.stay[1]}`];
     return [a, b];

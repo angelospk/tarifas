@@ -86,9 +86,11 @@ export function ringArea(r) {
 
 /** Uniform-grid spatial hash. */
 export class Hash {
-  constructor(size) {
+  /** order: a number for everything in it, by which each square is sorted, whatever comes first. */
+  constructor(size, order) {
     this.s = size;
     this.m = new Map();
+    this.order = order;
   }
   insert(x0, z0, x1, z1, v) {
     const s = this.s;
@@ -96,8 +98,22 @@ export class Hash {
       for (let j = Math.floor(z0 / s); j <= Math.floor(z1 / s); j++) {
         const k = i * 100003 + j;
         const a = this.m.get(k);
-        if (a) a.push(v);
-        else this.m.set(k, [v]);
+        if (!a) this.m.set(k, [v]);
+        else {
+          let n = a.length;
+          if (this.order) for (const o = this.order(v); n && this.order(a[n - 1]) > o; ) n--;
+          a.splice(n, 0, v);
+        }
+      }
+  }
+  /** Takes out again what is no longer wanted there. gone: is it one of those? */
+  remove(x0, z0, x1, z1, gone) {
+    const s = this.s;
+    for (let i = Math.floor(x0 / s); i <= Math.floor(x1 / s); i++)
+      for (let j = Math.floor(z0 / s); j <= Math.floor(z1 / s); j++) {
+        const k = i * 100003 + j, left = this.m.get(k)?.filter((v) => !gone(v));
+        if (left?.length) this.m.set(k, left);
+        else this.m.delete(k);
       }
   }
   query(x0, z0, x1, z1) {

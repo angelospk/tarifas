@@ -1,6 +1,7 @@
 // What has changed in the streets since the map in public/map was drawn, and where a cab really stops for places that have no door on an avenue.
 // Nav lays it over the map when it has read it, so the pages, the city server and the tools all know the same. Nobody has to load the map again,
 // every street keeps its number, and a map drawn anew needs no other rule: streets are found by name and place.
+import { raised } from './decks.js';
 
 /** Drives behind gates that are not opened for a cab: nobody is led through them or set down there. A place on each. */
 const GUARDED = [[496, 222], [513, 309]];
@@ -59,7 +60,7 @@ export const PLACES = [
   ['στα ΚΤΕΛ της Λιοσίων', 'the Liosion bus station', 'Ρικάκη', -1079, -3885, -1081, -3846],
   ['στη Γκράβα', 'the Grava schools', 'Ταϋγέτου', 375, -4175, 400, -4175],
 ];
-/** The same in the southern suburbs, which are not always there (south.js). */
+/** The same in the southern suburbs, on the map that has them (sheets.js). */
 export const SOUTHERN = [
   ['στο λιμάνι του Πειραιά', 'the port of Piraeus', 'Ακτή Ποσειδώνος', -8121, 3113, -8190, 3110],
   ['στον ηλεκτρικό, στον Πειραιά', 'Piraeus station', 'Ακτή Καλιμασσιώτη', -8120, 3008, -8083, 3008],
@@ -118,16 +119,16 @@ export const asksEn = (en) => `To ${en}, please.`;
 export const unrecorded = (en) => [...DOORS, ...PLACES, ...SOUTHERN].some((d) => d[1] === en);
 
 /** Places of these lists as places.json has them. */
-export function placed(nav, list) {
+function placed(nav, list) {
   const dm = (v) => Math.round(v * 10);
-  return list.flatMap(([to, en, street, x, z, px, pz, off, walk]) => {
+  return list.flatMap(([to, en, street, x, z, px, pz, ...more]) => {
     const hit = nav.nearest(x, z, 25, (e) => e.main && nav.names[e.name]?.[0] === street);
-    return hit ? [[to, en, dm(hit.x), dm(hit.z), hit.e.i, dm(px), dm(pz), off, walk]] : [];
+    return hit ? [[to, en, dm(hit.x), dm(hit.z), hit.e.i, dm(px), dm(pz), ...more]] : [];
   });
 }
 /** nav has its streets, p is places.json. Returns the places as they are now. */
 export function amend(nav, p) {
   for (const [x, z] of GUARDED) { const hit = nav.nearest(x, z, 12, (e) => e.cls === 6); if (hit) hit.e.main = 0; }
   if (!p?.famous) return p;
-  return { ...p, famous: [...p.famous.filter((f) => !unrecorded(f[1])), ...placed(nav, [...DOORS, ...PLACES])] };
+  return { ...p, famous: [...p.famous.filter((f) => !unrecorded(f[1])), ...placed(nav, [...DOORS, ...PLACES, ...(p.towns ? SOUTHERN : [])])], addresses: p.addresses?.filter((a) => !raised(nav.edges[a[4]], a[2] / 10, a[3] / 10)) }; // nobody gets out in a tunnel or on a bridge
 }

@@ -181,6 +181,10 @@ function build(c) {
     used = op(ctUnion, used, shape);
   }
   if (median.length) layers.grass = (layers.grass || []).concat(tree(ctIntersection, median, rect));
+  if (decks?.roofed.length) {
+    const lawn = tree(ctIntersection, offset(offset(op(ctDifference, decks.roofed, used), -0.8, CLOSED), 0.8, CLOSED), rect); // over a tunnel, where no street is
+    if (lawn.length) (layers.grass = (layers.grass || []).concat(lawn)), (used = op(ctUnion, used, lawn.flatMap(({ outer, holes }) => [outer, ...holes])));
+  }
   layers.ground = tree(ctDifference, rect, used);
 
   const sections = {};
@@ -732,7 +736,9 @@ function build(c) {
   if (decks) {
     sections.markHigh = Int16Array.from(markHigh);
     sections.deckP = Int16Array.from(decks.pos), sections.deckI = decks.pos.length / 4 > 65535 ? Uint32Array.from(decks.idx) : Uint16Array.from(decks.idx), sections.rails = Int16Array.from(decks.rails);
+    sections.dark = Int16Array.from(decks.dark);
   }
+  for (const [x, z, a, up] of c.high) if (mine(x, z)) lamps.push(rel(x, ox), rel(z, oz), q3(a), 10 + Math.round(up * Q));
   sections.cars = Int16Array.from(cars);
   sections.trees = Int16Array.from(trees);
   sections.lamps = Int16Array.from(lamps);

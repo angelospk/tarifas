@@ -34,8 +34,10 @@ export function offset(paths, d, end) {
   return out;
 }
 export const OPEN = ClipperLib.EndType.etOpenRound;
+export const BLUNT = ClipperLib.EndType.etOpenButt;
 export const CLOSED = ClipperLib.EndType.etClosedPolygon;
-export function ribbons(list) {
+/** list: lines, and how far to either side. end: how a line ends. */
+export function ribbons(list, end = OPEN) {
   const groups = new Map();
   for (const [pts, hw] of list) {
     const k = Math.round(hw * 10);
@@ -43,7 +45,7 @@ export function ribbons(list) {
     groups.get(k).push(pts);
   }
   let all = [];
-  for (const [k, paths] of groups) all = all.concat(offset(paths, k / 10, OPEN));
+  for (const [k, paths] of groups) all = all.concat(offset(paths, k / 10, end));
   return all.length ? op(ctUnion, all) : [];
 }
 export const orient = (ring) => (G.ringArea(ring.map((p) => [p.X, p.Y])) > 0 ? ring : ring.slice().reverse());

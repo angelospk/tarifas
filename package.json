@@ -7,15 +7,16 @@
     "node": "24.x"
   },
   "scripts": {
-    "predev": "node tools/db.mjs",
+    "predev": "node tools/db.mjs && node tools/pieces.mjs",
     "dev": "next dev -H localhost -p 5180",
-    "build": "node tools/db.mjs && next build",
+    "build": "node tools/db.mjs && node tools/pieces.mjs && next build",
     "start": "next start -H localhost -p 5180",
     "city": "tsx server/index.ts",
     "robots": "tsx tools/robots.ts",
     "watch": "tsx tools/watch.ts",
     "test": "tsx --no-wasm-code-gc --test server/*.test.ts lib/*.test.ts src/*/*.test.js",
     "db": "node tools/db.mjs",
+    "pieces": "node tools/pieces.mjs",
     "phone": "node tools/phone.mjs",
     "fetch": "node tools/fetch-osm.mjs",
     "map": "node tools/build-map.mjs && node tools/more.mjs && node tools/known.mjs"

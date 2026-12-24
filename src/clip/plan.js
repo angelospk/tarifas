@@ -77,7 +77,6 @@ export function lips({ says, secs }) {
 }
 
 const turned = (a, b) => b + Math.atan2(Math.sin(a - b), Math.cos(a - b)); // the angle a, as near to b as it gets
-const MOVES = 7; // numbers that Tape.drive notes of each of the other cars
 /** Somewhere between places that were noted a tenth of a second apart, without a jerk at any of them. */
 export class Road {
   constructor(road) {
@@ -100,15 +99,15 @@ export class Road {
   }
   /** Copies: the real ones drive on. One that is only there at one of the two moments stays where it is until then. */
   cars(b, c, u) {
-    const seen = (this.seen ??= new Map()), next = (c.where ??= new Map(c.cars.map((o, i) => [o, i * MOVES])));
+    const seen = (this.seen ??= new Map()), next = (c.where ??= new Map(c.cars.map((o, i) => [o, i * 7])));
     return b.cars.map((o, i) => {
-      const B = b.moves.subarray(i * MOVES, (i + 1) * MOVES), k = next.get(o), C = k === undefined ? B : c.moves.subarray(k, k + MOVES), to = (n) => B[n] + (C[n] - B[n]) * u;
+      const B = b.moves.subarray(i * 7, i * 7 + 7), k = next.get(o), C = k === undefined ? B : c.moves.subarray(k, k + 7), to = (n) => B[n] + (C[n] - B[n]) * u;
       if (!seen.has(o)) seen.set(o, { ...o, body: undefined, licence: 0, ghost: false, busy: false });
       const far = Math.hypot(C[0] - B[0], C[1] - B[1]) > 6; // somebody else took its place while the cab stood
       const car = seen.get(o);
       if (far) Object.assign(car, { x: B[0], z: B[1], h: B[2], v: 0 });
       else Object.assign(car, { x: to(0), z: to(1), h: B[2] + (turned(C[2], B[2]) - B[2]) * u, v: to(3) });
-      return Object.assign(car, { brake: B[4], blink: B[5], deck: to(6) });
+      return Object.assign(car, { brake: B[4], blink: B[5], deck: B[6] });
     });
   }
 }

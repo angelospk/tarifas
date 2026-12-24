@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { apart, Decks, fromBits, liftAt, onLevel } from '../src/game/decks.js';
+import { apart, fromBits, liftAt, onLevel } from '../src/game/decks.js';
 import { BUS, Flow, LENS } from '../src/game/flow.js';
 import { FROM, LINES } from '../src/game/lines.js';
 import { DECK, LIT, pack, REACH, unpack } from '../src/game/wire.js';
@@ -257,7 +257,7 @@ test('two drivers, one on a bridge and one under it: each of the cars around the
   const [X, Z] = [931, 7706], over = nav.nearest(X, Z, 20, (e: { up?: number[]; main: boolean }) => e.up && e.main && Math.max(...e.up) > 4)!, under = nav.nearest(X, Z, 20, (e: { up?: number[]; main: boolean }) => !e.up && e.main)!;
   const stand = (id: string, { e, s }: any): Driver => { const [x, z, dx, dz] = nav.at(e, s, 1); return { id, x, z, h: Math.atan2(dz, dx), v: 0, here: true }; }, a = stand('a', over), b = stand('b', under);
   let seen = 0, high = 0;
-  const { s, pages } = run([a, b], 5), levels = new Decks(nav);
+  const { s, pages } = run([a, b], 5), levels = nav.decks;
   const page = new Map<number, any>();
   for (let k = 0; k < 90; k++) {
     s.tick(Date.UTC(2026, 0, 1, 19) + 5000 + (k + 1) * 1000, [a, b]);

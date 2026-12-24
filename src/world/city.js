@@ -14,11 +14,10 @@ import { arriving, load, whole } from '../files.js';
 import { breathe, inSteps } from '../breathe.js';
 import { metres, normals } from './heights.js';
 import { fit } from './photo.js';
-import { FAR } from './gone.js';
-import { LOW } from './known.js';
-import { fence } from './landmarks.js';
 import { Boats } from './boats.js';
+import { Far } from './far.js';
 import { mirrored } from './round.js';
+import { buildMaterial } from './build.js';
 
 /** Who builds the pieces. They are asked for as soon as the page runs, before the files: only the browser can fetch them, and where a connection falls silent it goes on waiting
     for half a minute, while files.js takes another one. */
@@ -74,8 +73,8 @@ export class City {
 
   async init() {
     const get = (f, as) => load('map/' + f, as);
-    // the houses of all the city beyond the streets: the largest file of them, and one can drive before it is here
-    const far = Promise.all([get('far.bin'), get('far.json', 'json')]);
+    // the houses of all the city beyond the streets: one can drive before they are here
+    const far = Promise.all([load('pieces/far.json', 'json'), load('pieces/far.bin')]);
     far.catch(() => {});
     const [hb, index, cover, back] = await Promise.all([get('height.bin'), get('index.json', 'json'), get('cover.bin'), get('backdrop.bin')]);
     this.grid = Float32Array.from(new Int16Array(hb), (h) => h / 10);
@@ -91,33 +90,25 @@ export class City {
     await this.addTerrain(new Uint8Array(cover), this.grid, CENTRE);
     this.addBackdrop(new Int16Array(back));
     await breathe();
-    const fill = this.addSkyline();
-    this.fill = async (data, groups, ...where) => this.skyline.push(...(await fill(data, groups, ...where))) && (this.sx = undefined); // how much of it is seen from here
-    far.then(([data, groups]) => {
-      data = new Int16Array(data);
-      for (const k of FAR) data[k * 8 + 6] = -9000; // famous buildings stand there now
-      for (let i = 0, k = 0; i < LOW.length; i += 2) data[(k += LOW[i]) * 8 + 5] = LOW[i + 1] * 10;
-      return this.fill(data, groups);
-    }).catch((e) => this.onMissed?.(e.message));
+    this.far = this.addSkyline();
+    far.then((all) => this.far.begin(...all)).catch((e) => this.onMissed?.(e.message));
   }
 
   // ---------------------------------------------------------------- the southern suburbs, see ../south.js
   /** The files of the south are here: its hills, its houses far away, and where its pieces are. */
-  async join({ height, index, cover, far, groups, landmarks, boats }) {
+  async join({ height, index, cover, houses, boats }) {
     const grid = await inSteps(metres(new Int16Array(height)));
-    const south = { grid, H: makeHeight(grid, SOUTH), meshes: [], landmarks: [], was: [], message: { type: 'south', height } };
+    const south = { grid, H: makeHeight(grid, SOUTH), meshes: [], was: [], message: { type: 'south', height } };
     for (const w of this.workers) w.say(south.message);
     this.south = south;
     for (const [i, j] of index) this.sheet(i + '_' + j, 'south');
     await breathe();
     const had = this.scene.children.length;
     await this.addTerrain(new Uint8Array(cover), grid, SOUTH);
-    await this.fill(new Int16Array(far), groups, SOUTH);
     this.addSea();
     south.meshes.push(...this.scene.children.slice(had).filter((o) => o.userData.south));
+    south.houses = await this.far.begin(...houses);
     this.sink(true);
-    await this.landmarks.raise(landmarks, south.landmarks);
-    south.walls = fence(south.landmarks, new Hash(12));
     south.boats = new Boats(this.scene, this.m, boats);
     this.sx = undefined; // which of them are seen from here
   }
@@ -128,8 +119,7 @@ export class City {
     for (const w of this.workers) w.say({ type: 'south' });
     for (const [k, was] of south.was) this.sheet(k, was);
     for (const m of south.meshes) this.scene.remove(m), m.geometry.dispose();
-    this.skyline = this.skyline.filter((s) => !south.meshes.some((m) => m.geometry === s.g));
-    this.landmarks.drop(south.landmarks);
+    if (south.houses) this.far.leave(south.houses);
     south.boats?.drop();
     this.sink(false);
   }
@@ -184,6 +174,11 @@ export class City {
     else this.ready.push(m);
   }
 
+  /** Is there a street below the ground at this place, with a roof over it? */
+  roofed(x, z) {
+    const u = x - X0, v = z - Z0, c = this.chunks.get(Math.floor(u / CHUNK) + '_' + Math.floor(v / CHUNK));
+    return !!c?.roof?.[Math.floor(v % CHUNK) * CHUNK + Math.floor(u % CHUNK)];
+  }
   normal(x, z, out) {
     const e = CELL / 2, H = this.H;
     return out.set(H(x - e, z) - H(x + e, z), CELL, H(x, z - e) - H(x, z + e)).normalize();
@@ -352,42 +347,25 @@ export class City {
       g.setIndex(new THREE.BufferAttribute(sides, 1));
       g.setAttribute('position', box.attributes.position);
       g.setAttribute('normal', box.attributes.normal);
-      g.setAttribute('iA', new THREE.InstancedBufferAttribute(A, 4));
-      g.setAttribute('iB', new THREE.InstancedBufferAttribute(B, 4));
+      for (const [k, a] of [['iA', A], ['iB', B]]) g.setAttribute(k, new THREE.InstancedBufferAttribute(a, 4).onUpload(function () { this.array = null; }));
       return g;
     };
-    this.skyline = [];
     const one = new THREE.Mesh(shape(new Float32Array(4), new Float32Array([0, 1, -9000, 0])), mat);
     one.geometry.instanceCount = 1;
     one.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, -900, 0), 1);
     this.scene.add(one);
-    /** at: where the places are counted from, and how many steps to the metre; for the centre as the shader has it. */
-    return async (data, groups, { at: [ax, az, step] = [0, 0, 5] } = {}) => {
-      const all = [];
-      for (const [start, count] of groups) {
-        await breathe();
-        // the largest first, so that far away the small ones can be left out
-        const size = (k) => data[k * 8 + 2] * data[k * 8 + 3] * data[k * 8 + 5] ** 2, order = Array.from({ length: count }, (_, k) => start + k).sort((a, b) => size(b) - size(a));
-        const A = new Float32Array(count * 4), B = new Float32Array(count * 4);
-        let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
-        for (let k = 0; k < count; k++) {
-          const o = order[k] * 8;
-          for (let i = 0; i < 4; i++) (A[k * 4 + i] = data[o + i]), (B[k * 4 + i] = data[o + 4 + i]);
-          const x = ax + data[o] / step, z = az + data[o + 1] / step;
-          (A[k * 4] = x * 5), (A[k * 4 + 1] = z * 5);
-          (x0 = Math.min(x0, x)), (x1 = Math.max(x1, x)), (z0 = Math.min(z0, z)), (z1 = Math.max(z1, z));
-        }
-        const g = shape(A, B);
-        g.instanceCount = count;
-        const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-        g.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, this.H(cx, cz), cz), Math.hypot(x1 - x0, z1 - z0) / 2 + 120);
-        const m = new THREE.Mesh(g, mat);
-        m.userData.south = step !== 5;
-        this.scene.add(m);
-        all.push({ g, count, x: cx, z: cz, r: Math.hypot(x1 - x0, z1 - z0) / 2 });
-      }
-      return all;
-    };
+    const drop = (g) => { for (const k of ['position', 'normal']) g.deleteAttribute(k); g.setIndex(null).dispose(); }; // those belong to all
+    const far = new Far((s) => {
+      if (s.g) drop(s.g);
+      s.g = shape(s.A, s.B);
+      s.g.boundingSphere = new THREE.Sphere(new THREE.Vector3(s.x, this.H(s.x, s.z), s.z), s.r + 120);
+      if (!s.mesh) this.scene.add((s.mesh = new THREE.Mesh(s.g, mat)));
+      s.mesh.geometry = s.g;
+    });
+    far.onGone = (s) => (this.scene.remove(s.mesh), drop(s.g));
+    far.onMissed = (e) => this.onMissed?.(e);
+    far.onMore = () => (this.sx = undefined); // how much of it is seen from here
+    return far;
   }
 
   // ---------------------------------------------------------------- streaming
@@ -416,14 +394,9 @@ export class City {
     const R = this.q.radius, D = this.q.detail;
     if (!(Math.hypot(x - this.sx, z - this.sz) < 40)) { // the first time as well, when there is no last place yet
       Object.assign(this, { sx: x, sz: z });
-      const full = this.q.skyline || 2200;
-      for (const s of this.skyline) {
-        const share = Math.min(1, full / Math.max(1, Math.hypot(s.x - x, s.z - z) - s.r));
-        s.g.instanceCount = Math.ceil(s.count * (LEAN ? Math.max(0.03, share ** 2) : Math.max(0.18, share)));
-      }
-      this.south?.boats?.update(x, z, Math.min(full, LEAN ? 400 : 900));
-      // a palace goes with the houses round it; a tower, or what stands on a hill, is seen from everywhere; of the newer ones we know from how far (9999: everywhere)
-      for (const m of this.landmarks?.list || []) { const { seen } = m.userData, d = Math.hypot(m.position.x - x, m.position.z - z); m.visible = seen ? d < (seen < 9999 ? Math.min(full, seen) : seen) : m.position.y > 140 || m.name === 'Χίλτον' || d < full; }
+      this.far?.look(x, z, this.q.skyline);
+      this.landmarks?.look(x, z, this.q.skyline);
+      this.south?.boats?.update(x, z, Math.min(this.q.skyline, LEAN ? 400 : 900));
     }
     const dist = (i, j) => {
       const dx = Math.max(X0 + i * CHUNK - x, 0, x - X0 - (i + 1) * CHUNK), dz = Math.max(Z0 + j * CHUNK - z, 0, z - Z0 - (j + 1) * CHUNK);
@@ -482,26 +455,28 @@ export class City {
         return m;
       };
       let g = new THREE.BufferGeometry();
-      const ground = (s) => {
-        g.setAttribute('position', attr(s.pos, 3));
-        g.setAttribute('normal', attr(s.nrm, 4, true));
-        g.setAttribute('layer', attr(s.lay, 1));
-        if (NEW) g.setAttribute('turn', attr(s.turn, 1, true));
-        g.setIndex(attr(s.idx, 1));
-        return g;
-      };
-      if (NEW) ambient.put(i, j, r.rast);
-      mirrored(mk(ground(r.surf), this.m.ground, false));
+      g.setAttribute('position', attr(r.surf.pos, 3));
+      g.setAttribute('normal', attr(r.surf.nrm, 4, true));
+      g.setAttribute('layer', attr(r.surf.lay, 1));
+      if (NEW) g.setAttribute('turn', attr(r.surf.turn, 1, true)), ambient.put(i, j, r.rast);
+      g.setIndex(attr(r.surf.idx, 1));
+      mirrored(mk(g, this.m.ground, false));
       if (r.decks) {
-        // bridges and underpasses: made like the ground, but they throw a shadow
+        const { built, rails, dark } = r.decks;
         g = new THREE.BufferGeometry();
-        casts(mk(ground(r.decks), this.m.ground, true), CLOSE | MIDDLE);
+        g.setAttribute('position', attr(built.pos, 3));
+        g.setAttribute('normal', attr(built.nrm, 4, true));
+        g.setAttribute('color', attr(built.col, 4, true));
+        g.setAttribute('info', attr(built.info, 4));
+        g.setIndex(attr(built.idx, 1));
+        mirrored(casts(mk(g, (this.m.built ??= buildMaterial(this.m, null)), true), CLOSE | MIDDLE | WIDE));
         c.rails = new Hash(12);
-        const { col } = r.decks;
-        for (let q = 0; q < col.length; q += 6) {
-          const [x0, z0, x1, z1, lo, hi] = col.subarray(q, q + 6);
-          c.rails.insert(Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1), [x0, z0, x1, z1, hi, lo]);
+        for (let q = 0; q < rails.length; q += 6) {
+          const [ax, az, bx, bz, from, to] = rails.subarray(q, q + 6);
+          c.rails.insert(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz), [ax, az, bx, bz, to, from]);
         }
+        if (dark.length) c.roof = new Uint8Array(CHUNK * CHUNK);
+        for (let q = 0; q < dark.length; q += 3) c.roof[dark[q + 1] * CHUNK + dark[q]] = 1;
       }
       if (r.marks.idx.length) {
         g = new THREE.BufferGeometry();

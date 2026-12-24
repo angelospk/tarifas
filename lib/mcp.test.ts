@@ -105,6 +105,9 @@ test('the pages that only show something', async () => {
   const { server } = await good('get_city');
   assert.deepEqual([server.processors_percent_last_15_minutes, server.processors_percent_in_calm_minutes_of_the_last_hour, server.disk_percent > 0, server.memory_percent > 0], [38, 31, true, true]);
   assert.equal((await good('get_server', { days: 7 })).history.rows[0][5], 9000);
+  assert.deepEqual([box.elevenlabs_credits, box.look_at?.some((w: string) => /ElevenLabs/.test(w)) ?? false], [{}, false]);
+  await (await db()).insert(s.settings).values({ key: 'credits', value: { at: Date.now(), used: 1000, of: 1000, more: 0, until: Date.now() + 1e8 } });
+  assert.deepEqual([(await good('get_server')).elevenlabs_credits.left, (await good('get_city')).server.look_at.some((w: string) => /^ElevenLabs has no credits left/.test(w))], [0, true]);
   const q = await good('list_questions', { search: 'ΦΩΤΑ', listen: true });
   assert.deepEqual([q.of, q.questions[0].id, q.questions[0].answered, q.in_all.on], [1, 'lights', 3, 1]);
   const news = await good('get_news');

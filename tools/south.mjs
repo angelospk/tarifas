@@ -117,7 +117,7 @@ export function sheetOf(full, base) {
   };
 }
 
-/** Those of the stops that the centre does not have already. Its streets that are different now begin with none (serve in src/game/south.js). */
+/** Those of the stops that the centre does not have already. Its streets that are different now have their own here. */
 export function newStops(all, base, { now }) {
   const at = ([e, side, d]) => [e, side, d].join(), had = new Set(base.map(at)), fresh = new Set(now.edges.map(([i]) => i));
   return all.filter((s) => fresh.has(s[0]) || !had.has(at(s)));

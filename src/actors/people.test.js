@@ -64,14 +64,3 @@ for (const dt of [1 / 60, 1 / 20])
     assert.ok(part(sum.close) < 0.03, `inside one another: ${say}`);
     assert.ok(sum.crossed > 5, `some cross: ${say}`);
   });
-test('who walks along the border goes on when the southern suburbs come, and when they go', async () => {
-  const { atOnce } = await import('../breathe.js'), { join, part } = await import('../game/south.js'), read = (f) => JSON.parse(readFileSync(new URL(`../../public/${f}.json`, import.meta.url), 'utf8'));
-  const { Nav } = await import('../game/nav.js'), own = new Nav().read(read('map/graph'), null), g = read('south/graph'), places = read('south/places');
-  seed = 5;
-  for (const [i, t] of g.now.edges.filter((_, k) => k % 12 === 0)) {
-    const [x, z] = own.at(own.edges[i], own.edges[i].len / 2), me = { x, z, h: 0, v: 0, len: 4.4, hw: 0.9 }, P = new People({ add() {} }, { lit: (n, m) => m }, { H: () => 0, around: () => [] }, own, 60);
-    P.traffic = { time: 0, cars: [], cabs: [] };
-    const walk = () => { for (let k = 0; k < 60; k++) (P.traffic.time += 0.05), P.update(0.05, me, 0); assert.ok(P.walkers.length > 30, `${P.walkers.length} at ${x}, ${z}`); };
-    walk(), atOnce(join(own, g, places)), walk(), part(own), walk();
-  }
-});

@@ -31,7 +31,7 @@ export class Trail {
   tail(car, back = 62) {
     const { nav, flow, taken: t } = this, last = t.at(-1);
     if (!last) return null;
-    const hit = nav.nearest(car.x, car.z, 12, (e) => e === last.e);
+    const hit = nav.under(car, 12, (e) => e === last.e);
     if (!hit) return null;
     let need = back - (last.dir > 0 ? hit.s : last.e.len - hit.s);
     for (let k = t.length - 1; k >= 0; k--) {

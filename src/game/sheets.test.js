@@ -1,21 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { atOnce } from '../breathe.js';
 import { momentOf } from './clock.js';
 import { central } from '../../tools/geo.mjs';
+import { LIFTS } from './centre.js';
 import { BUS, Flow, TROLLEY } from './flow.js';
 import { FROM, LINES } from './lines.js';
 import { Nav } from './nav.js';
 import { Shut, MARCHES, MARKETS } from './shut.js';
-import { away, join, other, part } from './south.js';
+import { both } from './sheets.js';
+import { away } from './south.js';
 import { DOORS, PLACES, SOUTHERN } from './doors.js';
-import { EVERY, extend, LONG, PARTS, Trams } from './tram.js';
+import { EVERY, LONG, PARTS, Trams } from './tram.js';
 import { Way } from './way.js';
 
-const read = (f) => JSON.parse(readFileSync(new URL(`../../public/${f}.json`, import.meta.url), 'utf8'));
-const G = read('map/graph'), S = read('south/graph'), P = () => read('map/places'), stops = read('map/stops'), centre = () => new Nav().read({ ...G, names: [...G.names] }, P()).serve(stops);
-const joined = () => atOnce(join(centre(), S, read('south/places'), read('south/stops')));
+const read = (f) => JSON.parse(readFileSync(new URL(`../../public/${f}.json`, import.meta.url), 'utf8')), sheet = (n) => ({ graph: read(`${n}/graph`), places: read(`${n}/places`), stops: read(`${n}/stops`) });
+const C = sheet('map'), D = sheet('south'), G = C.graph, S = D.graph, network = ({ graph, places, stops }) => new Nav().read(graph, places).serve(stops), centre = () => network(C), joined = () => network(both(C, D));
+/** Is that street, or its junction, not as it is without the south? */
+const other = (nav) => { const now = new Set(S.now.nodes.map(([i]) => i)), streets = new Set(S.now.edges.map(([i]) => i)); return (e) => e.i >= G.edges.length || streets.has(e.i) || [e.a, e.b].some((n) => now.has(n) || nav.nodes[n].all.some((o) => o.i >= G.edges.length || streets.has(o.i))); };
 
 /** Everything a network knows, without the objects that point at each other. */
 function facts(nav) {
@@ -30,35 +32,17 @@ function facts(nav) {
     places: Object.entries(nav.places).map(([k, l]) => k + l.length), churches: nav.churches,
   };
 }
-const same = (a, b) => { for (const k in a) { assert.equal(a[k].length, b[k].length, k); const i = a[k].findIndex((v, i) => JSON.stringify(v) !== JSON.stringify(b[k][i])); assert.equal(i, -1, `${k} ${i}: ${a[k][i]} / ${b[k][i]}`); } };
-
 test('the south was made for the centre that is here', () => {
   assert.deepEqual(S.after, [G.names.length, G.nodes.length, G.edges.length]);
 });
 
-test('what joins a network in use is the network that a map of both would give', () => {
-  const g = { ...G, names: [...G.names, ...S.names], nodes: [...G.nodes, ...S.nodes], edges: [...G.edges, ...S.edges] };
-  for (const [i, t] of S.now.nodes) g.nodes[i] = t;
-  for (const [i, t] of S.now.edges) g.edges[i] = t;
-  const both = new Nav().read(g, P()).serve([]);
-  for (const [i, up] of S.lifts) both.edges[i].up = up.map((v) => v / 100);
-  atOnce(extend(S.tram, both));
-  const a = facts(both), b = facts(joined());
-  for (const f of [a, b]) delete f.halts, delete f.places, delete f.churches;
-  same(a, b);
-});
-
-test('and when it leaves nothing is left of it', () => {
-  const nav = centre(), was = facts(nav);
-  atOnce(join(nav, S, read('south/places'), read('south/stops')));
-  part(nav);
-  same(was, facts(nav));
-  atOnce(join(nav, S, read('south/places'), read('south/stops'))); // and it can come again
-  same(facts(joined()), facts(nav));
+test('no stop of a bus is there twice, also not on a street that both sheets have', () => {
+  const all = both(C, D).stops.map(([e, side, d]) => [e, side, d].join());
+  assert.equal(new Set(all).size, all.length);
 });
 
 test('away from the border the centre is what it was: lights, lanes, corners, closed streets', () => {
-  const a = centre(), b = joined(), is = other(b.south, b.nodes), A = facts(a), B = facts(b);
+  const a = centre(), b = joined(), is = other(b), A = facts(a), B = facts(b);
   let seen = 0;
   for (const e of b.edges.slice(0, a.edges.length)) {
     const [x, z] = e.pts[0];
@@ -79,22 +63,6 @@ test('there is a way from Syntagma to Piraeus and to Glyfada, and back', () => {
   }
 });
 
-test('the traffic finds its way over the border, and forgets it again', () => {
-  const nav = centre(), flow = new Flow(nav, 40), count = () => [flow.open.size, flow.far[0].size, flow.far[1].size];
-  flow.leads(nav.edges[0], 1), flow.reach(nav.edges[0], 1, false);
-  const was = count(), me = { x: -3500, z: 3300, h: 0, v: 0, fresh: true };
-  atOnce(join(nav, S, read('south/places'), read('south/stops')));
-  atOnce(flow.renew(other(nav.south, nav.nodes)));
-  assert.ok(flow.open.size > was[0] * 1.3);
-  let crossed = 0;
-  for (let k = 0; k < 900; k++) (flow.time += 0.1), flow.fill([me], 13), flow.step(0.1, [me], 0), (me.fresh = false), (crossed += flow.cars.some((c) => c.route[c.i].e?.i >= nav.south.edges));
-  assert.ok(flow.cars.length > 15 && crossed > 100, `${flow.cars.length} cars, ${crossed}`);
-  const is = other(nav.south, nav.nodes);
-  flow.clear();
-  part(nav), atOnce(flow.renew(is));
-  assert.deepEqual(count(), was);
-});
-
 const KNOWN = [['στο Σύνταγμα', 'Syntagma', 79, 1], ['στην Ομόνοια', 'Omonia', -610, -984]];
 /** Somebody at the wheel, in a city with or without the south, who drives well. */
 async function driver(nav, x, z, more) {
@@ -103,11 +71,24 @@ async function driver(nav, x, z, more) {
   globalThis.matchMedia ??= () => ({ matches: false, addEventListener() {} });
   globalThis.location ??= new URL('http://localhost/?q=light');
   const { Fares } = await import('./fares.js'), h = nav.nearest(x, z, 200, (e) => e.main && e.cls < 4), [cx, cz, dx, dz] = nav.at(h.e, h.s, 1), car = { x: cx, z: cz, h: Math.atan2(dz, dx) };
-  return Object.assign(Object.create(Fares.prototype), { g: { nav, car, south: {}, sound: { recorded: () => false } }, ways: new Way(nav, KNOWN), p: { voice: 'anna' }, done: 40, good: 40, stars: [5, 5, 5], lately: [], tourist: false }, more);
+  return Object.assign(Object.create(Fares.prototype), { g: { nav, car, sound: { recorded: () => false } }, ways: new Way(nav, KNOWN), p: { voice: 'anna' }, done: 40, good: 40, stars: [5, 5, 5], lately: [], tourist: false }, more);
 }
 
+test('the traffic goes over the border', () => {
+  const nav = joined(), flow = new Flow(nav, 40), me = { x: -3500, z: 3300, h: 0, v: 0, fresh: true };
+  let crossed = 0;
+  for (let k = 0; k < 900; k++) (flow.time += 0.1), flow.fill([me], 13), flow.step(0.1, [me], 0), (me.fresh = false), (crossed += flow.cars.some((c) => c.route[c.i].e?.i >= G.edges.length));
+  assert.ok(flow.cars.length > 15 && crossed > 100, `${flow.cars.length} cars, ${crossed}`);
+});
+test('the bridges are those that are switched on', () => {
+  const nav = joined(), up = nav.edges.filter((e) => e.up).map((e) => e.i);
+  assert.deepEqual(up.filter((i) => i < G.edges.length).length, new Set(LIFTS.map(([i]) => i)).size); // see centre.js
+  assert.ok(up.filter((i) => i >= G.edges.length).length > 150);
+  assert.equal(centre().edges.filter((e) => e.up).length, LIFTS.length);
+});
+
 test('all the well-known places of the south are there, and a cab gets to them from Syntagma and back', () => {
-  const nav = joined(), ways = new Way(nav, KNOWN), here = nav.nearest(73, 40, 100, (e) => e.main && e.cls < 4), back = { x: here.x, z: here.z, px: here.x, pz: here.z, e: here.e, s: here.s, en: '' }, list = nav.places.famous.slice(nav.south.places.famous);
+  const nav = joined(), ways = new Way(nav, KNOWN), here = nav.nearest(73, 40, 100, (e) => e.main && e.cls < 4), back = { x: here.x, z: here.z, px: here.x, pz: here.z, e: here.e, s: here.s, en: '' }, list = nav.places.famous.slice(centre().places.famous.length);
   assert.deepEqual(list.map((f) => f[1]), SOUTHERN.map((f) => f[1]));
   assert.equal(new Set([...DOORS, ...PLACES, ...SOUTHERN].map((f) => f[1])).size, DOORS.length + PLACES.length + SOUTHERN.length);
   for (const [, en, x, z, i, px, pz] of list) {
@@ -119,11 +100,12 @@ test('all the well-known places of the south are there, and a cab gets to them f
 });
 
 test('a passenger for the south is a rare one, and never one of a beginner', async () => {
-  const nav = joined(), ends = async (x, z, more) => { const f = await driver(nav, x, z, more); return Array.from({ length: 300 }, () => ((f.bound = more?.bound), f.destination())); };
-  assert.ok((await ends(73, 40)).every((d) => away(d)), 'nobody whom the game has not made up its mind about');
-  const down = await ends(73, 40, { bound: true });
-  assert.ok(down.every((d) => !away(d) && SOUTHERN.some((s) => s[1] === d.en)) && new Set(down.map((d) => d.en)).size > 25);
-  const up = (await ends(-7600, 3700)).filter((d) => away(d) > 0).length;
+  const nav = joined(), ends = async (n, x, z, more) => { const f = await driver(nav, x, z, more); return Array.from({ length: n }, () => f.destination()); };
+  const down = (await ends(3600, 73, 40)).filter((d) => !away(d)), share = down.length / 3600;
+  assert.ok(share > 0.065 && share < 0.102, `${share} of those in the centre`);
+  assert.ok(down.every((d) => SOUTHERN.some((s) => s[1] === d.en)) && new Set(down.map((d) => d.en)).size > 25);
+  assert.ok((await ends(400, 73, 40, { done: 1, good: 1 })).every((d) => away(d)));
+  const up = (await ends(300, -7600, 3700)).filter((d) => away(d) > 0).length;
   assert.ok(up > 60 && up < 150, `${up} of 300 go back to the centre`);
 });
 
@@ -131,10 +113,10 @@ test('an address in the south says which town it is in', async () => {
   const nav = joined(), f = await driver(nav, -2300, 3600), asked = Array.from({ length: 1200 }, () => f.destination()).filter((d) => /, \D/.test(d.el)), towns = new Set(asked.map((d) => d.el.split(', ')[1]));
   assert.ok(towns.has('Καλλιθέα') && towns.has('Νέα Σμύρνη') && towns.has('Παλαιό Φάληρο'), [...towns].join());
   assert.ok(asked.some((d) => /, στ(ην|ον|η|ο|ου) [Α-Ω]/.test(d.ask[0])) && asked.every((d) => !/undefined/.test(d.ask.join() + d.el + d.en)));
-  for (const a of nav.places.addresses.slice(nav.south.places.addresses)) assert.ok(nav.towns[a[7]]);
+  assert.ok(nav.places.addresses.every((a) => (a[8] === undefined ? central(a[2] / 10, a[3] / 10) : nav.towns[a[8]])));
 });
 
-const now = 1.75e9, rails = () => { const T = new Trams(G.tram); atOnce(T.add(S.tram)); return T; }; // seconds, as the clock of the city has them
+const now = 1.75e9, rails = () => { const T = new Trams(G.tram); for (const _ of T.add(S.tram)); return T; }; // seconds, as the clock of the city has them
 const drive = (T, t, secs, cars, each) => { for (const end = t + secs; t < end; ) T.drive((t += 0.1), { cabs: [], cars: cars(t), around: () => cars(t) }), each?.(t); return t; };
 
 test('the trams of the centre are where they are without the south, and go on from there', () => {
@@ -146,9 +128,6 @@ test('the trams of the centre are where they are without the south, and go on fr
   }
   const [x, z] = b.lines[1].rail.at(b.lines[1].rail.len), [u, w] = b.lines[2].rail.at(LONG);
   assert.ok(Math.hypot(x - u, z - w) < 1, `${x}, ${z} and ${u}, ${w}`);
-  b.cut();
-  assert.deepEqual(b.at(now), a.at(now));
-  assert.deepEqual([...b.cells], [...a.cells]);
 });
 test('no two of them are ever in the same place in the south, and each waits at every stop', () => {
   const T = rails(), waits = new Map();
@@ -190,7 +169,7 @@ test('a tram that was held up in the south is late, does not run into another on
 });
 
 test('a bus in the south shows a line that stops nearby, and one in the centre none of those', () => {
-  const nav = joined(), flow = new Flow(nav, 0), rows = read('south/stops'), seen = new Set(), away = [], all = (n) => rows.filter((r) => r[7].split(' ').includes(n)).map((r) => [r[3] / 10, r[4] / 10]);
+  const nav = joined(), flow = new Flow(nav, 0), rows = D.stops, seen = new Set(), away = [], all = (n) => rows.filter((r) => r[7].split(' ').includes(n)).map((r) => [r[3] / 10, r[4] / 10]);
   assert.ok(LINES.length <= 32, 'there is no room for more of them on the picture (src/actors/heavy.js)');
   const where = new Map(LINES.map((l) => [l, all(l.split(' ')[0])]));
   for (const [l, at] of where) assert.ok(at.length > 3, `${l} has no stops`);
@@ -205,6 +184,5 @@ test('a bus in the south shows a line that stops nearby, and one in the centre n
   away.sort((p, q) => p - q);
   assert.ok(away[Math.floor(away.length * 0.9)] < 500 && away.at(-1) < 2000, `${away[Math.floor(away.length * 0.9)]} and up to ${away.at(-1)} m from its stops`);
   assert.ok(seen.size > LINES.length - 4, `${seen.size} of ${LINES.length}: not ${LINES.filter((l) => !seen.has(l))}`);
-  part(nav);
-  assert.equal(new Flow(nav, 0).looks(BUS, -8000, 3000, 777), 777 % FROM);
+  assert.equal(new Flow(centre(), 0).looks(BUS, -3000, 2000, 777), 777 % FROM);
 });

@@ -13,6 +13,8 @@ RUN node tools/pack.mjs south
 # and so does everything big: what has not changed the droplet does not fetch again
 COPY public public
 COPY --exclude=public . .
+# the pieces of the map that a page loads. They depend on the code as well, so they are cut every time
+RUN node tools/pieces.mjs && node tools/pack.mjs pieces
 ARG SITE_URL BUILD_SHA
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 RUN SITE_URL=$SITE_URL BUILD_SHA=$BUILD_SHA npx next build && rm -rf .next/cache

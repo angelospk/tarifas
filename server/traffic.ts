@@ -1,12 +1,11 @@
 // The other cars, one and the same for everybody. They drive as in src/game/flow.js, and every driver is told about those nearby.
-import { existsSync, readFileSync } from 'node:fs';
-import { atOnce } from '../src/breathe.js';
+import { readFileSync } from 'node:fs';
 import { hourAt, skyAt } from '../src/game/clock.js';
 import { apart, toBits } from '../src/game/decks.js';
 import { Round, Trail } from '../src/game/errands.js';
 import { BOTH, Flow, USUAL } from '../src/game/flow.js';
 import { Nav } from '../src/game/nav.js';
-import { join } from '../src/game/south.js';
+import { both } from '../src/game/sheets.js';
 import { names, unload } from './handover';
 import { DECK, LIT, pack, REACH } from '../src/game/wire.js';
 
@@ -27,11 +26,10 @@ const FULL = 38, EASY = 28, FEWEST = 0.35;
 const RUSH = 60; // tries at once to put a car around somebody who has just got here, four ticks long: more would keep the others waiting
 
 export function streets() {
-  const folder = (of: string) => new URL(`../public/${of}/`, import.meta.url), read = (f: string, of = 'map') => JSON.parse(readFileSync(new URL(`${f}.json`, folder(of)), 'utf8'));
-  const nav = new Nav().read(read('graph'), read('places')).serve(read('stops'));
-  // here the southern suburbs are there from the start: somebody is always somewhere
-  if (existsSync(folder('south'))) atOnce(join(nav, read('graph', 'south'), read('places', 'south'), read('stops', 'south'))), (nav.south = null);
-  return nav;
+  const read = (f: string, of = 'map') => JSON.parse(readFileSync(new URL(`../public/${of}/${f}.json`, import.meta.url), 'utf8'));
+  // the whole of it: somebody is always somewhere
+  const { graph, places, stops } = both({ graph: read('graph'), places: read('places'), stops: read('stops') }, { graph: read('graph', 'south'), places: read('places', 'south'), stops: read('stops', 'south') });
+  return new Nav().read(graph, places).serve(stops);
 }
 
 export class Streets {

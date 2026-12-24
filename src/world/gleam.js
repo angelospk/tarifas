@@ -97,10 +97,10 @@ export class Gleam {
     }
   }
 
-  /** eye: the camera. cars: what is drawn of the traffic. */
-  update(eye, cars, signals) {
+  /** eye: the camera. cars: what is drawn of the traffic. below: it is under a street, where nothing is wet. */
+  update(eye, cars, signals, below) {
     const g = this.mesh.geometry, { x, z } = eye.position, H = this.city.H;
-    this.mesh.visible = U.wet.value > 0.05 && U.night.value > 0.05;
+    this.mesh.visible = U.wet.value > 0.05 && U.night.value > 0.05 && !below;
     if (!this.mesh.visible) return;
     this.look(x, z);
     eye.getWorldDirection(_d);
@@ -115,8 +115,8 @@ export class Gleam {
     };
     for (const l of this.lamps) add(l.x, l.y, l.z, l.foot, l.wide, ...l.tone, l.wide < 0.5 ? 1.3 : 0.8);
     for (const list of cars) for (const c of list) {
-      if (Math.abs(c.x - x) > FAR || Math.abs(c.z - z) > FAR) continue;
-      for (const [px, pz, h, r, gr, b] of carLights(c, x, z, _l)) { const y = H(px, pz); add(px, y + h, pz, y, 0.1, r, gr, b, 1.2); }
+      if (c.deck < -1 || Math.abs(c.x - x) > FAR || Math.abs(c.z - z) > FAR) continue;
+      for (const [px, pz, h, r, gr, b] of carLights(c, x, z, _l)) { const y = H(px, pz) + (c.deck || 0); add(px, y + h, pz, y, 0.1, r, gr, b, 1.2); }
     }
     signals.lit(x, z, FAR, (px, py, pz, foot, state) => add(px, py, pz, foot, 0.1, ...SHOWN[state].map((v) => v * 9), 1.6));
     if (all.length > MOST) all.sort((a, b) => a.first - b.first).length = MOST;
