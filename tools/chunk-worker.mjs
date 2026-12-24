@@ -738,7 +738,8 @@ function build(c) {
     sections.deckP = Int16Array.from(decks.pos), sections.deckI = decks.pos.length / 4 > 65535 ? Uint32Array.from(decks.idx) : Uint16Array.from(decks.idx), sections.rails = Int16Array.from(decks.rails);
     sections.dark = Int16Array.from(decks.dark);
   }
-  for (const [x, z, a, up] of c.high) if (mine(x, z)) lamps.push(rel(x, ox), rel(z, oz), q3(a), 10 + Math.round(up * Q));
+  const onRoad = (x, z) => decks?.filled.reduce((n, r) => n + G.pointInRing((x - ox) * SC, (z - oz) * SC, r.map((p) => [p.X, p.Y])), 0) % 2 === 1; // where a road is wider than its lanes
+  for (const [x, z, a, up] of c.high) if (mine(x, z) && !onRoad(x, z)) lamps.push(rel(x, ox), rel(z, oz), q3(a), 10 + Math.round(up * Q));
   sections.cars = Int16Array.from(cars);
   sections.trees = Int16Array.from(trees);
   sections.lamps = Int16Array.from(lamps);

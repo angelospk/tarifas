@@ -160,7 +160,7 @@ export class Car {
     const R = 0.88;
     for (const o of [1.45, 0.45, -0.55, -1.4]) {
       const c = Math.cos(this.h), s = Math.sin(this.h);
-      let px = this.x + c * o, pz = this.z + s * o;
+      let px = this.x + c * o, pz = this.z + s * o, low;
       const push = (nx, nz, depth, kind, ...more) => {
         this.hit(nx, nz, depth, kind, ...more);
         px += nx * depth;
@@ -172,7 +172,8 @@ export class Car {
       for (const ch of this.city.around(px, pz, 170)) walls.push(ch.walls), ch.rails && walls.push(ch.rails);
       for (const W of walls)
         for (const w of W?.query(px - R, pz - R, px + R, pz + R) || []) {
-          if (this.y + TALL < w[5] || (this.y > w[4] && (this.deck || w.length > 5)) || (this.deck < -ROOM && w.length < 6)) continue; // it is on the bridge above us, or we are on one above it, or it is a house on the ground while we are below
+          const y = w.length > 5 ? (low ??= this.road(px, pz)) : this.y; // on a ramp the nose is not as high as the middle
+          if (y + TALL < w[5] || (y > w[4] && (this.deck || w.length > 5)) || (this.deck < -ROOM && w.length < 6)) continue; // it is on the bridge above us, or we are on one above it, or it is a house on the ground while we are below
           const dx = w[2] - w[0], dz = w[3] - w[1];
           const t = clamp(((px - w[0]) * dx + (pz - w[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1);
           const ex = px - (w[0] + dx * t), ez = pz - (w[1] + dz * t), d = Math.hypot(ex, ez);
