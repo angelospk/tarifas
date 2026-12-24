@@ -521,6 +521,8 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
   .touch .playing:has(.onair:not([hidden])) .toast { top: 124px; }
   .touch .playing:has(.job.on) .toast:not(.tuner) { top: 136px; right: 14px; } /* under the passenger's note, where there is no room beside it */
   .touch .playing:has(.job.on) .hint { margin-top: 70px; }
+  .touch .playing:has(.job.on):has(.prompt.on) .toast:not(.tuner) { top: 212px; } /* and under the sign with the directions */
+  .touch .playing:has(.job.on):has(.prompt.on) .hint { margin-top: 146px; }
   /* side by side with the pedals, never under them: whoever pressed on the right end of the wheel used to brake */
   .touch .wheel { width: calc(100% - 192px); height: 220px; }
   .touch .wheel b { left: 14px; width: min(190px, 100% - 22px); }
