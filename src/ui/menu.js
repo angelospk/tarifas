@@ -9,7 +9,7 @@ import { Sheets } from './sheet.js';
 import { CHROME, DEAF, beforehand } from './where.js';
 
 /** Whose game it is, at the foot of it. */
-const MAIL = 'christos.porios@gmail.com', TWITTER = 'christosporios';
+const MAIL = 'christos.porios@gmail.com', TWITTER = 'christosporios', INSTAGRAM = 'tarifas.cab';
 /** It drives along the start button while the game loads. When it is there, the sign on its roof lights up. */
 const CAB = '<div class="road" aria-hidden="true"><svg viewBox="0 0 92 36"><rect class="lamp" x="41" width="15" height="6" rx="1.4"/><path fill-rule="evenodd" d="M3 28c-1.6-7 .6-10.5 5.5-11.6L24 13.8C30 8 36 5.5 45 5.5h8c8.5 0 13.5 3 18.5 8.6l12 2.2c4.5 1 6 4 6 8.2 0 1.8-.5 3.5-1.5 3.5H80a9 9 0 0 0-17 0H31a9 9 0 0 0-17 0H3ZM31 14.3h13V9c-6 .2-9.5 1.8-13 5.3Zm17 0h18.5C63 10.6 59 9 53 9h-5v5.3Z"/><circle cx="22.5" cy="29.7" r="6.3"/><circle cx="71.5" cy="29.7" r="6.3"/></svg><small></small></div>';
 
@@ -68,7 +68,7 @@ export class Menu {
         <p class="nokeys">Η κουβέντα είναι κλειστή προς το παρόν. Μπορείτε όμως να οδηγήσετε.</p>
         <section class="offer"><p>&nbsp;</p><div class="tickets two">${BLANK}${BLANK}</div></section>
         <nav class="more"><button data-page="how">Πώς παίζεται</button><button data-page="code">Έχω κωδικό</button><button data-page="own">Δικά σας κλειδιά</button></nav>
-        <p class="foot"><a href="mailto:${MAIL}">${MAIL}</a> <a href="https://x.com/${TWITTER}" target="_blank" rel="me noopener">Twitter</a> <a href="/aporrito" target="_blank">Τι κρατάμε</a> <a href="/oroi" target="_blank">Όροι</a></p></div>
+        <p class="foot"><a href="mailto:${MAIL}">${MAIL}</a> <a href="https://x.com/${TWITTER}" target="_blank" rel="me noopener">Twitter</a> <a href="https://instagram.com/${INSTAGRAM}" target="_blank" rel="me noopener">Instagram</a> <a href="/aporrito" target="_blank">Τι κρατάμε</a> <a href="/oroi" target="_blank">Όροι</a></p></div>
       </div>
       <div class="city"><figure class="others" hidden><figcaption></figcaption><div class="athens"></div></figure></div>`));
     hud.root.append(m);
