@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { answers, logs, passes, players, prompts, rides, sessions } from '../db/schema';
 import { worth } from '../src/game/tales.js';
 import { db } from './db';
+import { alone } from './hours';
 import { Log } from './log';
 import type { Question } from './talk/ask';
 import type { Quick, Verdict } from './talk/services';
@@ -100,6 +101,7 @@ export async function judged(player: string, ride: string, v: Verdict) {
 export async function forget(player: string) {
   const d = await db();
   await d.delete(logs).where(inArray(logs.visit, d.select({ visit: sql<string>`${sessions.visit}` }).from(sessions).where(and(eq(sessions.playerId, player), isNotNull(sessions.visit)))));
-  await d.update(passes).set({ playerId: null }).where(eq(passes.playerId, player)); // the books only say that somebody paid. The code of the pass still works
+  const nobody = randomUUID();
+  await alone((t) => t.update(passes).set({ playerId: nobody }).where(eq(passes.playerId, player))); // the books only say that somebody paid. All that they had stays together: the code from the menu still brings it back
   await d.delete(players).where(eq(players.id, player));
 }

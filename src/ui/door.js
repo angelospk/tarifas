@@ -52,6 +52,7 @@ export class Door {
     this.back.textContent = back;
     this.done = undefined;
     this.ready(true);
+    if (look !== 'offer' && look !== 'choice') this.call(false); // it is not their turn any more, or they have come
   }
   close() {
     this.open = false;

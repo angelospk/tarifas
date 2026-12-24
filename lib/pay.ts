@@ -1,12 +1,13 @@
 // A small sum, and somebody is in the city at once and for a day, whether it is open to everybody or not, and the passengers listen and answer, whether they do so for everybody or not. The money is Stripe's business: here is only who has paid and until when.
 // There is a second pass, dearer and finer (src/game/fine.js): the same for longer, and a better cab for as long as its own hours last.
-import { and, desc, eq, getTableColumns, gt, isNull, lt, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, getTableColumns, gt, isNull, sql } from 'drizzle-orm';
 import Stripe from 'stripe';
-import { passes } from '../db/schema';
+import { passes, usage } from '../db/schema';
 import * as FINE from '../src/game/fine.js';
-import { FINER, make, read } from './codes';
-import { db, rows } from './db';
-import { seal, type Paid } from './guard';
+import { make, read } from './codes';
+import { db } from './db';
+import { seal, today, type Paid } from './guard';
+import { FINER, HOUR, alone, lay, main, own, put, row } from './hours';
 import { key } from './keys';
 import { SITE } from './site';
 
@@ -49,65 +50,61 @@ export async function checkout(player: string, fine = false, at = stripe()) {
 type Session = Pick<Stripe.Checkout.Session, 'id' | 'payment_status' | 'client_reference_id' | 'metadata' | 'amount_total' | 'payment_intent'>;
 const name = (o: string | { id: string } | null) => (typeof o === 'string' ? o : o?.id || null);
 
-/** Somebody has paid: writes it down, once, however often and from however many sides we hear of it. Which pass it was says the session, as we have made it. Either way they can play that many hours more. False if there is nothing to write down (yet).
-    A plain one begins where the last of what they have ends. The finer one is good from now on, also for what is left of those that were paid for. What lasts longer than that waits until it is over:
-    a code that was given may be good for a year, and the extras are not. The hours of such a code grow along, so that they still say when it was first typed in. */
+const BACK = 'refund:'; // and the number of a payment, among the counts by day
+
+/** Somebody has paid: writes it down, once, however often and from however many sides we hear of it. Which pass it was says the session, as we have made it. Either way they can play that many hours more (lib/hours.ts). False if there is nothing to write down (yet).
+    The money may have gone back before we heard that it came: then it is only written down. */
 export async function grant(s: Session) {
   if (s.metadata?.what !== WHAT || s.payment_status === 'unpaid') return false;
-  const who = s.client_reference_id, fine = s.metadata.pass === PASS, hours = fine ? FINE.HOURS : HOURS, theirs = sql`player_id = ${who}::uuid and refunded_at is null and until > now()`;
-  const from = fine ? sql`now() + (select coalesce(sum(until - greatest(now(), until - hours * interval '1 hour')), interval '0') from passes where ${theirs} and kind = 'paid')`
-    : sql`greatest(now(), (select max(until) from passes where ${theirs}))`;
-  await rows(sql`
-    with bought as (
-      insert into passes (id, code, kind, fine, hours, player_id, cents, payment, until)
-      values (${s.id}, ${make()}, 'paid', ${fine}, ${hours}, ${who}::uuid, ${s.amount_total ?? (fine ? FINE.CENTS : CENTS)}, ${name(s.payment_intent)}, ${from} + ${hours} * interval '1 hour')
-      on conflict (id) do nothing returning until - hours * interval '1 hour' as starts, hours as more)
-    update passes set until = until + more * interval '1 hour', hours = case kind when 'paid' then hours else hours + more end from bought
-    where ${fine} and ${theirs} and until > starts returning id`); // the same code twice is an error, and Stripe tells us again
+  const who = s.client_reference_id, fine = s.metadata.pass === PASS, hours = fine ? FINE.HOURS : HOURS, payment = name(s.payment_intent);
+  await alone(async (t, now) => {
+    const has = await row(t, who, now), [back] = payment ? await t.select({ n: usage.n }).from(usage).where(eq(usage.key, BACK + payment)) : [];
+    const [p] = await t.insert(passes).values({
+      id: s.id, code: make(), kind: 'paid', fine, hours, playerId: who, cents: s.amount_total ?? (fine ? FINE.CENTS : CENTS), payment, until: new Date(now + (back ? 0 : hours * HOUR)), refundedAt: back ? new Date(now) : null,
+    }).onConflictDoNothing({ target: passes.id }).returning(); // the same code twice is an error, and Stripe tells us again
+    if (p && !back) await lay(t, who, put(has, own(p, hours * HOUR)), now, has);
+  });
   return true;
 }
-/** The money went back, or the bank took it back. Also when it was only some of it: who changes their mind gets the hours that are left, and those are over (app/(text)/oroi). What was bought on top of it begins that much sooner, and so does a code that has waited for it.
-    The city looks at once, or whoever is in would stay until the pass runs out. */
+/** The money went back, or the bank took it back. Also when it was only some of it: who changes their mind gets the hours that are left, and those are over (app/(text)/oroi). */
 export async function revoke(payment: string) {
-  await rows(sql`
-    with gone as (update passes set refunded_at = now() where payment = ${payment} and refunded_at is null
-                  returning player_id as who, fine as finer, created_at as born, until as ends, until - greatest(now(), until - hours * interval '1 hour') as rest)
-    update passes set until = until - rest from gone
-    where player_id = who and rest > interval '0' and refunded_at is null and (until - hours * interval '1 hour' >= ends or (finer and kind <> 'paid' and until > ends and until - hours * interval '1 hour' < born)) returning id`);
-  await rows(sql`select pg_notify('city', '')`);
+  await alone(async (t, now) => {
+    const [p] = await t.select().from(passes).where(eq(passes.payment, payment));
+    if (!p) return void (await t.insert(usage).values({ day: today as never, key: BACK + payment, n: 1 }).onConflictDoNothing()); // it may still come, or it was for something else
+    if (p.refundedAt) return;
+    const has = await row(t, p.playerId, now);
+    await t.update(passes).set({ refundedAt: new Date(now) }).where(eq(passes.id, p.id));
+    await lay(t, p.playerId, has.filter((o) => o.id !== p.id), now);
+  });
 }
 
-/** The pass this player has now, or null: the one that lasts longest. fine: until when they have the extras, or 0. */
-export async function held(player: string | null): Promise<Paid | null> {
-  if (!player) return null;
-  const [p] = await (await db()).select({ id: passes.id, code: passes.code, kind: passes.kind, until: passes.until, since: passes.createdAt, fine: sql<number | null>`extract(epoch from max(${passes.until}) filter (where ${FINER}) over ())::float8` }).from(passes)
-    .where(and(eq(passes.playerId, player), isNull(passes.refundedAt), gt(passes.until, sql`now()`))).orderBy(desc(passes.until)).limit(1);
-  return p ? { id: p.id, code: p.code, free: p.kind !== 'paid', until: +p.until!, fine: Math.floor((p.fine || 0) * 1000), day: p.since.toISOString().slice(0, 10) } : null;
-}
-
-/** Somebody comes back from Stripe, or types in a code: from now on the pass is in this browser and nowhere else.
+/** Somebody comes back from Stripe, or types in a code: from now on the pass is in this browser and nowhere else. The code that the menu shows brings everything they have there, any other only its own hours.
     ok: it is theirs. wait: Stripe does not have the money yet. over: it was good once. */
 export async function claim(what: string, player: string): Promise<'ok' | 'wait' | 'over' | 'unknown'> {
   const id = /^cs_[a-z]+_\w{10,250}$/.test(what) ? what : null, code = id ? null : read(what);
   if (!id && !code) return 'unknown';
-  const d = await db(), look = async () => (await d.select().from(passes).where(id ? eq(passes.id, id) : eq(passes.code, code!)))[0];
-  let p = await look();
-  if (!p) {
-    if (!id || !sells()) return 'unknown';
+  const which = id ? eq(passes.id, id) : eq(passes.code, code!);
+  if (id && !(await (await db()).select({ id: passes.id }).from(passes).where(which)).length) {
+    if (!sells()) return 'unknown';
     const s = await stripe().checkout.sessions.retrieve(id).catch((e) => {
       if (e instanceof Stripe.errors.StripeInvalidRequestError) return null; // there is no such payment
       throw e;
     });
     if (s?.metadata?.what !== WHAT) return 'unknown';
     if (!(await grant(s))) return 'wait';
-    p = await look();
   }
-  if (p.refundedAt || (p.until && +p.until < Date.now())) return 'over';
-  // the hours of a code that was given begin with the first who types it in
-  if (p.playerId !== player || !p.until) await d.update(passes).set({ playerId: player, until: sql`coalesce(until, now() + hours * interval '1 hour')` }).where(eq(passes.id, p.id));
-  // a finer one that ends sooner comes along: the menu shows one code, that of the last
-  if (p.playerId && p.playerId !== player && p.until) await d.update(passes).set({ playerId: player }).where(and(eq(passes.playerId, p.playerId), ne(passes.id, p.id), isNull(passes.refundedAt), gt(passes.until, sql`now()`), lt(passes.until, p.until), FINER));
-  return 'ok';
+  return alone(async (t, now) => {
+    const [p] = await t.select({ ...getTableColumns(passes), fine: FINER }).from(passes).where(which);
+    if (!p) return 'unknown';
+    if (p.refundedAt || (p.until && +p.until <= now)) return 'over';
+    if (p.until && p.playerId === player) return 'ok';
+    const has = await row(t, player, now), theirs = p.until ? await row(t, p.playerId, now) : [], it = theirs.find((o) => o.id === p.id);
+    // the hours of a code that was given begin with the first who types it in. One without a player is from somebody who had everything about them deleted, before those stayed together
+    const come = !it ? [own(p, p.until ? +p.until - now : p.hours * HOUR)] : main(theirs) === it ? theirs : [it];
+    await lay(t, p.playerId, theirs.filter((o) => !come.includes(o)), now);
+    await lay(t, player, come.reduce(put, has), now, has);
+    return 'ok';
+  });
 }
 
 /** Something Stripe tells us by itself. text: exactly as it came, or the signature does not fit. */
@@ -120,7 +117,7 @@ export async function hear(text: string, signature: string) {
 }
 
 /** Tells the city who has paid. It sees to it that one pass is not in two cabs. Last, until when the others see a finer cab: a city from before there was one does not read that far. */
-export const seat = (player: string, p: Paid) => seal(`${p.until} ${p.id}${p.fine ? ` ${p.fine}` : ''}`, `paid ${player} `);
+export const seat = (player: string, p: Paid) => seal(`${p.until} ${p.id} ${p.fine || 0} ${p.at}`, `paid ${player} `);
 
 export type Sale = { id: string; fine: boolean; at: Date; until: Date; cents: number; refunded: boolean };
 const BOUGHT = eq(passes.kind, 'paid');

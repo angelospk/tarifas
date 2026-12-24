@@ -10,7 +10,7 @@ before(async () => {
   await migrate((await db()) as never, { migrationsFolder: 'db/migrations' });
 });
 const A = '00000000-0000-4000-8000-00000000000a', from = new Headers({ 'x-forwarded-for': '1.2.3.4' }), KINDS = ['turn', 'ear', 'speak', 'judge'] as const;
-const pass = { id: 'p1', code: 'AEHK3479', until: Date.now() + 1e6, day: new Date().toISOString().slice(0, 10), free: false };
+const pass = (id = 'p1', free = false) => ({ id, code: 'AEHK3479', until: Date.now() + 1e6, free, at: Date.now(), pots: [{ id, day: new Date().toISOString().slice(0, 10), free }] });
 
 test('nobody without a pass is answered, and nothing of it is counted', async () => {
   for (const k of KINDS) assert.equal(await limited(k, A, from, {}), 'off', k);
@@ -31,8 +31,8 @@ test('the game is open to everybody, also when the day was used up or closed bef
   await shut(false);
 });
 test("a pass, a friend's link and keys of their own go on as before", async () => {
-  for (const who of [{ paid: pass }, { paid: { ...pass, id: 'p2', free: true } }, { friend: 'f1' }, { own: true }]) for (const k of KINDS) assert.equal(await limited(k, A, from, who), null, `${k} ${Object.keys(who)}`);
-  assert.deepEqual([await closed(A, null, pass), await closed(A, 'f1')], [null, null]);
+  for (const who of [{ paid: pass() }, { paid: pass('p2', true) }, { friend: 'f1' }, { own: true }]) for (const k of KINDS) assert.equal(await limited(k, A, from, who), null, `${k} ${Object.keys(who)}`);
+  assert.deepEqual([await closed(A, null, pass()), await closed(A, 'f1')], [null, null]);
 });
 test('it can be switched on for everybody, and off again', async () => {
   await settle({ talk: true });

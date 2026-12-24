@@ -54,7 +54,7 @@ export async function* everything(days: number): AsyncGenerator<string> {
   const from = days ? sql`((${today} - ${days - 1}::int)::timestamp at time zone 'Europe/Athens')` : sql`'-infinity'::timestamptz`;
   yield line('about', { made: new Date(), days: days || 'all', ...GUIDE });
   yield line('questions', { list: await d.select({ id: prompts.id, el: prompts.el, en: prompts.en, moment: prompts.moment, tourist: prompts.tourist, status: prompts.status, source: prompts.source }).from(prompts) });
-  yield line('counts', { list: await d.select().from(usage).where(and(sql`${usage.key} !~ '^(player|ip|login|paid):'`, days ? sql`${usage.day} > ${today} - ${days}::int` : undefined)).orderBy(asc(usage.day)) });
+  yield line('counts', { list: await d.select().from(usage).where(and(sql`${usage.key} !~ '^(player|ip|login|paid|refund):'`, days ? sql`${usage.day} > ${today} - ${days}::int` : undefined)).orderBy(asc(usage.day)) });
 
   for (let last: { at: string; id: string } | undefined; ; ) {
     const at = sql<string>`${sessions.startedAt}::text`; // a Date would lose the microseconds and with them the place

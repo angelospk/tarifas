@@ -149,6 +149,7 @@ export class Licence {
     if (m.t === 'ad') return g.onair.hear(m);
     if (m.t === 'seat' || m.t === 'back') {
       this.dial = false; // whoever has just let us in knows nothing of our radio
+      if (g.fares.talk.can.paid) g.fares.talk.look(true); // what they have may have changed meanwhile
       if (m.t === 'back' && this.state !== 'drive' && !this.moved) this.go(this.at || (m.at ? { x: m.at[0], z: m.at[1], h: m.at[2] } : null)); // the page was loaded again meanwhile
       return this.drive(m.licence, m.t === 'back');
     }

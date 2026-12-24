@@ -5,7 +5,7 @@ import { eq } from 'drizzle-orm';
 import type Stripe from 'stripe';
 
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '', SESSION_SECRET: 'x'.repeat(40), STRIPE_SECRET_KEY: 'sk_test_none', STRIPE_WEBHOOK_SECRET: 'whsec_none' });
-const { db } = await import('./db'), { passes } = await import('../db/schema'), { CENTS: PLAIN, checkout, claim, grant, hear, held, revoke, sales, seat } = await import('./pay'), { everyCode, give, link, shown } = await import('./codes'), { signed } = await import('./guard');
+const { db } = await import('./db'), { passes } = await import('../db/schema'), { CENTS: PLAIN, checkout, claim, grant, hear, revoke, sales, seat } = await import('./pay'), { held } = await import('./hours'), { everyCode, give, link, shown } = await import('./codes'), { signed } = await import('./guard');
 const { DEFAULTS, settle, settled } = await import('./settings'), { default: S } = await import('stripe'), { CENTS, HOURS, NAME } = await import('../src/game/fine.js');
 
 before(async () => {
@@ -184,8 +184,9 @@ test('the city is told until when, after what an older one reads', async () => {
   const A = player();
   await buy(A, true);
   await buy(A, false);
-  const p = (await held(A))!, [until, which, fine, ...rest] = signed(seat(A, p), `paid ${A} `)!.split(' ');
-  assert.deepEqual([+until, which, +fine, rest.length], [p.until, p.id, p.fine, 0]);
+  const p = (await held(A))!, [until, which, fine, at, ...rest] = signed(seat(A, p), `paid ${A} `)!.split(' ');
+  assert.deepEqual([+until, which, +fine, +at, rest.length], [p.until, p.id, p.fine, p.at, 0]);
+  assert.ok(Math.abs(p.at - Date.now()) < 5000);
 });
 test('what Stripe is asked for: the price, our own name, and which of the two it is', async () => {
   const asked: URLSearchParams[] = [], { createServer } = await import('node:http');

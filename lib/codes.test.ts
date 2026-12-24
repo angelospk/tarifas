@@ -3,7 +3,7 @@ import { before, test } from 'node:test';
 
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '', SESSION_SECRET: 'x'.repeat(40), STRIPE_SECRET_KEY: '', STRIPE_WEBHOOK_SECRET: '', DAILY_ANSWERS: '3' });
 const { db } = await import('./db'), { allow, drop, everyCode, give, make, read, shown } = await import('./codes');
-const { claim, grant, held, sales } = await import('./pay'), { PAYING, closed, limited } = await import('./guard');
+const { claim, grant, sales } = await import('./pay'), { held } = await import('./hours'), { PAYING, closed, limited } = await import('./guard');
 
 before(async () => {
   const { migrate } = await import('drizzle-orm/pglite/migrator');

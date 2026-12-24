@@ -8,7 +8,7 @@ import { spots, wasHeard, wentOut } from '../lib/radio';
 import { settled } from '../lib/settings';
 import { Adverts } from './adverts';
 import { type Bought, City, type Saved, type ToPlayer } from './city';
-import { count, remember, returned, shifts } from './past';
+import { books, count, remember, returned, shifts } from './past';
 import { Streets, streets } from './traffic';
 import { SOUND } from '../src/game/wire.js';
 
@@ -135,8 +135,8 @@ function ours(req: IncomingMessage) {
 const passes = (pass: unknown, id: string) => typeof pass === 'string' && +(signed(pass, `pass ${id} `) || 0) > Date.now();
 /** And who has paid (lib/pay.ts), with which payment, and until when their cab is a finer one. */
 function bought(paid: unknown, id: string): Bought | null {
-  const [until, which, fine] = ((typeof paid === 'string' && signed(paid, `paid ${id} `)) || '').split(' ');
-  return +until > Date.now() && which ? { until: +until, which, ...(+fine > Date.now() && { fine: +fine }) } : null;
+  const [until, which, fine, at] = ((typeof paid === 'string' && signed(paid, `paid ${id} `)) || '').split(' ');
+  return +until > Date.now() && which ? { until: +until, which, ...(+fine > Date.now() && { fine: +fine }), at: +at || 0 } : null;
 }
 
 /** /admin, by way of the web. */
@@ -281,8 +281,8 @@ if (CITY_LICENCES || CITY_RADIO) city.change({ ...city.settings, licences: +CITY
 if (key('DATABASE_URL')) {
   let last = Promise.resolve();
   const look = () => (last = last.then(async () => {
-    const back = await returned(), now = await settled(), shut = (await closed(null, null)) === 'all';
-    if (!closing) city.refund(back), city.change(now, shut); // who has handed over changes nothing any more
+    const of = await books(new Map([...city.people.values()].flatMap((p) => (p.paid ? [[p.id, p.paid] as const] : [])))), back = await returned(), now = await settled(), shut = (await closed(null, null)) === 'all';
+    if (!closing) city.books(back, of), city.change(now, shut); // who has handed over changes nothing any more
     await plan();
   }).catch((e) => console.warn('[city] settings:', (e as Error).message)));
   const { default: postgres } = await import('postgres');

@@ -7,7 +7,7 @@ import { PLAYER, cookie, count, crowded, limited, ours, sweep, seal, signed } fr
 import { secret } from '@/lib/keys';
 import { Log, keep } from '@/lib/log';
 import { drop } from '@/lib/own';
-import { held } from '@/lib/pay';
+import { held } from '@/lib/hours';
 import { Beat, Board, Ride, Start, beat, board, finish, forget, start } from '@/lib/play';
 
 const ok = (v: object = {}) => Response.json(v, { headers: { 'cache-control': 'no-store' } });

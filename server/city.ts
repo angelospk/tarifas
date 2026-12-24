@@ -56,8 +56,10 @@ export type ToPlayer =
   | { t: 'busy' } // somebody else does
   | { t: 'quiet'; secs: number }; // three have had enough of you, or an admin
 
-/** What somebody has paid for: until when they are in at once and never out, and which payment it was. fine: until when their cab is a finer one. */
-export type Bought = { until: number; which: string; fine?: number };
+/** What somebody has paid for: until when they are in at once and never out, and which payment it was, or the one that stands for all of them (lib/hours.ts). fine: until when their cab is a finer one. at: when the books said so, or 0. */
+export type Bought = { until: number; which: string; fine?: number; at?: number };
+/** What the books say of somebody who came in with a pass. was: what we had for them when we asked. now: what they have, or if there is nothing left, what has become of that pass: it is good in another browser, its money went back, or it is over. */
+export type Word = { was: Bought; now: Bought | 'elsewhere' | 'refund' | 'over' };
 
 type Person = {
   id: string; state: 'wait' | 'offer' | 'drive';
@@ -172,13 +174,15 @@ export class City {
     this.tills.set(id, this.io.now());
     return true;
   }
-  /** All the payments whose money went back and that would still be good. Who came in with one has to queue like everybody else. */
-  refund(which: string[]) {
+  /** What the books say. which: all the payments whose money went back and that would still be good. of: what has become of the passes of those who were here when they were asked. Who has nothing left has to queue like everybody else. */
+  books(which: string[], of: Map<string, Word>) {
     this.returned = new Set(which);
-    for (const p of [...this.people.values()]) {
-      if (!p.paid || !this.returned.has(p.paid.which)) continue;
-      p.paid = null;
-      if (p.state !== 'wait') this.out(p.id, 'refund');
+    for (const [id, { was, now }] of of) {
+      const p = this.people.get(id);
+      if (!p || p.paid !== was) continue; // they have come in anew since then: the next time we know
+      p.paid = typeof now === 'object' ? now : null;
+      if (typeof now !== 'object') now !== 'over' && p.state !== 'wait' && this.out(id, now);
+      else if (p.state === 'drive' && !p.lost && (now.until !== was.until || now.fine !== was.fine)) this.io.send(id, { t: 'back', licence: p.licence, at: p.at }); // the page asks what it has now
     }
   }
   get counts() {
@@ -188,9 +192,11 @@ export class City {
   join(id: string, ticket?: string, free = false, paid: Bought | null = null) {
     const now = this.io.now(), old = this.people.get(id);
     if (paid && this.returned.has(paid.which)) paid = null; // the page has not heard of it yet
-    if (!paid && old && this.vip(old)) paid = old.paid; // from a page that was opened before they had it
+    if (old && this.vip(old) && (!paid || (old.paid!.at || 0) > (paid.at || 0))) paid = old.paid; // from a page that was opened before they had it, or before it changed
     if (paid) this.tills.delete(id);
-    if (paid) for (const o of [...this.people.values()]) if (o.id !== id && o.paid?.which === paid.which) this.out(o.id, 'elsewhere'); // the pass has moved to another browser
+    const others = [...this.people.values()].filter((o) => paid && o.id !== id && o.paid?.which === paid.which);
+    if (others.some((o) => (o.paid!.at || 0) > (paid!.at || 0))) paid = null; // it has moved there while this page slept, and the page does not know
+    else for (const o of others) this.out(o.id, 'elsewhere'); // it has moved here
     if (old) {
       Object.assign(old, { free, paid, paying: false, lost: 0, told: '', ticketAt: 0 });
       if (old.state === 'drive') Object.assign(old, { touched: now, warned: 0 }), this.io.send(id, { t: 'back', licence: old.licence, at: old.at });

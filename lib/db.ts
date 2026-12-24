@@ -26,8 +26,8 @@ export async function db() {
   if (!d) throw new Error('DATABASE_URL is not set');
   return d;
 }
-/** Runs a query of our own. The two drivers hand the rows over differently. */
-export async function rows<T>(q: SQL): Promise<T[]> {
-  const r = (await (await db()).execute(q)) as unknown as T[] | { rows: T[] };
+/** Runs a query of our own, in a transaction if there is one. The two drivers hand the rows over differently. */
+export async function rows<T>(q: SQL, on?: Pick<Db, 'execute'>): Promise<T[]> {
+  const r = (await (on || (await db())).execute(q)) as unknown as T[] | { rows: T[] };
   return Array.isArray(r) ? r : r.rows;
 }

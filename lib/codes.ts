@@ -1,9 +1,9 @@
 // Access codes: whoever types one in is in the city at once, without the queue, for as long as it is good. Those who pay get one (lib/pay.ts), and /admin gives them to friends for nothing.
 import { randomBytes } from 'node:crypto';
-import { and, desc, eq, getTableColumns, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
+import { and, desc, eq, getTableColumns, gt, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { passes } from '../db/schema';
-import { CENTS } from '../src/game/fine.js';
 import { db, rows } from './db';
+import { FINER, alone, lay, own, put, row } from './hours';
 import { SITE } from './site';
 
 export const KINDS = { paid: 'Πληρωμένος', friend: 'Φίλος', press: 'Δημοσιογράφος', gift: 'Δώρο', test: 'Δοκιμή' } as const;
@@ -25,19 +25,22 @@ export function read(text: string) {
 /** Types the code in for whoever opens it. */
 export const link = (code: string) => `${SITE}/?code=${shown(code)}`;
 
-/** Whether one is of the finer kind. A web from before there were two leaves that out when somebody pays, but not how much it was. */
-export const FINER = sql<boolean>`(${passes.fine} or (${passes.kind} = 'paid' and ${passes.cents} = ${CENTS}))`;
-
 /** Makes some for nothing. name: who they are for, which only /admin shows. fine: of the finer kind, also while that is not for sale. */
 export async function give({ kind, name, hours, fine = false, n = 1 }: { kind: Exclude<Kind, 'paid'>; name: string; hours: number; fine?: boolean; n?: number }) {
   const made = Array.from({ length: n }, () => ({ id: `c_${randomBytes(12).toString('hex')}`, code: make(), kind, fine, name, hours, cents: 0 }));
   await (await db()).insert(passes).values(made);
   return made.map((m) => m.code);
 }
-/** Takes one back, or makes the same one good again. The city looks at once: whoever drives with it loses the licence. Those that were paid for end at Stripe, together with the money. */
+/** Takes one back, or makes the same one good again. Meanwhile its hours go on, and those of the others that its player has are not touched. The city looks at once: whoever drives with nothing else loses the licence. Those that were paid for end at Stripe, together with the money. */
 export async function allow(id: string, to: boolean) {
-  await (await db()).update(passes).set({ refundedAt: to ? null : sql`now()` }).where(and(eq(passes.id, id), ne(passes.kind, 'paid')));
-  await rows(sql`select pg_notify('city', '')`);
+  await alone(async (t, now) => {
+    const [p] = await t.select({ ...getTableColumns(passes), fine: FINER }).from(passes).where(and(eq(passes.id, id), ne(passes.kind, 'paid')));
+    if (!p || !p.refundedAt === to) return; // that is how it is
+    const has = await row(t, p.playerId, now), it = has.find((o) => o.id === id), left = p.until ? +p.until - now : 0;
+    await t.update(passes).set({ refundedAt: to ? null : new Date(now), ...(it && { until: new Date(now + it.left) }) }).where(eq(passes.id, id));
+    if (!to) await lay(t, p.playerId, has.filter((o) => o !== it), now);
+    else if (left > 0) await lay(t, p.playerId, put(has, own(p, left)), now, has);
+  });
 }
 /** For good. Only one that nobody has typed in, or whose time is over: until then a browser may hold it, and the city asks us which are taken back. */
 export async function drop(id: string) {
@@ -45,9 +48,10 @@ export async function drop(id: string) {
 }
 
 export type Code = { id: string; code: string | null; kind: Kind; fine: boolean; name: string | null; hours: number; cents: number; at: Date; until: Date | null; said: number; is: 'new' | 'good' | 'over' | 'gone' };
-/** All of them, the newest first. said: answers of passengers so far. */
+/** All that are good or could still be, and of the others the last ones. The newest first. said: answers of passengers so far. */
 export async function everyCode(most = 500): Promise<Code[]> {
-  const list = await (await db()).select({ ...getTableColumns(passes), fine: FINER }).from(passes).orderBy(desc(passes.createdAt), desc(passes.id)).limit(most);
+  const d = await db(), order = [desc(passes.createdAt), desc(passes.id)], last = d.select({ id: passes.id }).from(passes).orderBy(...order).limit(most);
+  const list = await d.select({ ...getTableColumns(passes), fine: FINER }).from(passes).where(or(isNull(passes.until), gt(passes.until, sql`now()`), inArray(passes.id, last))).orderBy(...order);
   const pots = list.flatMap((p) => [`paid:${p.id}:turn`, `friend:${p.id}:turn`]);
   const used = pots.length ? await rows<{ key: string; n: number }>(sql`select key, sum(n)::int as n from usage where ${inArray(sql`key`, pots)} group by key`) : [], said = new Map(used.map((u) => [u.key.split(':')[1], u.n]));
   return list.map((p) => ({

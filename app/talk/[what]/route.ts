@@ -10,7 +10,8 @@ import { key, secret } from '@/lib/keys';
 import { about } from '@/lib/news';
 import { Keys, drop, own, put, wrong } from '@/lib/own';
 import { link, shown } from '@/lib/codes';
-import { CENTS, held, seat, sells, testing } from '@/lib/pay';
+import { held } from '@/lib/hours';
+import { CENTS, seat, sells, testing } from '@/lib/pay';
 import { Turn, heard, judged, line, replied, said } from '@/lib/play';
 import { settled } from '@/lib/settings';
 import * as FINE from '@/src/game/fine.js';
@@ -77,7 +78,7 @@ export async function GET(_: Request, { params }: RouteContext<'/talk/[what]'>) 
     return json({ ...(full ? { ...OFF, full, wait: full === 'dry' ? null : await wait(pal) } : can), ...air, friend: !!pal, opens: OPENS, paid: pass, ...sale });
   } catch (e) {
     console.warn('[talk] database:', (e as Error).message);
-    return json(OFF);
+    return json(OFF, 503); // no answer: a page in the middle of a shift keeps what it has
   }
 }
 

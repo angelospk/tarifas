@@ -137,9 +137,9 @@ export const passes = pgTable('passes', {
   fine: boolean().notNull().default(false), // the finer of the two passes (src/game/fine.js). A version from before there were two leaves it out, and gives a plain one
   name: text(), // who it is for, if an admin gave it
   hours: integer().notNull().default(24), // how long it is good for, from when it is first used
-  playerId: uuid('player_id'), // who has it now. Not tied to `players`: the payment stays on the books also after they have had everything else deleted
+  playerId: uuid('player_id'), // who has it now. Not tied to `players`: the payment stays on the books also after they have had everything else deleted, under a number that is nobody's
   createdAt: now('created_at'),
-  until: timestamp({ withTimezone: true }), // null: nobody has used it yet
+  until: timestamp({ withTimezone: true }), // its own hours come after those of the others that its player has and that end sooner (lib/hours.ts). null: nobody has used it yet
   cents: integer().notNull(),
   payment: text(), // finds it again when Stripe says that the money went back
   refundedAt: timestamp('refunded_at', { withTimezone: true }), // the money went back, or an admin took the code back
