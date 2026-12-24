@@ -116,7 +116,7 @@ export class Trams {
     Object.assign(this, { scene, city, mats, nav, pool: new Map(), kinds: new Map(), touch: 0, ghost: false, lag: 0, tracks: new Tracks(scene, city, mats, nav, [0, 1], { rocks: city.rocks, glows: city.dressing.glows }), south: null, more: null, rang: 0 });
     atOnce(this.tracks.plan());
     city.lods.push(this.tracks);
-    this.mat = buildMaterial(mats, 'tram-moving', this.tracks.map, true);
+    this.mat = buildMaterial(mats, this.tracks.map, true);
     const first = this.take('first', 'sirio', 0); // for src/warm.js: it knows the shader before one comes along
     first.mesh.position.y = -900, first.mesh.visible = false;
   }
