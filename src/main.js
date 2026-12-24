@@ -213,7 +213,6 @@ hud.onAir = async (since, m) => {
   const { Ear } = await import('./game/wireless.js').catch((e) => (console.warn('[city]', e.message), {}));
   ear = Ear && m.isConnected && !m.classList.contains('off') ? new Ear(m, record, () => (ear = null)) : null;
 };
-hud.onOpen = () => fares.talk.look();
 hud.onKeys = async (keys) => {
   const wrong = await fares.talk.keys(keys);
   if (!wrong) hud.talks(fares.talk.can);

@@ -30,7 +30,7 @@ The city (`server/`, `docs/multiplayer.md`) gives out the licences and tells eve
 
 ## What it costs
 
-Every conversation costs money, and anybody can play. So only those with a code talk to the passengers, unless `/admin/city` switches it on for everybody. Then `lib/guard.ts` stops one player at 150 answers a day and everybody together at `DAILY_ANSWERS` (5000 when not set). In `/admin/codes` are all access codes: those people get for paying, and those you make for friends, journalists or as a present. Whoever types one in needs no queue and can go on after that, up to 1500 answers (with a free one: a day), and you can take it back. Set spending limits at Anthropic and ElevenLabs as well.
+Every conversation costs money, and anybody can play. So only those with a code talk to the passengers, and those with keys of their own. In `/admin/codes` are all access codes: those people get for paying, and those you make for friends, journalists or as a present. Whoever types one in needs no queue and can go on after that, up to 1500 answers (with a free one: a day), and you can take it back. Set spending limits at Anthropic and ElevenLabs as well.
 
 One conversation in three opens with today's news. Every three hours the web server reads the headlines of nine Greek sites, and Claude writes a line about each of the major events, three at most: at least three of the sites have to write about it. They go into the game by themselves: `/admin/news` shows each one with its headlines, takes it out, or has new ones written at once.
 
