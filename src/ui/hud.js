@@ -1,6 +1,7 @@
 import { KEYS, bare, el, esc, euro, keyList } from './bits.js';
 import { Menu } from './menu.js';
 import { hold } from './touch.js';
+import { brief } from '../game/onair.js';
 
 const BROKEN = {
   much: 'Η συσκευή σας δεν τα βγάζει πέρα με τα γραφικά. Κλείστε άλλες καρτέλες και εφαρμογές και ξαναδοκιμάστε, ή παίξτε από υπολογιστή.',
@@ -17,7 +18,7 @@ export class Hud {
     this.pr = el('div', 'prompt');
     this.st = el('div', 'stats');
     this.rc = el('div', 'receipt');
-    this.kb = el('div', 'keys', '<button class="help" aria-expanded="false"><kbd>?</kbd>Πλήκτρα</button><div class="hint"></div>');
+    this.kb = el('div', 'keys', '<button class="help" aria-expanded="false"><kbd>?</kbd>Πλήκτρα</button><a class="onair" target="_blank" rel="noopener" hidden></a><div class="hint"></div>');
     this.hint = this.kb.lastChild;
     this.hp = el('div', 'allkeys', keyList());
     this.kb.firstChild.onclick = () => (this.kb.firstChild.blur(), this.help());
@@ -175,6 +176,24 @@ export class Hud {
   }
   stats(f) {
     this.st.innerHTML = `<b>${euro(f.money)}</b><span>★ ${f.rating.toFixed(1).replace('.', ',')}</span>`;
+  }
+  /** Whose advert the car radio plays, for as long as it does: one line that opens their page. what: { name, link }, or nothing. */
+  advert(what) {
+    const a = this.kb.children[1];
+    a.hidden = !what;
+    if (!what) return;
+    const site = brief(what.link);
+    a.href = what.link;
+    a.innerHTML = `<kbd>O</kbd>${site === what.name ? '' : `<b>${esc(what.name)}</b>`}<span>${esc(site)}</span>`;
+    a.setAttribute('aria-label', `Διαφήμιση: ${what.name}. Ανοίγει το ${site} σε νέα καρτέλα`);
+    a.onclick = () => (a.blur(), this.onVisit?.());
+    // with the other thumb on the wheel or the gas there is no click
+    a.onpointerup = (e) => e.isPrimary || (this.onVisit?.(), window.open(what.link, '_blank', 'noopener'));
+  }
+  /** Its key. */
+  visit() {
+    const a = this.kb.children[1];
+    if (!a.hidden) a.click();
   }
   /** The first keys to know. The one for the whole list stays on screen. */
   keys() {

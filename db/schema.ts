@@ -194,6 +194,7 @@ export const ads = pgTable('ads', {
 export const radioAds = pgTable('radio_ads', {
   id: text().primaryKey(),
   name: text().notNull(),
+  link: text().notNull().default(''), // with one, the drivers see it and the name while the advert plays
   on: boolean('playing').notNull().default(false),
   every: integer().notNull(), // minutes
   secs: real().notNull(),
@@ -217,3 +218,10 @@ export const hearings = pgTable('hearings', {
   at: timestamp({ withTimezone: true }).notNull().references(() => airings.at, { onDelete: 'cascade' }),
   playerId: uuid('player_id').notNull().references(() => players.id, { onDelete: 'cascade' }),
 }, (t) => [primaryKey({ columns: [t.at, t.playerId] }), index('hearings_player').on(t.playerId)]);
+
+/** Who opened its link while it played, and how many times. */
+export const openings = pgTable('openings', {
+  at: timestamp({ withTimezone: true }).notNull().references(() => airings.at, { onDelete: 'cascade' }),
+  playerId: uuid('player_id').notNull().references(() => players.id, { onDelete: 'cascade' }),
+  times: integer().notNull().default(1),
+}, (t) => [primaryKey({ columns: [t.at, t.playerId] }), index('openings_player').on(t.playerId)]);

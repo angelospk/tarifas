@@ -62,7 +62,7 @@ export function Switch({ id, name, on }: { id: string; name: string; on: boolean
 }
 
 /** A new advert, or other settings and another recording for one that is there. */
-export function Upload({ ad }: { ad?: { id: string; name: string; every: number } }) {
+export function Upload({ ad }: { ad?: { id: string; name: string; link: string; every: number } }) {
   const [clip, set] = useState<AudioBuffer | null>(null), [bad, setBad] = useState(''), latest = useRef(0), form = useRef<HTMLFormElement>(null);
   const [told, act, busy] = useActionState(async (was: Told, f: FormData) => {
     const r = await radioAd(was, f).catch((): Told => ({ error: 'Δεν έφτασε στον διακομιστή. Δοκιμάστε ξανά.' }));
@@ -89,9 +89,10 @@ export function Upload({ ad }: { ad?: { id: string; name: string; every: number 
       <label>{ad ? 'Άλλη ηχογράφηση' : 'Ηχογράφηση'} <span>MP3, ως {LONGEST} δευτερόλεπτα. Η ένταση διορθώνεται μόνη της, για να ακούγεται όσο ο σταθμός.</span><input name="sound" type="file" accept=".mp3,audio/mpeg" required={!ad} onChange={(e) => pick(e.target.files?.[0])} /></label>
       {clip && <p className="made"><Listen clip={clip} gain={gain} /><span className="soft small">{clip.duration.toLocaleString('el', { maximumFractionDigits: 1 })} δευτερόλεπτα</span></p>}
       <div className="row">
-        <label style={{ flex: '3 1 200px' }}>Όνομα <span>Το βλέπετε μόνο εσείς.</span><input name="name" defaultValue={ad?.name} maxLength={60} required /></label>
+        <label style={{ flex: '3 1 200px' }}>Όνομα <span>Με σύνδεσμο, το βλέπουν και οι οδηγοί.</span><input name="name" defaultValue={ad?.name} maxLength={60} required /></label>
         <label>Κάθε πόσα λεπτά<input name="every" type="number" min={EVERY[0]} max={EVERY[1]} step={1} inputMode="numeric" defaultValue={ad?.every ?? 15} required /></label>
       </div>
+      <label>Σύνδεσμος <span>Προαιρετικός. Όσο παίζει η διαφήμιση, μια μικρή γραμμή δείχνει το όνομα και τον σύνδεσμο. Με το πλήκτρο O, ή με ένα άγγιγμα, ανοίγει σε νέα καρτέλα.</span><input name="link" inputMode="url" autoCapitalize="off" spellCheck={false} placeholder="althyna.com" defaultValue={ad?.link} maxLength={300} /></label>
       <button className="go" disabled={busy || !!bad}>{busy ? 'Ανεβαίνει…' : ad ? 'Αποθηκεύστε' : 'Ανεβάστε την'}</button>
       <Says told={bad ? { error: bad } : told} />
     </form>

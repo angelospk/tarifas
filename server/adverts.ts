@@ -1,9 +1,9 @@
 // Adverts on the cars' radios: everybody who has theirs on hears the same one at the same moment. This says when; the pages turn the station down and play it (src/game/onair.js).
 // Set up in /admin/radio. What went out, and when, is in the database (lib/radio.ts), so a new city server goes on where the one before stopped.
 
-export type Spot = { id: string; hash: string; secs: number; gain: number; every: number; on: boolean; last: number }; // every: minutes; last: its last first word, 0 if it never went out
+export type Spot = { id: string; name: string; link: string; hash: string; secs: number; gain: number; every: number; on: boolean; last: number }; // every: minutes; last: its last first word, 0 if it never went out
 export type Airing = { id: string; at: number; byHand: boolean; radios: number };
-export type ToRadio = { t: 'ad'; at: number; in: number; hash: string; secs: number; gain: number }; // in: milliseconds until the first word, less than nothing once it is over
+export type ToRadio = { t: 'ad'; at: number; in: number; hash: string; secs: number; gain: number; name?: string; link?: string }; // in: milliseconds until the first word, less than nothing once it is over
 
 const LEAD = 6000; // milliseconds between telling the pages and the first word: they have to fetch it
 const REST = 180_000; // from the end of one to the next that the clock starts
@@ -11,7 +11,7 @@ const BREATH = 2000; // and to one that an admin starts
 const SETTLED = 20_000; // for this long a radio has to be on before the clock starts anything because of it: nobody should turn it on and get an advert
 const LATE = 60_000; // after the end: who says only then that they heard it is not believed
 
-type Outside = { now: () => number; tell: (id: string, m: ToRadio) => void; aired: (a: Airing) => void; heard: (at: number, id: string) => void };
+type Outside = { now: () => number; tell: (id: string, m: ToRadio) => void; aired: (a: Airing) => void; heard: (at: number, id: string) => void; opened: (at: number, id: string) => void };
 
 export class Adverts {
   spots: Spot[] = [];
@@ -50,8 +50,8 @@ export class Adverts {
     const { air } = this;
     if (air) this.tell(id, air); // in the middle of it: they hear the rest
   }
-  private tell(id: string, { last: at, hash, secs, gain }: Spot) {
-    this.o.tell(id, { t: 'ad', at, in: at - this.o.now(), hash, secs, gain });
+  private tell(id: string, { last: at, hash, secs, gain, name, link }: Spot) {
+    this.o.tell(id, { t: 'ad', at, in: at - this.o.now(), hash, secs, gain, ...(link && { name, link }) }); // a name without a link is only for /admin
   }
   private start(s: Spot, byHand: boolean) {
     s.last = this.o.now() + LEAD;
@@ -84,5 +84,10 @@ export class Adverts {
   heard(id: string, at: number) {
     const s = this.spots.find((x) => x.last === at), t = this.o.now();
     if (s && this.dials.has(id) && t > this.end(s) - 1000 && t < this.end(s) + LATE) this.o.heard(at, id);
+  }
+  /** And that somebody has opened its link: it is on their screen from a second before the first word. */
+  opened(id: string, at: number) {
+    const s = this.spots.find((x) => x.last === at), t = this.o.now();
+    if (s?.link && this.dials.has(id) && t > at - 2000 && t < this.end(s) + LATE) this.o.opened(at, id);
   }
 }

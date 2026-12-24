@@ -1,20 +1,20 @@
 import assert from 'node:assert/strict';
 import { mock, test } from 'node:test';
-import { down, gainOf, OnAir } from './onair.js';
+import { brief, down, gainOf, OnAir } from './onair.js';
 
 mock.timers.enable({ apis: ['setInterval'] }); // its clock is ours, and one left running would keep the test from ending
 
 /** A page with its radio on. run(ms): lets time pass; at every step the station's level is noted. */
 function set({ load = async () => new ArrayBuffer(1), slow = 0 } = {}) {
   let t = 5000;
-  const said = [], shown = [], notes = [], clips = [], levels = [];
+  const said = [], shown = [], whose = [], notes = [], clips = [], levels = [];
   const sound = {
     low: 0, dialAt: 0, clear: true, mix() {}, ctx: { decodeAudioData: async () => ((t += slow), {}) },
     advert: (_, gain, wait, skip) => (clips.push({ gain, wait: +wait.toFixed(2), skip: +skip.toFixed(2), stop() { this.off = true; } }), clips.at(-1)),
   };
-  const air = new OnAir(sound, { say: (m) => said.push(m), show: (on) => shown.push(on), note: (...a) => notes.push(a), now: () => t, load });
+  const air = new OnAir(sound, { say: (m) => said.push(m), show: (on, w) => (shown.push(on), whose.push(on && w)), note: (...a) => notes.push(a), now: () => t, load });
   const run = (ms, each) => { for (const end = t + ms; t < end; ) (t += 50), each?.(t), mock.timers.tick(50), levels.push([t, sound.low]); };
-  return { air, sound, said, shown, notes, clips, levels, run, now: () => t };
+  return { air, sound, said, shown, whose, notes, clips, levels, run, now: () => t };
 }
 const AD = { t: 'ad', at: 777, in: 6000, hash: 'x', secs: 10, gain: 1.2 };
 
@@ -31,6 +31,17 @@ test('who has the radio on from its first word to its last has heard it', async 
   assert.deepEqual([s.said, s.shown], [[{ t: 'heard', at: 777 }], [true]]);
   s.run(1000);
   assert.deepEqual([s.sound.low, s.shown, s.air.soon, s.said.length, s.notes], [0, [true, false], false, 1, [['advert', { whole: true, share: 1 }]]]);
+});
+test('its name and link are on the screen for as long as it plays, if it has a link', async () => {
+  const s = set(), link = 'https://www.althyna.com/?utm=1';
+  await s.air.hear({ ...AD, name: 'Althyna', link });
+  s.run(4900), assert.deepEqual(s.whose, []);
+  s.run(3000), s.air.opened(), assert.deepEqual(s.said, [{ t: 'opened', at: 777 }]);
+  s.run(9600), s.air.opened(), assert.equal(s.said.length, 2); // it has only said that it was heard
+  assert.deepEqual(s.whose, [{ name: 'Althyna', link }, false]);
+  await s.air.hear({ ...AD, at: 778 });
+  s.run(17_500), assert.deepEqual(s.whose.slice(2), [null, false]);
+  assert.deepEqual([link, 'HTTP://a.gr/b/', 'https://a.gr/#x'].map(brief), ['althyna.com', 'a.gr/b', 'a.gr']);
 });
 test('who turns it on in the middle, or whose line is slow, hears the rest with the others, and it does not count', async () => {
   const s = set();

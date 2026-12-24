@@ -23,6 +23,14 @@ html, body { margin: 0; height: 100%; background: #0d1016; overflow: hidden; fon
 .keys { position: absolute; right: 22px; top: 16px; display: grid; gap: 8px; justify-items: end; font-size: 14px; font-weight: 500; }
 .help, .hint span { background: rgba(10,14,22,.78); border-radius: 4px; padding: 7px 13px 7px 9px; }
 .help { border: 0; color: #fff; font: 600 13px var(--text); cursor: pointer; }
+.onair { display: flex; align-items: baseline; gap: 7px; max-width: 330px; padding: 7px 13px 7px 9px; border-radius: 4px; background: rgba(10,14,22,.78); color: #fff; font: 500 13px var(--text); text-decoration: none; white-space: nowrap; animation: slip .4s cubic-bezier(.2,.8,.2,1); }
+.onair[hidden] { display: none; }
+.onair:hover { background: rgba(10,14,22,.94); }
+.onair kbd { flex: none; margin-right: 2px; }
+.onair b, .onair span { overflow: hidden; text-overflow: ellipsis; }
+.onair b { font-weight: 600; }
+.onair span { text-decoration: underline; text-underline-offset: 3px; }
+@keyframes slip { from { opacity: 0; translate: 10px 0; } }
 .help:hover, .help[aria-expanded="true"] { background: rgba(10,14,22,.94); }
 .hint { display: grid; gap: 6px; justify-items: end; opacity: 0; translate: 10px 0; transition: opacity .4s, translate .4s cubic-bezier(.2,.8,.2,1); }
 .hint.on { opacity: 1; translate: 0 0; }
@@ -32,7 +40,7 @@ html, body { margin: 0; height: 100%; background: #0d1016; overflow: hidden; fon
 .playing .allkeys.on { display: grid; }
 .allkeys span { display: grid; grid-template-columns: 86px 1fr; align-items: center; }
 .allkeys kbd { justify-self: start; }
-.keys:has(+ .allkeys.on) .hint { opacity: 0; }
+.keys:has(+ .allkeys.on) :is(.hint, .onair) { opacity: 0; }
 kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); border-radius: 4px; padding: 2px 7px; margin-right: 9px; }
 .stats, .keys, .prompt { visibility: hidden; }
 .playing .stats, .playing .keys, .playing .prompt { visibility: visible; }
@@ -411,6 +419,9 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 .touch .keys { top: 66px; right: 66px; font-size: 13px; }
 .touch .hint span { max-width: 240px; }
 .touch .playing:has(.toast.on) .hint { opacity: 0; }
+.touch .onair { max-width: 240px; min-height: 40px; align-items: center; padding-inline: 13px; }
+.touch .onair kbd { display: none; }
+.touch .playing:has(.onair:not([hidden])) .toast { top: 114px; }
 .touch .credit { right: auto; left: 50%; bottom: 1px; translate: -50% 0; font-size: 9px; white-space: nowrap; }
 .touch .receipt { right: auto; left: 50%; translate: -50% 110vh; z-index: 2; font-size: 12px; padding: 12px 15px; line-height: 1.4; max-height: 96%; overflow: hidden; }
 .touch .receipt.on { translate: -50% -50%; }
@@ -464,6 +475,8 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
   .touch .arrow { top: 196px; }
   .touch .playing:has(.arrow.on) .advice { top: 296px; }
   .touch .receipt { top: 42%; }
+  .touch .onair { max-width: 148px; flex-direction: column; align-items: stretch; gap: 1px; position: relative; z-index: 1; background: rgba(10,14,22,.94); } /* beside the passenger's note, over the card for newcomers */
+  .touch .playing:has(.onair:not([hidden])) .toast { top: 124px; }
   .touch .wheel { height: 220px; }
 }
 

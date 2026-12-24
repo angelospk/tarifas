@@ -215,7 +215,7 @@ export async function unhang(f: FormData) {
 export async function radioAd(_: Told, f: FormData): Promise<Told> {
   await requireAdmin();
   const file = f.get('sound'), sent = file instanceof File && file.size > 0 ? file : null, was = text(f, 'id', 20);
-  const error = await keep({ id: was || undefined, name: text(f, 'name', 60), every: +text(f, 'every', 9), gain: +text(f, 'gain', 24), sound: sent ? Buffer.from(await sent.slice(0, HEAVY + 1).arrayBuffer()) : undefined });
+  const error = await keep({ id: was || undefined, name: text(f, 'name', 60), link: text(f, 'link', 300), every: +text(f, 'every', 9), gain: +text(f, 'gain', 24), sound: sent ? Buffer.from(await sent.slice(0, HEAVY + 1).arrayBuffer()) : undefined });
   revalidatePath('/admin/radio');
   return error ? { error } : { ok: was ? 'Αποθηκεύτηκε.' : 'Ανέβηκε, και είναι σβηστή. Ακούστε την και ανάψτε την.' };
 }

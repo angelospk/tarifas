@@ -5,7 +5,7 @@ import BOOK from '../public/voices/voices.json';
 
 // a database of its own, in memory
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '' });
-const { db } = await import('./db'), { players } = await import('../db/schema'), { aired, daily, drop, keep, KEPT, length, radioAdverts, recording, spots, turnOn, wasHeard, wentOut } = await import('./radio');
+const { db } = await import('./db'), { players } = await import('../db/schema'), { address, aired, daily, drop, keep, KEPT, length, radioAdverts, recording, spots, turnOn, wasHeard, wasOpened, wentOut } = await import('./radio');
 
 before(async () => {
   const { migrate } = await import('drizzle-orm/pglite/migrator');
@@ -41,6 +41,16 @@ test('what is wrong with one is said, and a good one waits switched off', async 
   assert.deepEqual(await recording(a.hash), good.sound);
   assert.equal(await recording('0'.repeat(24)), undefined);
 });
+test('a link is taken as people type it, and one that does not open is said to be wrong', async () => {
+  for (const [typed, full] of [['', ''], ['althyna.com', 'https://althyna.com'], ['HTTP://a.gr/x?y=1#z', 'HTTP://a.gr/x?y=1#z'], ['ταρίφας.gr/δωρεάν', 'https://ταρίφας.gr/δωρεάν']]) assert.equal(address(typed!), full);
+  for (const no of ['althyna', 'δύο λέξεις.gr', 'javascript:alert(1)', 'mailto:a@b.gr', 'https://', 'a..', '.gr', 'https://me:pw@a.gr']) assert.equal(address(no), null, no);
+  const [{ id, name }] = await radioAdverts();
+  assert.match((await keep({ id, name, every: 15, link: 'althyna' }))!, /σύνδεσμος/);
+  assert.equal(await keep({ id, name, every: 15, link: 'althyna.com' }), null);
+  assert.deepEqual([(await radioAdverts())[0].link, (await spots())[0].link, (await spots())[0].name], ['https://althyna.com', 'https://althyna.com', name]);
+  assert.equal(await keep({ id, name, every: 15 }), null);
+  assert.equal((await radioAdverts())[0].link, '');
+});
 test('it is changed with or without another recording, and its address goes with the recording', async () => {
   const [{ id, hash }] = await radioAdverts();
   assert.equal(await keep({ id, name: 'Κουλούρια Θεσσαλονίκης', every: 20 }), null);
@@ -59,10 +69,13 @@ test('everybody who heard it to the end counts once each time, and the city serv
   assert.equal((await spots())[0].last, 0);
   await wentOut({ id, at, byHand: false, radios: 5 }), await wentOut({ id, at: at + 60_000, byHand: true, radios: 3 });
   await wasHeard(at, a), await wasHeard(at, a), await wasHeard(at, b), await wasHeard(at, stranger), await wasHeard(at + 60_000, a);
+  await wasOpened(at, a), await wasOpened(at, a), await wasOpened(at, stranger), await wasOpened(at + 60_000, a), await wasOpened(at + 60_000, b);
   const [r] = await radioAdverts();
-  assert.deepEqual([r.times, r.heard, r.people, Math.round(r.last!)], [2, 3, 2, at + 60_000]);
-  assert.deepEqual((await aired()).map((x) => [Math.round(x.at), x.byHand, x.radios, x.heard]), [[at + 60_000, true, 3, 1], [at, false, 5, 2]]);
-  assert.deepEqual((await daily()).reduce((n, x) => [n[0] + x.times, n[1] + x.heard], [0, 0]), [2, 3]);
+  assert.deepEqual([r.times, r.heard, r.people, r.opened, r.openers, Math.round(r.last!)], [2, 3, 2, 4, 2, at + 60_000]);
+  assert.deepEqual((await aired()).map((x) => [Math.round(x.at), x.byHand, x.radios, x.heard, x.opened]), [[at + 60_000, true, 3, 1, 2], [at, false, 5, 2, 2]]);
+  assert.deepEqual((await daily()).reduce((n, x) => [n[0] + x.times, n[1] + x.heard, n[2] + x.opened], [0, 0, 0]), [2, 3, 4]);
+  for (let i = 0; i < 25; i++) await wasOpened(at, b);
+  assert.equal((await radioAdverts())[0].opened, 24); // twenty and no more
   const [s] = await spots();
   assert.deepEqual([s.id, s.on, s.every, s.last], [id, true, 20, at + 60_000]);
   await assert.rejects(wasHeard(at + 1, a)); // nothing went out then

@@ -6,12 +6,12 @@ const MIN = 60_000;
 /** An hour of radio in no time. told: who heard of which advert, and how long before its first word. */
 function set(...spots: Partial<Spot>[]) {
   let t = 1_000_000_000_000;
-  const told: [string, string, number][] = [], out: Airing[] = [], heard: [number, string][] = [];
-  const a = new Adverts({ now: () => t, tell: (id, m: ToRadio) => told.push([id, m.hash, m.in]), aired: (x) => out.push(x), heard: (at, id) => heard.push([at, id]) });
-  const all = spots.map((s, i): Spot => ({ id: 'abc'[i], hash: '#' + 'abc'[i], secs: 10, gain: 1, every: 15, on: true, last: 0, ...s }));
+  const told: [string, string, number][] = [], out: Airing[] = [], heard: [number, string][] = [], opened: [number, string][] = [];
+  const a = new Adverts({ now: () => t, tell: (id, m: ToRadio) => told.push([id, m.hash, m.in]), aired: (x) => out.push(x), heard: (at, id) => heard.push([at, id]), opened: (at, id) => opened.push([at, id]) });
+  const all = spots.map((s, i): Spot => ({ id: 'abc'[i], name: 'Για μένα', link: '', hash: '#' + 'abc'[i], secs: 10, gain: 1, every: 15, on: true, last: 0, ...s }));
   a.plan(all);
   const pass = (ms: number) => { for (const end = t + ms; t < end; t += 1000) a.tick(); };
-  return { a, all, told, out, heard, pass, now: () => t };
+  return { a, all, told, out, heard, opened, pass, now: () => t };
 }
 const minutes = (out: Airing[], from: number) => out.map((o) => [o.id, Math.round((o.at - from) / MIN)]);
 
@@ -51,6 +51,16 @@ test('an admin plays one at once, also one that is switched off, and its clock b
   pass(20 * MIN);
   assert.deepEqual(minutes(out.slice(2), from), [['a', 15]]);
 });
+test('its name goes out only together with a link', () => {
+  const said: ToRadio[] = [], spot: Spot = { id: 'a', name: 'Althyna', link: 'https://althyna.com', hash: '#a', secs: 10, gain: 1, every: 15, on: true, last: 0 };
+  for (const link of [spot.link, '']) {
+    const a = new Adverts({ now: () => 1_000_000, tell: (_, m) => said.push(m), aired() {}, heard() {}, opened() {} });
+    a.plan([{ ...spot, link }]), a.dial('nikos', true), a.play('a');
+  }
+  const { name, link, ...rest } = said[0];
+  assert.deepEqual([name, link], ['Althyna', 'https://althyna.com']);
+  assert.deepEqual(said[1], rest);
+});
 test('who turns the radio on in the middle hears the rest, once', () => {
   const { a, told, pass } = set({});
   a.dial('nikos', true), a.play('a');
@@ -74,6 +84,20 @@ test('only who had the radio on, at the end of the last one, has heard it', () =
   pass(2 * MIN);
   a.heard('nikos', at);
   assert.equal(heard.length, 1);
+});
+test('its link is opened while it plays or shortly after, by somebody whose radio is on', () => {
+  const { a, opened, out, pass } = set({ link: 'https://althyna.com' }, {});
+  a.dial('nikos', true), a.play('a');
+  const { at } = out[0];
+  a.opened('nikos', at);
+  assert.deepEqual(opened, []); // nobody can have seen it yet
+  pass(8000);
+  a.opened('nikos', at), a.opened('nikos', at), a.opened('eleni', at), a.opened('nikos', at + 1);
+  assert.deepEqual(opened, [[at, 'nikos'], [at, 'nikos']]);
+  pass(2 * MIN);
+  a.opened('nikos', at);
+  a.play('b'), pass(8000), a.opened('nikos', out[1].at); // that one has no link
+  assert.equal(opened.length, 2);
 });
 test('a new city server goes on where the one before stopped, and what the database does not know yet is not forgotten', () => {
   const { a, all, out, pass, now } = set({});

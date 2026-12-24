@@ -4,7 +4,7 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { PLAYER, closed, seal, signed } from '../lib/guard';
 import { FRESH, type OnAir, WEB, stamp } from '../lib/city';
 import { key, secret } from '../lib/keys';
-import { spots, wasHeard, wentOut } from '../lib/radio';
+import { spots, wasHeard, wasOpened, wentOut } from '../lib/radio';
 import { settled } from '../lib/settings';
 import { Adverts } from './adverts';
 import { type Bought, City, type Saved, type ToPlayer } from './city';
@@ -62,6 +62,7 @@ const adverts = new Adverts({
   tell: (id, m) => post(here.get(id), JSON.stringify(m)),
   aired: (a) => void wentOut(a).catch((e) => console.warn('[city] advert:', e.message)),
   heard: (at, id) => void wasHeard(at, id).catch((e) => console.warn('[city] advert:', e.message)),
+  opened: (at, id) => void wasOpened(at, id).catch((e) => console.warn('[city] advert:', e.message)),
 });
 /** What /admin has set up. Without a database there are none: at home the only one is open in the web. */
 const plan = async () => void (key('DATABASE_URL') && adverts.plan(await spots()));
@@ -243,6 +244,7 @@ function connected(ws: WebSocket, id: string) {
     else if (t === 'walk') traffic.walk(id, at);
     else if (t === 'dial') adverts.dial(id, on === true);
     else if (t === 'heard') adverts.heard(id, at as number);
+    else if (t === 'opened') adverts.opened(id, at as number);
     else if (t === 'tail') Number.isFinite(back) && Number.isFinite(n) ? traffic.tail(id, n as number, back as number) : traffic.dismiss(id);
   });
 }

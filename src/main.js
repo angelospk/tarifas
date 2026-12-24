@@ -236,7 +236,7 @@ else atSyntagma();
 const keys = new Set();
 let station = null;
 const face = () => cabin.drawRadio(station?.st, onair.on ? 'ad' : station?.state);
-const onair = (game.onair = new OnAir(sound, { say: (m) => licence.line.say(m), show: face, note: (...a) => record.note(...a) }));
+const onair = (game.onair = new OnAir(sound, { say: (m) => licence.line.say(m), show: (on, whose) => (face(), hud.advert(on && whose)), note: (...a) => record.note(...a) }));
 const tune = (to) => sound.dial((st, state) => {
   if (state !== 'tuning') record.note('radio', st ? st.name : 'off');
   station = { st, state };
@@ -249,6 +249,7 @@ const touch = TOUCH && new Touch(root, { horn: (on) => (tips.used('horn'), sound
 const first = (game.first = new First(game));
 const tips = (game.tips = new Tips(game, touch));
 const last = new Last(game);
+hud.onVisit = () => onair.opened();
 hud.note.onclick = () => (tips.used('address'), fares.repeat());
 const input = { gas: 0, brake: 0, steer: 0, hand: false };
 const gaze = { yaw: 0, pitch: -0.06, ty: 0, tp: -0.06, glance: 0 };
@@ -272,6 +273,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Escape') map.toggle(false), hud.help(false);
   if (e.code === 'KeyN') nextStation();
   if (e.code === 'KeyF') light();
+  if (e.code === 'KeyO') hud.visit();
 });
 addEventListener('keyup', (e) => {
   keys.delete(e.code);

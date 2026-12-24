@@ -16,9 +16,12 @@ export function gainOf(clip) {
 /** How far the station is turned down at a moment, 0 to 1. The advert goes from `from` to `to`. */
 export const down = (t, from, to) => Math.min(1, Math.max(0, Math.min((t - from) / FADE + 1, (to - t) / FADE + 1)));
 
+/** A link as people say it: althyna.com */
+export const brief = (link) => link.replace(/^https?:\/\/(www\.)?/i, '').replace(/[?#].*$/, '').replace(/\/$/, '');
+
 export class OnAir {
   at = null; // the one we have been told of, by its first word on the city's clock
-  /** say: to the city; show(on): on the radio's display. */
+  /** say: to the city; show(on, whose): on the radio's display, and its name and link, if it has one, on the screen. */
   constructor(sound, { say, show, note, now = () => performance.now(), load = (hash) => fetch('/onair/' + hash).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status)))) }) {
     Object.assign(this, { sound, say, show, note, now, load });
   }
@@ -29,11 +32,12 @@ export class OnAir {
   get soon() {
     return this.at !== null;
   }
-  async hear({ at, in: ms, hash, secs, gain }) {
+  async hear({ at, in: ms, hash, secs, gain, name, link }) {
     if (at === this.at) return; // the line was cut, or there is a new city, and it tells us again
     const { sound } = this, start = this.now() + ms;
     this.stop();
     this.at = at;
+    this.whose = link ? { name, link } : null;
     let clip;
     try {
       clip = await sound.ctx.decodeAudioData(await this.load(hash));
@@ -59,7 +63,7 @@ export class OnAir {
     this.then = t;
     sound.low = down(t, this.from, this.to);
     if (sound.low !== was) sound.mix();
-    if (!was !== !sound.low) this.show(sound.low > 0);
+    if (!was !== !sound.low) this.show(sound.low > 0, this.whose);
     if (t > this.to && this.whole !== null) {
       const share = this.clear / (this.to - this.from);
       if (this.whole && share >= WHOLE) this.say({ t: 'heard', at: this.at });
@@ -67,6 +71,10 @@ export class OnAir {
       this.whole = null;
     }
     if (t > this.to + FADE) this.stop();
+  }
+  /** They have opened its link: that is counted, for /admin/radio. */
+  opened() {
+    if (this.at) this.say({ t: 'opened', at: this.at });
   }
   stop() {
     clearInterval(this.timer);
