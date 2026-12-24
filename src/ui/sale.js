@@ -18,9 +18,11 @@ const REPLIES = [
 ];
 const PLAY = '<svg class="play" viewBox="0 0 24 24" aria-hidden="true"><path class="go" d="M7 4.5v15l13-7.5Z"/><path class="on" d="M4 9.5v5M8.5 5v14M13 8v8M17.5 3.5v17M22 9.5v5"/></svg>';
 
+/** What people ask themselves before they press it. The next page is Stripe's, and shows whichever of these the browser has. */
+const HOW = 'Με κάρτα, Apple Pay ή Google Pay, μία φορά. Δεν είναι συνδρομή.';
 const TERMS = '<a href="/oroi" target="_blank">Όροι</a>';
 /** passes: with more than one, each has a button that says how long it lasts, and pressing it is the choice. also: what stands under them. */
-const foot = (passes, more, also = '') => `<footer>${passes.length > 1 ? `<div class="pick">${passes.map((p) => `<button class="pay" data-hours="${p.hours}"><b>${lasts(p.hours)}</b><span>${euros(p.cents)}</span></button>`).join('')}</div>` : passes.map((p) => `<button class="pay" data-hours="${p.hours}"><b>Πάρτε το</b><span>${euros(p.cents)}</span><small>${lasts(p.hours)}</small></button>`).join('')}${also}<p class="wrong" role="status"></p><p class="small">${more}</p></footer>`;
+const foot = (passes, more, also = '') => `<footer>${passes.length > 1 ? `<div class="pick">${passes.map((p) => `<button class="pay" data-hours="${p.hours}"><b>${lasts(p.hours)}</b><span>${euros(p.cents)}</span></button>`).join('')}</div>` : passes.map((p) => `<button class="pay" data-hours="${p.hours}"><b>Πάρτε το</b><span>${euros(p.cents)}</span><small>${lasts(p.hours)}</small></button>`).join('')}${also}<p class="wrong" role="status"></p><p class="small"><b>${HOW}</b> ${more}</p></footer>`;
 
 const PAGES = {
   talk: ({ passes, plain }) => `<div class="page">

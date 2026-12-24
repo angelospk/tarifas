@@ -72,8 +72,10 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 .receipt .en { opacity: .65; font-size: 12px; }
 .receipt hr { border: 0; border-top: 1px dashed #8b8879; margin: 9px 0; }
 .receipt div { display: flex; justify-content: space-between; }
+.receipt div span + span { white-space: nowrap; }
 .receipt .total { font-weight: 700; font-size: 16px; }
 .receipt .stars { font-size: 19px; margin-top: 8px; color: #a87400; }
+.receipt .charge { margin-top: 10px; font-size: 11.5px; line-height: 1.4; opacity: .75; text-wrap: balance; }
 .receipt .rank { margin-top: 8px; background: var(--cab); padding: 7px; line-height: 1.35; }
 .go { background: var(--cab); color: var(--ink); border: 0; border-radius: 3px; font: 700 20px var(--text); padding: 17px 34px; cursor: pointer; }
 .go:hover:not(:disabled) { background: #ffc528; }

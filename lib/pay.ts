@@ -11,10 +11,16 @@ import { seal, today, type Paid } from './guard';
 import { FINER, HOUR, alone, lay, main, own, put, row } from './hours';
 import { key } from './keys';
 import { OLD, type Pass } from './passes';
-import { SITE } from './site';
+import { NAME, SITE } from './site';
 
 const WHAT = 'tarifas-24h'; // the same account at Stripe may sell other things. The name is from when there was one pass, for a day: for how long it is stands beside it
 const PASS = 'excellence'; // stands beside it when it is the finer one. A version from before there were two reads only the first, and gives a plain pass
+
+/** How Stripe's page looks: without this it says there the name of whoever has the account, whom nobody knows, and shows no picture. The name is only the one at the top, receipts and terms keep the other. */
+const LOOKS: Stripe.Checkout.SessionCreateParams.BrandingSettings = {
+  display_name: `${NAME} · ${SITE.replace(/^https?:\/\/(www\.)?/, '')}`, icon: { type: 'url', url: `${SITE}/icons/icon-512.png` },
+  background_color: '#fffdf4', button_color: '#1b1a17', border_style: 'rectangular', // as on the page they come from, src/ui/sale.js
+};
 
 const stripe = () => new Stripe(key('STRIPE_SECRET_KEY'), { timeout: 10_000, maxNetworkRetries: 1 });
 /** Without both keys nothing says that one can pay. The second one checks what Stripe tells us by itself: without it whoever closes the page too soon would have paid for nothing. */
@@ -26,7 +32,7 @@ export const testing = () => /^[a-z]+_test_/.test(key('STRIPE_SECRET_KEY'));
     sends the receipt and answers for refunds, for 3.5% more. So it refuses custom_text and adaptive_pricing, and wants to know what kind of thing this is. */
 export async function checkout(player: string, { hours, cents, fine }: Pass, at = stripe()) {
   const metadata = { what: WHAT, hours: String(hours), ...(fine && { pass: PASS }) }, long = lasts(hours);
-  const s = await at.checkout.sessions.create({
+  const what: Stripe.Checkout.SessionCreateParams = {
     mode: 'payment',
     managed_payments: { enabled: true },
     line_items: [{ quantity: 1, price_data: {
@@ -44,6 +50,11 @@ export async function checkout(player: string, { hours, cents, fine }: Pass, at 
     locale: 'el',
     submit_type: 'pay',
     expires_at: Math.floor(Date.now() / 1000) + 31 * 60, // half an hour is the least Stripe allows
+  };
+  const s = await at.checkout.sessions.create({ ...what, branding_settings: LOOKS }).catch((e) => {
+    if (!(e instanceof Stripe.errors.StripeInvalidRequestError)) throw e;
+    console.warn('[pay] looks:', e.message.split('\n')[0]); // a page that looks like anybody's is better than none
+    return at.checkout.sessions.create(what);
   });
   return s.url!;
 }

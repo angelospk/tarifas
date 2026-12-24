@@ -10,6 +10,7 @@ import { remark, words } from './remarks.js';
 import { hot } from './season.js';
 import { Talk } from './talk.js';
 import { PARTING, PAYING, worth } from './tales.js';
+import { charge } from './tips.js';
 import { FINE, PASSED, WRONG, Way, bare, bareEn, metres } from './way.js';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -462,7 +463,9 @@ export class Fares {
     this.hush = 0.7;
     this.tell([dest.ask]);
     this.ride.first = !this.done;
-    if (plan) this.g.sound.preload([dest.ask, ...this.ways.now(plan).slice(0, 2)].map((l) => l[p.tourist ? 1 : 0]), p.voice);
+    const soon = (lines) => this.g.sound.preload(lines.map((l) => l[p.tourist ? 1 : 0]), p.voice), first = plan ? this.ways.now(plan).slice(0, 2) : [];
+    soon([dest.ask, ...first]);
+    this.talk.streets(p.voice).then(() => soon(first)); // the same with the names of the streets
     if (this.ride.first && plan && !was) this.queue.push(Object.assign([], { 3: true, way: () => this.unasked() }));
     hud.job(dest, !was?.arrow, this.ride.first);
     hud.prompt('');
@@ -754,7 +757,7 @@ export class Fares {
   follow(R, w) {
     const t = w.turns[0];
     R.next = t ? { exit: t.exit, left: w.dist, told: t.at < 45 } : null;
-    if (t) this.g.sound.preload([this.ways.remind(w)[R.tourist ? 1 : 0]], R.p.voice);
+    if (t) this.g.sound.preload([this.ways.remind(w), ...w.turns.slice(1, 2).map((u) => this.ways.act(u))].map((l) => l[R.tourist ? 1 : 0]), R.p.voice);
     else R.lead = 0;
   }
   guide(R, d, speed) {
@@ -845,7 +848,9 @@ export class Fares {
     this.wrote = [...(this.wrote || []), line].slice(-6);
     this.slip = this.g.record.session ? { ride: R.key, line } : null;
     this.paper = 0;
-    hud.receipt({ sends: !!this.slip, remark: words(line), to: plain(R.dest.el.replace(/^(στ[ηο]ν?|στους|στις|στα) /, '')), fare, tour, tip, cut, half, stars, story: R.turns ? { sum: story, times, el: verdict?.title, remark: verdict?.remark } : null, next: this.next, rank: this.rank > before ? this.level : null });
+    const pass = this.shift === 1 && charge(this.talk); // on the first one of a shift
+    if (pass) this.g.record.note('pass', { at: 'receipt' });
+    hud.receipt({ pass, sends: !!this.slip, remark: words(line), to: plain(R.dest.el.replace(/^(στ[ηο]ν?|στους|στις|στα) /, '')), fare, tour, tip, cut, half, stars, story: R.turns ? { sum: story, times, el: verdict?.title, remark: verdict?.remark } : null, next: this.next, rank: this.rank > before ? this.level : null });
     sound.cash();
     this.goodbye(R, R.dest.walk);
     this.wait = R.turns ? 10 : 5.5;

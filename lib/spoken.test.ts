@@ -104,3 +104,20 @@ test('where they want to go, and what they say when they are put out, is recorde
   assert.equal(new Set(LATER.map((l) => l.el + l.en)).size, LATER.length);
   assert.ok((await heard(LATER)).every((l) => l.every((v) => v.raw)));
 });
+test('the streets that come up most are recorded by name, and read the way people say them', async () => {
+  const { STREETS, streets } = await import('./streets'), now = start + 500 * HOUR, read = (l: (typeof STREETS)[number]) => l.aloud ?? (l.el || l.en);
+  assert.ok(STREETS.length > 900 && new Set(STREETS.map((l) => l.el + l.en)).size === STREETS.length);
+  assert.deepEqual(STREETS.map(read).filter((t) => /[&΄'\d]|(^| )\p{Lu}\p{L}{0,2}\. /u.test(t.replace('3rd', ''))), []); // no signs, numbers or initials
+  const some = STREETS.filter((l) => /^Δεξιά στην 3ης Σεπτ|^Turn right onto 3rd of S/.test(l.el || l.en)), heardAloud: (string | undefined)[] = [];
+  await voiced({ by: async (w: Asked & { aloud?: string }) => (heardAloud.push(w.aloud), by(w)), now }, some);
+  assert.deepEqual([asked.splice(0).filter((w) => w.text.includes('Σεπτ')).length, heardAloud.filter((t) => t === 'Δεξιά στην Τρίτης Σεπτεμβρίου.').length], [4, 4]);
+  const [[text, plain, id, secs], ...more] = await streets('anna');
+  assert.deepEqual([text, plain, secs, more.length, (await sound(id))?.length], ['Δεξιά στην 3ης Σεπτεμβρίου.', 'δεξιά', 2, 0, 16000]);
+  assert.deepEqual([(await streets('sloane')).map((l) => l.slice(0, 2)), await streets('nobody')], [[['Turn right onto 3rd of September.', 'turn right']], []]);
+});
+test('a recording that goes on long after the words is not kept', async () => {
+  const { STREETS } = await import('./streets'), now = start + 510 * HOUR, one = STREETS.filter((l) => l.el === 'Δεξιά στη Σταδίου.');
+  await voiced({ by: async (w: Asked) => (asked.push(w), Buffer.alloc(8000 * 20)), now }, one);
+  assert.equal(asked.splice(0).length, 4);
+  assert.match(await trouble(), /20 s for «Δεξιά στη Σταδίου\.»/);
+});

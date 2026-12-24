@@ -12,8 +12,10 @@ import { late } from './talk/answer';
 import { services } from './talk/services';
 import { VOICE } from './talk/voices';
 
-export type Line = { el: string; en: string; tourist: boolean; old: boolean; by?: string[] };
+/** aloud: what the voice is given to read, where the words alone would be misread. */
+export type Line = { el: string; en: string; tourist: boolean; old: boolean; by?: string[]; aloud?: string };
 const FORMAT = 'mp3_44100_64', SECOND = 8000; // bytes
+const LONGEST = (letters: number) => 3 + letters * 0.2; // seconds. Now and then the voice service goes on after the last word
 const AGAIN = 3600e3; // what failed is not tried again, and not paid for again, any sooner
 const KEPT = 2 * 86400e3; // how long a recording stays that nobody plays any more: open pages may still ask for it, and what was switched off may be switched on again
 
@@ -23,7 +25,7 @@ for (const [who, sets] of Object.entries(BOOK.secs)) for (const [set, secs] of O
 /** Every way in which a line may be heard. file: the game has it. If not, id is the name of our recording, whether there is one or not: other words or another voice, another name. */
 const ways = (l: Line) => voices(l).map((who: string) => {
   const text = l.tourist ? l.en : l.el, name = `${who} ${same(text)}`;
-  return { who, text, english: l.tourist, file: shipped.get(name), id: createHash('sha256').update(`${VOICE[who]} ${name}`).digest('hex').slice(0, 24) };
+  return { who, text, aloud: l.aloud, english: l.tourist, file: shipped.get(name), id: createHash('sha256').update(`${VOICE[who]} ${name}${l.aloud ? ' ' + l.aloud : ''}`).digest('hex').slice(0, 24) };
 });
 type Way = ReturnType<typeof ways>[number];
 
@@ -42,10 +44,10 @@ export async function sound(id: string) {
 }
 
 /** One line, as the voice service sends it. */
-async function read({ who, text, english }: Way): Promise<Buffer> {
+async function read({ who, text, aloud, english }: Way): Promise<Buffer> {
   const parts: Buffer[] = [], voice = services(key, (what, n) => void count({ ['used:' + what]: n }).catch(() => {})).voice(who, english, FORMAT);
   voice.onaudio = (a) => parts.push(Buffer.from(a, 'base64'));
-  await voice.write(text);
+  await voice.write(aloud ?? text);
   await voice.end();
   await Promise.race([voice.over, late(30_000)]);
   voice.close();
@@ -69,8 +71,9 @@ async function work(lines: () => Promise<Line[]>, by: typeof read | null, now: n
     }
     tried.set(next.id, now);
     try {
-      const sound = await by!(next);
-      await d.insert(spoken).values({ id: next.id, sound, secs: Math.round((sound.length / SECOND) * 100) / 100 }).onConflictDoNothing();
+      const sound = await by!(next), secs = Math.round((sound.length / SECOND) * 100) / 100;
+      if (secs > LONGEST(next.text.length)) throw new Error(`${secs} s for «${next.text}»`);
+      await d.insert(spoken).values({ id: next.id, sound, secs }).onConflictDoNothing();
     } catch (e) {
       error = `${next.who}: ${(e as Error).message}`.slice(0, 300);
       console.warn('[spoken]', error);

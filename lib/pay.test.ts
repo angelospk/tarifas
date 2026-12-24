@@ -4,7 +4,7 @@ import type Stripe from 'stripe';
 
 // a database of its own, in memory, and keys that are none
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '', SESSION_SECRET: 'x'.repeat(40), STRIPE_SECRET_KEY: 'sk_test_none', STRIPE_WEBHOOK_SECRET: 'whsec_none' });
-const { db } = await import('./db'), { claim, grant, hear, revoke, sales } = await import('./pay'), { held } = await import('./hours'), { PAYING, closed, limited } = await import('./guard');
+const { db } = await import('./db'), { checkout, claim, grant, hear, revoke, sales } = await import('./pay'), { held } = await import('./hours'), { PAYING, closed, limited } = await import('./guard');
 const { default: S } = await import('stripe');
 
 before(async () => {
@@ -32,6 +32,21 @@ test('the link takes what one has to another browser, and money that goes back t
   assert.deepEqual([await claim('cs_test_somepayment2', A), await left(B)], ['over', 24]);
   assert.equal(await claim("cs_test_x' or 1=1", B), 'unknown');
   assert.equal((await sales()).n, 1);
+});
+test('the page at Stripe has our name and picture, and there is one all the same if Stripe does not take them', async () => {
+  const asked: Stripe.Checkout.SessionCreateParams[] = [], pass = { hours: 4, cents: 120, fine: false };
+  const at = (why?: Error) => ({ checkout: { sessions: { create: async (p: Stripe.Checkout.SessionCreateParams) => {
+    asked.push(p);
+    if (why && (p.branding_settings || !(why instanceof S.errors.StripeInvalidRequestError))) throw why;
+    return { url: 'https://checkout.stripe.com/x' };
+  } } } }) as unknown as Stripe;
+  assert.equal(await checkout(A, pass, at()), 'https://checkout.stripe.com/x');
+  assert.match(asked[0].branding_settings!.display_name!, /^Ταρίφας/);
+  assert.equal(await checkout(A, pass, at(new S.errors.StripeInvalidRequestError({ message: 'no branding here', type: 'invalid_request_error' }))), 'https://checkout.stripe.com/x');
+  const { branding_settings: _, expires_at: __, ...rest } = asked[0], { expires_at: ___, ...plain } = asked[2];
+  assert.deepEqual([asked.length, plain], [3, rest]);
+  await assert.rejects(checkout(A, pass, at(new S.errors.StripeConnectionError({ message: 'gone', type: 'api_error' }))));
+  assert.equal(asked.length, 4, 'the line is cut: asking twice does not help');
 });
 test('Stripe is believed when the signature fits, and nobody else', async () => {
   const say = (type: string, object: object) => JSON.stringify({ id: 'evt_1', object: 'event', type, data: { object } });
