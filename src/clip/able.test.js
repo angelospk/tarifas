@@ -4,6 +4,7 @@ import { test } from 'node:test';
 
 globalThis.location = new URL('http://localhost/?q=phone&touch');
 globalThis.matchMedia = () => ({ matches: true, addEventListener() {} });
+globalThis.document = { body: { classList: { add() {} } }, createElement: () => ({ getContext: () => null }) };
 globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
 const { able } = await import('./able.js');
 const phone = (canShare) => Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { canShare } });
