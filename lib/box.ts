@@ -65,15 +65,20 @@ export async function lately() {
     select avg(cpu) filter (where at > now() - interval '15 minutes')::float8 as cpu, (percentile_cont(0.25) within group (order by cpu))::float8 as calm from box where at > now() - interval '1 hour'`);
   return r;
 }
+/** The nightly copy of the database outside this machine, in the words of deploy/backup.sh, which makes it: when the last good one was sent and how big it is, and what went wrong since. key: the public half of what lets it in at GitHub, until it does. */
+export type Copy = { at?: number; mb?: number; trouble?: string; key?: string };
+export const copied = async (): Promise<Copy> => (await rows<{ value: Copy }>(sql`select value from settings where key = 'backup'`))[0]?.value ?? {};
 /** Percent. */
 export const full = (used: number, of: number) => (of ? Math.round((used / of) * 100) : 0);
 /** What somebody should look at, in words. Nothing to say: all is well. A new version being built keeps both processors busy for a few minutes, which is no reason to worry. */
-export function worries(b: Box, cpu: number | null): string[] {
-  const memory = full(b.memory, b.memoryOf), disk = full(b.disk, b.diskOf);
+export function worries(b: Box, cpu: number | null, { at, mb, trouble }: Copy): string[] {
+  const late = Date.now() - (at || 0) > 36 * 3600e3, memory = full(b.memory, b.memoryOf), disk = full(b.disk, b.diskOf);
   return [
     ...(memory >= 85 ? [`memory is ${memory}% full`] : []),
     ...(full(b.swap, b.swapOf) >= 50 ? [`${full(b.swap, b.swapOf)}% of the swap is in use: memory is short`] : []),
     ...(disk >= 80 ? [`the disk is ${disk}% full`] : []),
     ...(cpu !== null && cpu >= 0.75 ? [`the processors were ${Math.round(cpu * 100)}% busy over the last 15 minutes`] : []),
+    ...(late ? [`${at ? `the last copy of the database outside this machine is ${Math.round((Date.now() - at) / 3600e3)} hours old` : 'there is no copy of the database outside this machine'}${trouble ? `: ${trouble}` : ''}`] : []),
+    ...(mb && mb >= 70 ? [`the copy of the database has ${mb} MB, and GitHub takes no file of more than 100`] : []),
   ];
 }
