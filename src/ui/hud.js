@@ -307,7 +307,8 @@ const SMALL = 0.17; // pixels to a metre: with fewer the map has no side streets
     from: { x, z, el }, mark: { x, z, el } where the passenger goes, here: { x, z, h } you, as long as the first page is open. */
 export class PaperMap {
   constructor(root, nav, pieces) {
-    Object.assign(this, { nav, pieces });
+    this.nav = nav;
+    this.pieces = pieces; // who has the whole map, as the one in /admin does, has none
     this.c = el('canvas', 'map');
     this.spot = el('div', 'spot', '<p></p><b></b><p></p><button>Πάμε</button>');
     this.spot.setAttribute('role', 'dialog');
@@ -348,7 +349,7 @@ export class PaperMap {
     this.fingers.clear();
     clearTimeout(this.later);
     this.c.classList.toggle('on', on);
-    this.pieces.ms = on ? 8 : 2; // who looks at the map waits for its streets, and does not drive
+    if (this.pieces) this.pieces.ms = on ? 8 : 2; // who looks at the map waits for its streets, and does not drive
     if (!on && this.here) (this.here = null), this.spot.classList.remove('on');
     if (!on) return;
     this.view ??= this.mark ? this.both() : { x: 250, z: -900, k: Math.min(innerWidth, innerHeight) / 6200 };
@@ -376,7 +377,8 @@ export class PaperMap {
     return { x, z, k: Math.max(0.24, Math.min(innerWidth, innerHeight) / 2600) };
   }
   /** Sends for the streets of a part of it. The promise says whether any have come. */
-  fetch({ x, z, k }) {
+  async fetch({ x, z, k }) {
+    if (!this.pieces) return false;
     const { nav } = this, was = nav.grown, W = this.c.clientWidth || innerWidth * 0.86, H = this.c.clientHeight || innerHeight * 0.86;
     return this.pieces.hold('map', [{ x, z, w: W / 2 / k, h: H / 2 / k, wide: 60, ...(k > SMALL && { side: 60 }) }]).then(() => nav.grown !== was, () => false);
   }
