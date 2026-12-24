@@ -12,11 +12,13 @@ export const RINGS = `
       #else
         p.z += s.shadowBias;
       #endif
-      if (p.x < 0. || p.y < 0. || p.x > 1. || p.y > 1. || p.z > 1.) return 1.;
-      vec2 wide = s.shadowRadius / s.shadowMapSize;
-      float lit = texture(ring, vec3(p.xy + around[0] * wide, p.z)) + texture(ring, vec3(p.xy + around[1] * wide, p.z))
-        + texture(ring, vec3(p.xy + around[2] * wide, p.z)) + texture(ring, vec3(p.xy + around[3] * wide, p.z)) + texture(ring, vec3(p.xy + around[4] * wide, p.z));
-      return mix(1., lit * .2, s.shadowIntensity);
+      float lit = 1.; // no early return and no loop: Direct3D is slow with both
+      if (p.x >= 0. && p.x <= 1. && p.y >= 0. && p.y <= 1. && p.z <= 1.) {
+        vec2 wide = s.shadowRadius / s.shadowMapSize;
+        lit = (texture(ring, vec3(p.xy + around[0] * wide, p.z)) + texture(ring, vec3(p.xy + around[1] * wide, p.z))
+          + texture(ring, vec3(p.xy + around[2] * wide, p.z)) + texture(ring, vec3(p.xy + around[3] * wide, p.z)) + texture(ring, vec3(p.xy + around[4] * wide, p.z))) * .2;
+      }
+      return mix(1., lit, s.shadowIntensity);
     }
   #endif`;
 
@@ -25,7 +27,11 @@ const ONCE = `#if defined( USE_SHADOWMAP ) && defined( CSM_FADE ) && defined( SH
       float through = 0.;
       vec2 around[5];
       float turned = interleavedGradientNoise(gl_FragCoord.xy + uTurn) * PI2;
-      for (int k = 0; k < 5; k++) around[k] = vogelDiskSample(k, 5, turned);
+      around[0] = vogelDiskSample(0, 5, turned);
+      around[1] = vogelDiskSample(1, 5, turned);
+      around[2] = vogelDiskSample(2, 5, turned);
+      around[3] = vogelDiskSample(3, 5, turned);
+      around[4] = vogelDiskSample(4, 5, turned);
     #pragma unroll_loop_start
       for ( int i = 0; i < NUM_DIR_LIGHT_SHADOWS; i ++ ) {
         {
