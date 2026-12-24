@@ -64,7 +64,7 @@ export class OnAir {
   }
   step() {
     const { sound, list } = this, t = this.now(), was = sound.low, ready = list.filter((p) => p.clip);
-    if (!(sound.dialAt >= 0)) return this.stop(); // they have turned it off
+    if (!sound.tuned) return this.stop(); // they have turned it off, or all the way down
     sound.low = 0;
     for (const [i, p] of ready.entries()) {
       const next = ready[i + 1]?.from;

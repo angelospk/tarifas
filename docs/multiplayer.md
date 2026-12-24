@@ -162,7 +162,7 @@ In Greek it is **ο ασύρματος**. «Ραδιόφωνο» is already the 
 
 The one with the music. An admin uploads a recording in `/admin/radio`, says how often it plays and switches it on, or plays it at once by hand.
 
-- **Everybody hears the same one at the same moment.** The page says when its radio is on (`dial`). `server/adverts.ts` picks the advert and tells those pages 6 seconds before its first word, so that they can fetch it. Who turns the radio on in the middle hears the rest.
+- **Everybody hears the same one at the same moment.** The page says when its radio is on (`dial`); one turned down to nothing is off, so nothing is played to it or counted. `server/adverts.ts` picks the advert and tells those pages 6 seconds before its first word, so that they can fetch it. Who turns the radio on in the middle hears the rest.
 - **The page does the rest** (`src/game/onair.js`): the station goes down within a second, the advert plays, and the station comes back.
 - **Between two that the clock starts are at least 3 minutes,** and nothing starts before some radio has been on for 20 seconds. If nobody listens nothing goes out, and nothing is counted.
 - **Counted as heard** is what a page has played from the first word to the last, with nobody talking over it for more than a fifth of the time. `airings` has every time one went out, `hearings` who heard it whole. A new city server reads from there when each was last on.
