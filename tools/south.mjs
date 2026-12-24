@@ -145,6 +145,7 @@ export function sea(raw, P) {
     ring: [...main, [main.at(-1)[0], FAR], [-FAR, FAR], [-FAR, main[0][1]]],
     islands: chains.filter(closed).map((c) => c.slice(0, -1)),
     piers: ways((t) => /^(pier|breakwater|groyne|quay)$/.test(t.man_made)),
+    marinas: ways((t) => t.leisure === 'marina').filter((w) => w.area).map((w) => w.pts.slice(0, -1)),
     beaches: ways((t) => /^(beach|sand)$/.test(t.natural)).filter((w) => w.area).map((w) => w.pts.slice(0, -1)),
   };
 }

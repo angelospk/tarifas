@@ -130,12 +130,13 @@ function niarchos(S, [b, cars]) {
 
 // ---------------------------------------------------------------- ships
 const HULL = [[0, 0.03], [0.03, 0.34], [0.09, 0.62], [0.19, 0.86], [0.34, 1], [0.67, 1], [0.8, 0.82], [0.9, 0.5], [0.975, 0.16], [1, 0.02]];
+const BROAD = [[0, 0.94], [0.08, 1], [0.7, 1], [0.82, 0.86], [0.92, 0.5], [0.98, 0.16], [1, 0.03]]; // a merchant ship is as wide behind as in the middle
 /** Everything on a ship is measured from the stern (u) and to starboard (v), and up from the water. */
-function ship(S, stern, bow, beam, y = 0.05) {
+function ship(S, stern, bow, beam, y = 0.05, shape = HULL) {
   const F = S.face(stern, bow, [stern[0] - (bow[1] - stern[1]), stern[1] + (bow[0] - stern[0])]);
   S.y = y;
   const hull = (d = 0, from = 0, to = 1) => {
-    const all = HULL.filter(([t]) => t >= from && t <= to);
+    const all = shape.filter(([t]) => t >= from && t <= to);
     return [...all.map(([t, w]) => F.at(lerp(d, F.L - d, t), Math.max(0.05, (w * beam) / 2 - d))), ...all.slice().reverse().map(([t, w]) => F.at(lerp(d, F.L - d, t), -Math.max(0.05, (w * beam) / 2 - d)))];
   };
   const drum = (u, v, r, y0, y1, col, o, n = 14) => S.prism(circle(...F.at(u, v), r, n), y0, y1, col, o), line = (u0, v0, y0, u1, v1, y1, t, col) => bar(S, F.at(u0, v0), y0, F.at(u1, v1), y1, t, col, { flood: 0.3 });
@@ -196,6 +197,72 @@ function submarine(S) {
   for (const [u, h] of [[0.54, 12], [0.58, 13.2], [0.61, 11.4]]) drum(L * u, 0, 0.14, 9, h, 0x4a4f52, {}, 6);
   F.box(L * 0.05, L * 0.1, -0.12, 0.12, 3, 6.4, black);
 }
+
+// ---------------------------------------------------------------- the port of Piraeus. The ships have the shapes and sizes of those that lie there, but no company's colours or names
+const DECKS = { pat: [GLASS, 2.2, 2.9], lit: 0.7 };
+/** A room on deck from u0 to u1, as wide as the ship but for `less` on each side. */
+const cabin = ({ F }, u0, u1, half, y0, y1, col, o) => F.box(u0, u1, -half, half, y0, y1, col, { roof: 0xc9ccc9, from: y0, ...o });
+/** A ferry to the islands, with her stern and her open doors to the quay. */
+const ferry = (stern, bow, beam, { hull: paint, stripe, funnel, twin }) => (S) => {
+  const V = ship(S, stern, bow, beam, 0.05, BROAD), { F, L, hull, drum, line } = V, w = beam / 2;
+  S.flood = 0.3;
+  S.prism(hull(0.2), 0, 1.1, 0x7a2c26), S.prism(hull(), 1, 9.4, paint, { roof: 0x7d9184 }), S.prism(hull(-0.1), 8, 8.8, stripe), S.prism(hull(0, 0.7), 9.4, 10.6, paint, { roof: 0x7d9184 });
+  // two doors behind, and what the lorries drive over
+  for (const v of [-0.46, 0.46]) F.box(-0.12, 0.3, v * w - w * 0.36, v * w + w * 0.36, 2, 7, 0x20262a), F.box(-7, 0, v * w - w * 0.3, v * w + w * 0.3, 1.85, 2.1, 0x6d7274);
+  cabin(V, L * 0.05, L * 0.8, w - 0.4, 9.4, 15.2, WHITE, DECKS), cabin(V, L * 0.13, L * 0.78, w - 1.6, 15.2, 18.1, WHITE, DECKS), cabin(V, L * 0.4, L * 0.76, w - 3.2, 18.1, 21, WHITE, DECKS);
+  // the windows of each deck, as one dark band: from far away nobody sees more of them
+  for (const [u0, u1, less, y] of [[0.07, 0.785, 0.32, 10.5], [0.07, 0.785, 0.32, 13.3], [0.15, 0.765, 1.52, 16.3], [0.42, 0.745, 3.12, 19.2]]) cabin(V, L * u0, L * u1, w - less, y, y + 0.95, 0x1d272e);
+  for (const [u0, u1, y] of [[0.04, 0.81, 15.1], [0.1, 0.79, 18]]) cabin(V, L * u0, L * u1, w, y, y + 0.25, WHITE);
+  cabin(V, L * 0.72, L * 0.785, w + 0.9, 18.2, 21.2, WHITE), cabin(V, L * 0.74, L * 0.788, w + 0.95, 19.4, 20.5, 0x1a2229);
+  for (const v of twin ? [-w * 0.55, w * 0.55] : [0]) F.box(L * 0.2, L * 0.28, v - 2, v + 2, 18.1, 25.4, funnel), F.box(L * 0.2, L * 0.28, v - 2.05, v + 2.05, 25.4, 26.6, 0x2a2c2d);
+  for (const u of [0.32, 0.4, 0.48, 0.56]) for (const v of [-1, 1]) F.box(L * u, L * u + 7.5, v * (w + 0.1) - 1.2, v * (w + 0.1) + 1.2, 15.9, 18, 0xd9622b);
+  drum(L * 0.75, 0, 0.35, 21, 31, WHITE, {}, 6), line(L * 0.75, -3, 27, L * 0.75, 3, 27, 0.25, WHITE), drum(L * 0.96, 0, 0.18, 9.4, 15, WHITE, {}, 6);
+};
+/** One of those to Aegina and Salamina: an open deck for the cars, and the passengers above it. */
+const lander = (stern, bow, beam, paint) => (S) => {
+  const V = ship(S, stern, bow, beam, 0.05, BROAD), { F, L, hull, drum } = V, w = beam / 2;
+  S.prism(hull(0.2), 0, 0.8, 0x7a2c26), S.prism(hull(), 0.7, 3.2, paint, { roof: 0x5e7466 }), F.box(-6, 0.2, -w * 0.6, w * 0.6, 1.85, 2.1, 0x6d7274);
+  for (const v of [-1, 1]) F.box(L * 0.06, L * 0.86, v * (w - 0.8) - 0.7, v * (w - 0.8) + 0.7, 3.2, 7.6, WHITE, { pat: [SLOTS, 4, 4.4], from: 3.2 });
+  cabin(V, L * 0.2, L * 0.72, w, 7.6, 10.4, WHITE, DECKS), cabin(V, L * 0.18, L * 0.76, w + 0.2, 10.4, 10.6, WHITE), cabin(V, L * 0.56, L * 0.66, w * 0.7, 10.6, 13.2, WHITE, DECKS);
+  drum(L * 0.32, 0, 1.3, 10.6, 14.6, paint), drum(L * 0.6, 0, 0.15, 13.2, 18, WHITE, {}, 6);
+};
+/** A cruise ship along the quay, eight storeys of balconies. */
+const cruiser = (stern, bow, beam) => (S) => {
+  const V = ship(S, stern, bow, beam, 0.05, BROAD), { F, L, hull, drum } = V, w = beam / 2;
+  S.flood = 0.4;
+  S.prism(hull(0.2), 0, 1, 0x7a2c26), S.prism(hull(), 0.9, 10.5, WHITE, { roof: WOOD }), S.prism(hull(-0.08), 2.2, 3, 0x28466b), S.prism(hull(0.05, 0.03, 0.9), 10.5, 13.4, WHITE, { ...DECKS, from: 10.5 });
+  // balconies: white rails before dark glass
+  for (let k = 0; k < 7; k++) cabin(V, L * (0.04 + k * 0.006), L * (0.84 - k * 0.012), w - 1.3, 13.4 + k * 2.9, 16.3 + k * 2.9, 0x3f4c56, DECKS), cabin(V, L * (0.035 + k * 0.006), L * (0.845 - k * 0.012), w, 13.3 + k * 2.9, 14.5 + k * 2.9, WHITE);
+  cabin(V, L * 0.75, L * 0.79, w + 1.2, 27.6, 30.6, WHITE), cabin(V, L * 0.76, L * 0.793, w + 1.25, 28.8, 30, 0x1a2229), cabin(V, L * 0.3, L * 0.7, w - 6, 33.7, 36.4, WHITE, DECKS);
+  F.box(L * 0.17, L * 0.25, -4, 4, 33.7, 42, 0x28466b), F.box(L * 0.17, L * 0.25, -4.1, 4.1, 42, 43.2, 0x2a2c2d), drum(L * 0.74, 0, 0.6, 33.7, 44, WHITE, {}, 8);
+  for (let u = 0.2; u < 0.7; u += 0.07) for (const v of [-1, 1]) F.box(L * u, L * u + 9, v * (w + 0.2) - 1.4, v * (w + 0.2) + 1.4, 13.9, 16.4, 0xd9622b);
+};
+/** A bulk carrier at anchor in the roads, waiting. */
+const freighter = (stern, bow, beam, paint) => (S) => {
+  const V = ship(S, stern, bow, beam, 0.05, BROAD), { L, F, hull, drum } = V, w = beam / 2;
+  S.prism(hull(0.1), 0, 5, 0x8a332b), S.prism(hull(), 5, 13, paint, { roof: 0x74493d }), S.prism(hull(0, 0.9), 13, 15, paint, { roof: 0x74493d });
+  for (let u = 0.22; u < 0.86; u += 0.13) F.box(L * u, L * (u + 0.1), -w * 0.55, w * 0.55, 13, 15.2, 0x8f5b4a);
+  for (const u of [0.335, 0.465, 0.595, 0.725]) drum(L * u, 0, 0.9, 13, 25, 0xc9c5b4, {}, 8), F.box(L * u, L * u + 20, -0.5, 0.5, 24, 25, 0xc9c5b4);
+  cabin(V, L * 0.06, L * 0.15, w * 0.8, 13, 28, WHITE, DECKS), cabin(V, L * 0.1, L * 0.152, w + 0.5, 28, 31, WHITE, DECKS), F.box(L * 0.03, L * 0.055, -3, 3, 13, 31, paint);
+};
+/** So many metres along the quay from a to b lies a ship of this length with her stern to it: her stern and her bow. The water is on the right of somebody who walks from a to b. */
+function berth([ax, az], [bx, bz], along, long, off = 5) {
+  const l = Math.hypot(bx - ax, bz - az), d = [(bx - ax) / l, (bz - az) / l], n = [-d[1], d[0]], p = (v) => [ax + d[0] * along + n[0] * v, az + d[1] * along + n[1] * v];
+  return [p(off), p(off + long)];
+}
+/** An outline for the list below. */
+const round = ([[ax, az], [bx, bz]], beam) => {
+  const l = Math.hypot(bx - ax, bz - az), u = ((bz - az) / l) * (beam / 2), v = ((bx - ax) / l) * (beam / 2);
+  return [[ax + u, az - v], [bx + u, bz - v], [bx - u, bz + v], [ax - u, az + v]];
+};
+const NORTH = [[-8600, 2968], [-8197, 2965]], WEST = [[-8905, 3705], [-8667, 3385]], EAST = [[-8205, 3341], [-8057, 3442]];
+const BLUE = { hull: 0x1f3f77, stripe: 0xf1f0ec, funnel: 0x1f3f77 }, RED = { hull: 0xf1f0ec, stripe: 0xa3262a, funnel: 0xa3262a, twin: true }, PALE = { hull: 0xf1f0ec, stripe: 0x3c7f9d, funnel: 0xd9a441 }, GREEN = { hull: 0x23544a, stripe: 0xf1f0ec, funnel: 0xf1f0ec, twin: true };
+const AFLOAT = [
+  ...[[NORTH, 38, 165, 26, BLUE], [NORTH, 92, 142, 23, PALE], [NORTH, 178, 186, 28, RED], [NORTH, 312, 138, 23, GREEN], [WEST, 70, 176, 27, RED], [WEST, 150, 145, 24, BLUE], [WEST, 290, 190, 28, PALE]].map(([quay, along, long, beam, look]) => [berth(...quay, along, long), beam, ferry, look, 2600]),
+  ...[[42, 72, 0x2b5f8c], [84, 64, 0x9a3b30], [128, 76, 0x2f6b57]].map(([along, long, paint]) => [berth(...EAST, along, long), 15, lander, paint, 1500]),
+  [[[-8276, 3838], [-8278, 3614]], 31, cruiser, null, 3200],
+  ...[[-8900, 6400, 0.4, 0x2a2f33], [-7300, 7600, 0.7, 0x7b2f28], [-9900, 7900, 0.3, 0x25405c], [-6100, 9300, 0.6, 0x2a2f33]].map(([x, z, a, paint]) => [[[x, z], [x + Math.cos(a) * 185, z + Math.sin(a) * 185]], 30, freighter, paint, 9999]),
+].map(([ends, beam, make, look, seen], k) => [`Πλοίο ${k + 1}`, round(ends, beam), make(...ends, beam, look), seen]);
 
 // ---------------------------------------------------------------- Piraeus
 /** Piraeus Tower: a bare frame since 1975, finished in 2023 by PILA behind a zigzag of upright blades. 88 m, 22 storeys (designboom.com). */
@@ -258,4 +325,7 @@ export const SEASIDE = [
   ['Πύργος Πειραιά', ['w204025377', 'w204025388', 'w944398654'], piraeusTower, 9999],
   ['Δημοτικό Θέατρο Πειραιά', ['w155056290'], theatre, 1200],
   ['Riviera Tower', RIVIERA, riviera, 9999],
+  ...AFLOAT,
 ];
+/** Where there is no room for the boats of tools/boats.mjs. */
+export const BERTHS = SEASIDE.map(([, ring]) => ring).filter((ring) => Array.isArray(ring[0])).map((ring) => grow(ring, 7));

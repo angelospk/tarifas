@@ -16,7 +16,8 @@ import { gentle, streetsOf } from './gentle.mjs';
 import * as G from './geo.mjs';
 import { landmarks as modelled, MODELLED } from './landmarks.mjs';
 import { famous as recognisable } from './famous.mjs';
-import { SEASIDE } from './seaside.mjs';
+import { BERTHS, SEASIDE } from './seaside.mjs';
+import { boats } from './boats.mjs';
 import { busLanes, treeKind, treeOf } from './streets.mjs';
 import { lights } from './lights.mjs';
 import { churches } from './churches.mjs';
@@ -743,7 +744,9 @@ if (!SOUTH) {
 // ---------------------------------------------------------------- chunks (parallel)
 const M = 30; // margin around a chunk so shapes match across seams
 const bins = new Map();
-const inWater = SOUTH && S.water(coast), water = (i, j) => inWater(G.X0 + i * G.CHUNK - M, G.Z0 + j * G.CHUNK - M, G.X0 + (i + 1) * G.CHUNK + M, G.Z0 + (j + 1) * G.CHUNK + M);
+const inWater = SOUTH && S.water(coast);
+if (SOUTH) fs.writeFileSync(path.join(OUT, 'boats.json'), JSON.stringify(boats(coast, inWater, BERTHS)));
+const water = (i, j) => inWater(G.X0 + i * G.CHUNK - M, G.Z0 + j * G.CHUNK - M, G.X0 + (i + 1) * G.CHUNK + M, G.Z0 + (j + 1) * G.CHUNK + M);
 const bin = (x0, z0, x1, z1, field, v) => {
   for (let i = Math.floor((x0 - M - G.X0) / G.CHUNK); i <= Math.floor((x1 + M - G.X0) / G.CHUNK); i++)
     for (let j = Math.floor((z0 - M - G.Z0) / G.CHUNK); j <= Math.floor((z1 + M - G.Z0) / G.CHUNK); j++) {

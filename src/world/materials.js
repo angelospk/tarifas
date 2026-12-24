@@ -139,6 +139,10 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
             #ifndef AMBIENT_READ
               ambientAt(wP, wN);
             #endif
+            #ifdef SEA
+              // over open water there is nothing but the sky, on the grid and beyond it
+              if (vLayer == 6 && vWP.y < .05) { aL0 = irradiance * .8 / 3.14159; aX = aY = aZ = vec3(0.); aOpen = 2.; ambK = 1.; }
+            #endif
             irradiance = mix(irradiance * .8, ambientE(wN), ambK);
             #ifdef RE_IndirectSpecular
               vec3 wR = reflect(normalize(wP - cameraPosition), wN);
@@ -566,7 +570,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
   });
 
   // ------------------------------------------------------------ streets, pavements, parks
-  const ground = lit('ground', new THREE.MeshStandardMaterial({}), (s) => {
+  const ground = lit('ground', new THREE.MeshStandardMaterial({ defines: { STANDARD: '', SEA: '' } }), (s) => {
     s.uniforms.tSurf = { value: surface.map };
     s.uniforms.tSurfMat = { value: surface.mat };
     s.uniforms.uScale = { value: (photo ? GROUND_SIZE : SURF_SCALE).map((v) => 1 / v) };

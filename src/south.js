@@ -33,12 +33,12 @@ export class South {
   }
   async bring() {
     const { nav, city, traffic, streets, fares, record, people } = this.g, from = performance.now(), get = (f, as) => load(`south/${f}`, as);
-    const files = [get('graph.json', 'json'), get('places.json', 'json'), get('stops.json', 'json'), get('height.bin'), get('index.json', 'json'), get('cover.bin'), get('far.bin'), get('far.json', 'json'), get('landmarks.json', 'json')];
-    const [graph, places, halts, height, index, cover, far, groups, landmarks] = await Promise.all(files);
+    const files = [get('graph.json', 'json'), get('places.json', 'json'), get('stops.json', 'json'), get('height.bin'), get('index.json', 'json'), get('cover.bin'), get('far.bin'), get('far.json', 'json'), get('landmarks.json', 'json'), get('boats.json', 'json')];
+    const [graph, places, halts, height, index, cover, far, groups, landmarks, boats] = await Promise.all(files);
     const came = performance.now();
     await inSteps(join(nav, graph, places, halts));
     await inSteps(traffic.renew(other(nav.south, nav.nodes)));
-    await city.join({ height, index, cover, far, groups, landmarks });
+    await city.join({ height, index, cover, far, groups, landmarks, boats });
     ambient.join(city.south.grid);
     await people.trams.join();
     letter(true);

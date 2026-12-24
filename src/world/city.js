@@ -16,6 +16,7 @@ import { fit } from './photo.js';
 import { FAR } from './gone.js';
 import { LOW } from './known.js';
 import { fence } from './landmarks.js';
+import { Boats } from './boats.js';
 import { mirrored } from './round.js';
 
 const attr = (a, n, norm = false) => new THREE.BufferAttribute(a, n, norm);
@@ -86,7 +87,7 @@ export class City {
 
   // ---------------------------------------------------------------- the southern suburbs, see ../south.js
   /** The files of the south are here: its hills, its houses far away, and where its pieces are. */
-  async join({ height, index, cover, far, groups, landmarks }) {
+  async join({ height, index, cover, far, groups, landmarks, boats }) {
     const south = { grid: Float32Array.from(new Int16Array(height), (h) => h / 10), meshes: [], landmarks: [], was: [], message: { type: 'south', height } };
     south.H = makeHeight(south.grid, SOUTH);
     for (const w of this.workers) w.say(south.message);
@@ -101,6 +102,7 @@ export class City {
     this.sink(true);
     await this.landmarks.raise(landmarks, south.landmarks);
     south.walls = fence(south.landmarks, new Hash(12));
+    south.boats = new Boats(this.scene, this.m, boats);
     this.sx = undefined; // which of them are seen from here
   }
   part() {
@@ -112,6 +114,7 @@ export class City {
     for (const m of south.meshes) this.scene.remove(m), m.geometry.dispose();
     this.skyline = this.skyline.filter((s) => !south.meshes.some((m) => m.geometry === s.g));
     this.landmarks.drop(south.landmarks);
+    south.boats?.drop();
     this.sink(false);
   }
   /** From now on another sheet has this piece, or none. */
@@ -411,6 +414,7 @@ export class City {
         const share = Math.min(1, full / Math.max(1, Math.hypot(s.x - x, s.z - z) - s.r));
         s.g.instanceCount = Math.ceil(s.count * (LEAN ? Math.max(0.03, share ** 2) : Math.max(0.18, share)));
       }
+      this.south?.boats?.update(x, z, Math.min(full, LEAN ? 400 : 900));
       // a palace goes with the houses round it; a tower, or what stands on a hill, is seen from everywhere; of the newer ones we know from how far (9999: everywhere)
       for (const m of this.landmarks?.list || []) { const { seen } = m.userData, d = Math.hypot(m.position.x - x, m.position.z - z); m.visible = seen ? d < (seen < 9999 ? Math.min(full, seen) : seen) : m.position.y > 140 || m.name === 'Χίλτον' || d < full; }
     }
