@@ -58,7 +58,7 @@ Q.held = HELD;
 // all at once, and not each when its turn comes: first what the most has to be made of, and last what one can drive without
 early([...['height.bin', 'index.json', 'cover.bin', 'graph.json', 'places.json', 'landmarks.json', 'rail.json', 'backdrop.bin', 'far.json'].map((f) => 'map/' + f), ...(NEW ? PHOTOS : []), 'map/far.bin']);
 
-const stats = { ms: 16 }, record = new Record(stats); // first of all, so that it hears of it when the rest does not start
+const stats = { ms: 16, page: 0, draw: 0 }, record = new Record(stats); // first of all, so that it hears of it when the rest does not start
 const root = document.getElementById('ui');
 let stage = 'pictures'; // what the start is waiting for ...
 const took = { ...(MBPS < 1e6 && { mbps: +MBPS.toFixed(1) }) }; // ... and how many ms each of them has taken
@@ -531,7 +531,9 @@ function frame(now) {
   stats.every = view.pace.every;
   if (wasReady) view.adapt(now - then);
   then = now;
+  const from = performance.now();
   tick(dt, now);
+  stats.page += (performance.now() - from - stats.page) * 0.05;
 }
 function tick(dt, now) {
   U.time.value = now / 1000;
@@ -643,7 +645,9 @@ function tick(dt, now) {
   if (NEW && (warm || !ambient.laid)) ambient.update(camera.position.x, camera.position.z); // not while the card is busy with the shaders: the sun never stands still, so this never ends
   if (!warm || (door.open && wasReady)) return; // nobody sees it
   renderer.info.reset();
+  const from = performance.now();
   view.render(dt, mirror);
+  stats.draw += (performance.now() - from - stats.draw) * 0.05;
   if (playing && Math.abs(car.v) < 0.05) view.eyes?.check(renderer, now);
 }
 await breathe();
