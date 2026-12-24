@@ -7,7 +7,7 @@ import { Decks, liftAt, onStreet, ROOM } from '../src/game/decks.js';
 import { KINDS } from '../src/world/spans.js';
 
 const NONE = 0.02, LOW = 0.25; // metres up or down that nobody sees, and that need no wall
-const DEEP = 2.6, OPEN = 3.2, HIGH = 7.8; // metres: of two roads over each other each is in another of the BANDS between these
+const DEEP = 2.9, OPEN = 3.2, HIGH = 7.8; // metres: of two roads over each other each is in another of the BANDS between these. No roof begins where a cab would touch it
 const BANDS = [[-99, -DEEP], [-DEEP, -NONE], [NONE, OPEN], [OPEN, HIGH], [HIGH, 99]], [PIT, CUT, RAMP, ...DECKS] = BANDS.keys();
 const EDGE = 0.35, WALL = 0.3, SLAB = 0.9, ROOF = 0.5, KERB = 0.14; // metres: asphalt beyond the lanes, walls, how thick a deck is, and the ground over a tunnel
 const EVERY = 24; // metres between pillars
