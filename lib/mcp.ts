@@ -221,8 +221,8 @@ export const TOOLS: Record<string, Tool> = {
   read_log: tool({
     title: 'Everything that is kept', reads: true,
     about: `What the file under «Κατεβάστε τα πάντα» has, a part at a time and the oldest first. shifts: every game with what was said, where it got stuck and what broke. visits: the page was opened and no shift was started. counts: by day, what was used. guide: what the notes mean; read it first. The admin can download all of it as one file at ${HOME}/admin/export?days=7.`,
-    takes: z.strictObject({ what: z.enum(['guide', 'shifts', 'visits', 'counts']), days: z.number().int().min(1).max(3650).default(1).describe('1 is today'), after: z.uuid().optional().describe('`next` of the part before'), trail: z.boolean().default(false).describe('Also where the cab was, every five seconds') }),
-    async run({ what, days, after, trail }) {
+    takes: z.strictObject({ what: z.enum(['guide', 'shifts', 'visits', 'counts']), days: z.number().int().min(1).max(3650).default(1).describe('1 is today'), after: z.uuid().optional().describe('`next` of the part before'), minutes: z.number().int().min(1).max(100_000).optional().describe('Only the shifts that started in the last so many minutes, in place of days'), only: z.array(z.string().max(20)).min(1).max(20).optional().describe('Only these notes, such as hit, unspoken and paid, and the rides without what was said: many more shifts fit in a part'), trail: z.boolean().default(false).describe('Also where the cab was, every five seconds') }),
+    async run({ what, days, after, minutes, only, trail }) {
       if (what === 'guide') return GUIDE;
       if (what === 'counts') {
         const by = Map.groupBy(await counts(days), (c) => c.day);
@@ -230,14 +230,15 @@ export const TOOLS: Record<string, Tool> = {
         const rows = [...by].reverse().map(([day, l]) => ({ day, ...Object.fromEntries(l.map((c) => [c.key, c.n])) })).filter((d) => (left -= JSON.stringify(d).length) > 0);
         return { newest_first: rows, ...(rows.length < by.size && { left_out: `${by.size - rows.length} older days` }) };
       }
-      const list: object[] = [], own = (l: { 1: string }[]) => (trail ? l : l.filter((n) => n[1] !== 'trail'));
+      const list: object[] = [], own = (l: { 1: string }[]) => l.filter((n) => (only ? only.includes(n[1]) : trail || n[1] !== 'trail'));
+      const quiet = (l: object[]) => l.map((r) => ({ ...r, answers: undefined, transcript: undefined }));
       let left = LONG, last: string | undefined, next: string | undefined;
-      const from = what === 'shifts' ? shifts(days, after) : visits(days, after);
+      const from = what === 'shifts' ? shifts(days, after, minutes) : visits(days, after);
       for await (const s of from) {
-        const [id, o] = Array.isArray(s) ? [s[0], { ...s[1], notes: own(s[1].notes) }] : [s.id, { ...s, notes: own(s.notes) }];
+        const [id, o] = Array.isArray(s) ? [s[0], { ...s[1], notes: own(s[1].notes) }] : [s.id, { ...s, ...(only && { rides: quiet(s.rides) }), notes: own(s.notes) }];
         let one: object = o, size = JSON.stringify(o).length;
         if (size > LONG) { // one that alone is too much
-          one = { ...o, ...('rides' in o && { rides: o.rides.map(({ answers: _, transcript: __, ...r }) => r) }), notes: o.notes.slice(0, 200), cut: `only 200 of ${o.notes.length} notes, and rides without what was said: read_story has that` };
+          one = { ...o, ...('rides' in o && { rides: quiet(o.rides) }), notes: o.notes.slice(0, 200), cut: `only 200 of ${o.notes.length} notes, and rides without what was said: read_story has that` };
           size = JSON.stringify(one).length;
         }
         if (list.length && size > left) {

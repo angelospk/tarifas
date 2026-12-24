@@ -45,3 +45,14 @@ export function thinner(all, index, errors, near = NEAR) {
   for (const [k, a] of more) lay(a, rest, room.length, wide), room.push(...Array(a.itemSize).fill(near[k] ?? OTHER));
   return errors.map((e) => (last = simplifier.simplifyWithAttributes(last, at, 3, rest, wide, room.map((r) => e / r), null, 0, e, ['ErrorAbsolute', 'Permissive', 'Prune'])[0]));
 }
+
+/** The same corners without those that none of the lists names any more. Changes the lists. */
+export function pack(all, lists) {
+  const to = new Int32Array(all.position.array.length / all.position.itemSize).fill(-1), from = [];
+  for (const l of lists) for (let i = 0; i < l.length; i++) l[i] = to[l[i]] < 0 ? (to[l[i]] = from.push(l[i]) - 1) : to[l[i]];
+  return Object.fromEntries(Object.entries(all).map(([k, { array, itemSize: n, normalized }]) => {
+    const a = new array.constructor(from.length * n);
+    for (let i = 0; i < from.length; i++) for (let c = 0; c < n; c++) a[i * n + c] = array[from[i] * n + c];
+    return [k, { array: a, itemSize: n, normalized }];
+  }));
+}

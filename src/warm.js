@@ -111,8 +111,8 @@ function pictures(renderer, m) {
 }
 let owed = 0;
 async function give(renderer, t) {
+  owed += t.image.width * t.image.height * (t.image.depth || 1) * 5; // afterwards the picture may be gone
   renderer.initTexture(t);
-  owed += t.image.width * t.image.height * (t.image.depth || 1) * 5;
   if (owed > LOT) (owed = 0), await done(renderer.getContext());
 }
 

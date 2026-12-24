@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import earcut from 'earcut';
 import { load } from '../files.js';
-import { fit } from './photo.js';
+import { fit, spent } from './photo.js';
 import { mirrored } from './round.js';
 import { STONE } from './grain.js';
 import { LEAN, SMALL } from '../level.js';
@@ -219,7 +219,7 @@ function lettering(signs, mats) {
     g.font = font(s[8]);
     g.fillText(s[0], u + w / 2, v + R / 2 + 4, W - 24);
   }
-  const map = new THREE.CanvasTexture(fit(can));
+  const map = spent(new THREE.CanvasTexture(fit(can)));
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 8;
   const p = [], n = [], uv = [], glow = [], idx = [];

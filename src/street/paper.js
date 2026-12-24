@@ -1,6 +1,7 @@
 // Everything that is written in a closed street: the banners of the marches, the prices of the market, and one sheet that holds them all.
 import * as THREE from 'three';
 import { SMALL } from '../level.js';
+import { spent } from '../world/photo.js';
 
 // For each cause of a march (CAUSES in src/game/shut.js), the banner in front first. A slash is a new line.
 const BANNERS = [
@@ -85,7 +86,7 @@ export function sheet() {
       g.fillText(l, w / 2, h / 2 + (i - (lines.length - 1) / 2) * (lines.length > 2 ? 21 : 29) + size * 0.34);
     });
   });
-  const t = new THREE.CanvasTexture(c);
+  const t = spent(new THREE.CanvasTexture(c));
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
   return t;

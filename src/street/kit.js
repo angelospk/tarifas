@@ -5,6 +5,7 @@ import { CAST } from '../world/grain.js';
 import { followParts } from '../picture/motion.js';
 import { casts, CLOSE, MIDDLE } from '../world/rings.js';
 import { LEAN } from '../level.js';
+import { spent } from '../world/photo.js';
 import { lighterBatch } from '../world/lean.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { U } from '../world/materials.js';
@@ -114,7 +115,7 @@ export function printSheet() {
     text('ΡΕΥΜΑ', w / 2, 44, 40, '#1a1a1a', w - 16);
     text('ΜΗΝ ΤΟ', w / 2, 92, 32, '#8e1a14', w - 16), text('ΠΕΙΡΑΖΕΤΕ', w / 2, 126, 32, '#8e1a14', w - 16);
   }
-  const t = new THREE.CanvasTexture(c);
+  const t = spent(new THREE.CanvasTexture(c));
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
   return t;
