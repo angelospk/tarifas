@@ -11,3 +11,4 @@ data
 .DS_Store
 # who is online on this server: deploy/up.sh
 deploy/caddy/now
+public/packed

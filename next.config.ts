@@ -12,10 +12,17 @@ function version(folder: string) {
   return hash.digest('hex').slice(0, 10);
 }
 
+/** The files of the map that tools/pack.mjs has compressed, each with the question a browser has to ask to get it: for the version of today, and in Brotli. */
+function packed(versions: Record<string, string>) {
+  const dir = `${import.meta.dirname}/public/packed/map`;
+  return (existsSync(dir) ? readdirSync(dir) : []).map((f) => ({ file: f, source: `/map/${f.replace(/\.br$/, '')}`, has: [{ type: 'query' as const, key: 'v', value: versions.map }, { type: 'header' as const, key: 'accept-encoding', value: '.*\\bbr\\b.*' }] }));
+}
+
 export default function config(phase: string): NextConfig {
   // the build loads this more than once
   if (phase === PHASE_PRODUCTION_BUILD) process.env.FILE_VERSIONS ||= JSON.stringify(Object.fromEntries(FOLDERS.map((f) => [f, version(f)])));
   const files: Record<string, string> = JSON.parse(process.env.FILE_VERSIONS || '{}');
+  const small = packed(files);
   return {
     poweredByHeader: false,
     distDir: process.env.NEXT_DIST || '.next', // tests build next to the running game
@@ -28,9 +35,14 @@ export default function config(phase: string): NextConfig {
     serverExternalPackages: ['@electric-sql/pglite', 'mpg123-decoder'], // the database at home; on Vercel it is a real Postgres. And what opens an MP3 (lib/files.ts)
     outputFileTracingExcludes: { '/*': ['node_modules/@electric-sql/**', 'public/**', 'data/**', '.data/**', '.env*', 'tools/**'] },
     // On our own server the web before this one runs on for an hour (deploy/). A page from before asks for its own map: this web does not have it, and says so, and Caddy asks the other one.
-    rewrites: async () => ({ beforeFiles: process.env.BUILD_SHA ? Object.entries(files).map(([f, value]) => ({ source: `/${f}/:file*`, has: [{ type: 'query' as const, key: 'v' }], missing: [{ type: 'query' as const, key: 'v', value }], destination: '/not-here' })) : [] }),
+    rewrites: async () => ({ beforeFiles: [
+      ...(process.env.BUILD_SHA ? Object.entries(files).map(([f, value]) => ({ source: `/${f}/:file*`, has: [{ type: 'query' as const, key: 'v' }], missing: [{ type: 'query' as const, key: 'v', value }], destination: '/not-here' })) : []),
+      ...small.map(({ file, source, has }) => ({ source, has, destination: `/packed/map/${file}` })),
+    ] }),
     headers: async () => [
       ...FOLDERS.map((f) => ({ source: `/${f}/:file*`, has: [{ type: 'query' as const, key: 'v' }], headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] })),
+      ...small.map(({ source, has }) => ({ source, has, headers: [{ key: 'Content-Type', value: 'application/json; charset=utf-8' }, { key: 'Content-Encoding', value: 'br' }] })),
+      ...small.map(({ source }) => ({ source, headers: [{ key: 'Vary', value: 'Accept-Encoding' }] })),
       { source: '/:path*', headers: [{ key: 'X-Content-Type-Options', value: 'nosniff' }, { key: 'X-Frame-Options', value: 'DENY' }, { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' }] },
       { source: '/admin/:path*', headers: [{ key: 'Content-Security-Policy', value: "frame-ancestors 'none'" }] },
     ],

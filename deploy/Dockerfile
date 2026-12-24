@@ -3,6 +3,10 @@ FROM node:24-slim
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
+# the map changes less often than the rest: it is compressed anew only when it has
+COPY tools/pack.mjs tools/
+COPY public/map public/map
+RUN node tools/pack.mjs
 COPY . .
 ARG SITE_URL BUILD_SHA
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
