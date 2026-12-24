@@ -29,7 +29,7 @@ import { Others } from './actors/others.js';
 import { People } from './actors/people.js';
 import { Hud, PaperMap } from './ui/hud.js';
 import { Door } from './ui/door.js';
-import { APPLE, BELOW, FEW, HELD, HELP, LEAN, LEVEL, LEVELS, lower, restart, SMALL } from './level.js';
+import { APPLE, BELOW, FEW, HELD, HELP, LEAN, LEVEL, LEVELS, lower, restart, restarted, SMALL } from './level.js';
 import { lighter } from './world/lean.js';
 import { TOUCH, Touch, hold } from './ui/touch.js';
 import { buy } from './ui/pay.js';
@@ -45,7 +45,7 @@ import { Streets } from './game/streets.js';
 import { Record } from './game/record.js';
 import { ahead, BEHIND, done, steps, warmUp } from './warm.js';
 import { breathe, hushed, inSteps } from './breathe.js';
-import { arriving, early, load } from './files.js';
+import { arriving, early, load, sure } from './files.js';
 import { MBPS, PHOTOS } from './world/photo.js';
 import { Street } from './street/index.js';
 import { Smoke } from './cab/smoke.js'; // smoking
@@ -139,7 +139,7 @@ canvas.addEventListener('webglcontextlost', () => {
   record.fault('picture', 'context lost');
   if (!gone++) record.note('lost', { stage, ready: began < Infinity && Math.round((now - began) / 1000), textures, geometries });
   // phones take it from a page left in the background. Otherwise this was too much for the machine.
-  if (document.hidden) document.addEventListener('visibilitychange', restart, { once: true });
+  if (document.hidden) document.addEventListener('visibilitychange', () => restart(), { once: true });
   else if ((front && now - front < 5000) || lower() || now - began > 30_000) restart();
   else hud.broken();
 });
@@ -206,7 +206,7 @@ shaders();
 const landmarks = (city.landmarks = await got(sights));
 landmarks.onMissed = city.onMissed;
 landmarks.enter(scene, mats);
-await got(landmarks.stand(start, Q.skyline));
+await landmarks.stand(start, Q.skyline);
 await breathe();
 shaders();
 addMonuments(scene, city, mats, landmarks.all);
@@ -520,13 +520,26 @@ function enter(again) {
   ear?.close?.();
   licence.open(again ? was.spot : undefined);
 }
+/** The map has changed since this page was opened, and the streets that the cab needs now are only to be had together with the new one: the page starts over, and the shift goes on
+    from the menu. Not twice in a row: whatever is wrong then, this does not help. */
+function renew() {
+  if (restarted === 'map' && performance.now() < 600e3) return false;
+  record.fault('loading', 'the map has changed');
+  if (playing) last.keep();
+  restart('map');
+  return true;
+}
+pieces.onOld = renew;
 /** To another place, which has to load first: its streets, so that `place` can put the cab onto one, and then the city around it. */
 let going = 0, goes = 0; // which move it is, or 0 when it is over; and how many there have been
 async function go(spot, place) {
   const mine = (going = ++goes), to = inTown(spot);
   wasReady = pieces.calm = landmarks.calm = false; // the page is all there is to wait for
   if (began < Infinity) for (const o of [hud, licence]) o.progress(0);
-  while (!(await Promise.all([pieces.stand(to, spot.ride?.dest), landmarks.stand(to, Q.skyline)]).then(() => true, () => false))) await new Promise((ok) => setTimeout(ok, 2000)); // without them there is no way on
+  for (let e; (e = await Promise.all([pieces.stand(to, spot.ride?.dest), landmarks.stand(to, Q.skyline)]).then(() => null, (e) => e)); ) { // without the streets there is no way on
+    if (e.status === 404 && renew()) return;
+    await new Promise((ok) => setTimeout(ok, 2000));
+  }
   if (going !== mine) return; // somewhere else after all
   place();
   traffic.anew(), people.anew(); // the streets that the others were on go now
@@ -627,7 +640,8 @@ function tick(dt, now) {
       if (!pieces.calm) {
         landmarks.calm = city.far.calm = true;
         city.sx = NaN; // what else one sees from here can come now
-        void Promise.allSettled([pieces.rest(), map.fetch(map.about(car)), known.recall()]);
+        void map.fetch(map.about(car));
+        for (const work of [() => pieces.rest(), () => known.recall()]) void sure(work, (e) => record.fault('loading', e));
       }
       if (Q !== LEVELS.least) people.passenger.load().catch((e) => record.fault('loading', e.message));
     }

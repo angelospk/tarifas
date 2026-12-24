@@ -54,6 +54,7 @@ const PAPER = 8; // seconds that a receipt stays for whoever goes on standing th
 const SOON = 60, LATER = 200; // seconds: nobody waits in a street that closes that soon, or wants to go to one
 const LATELY = 'tarifas-lately', REMEMBER = 24; // destinations
 const AROUND = 400; // metres that a cab may have moved on, and the next passenger still goes where it was settled
+const CLOSER = 70; // ... and by how much closer it may get to that by then
 const TRIES = 6; // destinations looked at for a beginner
 // Which way things lie, the way Athenians say it.
 export const TOWARDS = [['προς Ζωγράφου', 'towards Zografou'], ['προς Παγκράτι και Βύρωνα', 'towards Pangrati and Vyronas'], ['προς τη θάλασσα', 'towards the sea'], ['προς Πειραιά', 'towards Piraeus'], ['προς Αιγάλεω', 'towards Egaleo'], ['προς Περιστέρι', 'towards Peristeri'], ['προς Πατήσια', 'towards Patisia'], ['προς Αμπελοκήπους', 'towards Ambelokipi']];
@@ -291,7 +292,7 @@ export class Fares {
   /** The same in steps. far: also to where no streets are yet. Then it hands out what has to come before it can go on: the places, as { x, z }, or { doors, big }, for which it wants addresses. */
   *choosing(far, tourist) {
     const { nav, car } = this.g, P = nav.places, r = this.rank;
-    const span = [Math.min(900, 350 + this.good * 60), Math.min(6500, 900 + this.good * 380)]; // close by at first, all over town in the end
+    const span = [this.least + (far ? CLOSER : 0), Math.min(6500, 900 + this.good * 380)]; // close by at first, all over town in the end
     const open = (i) => (nav.edges[i] ? !nav.shut.off(nav.edges[i], LATER) : far);
     const ok = (x, z, i, more = 1) => {
       const d = Math.hypot(x / 10 - car.x, z / 10 - car.z);
@@ -323,7 +324,7 @@ export class Fares {
     const address = (all, max) => {
       for (let k = 0; k < 400 && all?.length; k++) {
         const a = pick(all);
-        if (!ok(a[2], a[3], a[4]) || nav.edges[a[4]]?.cls > max) continue;
+        if (!ok(a[2], a[3], a[4]) || (nav.edges[a[4]]?.cls ?? a[7]) > max) continue; // see `doors` in pieces.js
         const st = nav.names[a[0]];
         return [[a], () => mk(a[2], a[3], a[4], `${st[0]} ${a[1]}`, `${st[1] || st[0]} ${a[1]}`, 34, [pick([`Καλησπέρα. ${st[0]} ${a[1]}, παρακαλώ.`, `Καλησπέρα, ${st[0]} ${a[1]}.`, `Καλησπέρα! Πάμε ${st[0]} ${a[1]};`]), `${st[1] || st[0]} ${a[1]}, please.`], a[5], a[6]), 2];
       }
@@ -340,12 +341,21 @@ export class Fares {
       if (open(one[at + 2])) return make(one);
     }
   }
+  /** The shortest ride, in metres as the crow flies: close by at first. */
+  get least() {
+    return Math.min(900, 350 + this.good * 60);
+  }
+  /** Whether somebody who gets in now can still go there. The cab may have come closer since that was settled, and the street may have closed. */
+  still({ x, z, e }) {
+    const { car, nav } = this.g;
+    return Math.hypot(x - car.x, z - car.z) > this.least && !nav.shut.off(e, LATER);
+  }
   /** Somebody waves, and the cab slows down. Where they want to go is settled now, for the streets there have to come first. It holds for whoever gets in around here. */
   async expect(p) {
     const { car, pieces } = this.g, { bound } = this;
     if (!pieces) return;
     voiceFor(p, this.fresh);
-    if (bound && bound.tourist === !!p.tourist && this.t < bound.until && Math.hypot(bound.x - car.x, bound.z - car.z) < AROUND) return;
+    if (bound && bound.tourist === !!p.tourist && this.t < bound.until && Math.hypot(bound.x - car.x, bound.z - car.z) < AROUND && (!bound.to || this.still(bound.to))) return;
     const mine = (this.bound = { tourist: !!p.tourist, x: car.x, z: car.z, until: Infinity, to: null }), work = this.choosing(true, mine.tourist);
     try {
       for (let given; this.bound === mine; ) {
@@ -500,6 +510,7 @@ export class Fares {
     this.state = 'ride';
     if (was) this.detour.turn = -1; // meanwhile a street may have closed
     const plan = this.ways.plan(car, dest), dist = plan ? plan.dist : Math.hypot(dest.x - car.x, dest.z - car.z) * 1.4;
+    this.g.pieces?.hold('ride', this.g.pieces.along(dest, plan?.legs)); // also when it is not where they first wanted to go
     this.ride = {
       p, dest, plan, dist, left: dist, best: dist, expect: dist / this.level.pace + 35, t: 0, held: 0, km: 0, wait: 0, hits: 0, asks: 0, help: 0, lead: 0, mood: 0, tourist: this.tourist,
       moan: 0, chat: SMALL[0] + Math.random() * 8, chats: 0, missed: 0, guide: 3, said: new Set(), travel: car.travel, wet: weather.rain > 0.1,

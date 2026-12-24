@@ -53,6 +53,23 @@ test('a piece whose streets have changed has another name, and the others keep t
   assert.ok(at.every((k) => k === 'first' || /\.[0-9a-f]{6}$/.test(k)));
 });
 
+test('a piece that does not come is asked for again, but one that is of a newer map only once, and the cab hears of it when it gets there', async () => {
+  let status = 503, old = 0;
+  const bad = (k) => k.startsWith('wide/1_0.') || k.startsWith('side/2_0.'), tried = [], missed = [];
+  const pieces = new Pieces(new Nav(), async (k) => { if (bad(k)) throw tried.push(k), Object.assign(new Error(k), { status }); return get(k); });
+  Object.assign(pieces, { onMissed: (e) => missed.push(e), onOld: () => old++ });
+  const quiet = () => new Promise((go) => setTimeout(go, 20)), drive = async (x) => (pieces.update({ x, z: 0 }, false), await quiet());
+  await pieces.begin({ x: -600, z: 0, wide: 300, side: 300 });
+  await drive(-600), await drive(-500);
+  assert.deepEqual([tried.length, missed.length, old], [2, 2, 0]); // the avenue's square is within reach of both
+  status = 404;
+  await drive(-400), await drive(-300), await drive(-200);
+  assert.deepEqual([tried.length, missed.length, old], [3, 3, 0]);
+  await drive(1000);
+  assert.ok(old > 0 && tried.length === 4);
+  await assert.rejects(pieces.stand({ x: 1500, z: 0, wide: 900, side: 500 }), (e) => e.status === 404);
+});
+
 test('what is needed at the start stays small, however large the map gets', async () => {
   asked.length = 0;
   await start({ x: 73, z: 40, ...START });

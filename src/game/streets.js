@@ -45,7 +45,7 @@ export class Streets {
   /** Finds out which streets those of other days are. They may be all over town, so it looks into one piece of the map after the other, without any hurry. */
   async recall() {
     if (this.ready) return;
-    const best = new Map(), all = new Map([['first', []]]), see = (keys) => (e) => {
+    const best = new Map(), none = new Set(), all = new Map([['first', []]]), see = (keys) => (e) => {
       if (!drives(e)) return;
       const [x, z] = this.g.nav.at(e, e.len / 2);
       for (const { key, at } of keys) { const d = Math.hypot(at[0] - x, at[1] - z); if (d < (best.get(key)?.d ?? MOVED)) best.set(key, { d, e }); }
@@ -54,8 +54,11 @@ export class Streets {
       const at = read(key);
       for (const k of ['first', ...['wide', 'side'].map((kind) => `${kind}/${square(kind, ...at)}`)]) (all.get(k) ?? all.set(k, []).get(k)).push({ key, at });
     }
-    for (const [k, keys] of all) await this.g.pieces.read(k, see(keys));
-    for (const [key, e] of [...this.on]) if (!e) this.on.delete(key), best.has(key) && this.add(best.get(key).e); // or it is no longer there
+    for (const [k, keys] of all) await this.g.pieces.read(k, see(keys)).catch((e) => {
+      if (e.status !== 404) throw e;
+      for (const { key } of keys) none.add(key); // the map has changed since this page was opened: the next one will find them
+    });
+    for (const [key, e] of [...this.on]) if (!e && (best.has(key) || !none.has(key))) this.on.delete(key), best.has(key) && this.add(best.get(key).e); // or it is no longer there
     this.ready = true;
   }
   key(e) {
@@ -85,7 +88,7 @@ export class Streets {
     for (const e of this.fresh.values()) this.add(e);
     this.fresh.clear();
     this.save();
-    this.g.record.note('streets', this.n);
+    if (this.ready) this.g.record.note('streets', this.n);
   }
   save() {
     this.since = 0;

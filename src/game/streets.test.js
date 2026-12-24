@@ -37,6 +37,13 @@ test('they are still known on another day, with a map whose numbers have changed
   assert.equal(again.on.size, st.on.size + st.fresh.size), st.settle(), assert.equal(again.n, st.n);
   for (const e of all) assert.equal(again.on.get(st.key(e)).i, e.i);
   assert.ok(kept['tarifas-streets'].length < 60 * 5 + 40);
+  // the line breaks half way, and then a square is of a newer map
+  const bad = new Streets({ ...game(), pieces: { read: async (k, see) => { if (k.startsWith('wide')) throw new Error('HTTP 503'); return pieces.read(k, see); } } }), keys = bad.on.size;
+  await assert.rejects(bad.recall(), /503/);
+  assert.deepEqual([bad.on.size, bad.ready], [keys, false]);
+  bad.g.pieces = pieces, await bad.recall(), assert.equal(bad.n, st.n);
+  const old = new Streets({ ...game(), pieces: { read: async () => { throw Object.assign(new Error('HTTP 404'), { status: 404 }); } } });
+  await old.recall(), assert.deepEqual([old.on.size, old.ready, old.n], [keys, true, 0]); // they stay written down
   st.forget(), assert.equal(new Streets(game()).n, 0);
   assert.ok(st.of > 3500);
 });

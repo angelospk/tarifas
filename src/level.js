@@ -106,19 +106,19 @@ export const HELP = TOUCH && (() => {
 export const LEAN = SMALL || LEVEL === 'low';
 
 const AGAIN = 'tarifas-again';
-/** Whether the page has just started over by itself. */
+/** Why the page has just started over by itself: 'card' for the graphics, 'map' because there is a newer one, or nothing if it has not. */
 export const restarted = (() => {
   try {
-    const was = !!sessionStorage.getItem(AGAIN);
+    const was = sessionStorage.getItem(AGAIN);
     sessionStorage.removeItem(AGAIN);
     return was;
   } catch {
-    return false;
+    return null;
   }
 })();
-export function restart() {
+export function restart(why = 'card') {
   try {
-    sessionStorage.setItem(AGAIN, '1');
+    sessionStorage.setItem(AGAIN, why);
   } catch {}
   location.reload();
 }

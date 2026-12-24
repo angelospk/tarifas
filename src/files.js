@@ -30,7 +30,7 @@ export async function whole(url, how = {}, silence = 8e3) {
   try {
     wait(silence);
     const r = await fetch(url, { ...WAYS[by], ...how, signal: stop.signal });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
+    if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { status: r.status });
     for (const from = r.body.getReader(); ; ) {
       const { done, value } = await from.read();
       if (done) return new Blob(parts, { type: r.headers.get('content-type') || '' });
@@ -64,7 +64,8 @@ function more() {
 }
 
 const AS = { blob: (b) => b, arrayBuffer: (b) => b.arrayBuffer(), json: async (b) => JSON.parse(await b.text()) };
-/** One of those files, read. A connection that breaks for a moment is no reason to wait for ever: three tries, further apart each time. as: arrayBuffer, json or blob.
+/** One of those files, read. A connection that breaks for a moment is no reason to wait for ever: three tries, further apart each time. What the server
+    does not have it will not have in three seconds either: whoever asked finds a 404 in `status` of the error. as: arrayBuffer, json or blob.
     open: makes something of it. If it cannot, the file is broken, and the browser may have kept it like that: after the first try we go past what it has kept. */
 export async function load(path, as = 'arrayBuffer', open = (v) => v) {
   const coming = ahead.get(path);
@@ -73,8 +74,20 @@ export async function load(path, as = 'arrayBuffer', open = (v) => v) {
     try {
       return await open(await AS[as](await (!k && coming ? coming : whole(file(path), k ? { cache: 'reload' } : {}))));
     } catch (e) {
-      if (k === 2) throw new Error(`${path}: ${e.message}`);
+      if (k === 2 || e.status === 404) throw Object.assign(new Error(`${path}: ${e.message}`), { status: e.status });
       await new Promise((ok) => setTimeout(ok, 700 * 3 ** k));
+    }
+  }
+}
+/** For what somebody can drive without, but should not have to all evening: once more and once more, later each time, unless there is no such file. missed: hears why it did not come. */
+export async function sure(work, missed, wait = 5e3) {
+  for (; ; wait = Math.min(2 * wait, 120e3)) {
+    try {
+      return await work();
+    } catch (e) {
+      missed(e.message);
+      if (e.status === 404) return;
+      await new Promise((ok) => setTimeout(ok, wait));
     }
   }
 }

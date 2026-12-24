@@ -358,7 +358,7 @@ const stone = (mats) => mats.lit('landmark', new THREE.MeshStandardMaterial({ ve
     s.grainLess = '1. - fPane';
   }, { relief: [STONE, 1.1, 0.3, 0.3] });
 
-const EVER = 9999, AHEAD = 300, AFTER = 900; // metres: seen from all over the city; further than one sees them, at which they come, and go
+const EVER = 9999, AHEAD = 300, AFTER = 900, THERE = 500; // metres: seen from all over the city; further than one sees them, at which they come, and go; from a place to which somebody moves, at which they have arrived
 /** The famous buildings of the whole map, of which only those are built that are in sight. pieces/landmarks.json has all but their shapes: [name, x, y, z, windows, from how far they
     are seen, walls that stop a cab, signs, the mark in the name of its file]. A palace goes with the houses round it (0); a tower, or what stands on a hill, is seen from everywhere; of the newer ones we know from how far. */
 export class Landmarks {
@@ -366,6 +366,7 @@ export class Landmarks {
     this.all = all.map(([name, x, y, z, win, seen, solid, signs, mark], k) => ({ file: `pieces/landmarks/${k}.${mark}.json`, name, x, y, z, win, seen, solid, signs, mesh: null, coming: null }));
     this.last = Promise.resolve();
     this.calm = false; // somebody drives
+    this.due = null; // the place to which the cab will move, and what has to stand there by then
     this.onMissed = () => {}; // (why)
   }
   /** full: metres up to which one sees all houses. */
@@ -382,20 +383,23 @@ export class Landmarks {
   ask({ x, z }, full) {
     early(this.near(x, z, full).map((L) => L.file), true);
   }
-  /** The promise is kept when all in sight from there stand. */
+  /** Before somebody moves to a place. The promise is kept when all in sight from there stand. One that does not come keeps nobody from driving: `look` asks for it again. */
   stand({ x, z }, full) {
-    return Promise.all(this.near(x, z, full).map((L) => this.bring(L)));
+    const all = this.near(x, z, full);
+    this.due = { x, z, all: new Set(all) };
+    return Promise.allSettled(all.map((L) => this.bring(L)));
   }
   /** Which of them one sees from there, which should come, and which can go. */
   look(x, z, full) {
     this.at = [x, z, full];
+    if (this.due && Math.hypot(this.due.x - x, this.due.z - z) < THERE) this.due = null;
     const seen = new Set(this.near(x, z, full)), stay = new Set(this.near(x, z, full, AFTER));
     if (this.calm) for (const L of this.near(x, z, full, AHEAD)) this.bring(L).catch(() => {});
-    for (const L of this.all) if (L.mesh) (L.mesh.visible = seen.has(L)), stay.has(L) || this.drop(L);
+    for (const L of this.all) if (L.mesh) (L.mesh.visible = seen.has(L)), stay.has(L) || this.due?.all.has(L) || this.drop(L);
   }
   bring(L) {
     return (L.coming ??= load(L.file, 'json').then((parts) => (this.last = this.last.catch(() => {}).then(() => (this.calm ? gently : inSteps)(this.build(L, parts))))).catch((e) => {
-      L.coming = null; // whoever drives on asks for it again
+      if (e.status !== 404) L.coming = null; // whoever drives on asks for it again
       this.onMissed(e.message);
       throw e;
     }));

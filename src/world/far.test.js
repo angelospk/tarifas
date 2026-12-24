@@ -55,6 +55,35 @@ test('a file that does not come is asked for again, and nothing else waits for i
   assert.ok(far.squares.some((s) => s.files.length === 3));
 });
 
+test('what goes while more is on its way leaves no hole', async () => {
+  let go;
+  const { far, seen } = await start(), s = far.squares.reduce((a, b) => (b.n > a.n ? b : a)), get = far.get, near = () => far.look(s.x, s.z, 100), away = () => { for (const q of far.squares) q.g.instanceCount = 0; far.look(s.x + 9000, s.z, 100); };
+  const { k } = s, square = () => far.squares.find((q) => q.k === k);
+  far.calm = true;
+  far.get = (f) => (f.startsWith(`${k}_2`) ? new Promise((ok) => (go = () => get(f).then(ok))) : get(f));
+  for (let n = 0; n < 40 && !go; n++) near(), await new Promise((ok) => setTimeout(ok));
+  assert.equal(square().files.length, 2);
+  for (let n = 0; n < 40 && square().files.length > 1; n++) far.calm = false, away();
+  assert.equal(square().files.length, 1);
+  await go(), await new Promise((ok) => setTimeout(ok, 5));
+  assert.equal(square().files.length, 1); // and not the third in the place of the second
+  far.get = get, far.calm = true;
+  await settle(far, near);
+  assert.equal(square().have, square().n);
+  assert.equal(seen.get(k)[0].length, square().n * 4);
+});
+
+test('what has to stand where a cab is going stays, also while the cab is still elsewhere', async () => {
+  const l = new Landmarks(famous(read('../../public/map/landmarks.json'), read('./more.json')).get('landmarks')), here = [-1500, -1500, 900], there = { x: 73, z: 40 }, gone = [];
+  Object.assign(l, { bring: async (L) => { if (L.name === 'Παρθενών') throw new Error('HTTP 503'); L.mesh = { visible: false, geometry: { dispose() {} } }; l.look(...l.at); }, scene: { remove: (m) => gone.push(m) } });
+  l.look(...here);
+  await l.stand(there, 900); // one that does not come keeps nobody from going there
+  const due = l.near(there.x, there.z, 900).filter((L) => L.name !== 'Παρθενών');
+  assert.ok(due.length > 10 && due.every((L) => L.mesh) && !gone.length);
+  l.look(there.x + 40, there.z, 900), assert.ok(due.every((L) => L.mesh.visible) && !l.due);
+  l.look(...here), assert.ok(gone.length > 5);
+});
+
 test('every famous building is in the pieces once, with its shape', () => {
   const old = read('../../public/map/landmarks.json'), more = read('./more.json'), cut = famous(old, more), rows = cut.get('landmarks'), l = new Landmarks(rows);
   assert.equal(new Set(rows.map((r) => `${r[0]} ${r[1]} ${r[2]}`)).size, rows.length);

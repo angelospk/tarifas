@@ -72,16 +72,16 @@ export class Far {
     }
   }
   async more(s) {
-    if (s.coming || this.busy === AT_ONCE || !this.calm) return;
+    if (s.coming || s.none || this.busy === AT_ONCE || !this.calm) return;
     s.coming = true;
     this.busy++;
     try {
       const l = s.files.length, file = await this.get(`${s.k}_${l}.${s.marks[l - 1]}`);
-      s.files.push(rows(new Uint8Array(file)));
-      this.make(s);
+      if (s.files.length === l) s.files.push(rows(new Uint8Array(file))), this.make(s); // or the one before it has gone again meanwhile
       setTimeout(this.onMore); // whoever is next
     } catch (e) {
-      this.onMissed(e.message); // whoever drives on asks for it again
+      s.none = e.status === 404; // otherwise whoever drives on asks for it again
+      this.onMissed(e.message);
     }
     s.coming = false;
     this.busy--;

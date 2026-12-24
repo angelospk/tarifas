@@ -72,6 +72,7 @@ export class Pieces {
     // ms: of a picture's time, to put in what has come
     this.onMissed = () => {}; // (why)
     this.onGone = () => {}; // (a set of streets)
+    this.onOld = () => {}; // the cab gets to where the map has changed since this page was opened
   }
   /** Before there is a game: see `stand`. */
   async begin(spot, ride) {
@@ -126,7 +127,9 @@ export class Pieces {
   fetch(k) {
     const piece = { all: [], in: false, gone: false };
     piece.there = this.get(this.file(k)).then((t) => !piece.gone && ((piece.in = true), this.do(enter(this.nav, t, piece.all))), (e) => {
-      if (!piece.gone) this.here.delete(k), this.onMissed(e.message); // the next look asks for it again
+      if (e.status === 404) piece.none = true; // there is a newer one: no use in asking again
+      else if (!piece.gone) this.here.delete(k); // the next look asks for it again
+      if (!piece.gone) this.onMissed(e.message);
       throw e;
     });
     piece.there.catch(() => {});
@@ -155,6 +158,7 @@ export class Pieces {
     Object.assign(this, { x, z, next: now + AGAIN });
     this.holds.delete('start');
     this.hold('cab', [{ x, z, ...ROUND }]);
+    if ([...this.round([{ x, z, ...START }])].some((k) => this.here.get(k).none)) this.onOld();
   }
 
   /** What a ride needs: the streets round its end, and the side streets along the way, as far as it is known without them. */
