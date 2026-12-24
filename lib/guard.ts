@@ -3,6 +3,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { or, sql } from 'drizzle-orm';
 import { usage } from '../db/schema';
 import { db, rows } from './db';
+import { type Tx, alone, longer } from './hours';
 import { secret } from './keys';
 
 export const today = sql`(now() at time zone 'Europe/Athens')::date`;
@@ -91,13 +92,29 @@ export async function limited(kind: Kind, player: string, headers: Headers, { ow
   if (paid && !own && (await purse(paid, kind)).key !== pot) return limited(kind, player, headers, { paid }); // somebody took the last one of that pass in the same moment, and there is another
   return 'you';
 }
-/** An account of ours has nothing left. Nobody asks it again for a while, and then somebody finds out whether it has been filled. */
-const REST = 10; // minutes
+/** An account of ours has nothing left. Nobody asks it again for a while, and then somebody finds out whether it has been filled (lib/dry.ts). For that while nobody is answered, so whoever has a pass gets as much on top of it. */
+export const REST = 10; // minutes
 let dryAt = 0;
 export const dry = () => Date.now() - dryAt < REST * 60e3;
-export async function ranDry(account: 'claude' | 'voice') {
-  dryAt = Date.now();
-  await rows(sql`insert into usage (day, key, n) values (${today}, ${'dry:' + account}, ${Math.floor(dryAt / 60e3)}) on conflict (day, key) do update set n = excluded.n returning n`);
+/** Which of them had nothing left the last time, and in which minute since 1970 that was. */
+export const emptied = async (t?: Tx) => (await rows<{ account: 'claude' | 'voice'; n: number }>(sql`select substr(key, 5) as account, n from usage where day >= ${today} - 1 and key like 'dry:%' order by n desc limit 1`, t))[0];
+let told = 0;
+/** Once a minute, for the city, which tells those who drive (server/index.ts). True, once: the pause is over, for everybody who knew of it. */
+export async function reopened(now = Date.now()) {
+  const n = (await emptied())?.n || 0, ago = now / 60e3 - n;
+  if (n === told || ago < REST + 1) return false; // it was written down in whole minutes
+  told = n;
+  return ago < 2 * REST; // what was long ago every page knows by now
+}
+export async function ranDry(account: 'claude' | 'voice', now = Date.now()) {
+  dryAt = now;
+  const minute = Math.floor(now / 60e3);
+  await alone(async (t, at) => {
+    const last = await emptied(t);
+    await rows(sql`insert into usage (day, key, n) values (${today}, ${'dry:' + account}, ${minute}) on conflict (day, key) do update set n = greatest(usage.n, excluded.n) returning n`, t);
+    const more = Math.min(REST, minute - (last?.n || 0)); // several find out at once, and what they had back already they do not get twice
+    if (more > 0) await longer(t, more, at);
+  });
 }
 /** Why this player cannot talk now, if that is so, without counting: they have used up what they had, an account of ours is empty, or they have neither a pass nor a friend's key. friend, paid: as in limited(). */
 export async function closed(player: string | null, friend: string | null, paid: Paid | null = null): Promise<'you' | 'dry' | 'off' | null> {
@@ -112,8 +129,8 @@ export async function closed(player: string | null, friend: string | null, paid:
   return empty(r.dry);
 }
 const empty = (since: number | null) => (Date.now() / 60e3 - (since || 0) < REST ? 'dry' : null);
-/** Too much from one address in a day to be people: shifts, new players on their way to the city, letters of notes, visits to the till, tills opened there, codes that do not exist, and programs that want to be let into /admin or register for it (lib/connect.ts). */
-const CROWD = { start: 3000, join: 3000, log: 8e6, keys: 60, pay: 3000, till: 150, code: 150, connect: 200, register: 30 };
+/** Too much from one address in a day to be people: shifts, new players on their way to the city, letters of notes, visits to the till, tills opened there, codes that do not exist, stories that we pass on to be written down, and programs that want to be let into /admin or register for it (lib/connect.ts). */
+const CROWD = { start: 3000, join: 3000, log: 8e6, keys: 60, pay: 3000, till: 150, code: 150, hear: 3000, connect: 200, register: 30 };
 export async function crowded(headers: Headers, what: keyof typeof CROWD = 'start', n = 1) {
   const [r] = await rows<{ n: number }>(sql`insert into usage (day, key, n) values (${today}, ${`ip:${where(headers)}:${what}`}, ${n}) on conflict (day, key) do update set n = usage.n + excluded.n returning n`);
   return r.n > CROWD[what];

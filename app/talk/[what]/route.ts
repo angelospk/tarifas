@@ -16,6 +16,7 @@ import { seat, sells, testing } from '@/lib/pay';
 import { Turn, heard, judged, line, replied, said } from '@/lib/play';
 import { settled } from '@/lib/settings';
 import * as FINE from '@/src/game/fine.js';
+import { scribe } from '@/src/game/scribe.js';
 import { Again } from '@/lib/talk/again';
 import { answer, late } from '@/lib/talk/answer';
 import { DRY, services, type Quick } from '@/lib/talk/services';
@@ -128,6 +129,20 @@ async function join(req: Request, jar: Awaited<ReturnType<typeof cookies>>) {
   if (!id) jar.set(PLAYER, seal((id = randomUUID()), 'player'), { ...cookie, maxAge: 365 * 86400 });
   return json({ ...(paid && { paid: seat(id, paid) }) });
 }
+const LONGEST = 2e6; // bytes, which is a minute. The page stops after 45 seconds
+/** What was said, from a browser that something keeps from ElevenLabs. It brings the one-time pass that it was given for this story (`ear`), so it has been counted, and we only pass it on. Nothing of it is kept. */
+async function hear(req: Request) {
+  const token = req.headers.get('x-pass'), long = Number(req.headers.get('content-length'));
+  if (!token) return json({ error: 'no pass' }, 400);
+  if (!(long > 0 && long <= LONGEST)) return json({ error: 'too long' }, 413);
+  try {
+    if (await crowded(req.headers, 'hear')) return json({ error: 'enough' }, 429);
+    return json({ text: await scribe(new Blob([await req.arrayBuffer()]), { token, english: new URL(req.url).searchParams.has('english'), signal: AbortSignal.timeout(8000) }) });
+  } catch (e) {
+    console.warn('[talk] hear:', why(e));
+    return json({ error: 'failed' }, 502);
+  }
+}
 export async function DELETE(req: Request, { params }: RouteContext<'/talk/[what]'>) {
   if ((await params).what !== 'keys' || !ours(req)) return json({ error: 'no such thing' }, 404);
   drop(await cookies());
@@ -140,6 +155,7 @@ export async function POST(req: Request, { params }: RouteContext<'/talk/[what]'
   if (what === 'friend' && ours(req)) return greet(req, jar);
   if (what === 'join' && ours(req)) return join(req, jar);
   if (!player) return json({ error: 'not yours' }, 403);
+  if (what === 'hear') return hear(req);
   if (!Object.hasOwn(ASK, what)) return json({ error: 'no such thing' }, 404);
   try {
     const raw = await req.text();
