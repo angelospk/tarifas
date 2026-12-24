@@ -25,7 +25,7 @@ const fold = (x) => lerp(0.47, 0.33, sm(1, 2.2, x)); // where its pressed crease
 const lipX = (z) => 1.108 - z * z * 0.19; // rear edge, following the glass
 const crown = (z) => 0.034 * (Math.abs(z) / 0.7) ** 2.3;
 /** Height of the painted top at a place on the bonnet or a wing. */
-const deck = (x, z) => {
+export const deck = (x, z) => {
   const a = Math.abs(z), t = x - 1.1, c = fold(x), out = Math.max(0, a - 0.79);
   const top = 0.938 - 0.018 * t - 0.025 * t * t - crown(Math.min(a, 0.76)), flat = sm(1.3, 2, x); // the pressing fades out towards the nose
   // raised middle; the wings swell a little, then roll over; at the back they climb to the waist of the doors
