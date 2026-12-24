@@ -13,8 +13,7 @@ import { ambient } from './ambient.js';
 import { arriving, load, whole } from '../files.js';
 import { breathe } from '../breathe.js';
 import { fit } from './photo.js';
-import { FAR } from './gone.js';
-import { LOW } from './known.js';
+import { Far } from './far.js';
 import { mirrored } from './round.js';
 
 /** Who builds the pieces. They are asked for as soon as the page runs, before the files: only the browser can fetch them, and where a connection falls silent it goes on waiting
@@ -66,8 +65,8 @@ export class City {
 
   async init() {
     const get = (f, as) => load('map/' + f, as);
-    // the houses of all the city beyond the streets: the largest file of them, and one can drive before it is here
-    const far = Promise.all([get('far.bin'), get('far.json', 'json')]);
+    // the houses of all the city beyond the streets: one can drive before they are here
+    const far = Promise.all([load('pieces/far.json', 'json'), load('pieces/far.bin')]);
     far.catch(() => {});
     const [hb, index, cover, back] = await Promise.all([get('height.bin'), get('index.json', 'json'), get('cover.bin'), get('backdrop.bin')]);
     this.grid = Float32Array.from(new Int16Array(hb), (h) => h / 10);
@@ -82,8 +81,8 @@ export class City {
     await this.addTerrain(new Uint8Array(cover));
     this.addBackdrop(new Int16Array(back));
     await breathe();
-    const fill = this.addSkyline();
-    far.then(([data, groups]) => fill(new Int16Array(data), groups)).catch((e) => this.onMissed?.(e.message));
+    this.far = this.addSkyline();
+    far.then((all) => this.far.begin(...all)).catch((e) => this.onMissed?.(e.message));
   }
 
   // ---------------------------------------------------------------- who builds the pieces
@@ -254,41 +253,24 @@ export class City {
       g.setIndex(new THREE.BufferAttribute(sides, 1));
       g.setAttribute('position', box.attributes.position);
       g.setAttribute('normal', box.attributes.normal);
-      g.setAttribute('iA', new THREE.InstancedBufferAttribute(A, 4));
-      g.setAttribute('iB', new THREE.InstancedBufferAttribute(B, 4));
+      for (const [k, a] of [['iA', A], ['iB', B]]) g.setAttribute(k, new THREE.InstancedBufferAttribute(a, 4).onUpload(function () { this.array = null; }));
       return g;
     };
-    this.skyline = [];
     const one = new THREE.Mesh(shape(new Float32Array(4), new Float32Array([0, 1, -9000, 0])), mat);
     one.geometry.instanceCount = 1;
     one.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, -900, 0), 1);
     this.scene.add(one);
-    return async (data, groups) => {
-      for (const k of FAR) data[k * 8 + 6] = -9000; // famous buildings stand there now
-      for (let i = 0, k = 0; i < LOW.length; i += 2) data[(k += LOW[i]) * 8 + 5] = LOW[i + 1] * 10;
-      const all = [];
-      for (const [start, count] of groups) {
-        await breathe();
-        // the largest first, so that far away the small ones can be left out
-        const size = (k) => data[k * 8 + 2] * data[k * 8 + 3] * data[k * 8 + 5] ** 2, order = Array.from({ length: count }, (_, k) => start + k).sort((a, b) => size(b) - size(a));
-        const A = new Float32Array(count * 4), B = new Float32Array(count * 4);
-        let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
-        for (let k = 0; k < count; k++) {
-          const o = order[k] * 8;
-          for (let i = 0; i < 4; i++) (A[k * 4 + i] = data[o + i]), (B[k * 4 + i] = data[o + 4 + i]);
-          const x = data[o] / 5, z = data[o + 1] / 5;
-          (x0 = Math.min(x0, x)), (x1 = Math.max(x1, x)), (z0 = Math.min(z0, z)), (z1 = Math.max(z1, z));
-        }
-        const g = shape(A, B);
-        g.instanceCount = count;
-        const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-        g.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, this.H(cx, cz), cz), Math.hypot(x1 - x0, z1 - z0) / 2 + 120);
-        this.scene.add(new THREE.Mesh(g, mat));
-        all.push({ g, count, x: cx, z: cz, r: Math.hypot(x1 - x0, z1 - z0) / 2 });
-      }
-      this.skyline = all;
-      this.sx = undefined; // how much of it is seen from here
-    };
+    const far = new Far((s) => {
+      if (s.g) for (const k of ['position', 'normal']) s.g.deleteAttribute(k); // those belong to all
+      s.g?.setIndex(null).dispose();
+      s.g = shape(s.A, s.B);
+      s.g.boundingSphere = new THREE.Sphere(new THREE.Vector3(s.x, this.H(s.x, s.z), s.z), s.r + 120);
+      if (!s.mesh) this.scene.add((s.mesh = new THREE.Mesh(s.g, mat)));
+      s.mesh.geometry = s.g;
+    });
+    far.onMissed = (e) => this.onMissed?.(e);
+    far.onMore = () => (this.sx = undefined); // how much of it is seen from here
+    return far;
   }
 
   // ---------------------------------------------------------------- streaming
@@ -317,13 +299,8 @@ export class City {
     const R = this.q.radius, D = this.q.detail;
     if (!(Math.hypot(x - this.sx, z - this.sz) < 40)) { // the first time as well, when there is no last place yet
       Object.assign(this, { sx: x, sz: z });
-      const full = this.q.skyline || 2200;
-      for (const s of this.skyline) {
-        const share = Math.min(1, full / Math.max(1, Math.hypot(s.x - x, s.z - z) - s.r));
-        s.g.instanceCount = Math.ceil(s.count * (LEAN ? Math.max(0.03, share ** 2) : Math.max(0.18, share)));
-      }
-      // a palace goes with the houses round it; a tower, or what stands on a hill, is seen from everywhere; of the newer ones we know from how far
-      for (const m of this.landmarks || []) { const { seen } = m.userData, d = Math.hypot(m.position.x - x, m.position.z - z); m.visible = seen ? d < Math.min(full, seen) : m.position.y > 140 || m.name === 'Χίλτον' || d < full; }
+      this.far?.look(x, z, this.q.skyline);
+      this.landmarks?.look(x, z, this.q.skyline);
     }
     const dist = (i, j) => {
       const dx = Math.max(X0 + i * CHUNK - x, 0, x - X0 - (i + 1) * CHUNK), dz = Math.max(Z0 + j * CHUNK - z, 0, z - Z0 - (j + 1) * CHUNK);

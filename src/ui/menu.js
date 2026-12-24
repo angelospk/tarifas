@@ -176,7 +176,7 @@ export class Menu {
     this.at('[data-page=code]').hidden = !!paid || DEAF;
     if (DEAF) this.at('.chrome').href = chrome();
     this.at('[data-page=own]').hidden = !own; // whoever has none yet finds the way on the page for codes
-    if (!this.need.classList.contains('no')) this.need.textContent = [restarted && 'Τα γραφικά ζορίστηκαν και ξαναφόρτωσαν πιο ελαφριά.', think && beforehand(!!paid || friend || own)].filter(Boolean).join(' ');
+    if (!this.need.classList.contains('no')) this.need.textContent = [{ card: 'Τα γραφικά ζορίστηκαν και ξαναφόρτωσαν πιο ελαφριά.', map: 'Ο χάρτης ανανεώθηκε.' }[restarted], think && beforehand(!!paid || friend || own)].filter(Boolean).join(' ');
     this.label();
   }
   /** What they have paid for, or were given: until when, and the code that brings it to another device. */

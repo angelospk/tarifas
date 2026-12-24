@@ -20,6 +20,11 @@ const STREETS = [
 const ERMOU = [[-84, -20], [-625, -112]]; // for walkers, so it is not among the roads
 const WIDE = { 'Βασιλίσσης Αμαλίας': 'star', 'Βασιλίσσης Σοφίας': 'flake', 'Πανεπιστημίου': 'star', 'Σταδίου': 'bell', 'Βασιλέως Γεωργίου Αʹ': 'star', 'Όθωνος': 'star', 'Συγγρού': 'star' }; // on their lamps
 const SQUARES = [[568, -335], [-1191, -208], [-795, -139], [720, 1109], [1885, -799], [-338, -466], [-398, -1950], [-136, -2950], [280, -2806], [-610, -984], [-676, -548]];
+/** The streets with such things over them. */
+export const dressed = (nav) => {
+  const names = new Map(STREETS.map((s) => [s[0], s]));
+  return nav.edges.filter((e) => { const s = e && names.get(nav.names[e.name]?.[0]); return s && e.main && e.len >= 22 && Math.hypot(e.pts[0][0] - s[1], e.pts[0][1] - s[2]) <= s[3]; });
+};
 
 export class Xmas {
   constructor(street) {
@@ -95,10 +100,9 @@ export class Xmas {
   /** Every place where something could hang. Whether there is room is seen when its houses are there. */
   plan() {
     const { nav } = this, S = (this.sites = []), names = new Map(STREETS.map((s) => [s[0], s]));
-    const add = (x, z, dx, dz, fig, gap) => { const wire = !!nav.nearest(x, z, 18, (e) => e.wire); if (!S.some((o) => Math.hypot(o.x - x, o.z - z) < gap * 0.7)) S.push({ x, z, dx, dz, fig, wire, n: S.length, bag: null }); };
-    for (const e of nav.edges) {
-      const s = names.get(nav.names[e.name]?.[0]);
-      if (!s || !e.main || e.len < 22 || Math.hypot(e.pts[0][0] - s[1], e.pts[0][1] - s[2]) > s[3]) continue;
+    const add = (x, z, dx, dz, fig, gap) => { if (!S.some((o) => Math.hypot(o.x - x, o.z - z) < gap * 0.7)) S.push({ x, z, dx, dz, fig, n: S.length, bag: null }); };
+    for (const e of dressed(nav)) {
+      const s = names.get(nav.names[e.name][0]);
       const n = Math.max(1, Math.round((e.len - 14) / s[5]));
       for (let i = 0; i < n; i++) add(...nav.at(e, 7 + ((i + 0.5) / n) * (e.len - 14)), s[4], s[5]);
     }
@@ -129,7 +133,8 @@ export class Xmas {
     if (this.k > 0.4) this.light((s.glow = [x, y - 1.5, z, 7, 2.3, 1.6, 0.8]), true);
   }
   /** From which wall to which, and how high: { a, b (metres right and left), y, k (how big the figure may be), sides (room for two more) }, or null. */
-  room({ x, z, dx, dz, wire }) {
+  room({ x, z, dx, dz }) {
+    const wire = this.nav.nearest(x, z, 18, (e) => e.wire);
     let a = 99, b = 99, ta = 0, tb = 0;
     this.st.places.stage.walls(x, z, -dz, dx, 26, (t, top) => { if (t < a) (a = t), (ta = top); });
     this.st.places.stage.walls(x, z, dz, -dx, 26, (t, top) => { if (t < b) (b = t), (tb = top); });

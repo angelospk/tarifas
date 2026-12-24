@@ -308,11 +308,13 @@ export class Hud {
   }
 }
 
+const SMALL = 0.17; // pixels to a metre: with fewer the map has no side streets
 /** A fold-out paper map. It shows where the others are, and the two ends of a ride. Where you are it says only once, when a shift begins.
     from: { x, z, el }, mark: { x, z, el } where the passenger goes, here: { x, z, h } you, as long as the first page is open. */
 export class PaperMap {
-  constructor(root, nav) {
+  constructor(root, nav, pieces) {
     this.nav = nav;
+    this.pieces = pieces; // who has the whole map, as the one in /admin does, has none
     this.c = el('canvas', 'map');
     this.spot = el('div', 'spot', '<p></p><b></b><p></p><button>Πάμε</button>');
     this.spot.setAttribute('role', 'dialog');
@@ -353,6 +355,7 @@ export class PaperMap {
     this.fingers.clear();
     clearTimeout(this.later);
     this.c.classList.toggle('on', on);
+    if (this.pieces) this.pieces.ms = on ? 8 : 2; // who looks at the map waits for its streets, and does not drive
     if (!on && this.here) (this.here = null), this.spot.classList.remove('on');
     if (!on) return;
     this.view ??= this.mark ? this.both() : { x: 250, z: -900, k: Math.min(innerWidth, innerHeight) / 6200 };
@@ -376,6 +379,15 @@ export class PaperMap {
       this.later = setTimeout(() => this.draw(), 140);
     });
   }
+  about({ x, z }) {
+    return { x, z, k: Math.max(0.24, Math.min(innerWidth, innerHeight) / 2600) };
+  }
+  /** Sends for the streets of a part of it. The promise says whether any have come. */
+  async fetch({ x, z, k }) {
+    if (!this.pieces) return false;
+    const { nav } = this, was = nav.grown, W = this.c.clientWidth || innerWidth * 0.86, H = this.c.clientHeight || innerHeight * 0.86;
+    return this.pieces.hold('map', [{ x, z, w: W / 2 / k, h: H / 2 / k, wide: 60, ...(k > SMALL && { side: 60 }) }]).catch(() => {}).then(() => nav.grown !== was); // also when one square does not come
+  }
   /** Where the shift began, unless there is a ride on it already. */
   start({ x, z, h }) {
     this.from ||= { x, z, h, el: 'Ξεκινήσατε εδώ' };
@@ -387,14 +399,14 @@ export class PaperMap {
     const [a, b, c, go] = this.spot.children;
     (a.textContent = head), (b.textContent = place), (c.textContent = more);
     this.spot.classList.add('on');
-    this.view = { x: here.x, z: here.z, k: Math.max(0.24, Math.min(innerWidth, innerHeight) / 2600) };
+    this.view = this.about(here);
     this.toggle(true);
     go.focus({ preventScroll: true });
   }
   /** A ride: its two ends. The next time the map opens, both are on it. */
   ride(from, mark) {
     Object.assign(this, { from: from && { ...from, el: 'Αφετηρία' }, mark: mark && { ...mark, el: 'Προορισμός' } });
-    if (mark) this.view = null;
+    if (mark) this.view = null, from && void this.fetch(this.both());
     if (this.open) this.toggle(true);
   }
   both() {
@@ -461,9 +473,9 @@ export class PaperMap {
     g.stroke();
     g.setLineDash([]);
     g.lineJoin = g.lineCap = 'round';
-    const max = k > 0.55 ? 6 : k > 0.17 ? 5 : 4;
+    const max = k > 0.55 ? 6 : k > SMALL ? 5 : 4;
     const seen = (e) => e.pts.some(([a, b]) => X(a) > -80 && X(a) < W + 80 && Z(b) > -80 && Z(b) < H + 80);
-    const list = this.nav.edges.filter((e) => e.cls < max && seen(e)).sort((a, b) => b.cls - a.cls);
+    const list = this.nav.edges.filter((e) => e && e.cls < max && seen(e)).sort((a, b) => b.cls - a.cls);
     const width = (e) => Math.max([5.5, 5, 3.8, 2.8, 1.1, 0.8, 0.6][e.cls], e.hw * 2 * k * 0.8);
     for (const pass of [0, 1])
       for (const e of list) {
@@ -478,7 +490,7 @@ export class PaperMap {
     g.strokeStyle = '#c8261b';
     g.lineWidth = Math.max(2.4, Math.min(4.5, k * 7));
     g.beginPath();
-    for (const e of this.known.on) if (seen(e)) e.pts.forEach(([a, b], i) => (i ? g.lineTo(X(a), Z(b)) : g.moveTo(X(a), Z(b))));
+    for (const e of this.known.on.values()) if (e && seen(e)) e.pts.forEach(([a, b], i) => (i ? g.lineTo(X(a), Z(b)) : g.moveTo(X(a), Z(b))));
     g.stroke();
     // closed streets, as they are on a real one: red and white, with the reason
     this.turned = this.nav.shut.turn;
@@ -591,7 +603,7 @@ export class PaperMap {
     g.textAlign = 'left';
     g.font = '500 12px "Avenir Next", "Helvetica Neue", Arial, sans-serif';
     g.fillText('© OpenStreetMap contributors', 16, H - 16);
-    if (this.known.on.size) {
+    if (this.known.on.size && this.known.ready) {
       const { n, of } = this.known;
       g.font = '700 14px "Avenir Next", "Helvetica Neue", Arial, sans-serif';
       // on a touch screen the pedals stand over the lower edge, so it is said under the button that closes the map
@@ -611,6 +623,7 @@ export class PaperMap {
     paper.height = this.c.height;
     paper.getContext('2d').drawImage(this.c, 0, 0);
     this.drawn = { x, z, k };
+    void this.fetch(this.view).then((more) => more && this.open && this.draw());
     this.cost = performance.now() - began;
     this.over();
   }

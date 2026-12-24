@@ -119,7 +119,7 @@ function addRocks(scene, city, mats, modelled) {
   // the car cannot drive into them, nor into those buildings that the map's own outlines leave open
   city.rocks = new Hash(12);
   const wall = (w) => city.rocks.insert(Math.min(w[0], w[2]), Math.min(w[1], w[3]), Math.max(w[0], w[2]), Math.max(w[1], w[3]), w);
-  for (const m of modelled) for (const w of m.userData.solid || []) wall([...w, m.position.y + 8]);
+  for (const L of modelled) for (const w of L.solid || []) wall([...w, L.y + 8]);
   for (const r of Object.values(ROCKS)) {
     const segs = [], m = new THREE.Mesh(crag(r, city.H, segs), rock);
     m.castShadow = m.receiveShadow = true;

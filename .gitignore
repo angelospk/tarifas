@@ -12,3 +12,5 @@ data
 # who is online on this server: deploy/up.sh
 deploy/caddy/now
 public/packed
+# cut from public/map: tools/pieces.mjs
+public/pieces
