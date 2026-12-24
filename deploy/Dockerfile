@@ -7,6 +7,8 @@ RUN npm ci --no-audit --no-fund
 COPY tools/pack.mjs tools/
 COPY public/map public/map
 RUN node tools/pack.mjs
+COPY public/south public/south
+RUN node tools/pack.mjs south
 COPY . .
 ARG SITE_URL BUILD_SHA
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1

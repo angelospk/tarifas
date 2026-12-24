@@ -4,10 +4,11 @@ import { look } from '../actors/people.js';
 import { nextTalk, HERS } from './chat.js';
 import { voiceFor } from './audio.js';
 import { Detour } from './detour.js';
-import { SIGHTS, asks, asksEn, unrecorded } from './doors.js';
+import { SIGHTS, asks, asksEn, town, unrecorded } from './doors.js';
 import { HALT, PUTOUT } from './out.js';
 import { remark, words } from './remarks.js';
 import { hot } from './season.js';
+import { away, border } from './south.js';
 import { Talk } from './talk.js';
 import { PARTING, PAYING, worth } from './tales.js';
 import { FINE, PASSED, WRONG, Way, bare, bareEn, metres } from './way.js';
@@ -51,6 +52,8 @@ const CLOSE = 150, ORDER = 60; // metres from the destination within which whoev
 const PAPER = 8; // seconds that a receipt stays for whoever goes on standing there, once the next passenger may come
 const SOON = 60, LATER = 200; // seconds: nobody waits in a street that closes that soon, or wants to go to one
 const LATELY = 'tarifas-lately', REMEMBER = 24; // destinations
+const SOUTHWARD = 1 / 12, HOMEWARD = 1 / 3; // one passenger in so many goes to the southern suburbs, a long ride; and one in so many down there back to the centre
+const NEXT = 1200; // metres: from so near the border they go across it like anywhere else
 const TRIES = 6; // destinations looked at for a beginner
 // Which way things lie, the way Athenians say it.
 export const TOWARDS = [['προς Ζωγράφου', 'towards Zografou'], ['προς Παγκράτι και Βύρωνα', 'towards Pangrati and Vyronas'], ['προς τη θάλασσα', 'towards the sea'], ['προς Πειραιά', 'towards Piraeus'], ['προς Αιγάλεω', 'towards Egaleo'], ['προς Περιστέρι', 'towards Peristeri'], ['προς Πατήσια', 'towards Patisia'], ['προς Αμπελοκήπους', 'towards Ambelokipi']];
@@ -274,14 +277,20 @@ export class Fares {
   destination() {
     const { nav, car } = this.g, P = nav.places, r = this.rank;
     const span = [Math.min(900, 350 + this.good * 60), Math.min(6500, 900 + this.good * 380)]; // close by at first, all over town in the end
-    const open = (i) => !nav.shut.off(nav.edges[i], LATER);
+    const open = (i) => !nav.shut.off(nav.edges[i], LATER), here = !away(car), near = border(car) < NEXT;
     const ok = (x, z, i, more = 1) => {
       const d = Math.hypot(x / 10 - car.x, z / 10 - car.z);
-      return d > span[0] && d < span[1] * more && open(i);
+      return d > span[0] && d < span[1] * more && open(i) && (near || !away({ x: x / 10, z: z / 10 }) === here);
     };
     const mk = (x, z, i, el, en, radius, ask, px, pz) => {
       const e = nav.edges[i], hit = nav.nearest(x / 10, z / 10, 25, (q) => q === e);
       return { x: x / 10, z: z / 10, px: (px ?? x) / 10, pz: (pz ?? z) / 10, e, s: hit ? hit.s : e.len / 2, el, en, radius, ask };
+    };
+    /** One of the well-known places. Where the name is not recorded yet, the greeting at least is heard. */
+    const known = ([to, en, x, z, i, px, pz, off = 80, walk]) => {
+      const forms = asks(to), heard = forms.filter((f) => this.g.sound.recorded(f, this.p?.voice));
+      this.went(en);
+      return { ...mk(x, z, i, to, en, off, [heard.length ? pick(heard) : forms[0], asksEn(en)], px, pz), walk };
     };
     const famous = () => {
       const all = P.famous.filter((f) => !SIGHTS.includes(f[1])), l = this.seldom(all.filter((f) => ok(f[2], f[3], f[4])), all.filter((f) => ok(f[2], f[3], f[4], 1.6)), (f) => f[1]);
@@ -291,10 +300,7 @@ export class Fares {
         if (r || !next) return null;
         l.push(next);
       }
-      const [to, en, x, z, i, px, pz, off = 80, walk] = r ? pick(l) : this.short(l, span[1] * 1.1), forms = asks(to), heard = forms.filter((f) => this.g.sound.recorded(f, this.p?.voice));
-      this.went(en);
-      // where the name is not recorded yet, the greeting at least is heard
-      return { ...mk(x, z, i, to, en, off, [heard.length ? pick(heard) : forms[0], asksEn(en)], px, pz), walk };
+      return known(r ? pick(l) : this.short(l, span[1] * 1.1));
     };
     const landmark = () => {
       const all = P.landmarks.filter((f) => ok(f[4], f[5], f[6]) && f[2] !== 'station' && f[0].length < 46), l = this.seldom(all, all, (f) => f[0]);
@@ -309,11 +315,27 @@ export class Fares {
       for (let k = 0; k < 400; k++) {
         const a = pick(P.addresses);
         if (!ok(a[2], a[3], a[4]) || nav.edges[a[4]].cls > max) continue;
-        const st = nav.names[a[0]];
-        return mk(a[2], a[3], a[4], `${st[0]} ${a[1]}`, `${st[1] || st[0]} ${a[1]}`, 34, [pick([`Καλησπέρα. ${st[0]} ${a[1]}, παρακαλώ.`, `Καλησπέρα, ${st[0]} ${a[1]}.`, `Καλησπέρα! Πάμε ${st[0]} ${a[1]};`]), `${st[1] || st[0]} ${a[1]}, please.`], a[5], a[6]);
+        const st = nav.names[a[0]], el = `${st[0]} ${a[1]}`, en = `${st[1] || st[0]} ${a[1]}`, there = (...said) => mk(a[2], a[3], a[4], ...said, a[5], a[6]);
+        const [name, at, latin] = town(nav.towns?.[a[7]]?.[0], a[2] / 10, a[3] / 10) || []; // in the south, where there are streets of the same name in every town
+        if (name) return there(`${el}, ${name}`, `${en}, ${latin}`, 34, [pick([`Καλησπέρα. ${el}, ${at}, παρακαλώ.`, `Καλησπέρα, ${el}, ${at}.`]), `${en}, in ${latin}, please.`]);
+        return there(el, en, 34, [pick([`Καλησπέρα. ${el}, παρακαλώ.`, `Καλησπέρα, ${el}.`, `Καλησπέρα! Πάμε ${el};`]), `${en}, please.`]);
       }
       return null;
     };
+    // a long ride, over the border: rather to somewhere near it than to its far end
+    const over = () => {
+      const from = nav.south?.places.famous;
+      if (!from || !(here ? Math.random() < HOMEWARD : this.bound)) return null;
+      const all = (here ? P.famous.slice(0, from) : P.famous.slice(from)).filter((f) => !SIGHTS.includes(f[1]) && open(f[4])), l = this.seldom(all, all, (f) => f[1]);
+      const odds = l.map((f) => 1 / Math.max(1000, Math.hypot(f[2] / 10 - car.x, f[3] / 10 - car.z)));
+      let n = Math.random() * odds.reduce((a, b) => a + b, 0), i = 0;
+      while (i < l.length - 1 && (n -= odds[i]) > 0) i++;
+      if (!l[i]) return null;
+      this.bound = null;
+      return known(l[i]);
+    };
+    const long = over();
+    if (long) return long;
     if (this.tourist) {
       const d = famous() || landmark();
       if (d) return d;
@@ -332,6 +354,8 @@ export class Fares {
     this.t += dt;
     this.converse(dt);
     this.detour.update(dt);
+    // whether the next one goes to the southern suburbs is known before they get in, for the streets have to be here by then (../south.js); if they are not, it is the one after
+    if (this.state === 'free') this.bound ??= !!this.g.south && this.rank > 0 && !!away(car) && Math.random() < SOUTHWARD;
     const speed = Math.abs(car.v);
     this.stopFor = speed < 0.6 ? this.stopFor + dt : 0;
     const wetNow = weather.rain > 0.12;
@@ -393,7 +417,7 @@ export class Fares {
     else if (this.state === 'paying') this.paying(dt, speed);
     else if (this.state === 'leaving') {
       this.wait -= dt;
-      if (this.wait <= 0) (this.state = 'free'), (this.paper = PAPER);
+      if (this.wait <= 0) (this.state = 'free'), (this.paper = PAPER), (this.bound ||= null);
     }
     if (this.paper > 0 && ((this.paper -= dt) <= 0 || speed > 3 || this.state !== 'free')) (this.paper = 0), (this.slip = null), hud.receipt(null);
 

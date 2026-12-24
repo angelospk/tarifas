@@ -6,7 +6,8 @@ import { momentOf } from './clock.js';
 import { Flow } from './flow.js';
 import { Nav } from './nav.js';
 import { Shut, MARCHES, MARKETS } from './shut.js';
-import { join, other, part } from './south.js';
+import { away, join, other, part } from './south.js';
+import { DOORS, PLACES, SOUTHERN } from './doors.js';
 import { Way } from './way.js';
 
 const read = (f) => JSON.parse(readFileSync(new URL(`../../public/${f}.json`, import.meta.url), 'utf8'));
@@ -86,4 +87,43 @@ test('the traffic finds its way over the border, and forgets it again', () => {
   flow.clear();
   part(nav), atOnce(flow.renew(is));
   assert.deepEqual(count(), was);
+});
+
+const KNOWN = [['στο Σύνταγμα', 'Syntagma', 79, 1], ['στην Ομόνοια', 'Omonia', -610, -984]];
+/** Somebody at the wheel, in a city with or without the south, who drives well. */
+async function driver(nav, x, z, more) {
+  const kept = {};
+  globalThis.localStorage = { getItem: (k) => kept[k] ?? null, setItem: (k, v) => (kept[k] = v) };
+  globalThis.matchMedia ??= () => ({ matches: false, addEventListener() {} });
+  globalThis.location ??= new URL('http://localhost/?q=light');
+  const { Fares } = await import('./fares.js'), h = nav.nearest(x, z, 200, (e) => e.main && e.cls < 4), [cx, cz, dx, dz] = nav.at(h.e, h.s, 1), car = { x: cx, z: cz, h: Math.atan2(dz, dx) };
+  return Object.assign(Object.create(Fares.prototype), { g: { nav, car, south: {}, sound: { recorded: () => false } }, ways: new Way(nav, KNOWN), p: { voice: 'anna' }, done: 40, good: 40, stars: [5, 5, 5], lately: [], tourist: false }, more);
+}
+
+test('all the well-known places of the south are there, and a cab gets to them from Syntagma and back', () => {
+  const nav = joined(), ways = new Way(nav, KNOWN), here = nav.nearest(73, 40, 100, (e) => e.main && e.cls < 4), back = { x: here.x, z: here.z, px: here.x, pz: here.z, e: here.e, s: here.s, en: '' }, list = nav.places.famous.slice(nav.south.places.famous);
+  assert.deepEqual(list.map((f) => f[1]), SOUTHERN.map((f) => f[1]));
+  assert.equal(new Set([...DOORS, ...PLACES, ...SOUTHERN].map((f) => f[1])).size, DOORS.length + PLACES.length + SOUTHERN.length);
+  for (const [, en, x, z, i, px, pz] of list) {
+    const D = { x: x / 10, z: z / 10, px: px / 10, pz: pz / 10, e: nav.edges[i], en }, s = nav.nearest(D.x, D.z, 5, (e) => e === D.e).s, [, , dx, dz] = nav.at(D.e, s, 1), far = Math.hypot(D.x - here.x, D.z - here.z), [, , ex, ez] = nav.at(here.e, here.s, 1);
+    assert.equal(away(D), 0, en);
+    assert.ok(Math.hypot(D.px - D.x, D.pz - D.z) < 82, `${en}: the door is far from the cab`);
+    for (const w of [ways.plan({ x: here.x, z: here.z, h: Math.atan2(ez, ex) }, { ...D, s }), ways.plan({ x: D.x, z: D.z, h: Math.atan2(dz, dx) }, back)]) assert.ok(w && w.dist < far * 1.35 + 1800, `${en}: ${w?.dist} for ${far}`);
+  }
+});
+
+test('a passenger for the south is a rare one, and never one of a beginner', async () => {
+  const nav = joined(), ends = async (x, z, more) => { const f = await driver(nav, x, z, more); return Array.from({ length: 300 }, () => ((f.bound = more?.bound), f.destination())); };
+  assert.ok((await ends(73, 40)).every((d) => away(d)), 'nobody whom the game has not made up its mind about');
+  const down = await ends(73, 40, { bound: true });
+  assert.ok(down.every((d) => !away(d) && SOUTHERN.some((s) => s[1] === d.en)) && new Set(down.map((d) => d.en)).size > 25);
+  const up = (await ends(-7600, 3700)).filter((d) => away(d) > 0).length;
+  assert.ok(up > 60 && up < 150, `${up} of 300 go back to the centre`);
+});
+
+test('an address in the south says which town it is in', async () => {
+  const nav = joined(), f = await driver(nav, -2300, 3600), asked = Array.from({ length: 1200 }, () => f.destination()).filter((d) => /, \D/.test(d.el)), towns = new Set(asked.map((d) => d.el.split(', ')[1]));
+  assert.ok(towns.has('Καλλιθέα') && towns.has('Νέα Σμύρνη') && towns.has('Παλαιό Φάληρο'), [...towns].join());
+  assert.ok(asked.some((d) => /, στ(ην|ον|η|ο|ου) [Α-Ω]/.test(d.ask[0])) && asked.every((d) => !/undefined/.test(d.ask.join() + d.el + d.en)));
+  for (const a of nav.places.addresses.slice(nav.south.places.addresses)) assert.ok(nav.towns[a[7]]);
 });

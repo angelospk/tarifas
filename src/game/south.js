@@ -1,7 +1,14 @@
 // The southern suburbs, Piraeus to Glyfada, join the street network when somebody drives that way, and leave it again when they are far from there.
 // What the centre has keeps its numbers (tools/south.mjs), so whoever is driving goes on as if nothing had happened: at the border some streets go on
 // now that ended before, and a few of those were cut at a new junction. Everything that is changed is written down first, so that it can be put back.
+import { SOUTHERN, placed } from './doors.js';
 import { junction, span } from './nav.js';
+
+const WEST = -4170, NORTH = 750, EDGE = 2930; // metres: from here on something is different when they are there (south.test.js)
+/** Metres from a place to the southern suburbs, 0 inside them. */
+export const away = ({ x, z }) => Math.min(Math.hypot(Math.max(0, x - WEST), Math.max(0, NORTH - z)), Math.max(0, EDGE - z));
+/** How far a place is from the border, on either side of it. */
+export const border = (p) => away(p) || Math.hypot(Math.max(0, WEST - p.x), Math.max(0, p.z - EDGE));
 
 const FAR = 6; // streets: a car may wait for the lights that much before them (Nav.lights)
 
@@ -49,7 +56,10 @@ export function* join(nav, g, p, halts) {
   nav.lights(lights);
   yield;
   nav.churches.push(...(p?.churches || []));
-  if (p && nav.places) for (const k of ['addresses', 'landmarks', 'famous']) (nav.south.places[k] = nav.places[k].length), p[k].forEach((v) => nav.places[k].push(v));
+  if (p && nav.places) {
+    const more = { addresses: p.addresses, landmarks: p.landmarks, famous: placed(nav, SOUTHERN) };
+    for (const k in more) (nav.south.places[k] = nav.places[k].length), more[k].forEach((v) => nav.places[k].push(v));
+  }
   if (p) nav.towns = p.towns;
   if (halts && nav.halts) serve(nav, halts);
   return nav;
