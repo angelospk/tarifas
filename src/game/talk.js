@@ -219,9 +219,11 @@ export class Talk {
   learn() {
     this.learnt = performance.now();
     fetch('prompts').then((r) => r.json()).then((v) => {
+      const learn = (l, text) => Object.entries(l.say || {}).forEach(([who, [id, secs]]) => this.g.sound.learn(who, text, { url: 'spoken/' + id, secs, raw: true }));
+      for (const l of v.said || []) learn(l, l.text);
       if (!v.greek?.length) return;
       for (const k in this.openers) if (v[k]?.length || k === 'news') this.openers[k] = v[k] || [];
-      for (const k in this.openers) for (const o of this.openers[k]) for (const who in o.say) this.g.sound.learn(who, k === 'tourist' ? o.en : o.el, { url: 'spoken/' + o.say[who][0], secs: o.say[who][1], raw: true });
+      for (const k in this.openers) for (const o of this.openers[k]) learn(o, k === 'tourist' ? o.en : o.el);
     }).catch(() => {});
   }
   /** Somebody came with a friend's link: the key in it goes into a cookie, and out of the address. */

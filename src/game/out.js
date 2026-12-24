@@ -1,6 +1,14 @@
 // «Κατέβα!»: how a driver tells the passenger to get out. The page knows a plain order by itself, at once. A longer sentence with such a word in it may be part of a story:
 // the server asks about those (lib/talk).
 
+/** What passengers say who are put out far from where they wanted to go, and who are told to get out while the cab still moves. */
+export const PUTOUT = [
+  ['Εδώ; Στη μέση του πουθενά; Ούτε ένα ευρώ δεν παίρνετε!', "Here? In the middle of nowhere? You're not getting a single euro!"],
+  ['Με κατεβάζετε; Καλά. Αλλά δεν πληρώνω τίποτα!', "You're throwing me out? Fine. But I'm not paying a thing!"],
+  ['Ντροπή σας! Θα πάρω άλλο ταξί. Και λεφτά δεν έχει!', "Shame on you! I'll take another cab. And there's no money for you!"],
+];
+export const HALT = ['Εντάξει, σταματήστε να κατέβω.', 'All right, stop and let me out.'];
+
 /** Words that may be such an order. */
 export const MAYBE = /κατ[εέ]β|βγ[εέ][ςσιί]|βγα[ιί]ν|(^|[^α-ωά-ώ])[εέ]ξω|φ[υύ]γ[εέ]|(get|hop|step) (out|off)|out of my|(your|the) stop/i;
 

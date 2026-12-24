@@ -1,9 +1,15 @@
 import { and, eq, ne } from 'drizzle-orm';
 import { prompts } from '../db/schema';
+import { DOORS, PLACES, asks, asksEn } from '../src/game/doors.js';
+import { HALT, PUTOUT } from '../src/game/out.js';
 import { db } from './db';
 import { key } from './keys';
 import { latest, refresh, wanted } from './news';
-import { record, recordings } from './spoken';
+import { type Line, record, recordings } from './spoken';
+
+/** What passengers say in the game itself that came after its recordings were made: where they want to go, and what they say when they are put out. */
+export const LATER: Line[] = [...(DOORS as string[][]), ...(PLACES as unknown as string[][])].flatMap(([to, en]) => [...asks(to).slice(0, 2).map((el) => [el, '']), ['', asksEn(en)]]).concat([...PUTOUT, HALT].flatMap(([el, en]) => [[el, ''], ['', en]]))
+  .map(([el, en]) => ({ el, en, tourist: !el, old: false }));
 
 /** What passengers may bring up now: today's news first, then the questions that are switched on. */
 async function on() {
@@ -12,14 +18,15 @@ async function on() {
 }
 /** The same for the game, the way src/game/tales.js writes them. say: the recordings that the game did not come with. */
 export async function playing() {
-  const list = await on(), said = await recordings(list);
+  const list = await on(), all = await recordings([...list, ...LATER]), said = all.slice(0, list.length);
   const as = (f: (p: (typeof list)[number]) => boolean) => list.flatMap((p, i) => (!f(p) ? [] : [{
     id: p.id, el: p.el, en: p.en, ...(p.startEl && { go: [p.startEl, p.startEn] }), ...(p.moment !== 'any' && { when: p.moment }), ...(p.old && { old: true }), ...(Object.keys(said[i]).length && { say: said[i] }),
   }]));
-  return { greek: as((p) => !p.tourist && p.source !== 'news'), tourist: as((p) => p.tourist && p.source !== 'news'), news: as((p) => p.source === 'news') };
+  const later = LATER.flatMap((l, i) => (Object.keys(all[list.length + i]).length ? [{ text: l.el || l.en, say: all[list.length + i] }] : []));
+  return { said: later, greek: as((p) => !p.tourist && p.source !== 'news'), tourist: as((p) => p.tourist && p.source !== 'news'), news: as((p) => p.source === 'news') };
 }
-/** Has everything recorded that may be said now and has no recording yet. */
-export const voiced = (how?: Parameters<typeof record>[1]) => record(on, how);
+/** Has everything recorded that may be said now and has no recording yet. The news come first. */
+export const voiced = (how?: Parameters<typeof record>[1], later = LATER) => record(async () => [...(await on()), ...later], how);
 
 /** Looks every ten minutes: whether it is time for the news, and whether something waits for its recording. */
 export function keepUp() {

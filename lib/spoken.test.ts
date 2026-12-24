@@ -4,13 +4,13 @@ import { before, test } from 'node:test';
 import { OPENERS, OPENERS_EN } from '../src/game/tales.js';
 
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '', ELEVENLABS_API_KEY: '' });
-const { db, rows } = await import('./db'), { playing, voiced } = await import('./prompts'), { heard, sound, trouble } = await import('./spoken'), { prompts } = await import('../db/schema'), { eq, sql } = await import('drizzle-orm');
+const { db, rows } = await import('./db'), { LATER, playing, voiced } = await import('./prompts'), { heard, sound, trouble } = await import('./spoken'), { prompts } = await import('../db/schema'), { eq, sql } = await import('drizzle-orm');
 
 const HOUR = 3600e3, start = Date.now();
 type Asked = { who: string; text: string; english: boolean };
 let asked: Asked[] = [];
 const by = async (w: Asked) => (asked.push(w), Buffer.alloc(8000 * 2)); // two seconds
-const paid = async (now = start) => (await voiced({ by, now }), asked.splice(0).map((w) => `${w.who}: ${w.text}`).sort());
+const paid = async (now = start) => (await voiced({ by, now }, []), asked.splice(0).map((w) => `${w.who}: ${w.text}`).sort());
 const [first, second] = OPENERS as { id: string; el: string; en: string }[], [abroad] = OPENERS_EN as { id: string; el: string; en: string }[];
 
 before(async () => {
@@ -52,16 +52,16 @@ test('one that fails holds up no other, and is not tried again at once', async (
   const d = await db(), broken = async (w: Asked) => { if (w.who === 'anna') throw (asked.push(w), new Error('quota')); return by(w); };
   await d.update(prompts).set({ el: 'Τρίτη φορά;' }).where(eq(prompts.id, first.id));
   const now = start + 10 * HOUR;
-  await voiced({ by: broken, now });
+  await voiced({ by: broken, now }, []);
   assert.deepEqual([asked.splice(0).length, await trouble()], [4, 'anna: quota']);
-  await voiced({ by: broken, now: now + HOUR / 2 });
+  await voiced({ by: broken, now: now + HOUR / 2 }, []);
   assert.deepEqual([asked.splice(0).length, await trouble()], [0, 'anna: quota']);
   assert.deepEqual([await paid(now + 2 * HOUR), await trouble()], [['anna: Τρίτη φορά;'], '']);
 });
 test('two who come at the same moment do not pay twice', async () => {
   await (await db()).update(prompts).set({ el: 'Μαζί;' }).where(eq(prompts.id, first.id));
   const slow = async (w: Asked) => (await new Promise((ok) => setTimeout(ok, 5)), by(w)), now = start + 20 * HOUR;
-  await Promise.all([voiced({ by: slow, now }), voiced({ by: slow, now })]);
+  await Promise.all([voiced({ by: slow, now }, []), voiced({ by: slow, now }, [])]);
   assert.equal(asked.splice(0).length, 4);
 });
 test('what nobody says any more stays for two days, however old it is, and then goes', async () => {
@@ -82,4 +82,19 @@ test('without a key for the voices nothing is tried', async () => {
   await (await db()).update(prompts).set({ el: 'Χωρίς κλειδί;' }).where(eq(prompts.id, first.id));
   await voiced();
   assert.equal(Object.keys((await playing()).greek.find((p) => p.id === first.id)!).includes('say'), false);
+});
+test('where they want to go, and what they say when they are put out, is recorded once as well, after the news', async () => {
+  const now = start + 400 * HOUR, some = [LATER[0], LATER.find((l) => l.tourist)!];
+  await paid(now); // what the others left
+  await (await db()).insert(prompts).values({ id: 'n9', el: 'Και τώρα;', en: 'And now?', source: 'news', status: 'on' });
+  await voiced({ by, now }, some);
+  const said = asked.splice(0).map((w) => `${w.who}: ${w.text}`);
+  assert.deepEqual([said.slice(0, 4).every((t) => t.endsWith('Και τώρα;')), said.slice(4).sort()], [true, ['anna', 'chrysa', 'miltiadis', 'stavros'].map((w) => `${w}: ${some[0].el}`).concat(`sloane: ${some[1].en}`).sort()]);
+  await voiced({ by, now }, some);
+  assert.equal(asked.length, 0);
+  const got = (await playing()).said;
+  assert.deepEqual(got.map((l) => [l.text, Object.keys(l.say).length]), [[some[0].el, 4], [some[1].en, 1]]);
+  // each line is there once, and none that the game came with
+  assert.equal(new Set(LATER.map((l) => l.el + l.en)).size, LATER.length);
+  assert.ok((await heard(LATER)).every((l) => l.every((v) => v.raw)));
 });

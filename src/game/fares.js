@@ -4,6 +4,8 @@ import { look } from '../actors/people.js';
 import { nextTalk, HERS } from './chat.js';
 import { voiceFor } from './audio.js';
 import { Detour } from './detour.js';
+import { SIGHTS, asks, asksEn, unrecorded } from './doors.js';
+import { HALT, PUTOUT } from './out.js';
 import { Talk } from './talk.js';
 import { PARTING, PAYING, worth } from './tales.js';
 import { Way, bare, bareEn, metres } from './way.js';
@@ -40,18 +42,13 @@ export const OUCH = [
   ['Σιγά! Θα μας σκοτώσετε!', "Slow down! You'll get us killed!"],
 ];
 
-// Which way things lie, the way Athenians say it.
 // Getting out. Whoever stops a little short of the place has arrived as well, unless it is only a red light.
 const SHORT = 60, HINT = 260; // metres past the circle round the destination where they still get out; metres from it at which they say how far it is
 const REST = 9, WALLET = 5; // seconds: the longest that a passenger goes on talking in a cab that has arrived, and that they wait for the verdict on a story
 const CLOSE = 150, ORDER = 60; // metres from the destination within which whoever is told to get out pays; seconds until such a word is forgotten
-export const PUTOUT = [
-  ['Εδώ; Στη μέση του πουθενά; Ούτε ένα ευρώ δεν παίρνετε!', "Here? In the middle of nowhere? You're not getting a single euro!"],
-  ['Με κατεβάζετε; Καλά. Αλλά δεν πληρώνω τίποτα!', "You're throwing me out? Fine. But I'm not paying a thing!"],
-  ['Ντροπή σας! Θα πάρω άλλο ταξί. Και λεφτά δεν έχει!', "Shame on you! I'll take another cab. And there's no money for you!"],
-];
-export const HALT = ['Εντάξει, σταματήστε να κατέβω.', 'All right, stop and let me out.'];
 const SOON = 60, LATER = 200; // seconds: nobody waits in a street that closes that soon, or wants to go to one
+const LATELY = 'tarifas-lately', REMEMBER = 24; // destinations
+// Which way things lie, the way Athenians say it.
 export const TOWARDS = [['προς Ζωγράφου', 'towards Zografou'], ['προς Παγκράτι και Βύρωνα', 'towards Pangrati and Vyronas'], ['προς τη θάλασσα', 'towards the sea'], ['προς Πειραιά', 'towards Piraeus'], ['προς Αιγάλεω', 'towards Egaleo'], ['προς Περιστέρι', 'towards Peristeri'], ['προς Πατήσια', 'towards Patisia'], ['προς Αμπελοκήπους', 'towards Ambelokipi']];
 // known to everyone, missing from the map's list of famous places
 export const EXTRA = [['στο Καλλιμάρμαρο', 'Kallimarmaro Stadium', 553, 800], ['στα Εξάρχεια', 'Exarchia', 10, -1200]];
@@ -75,7 +72,8 @@ export class Fares {
     this.empty = 0;
     this.detour = new Detour(this);
     this.freeAt = this.shift = 0; // since when there is no passenger, and how many rides on this shift
-    this.known = [...game.nav.places.famous.map((f) => [f[0].split(',')[0], f[1], f[2] / 10, f[3] / 10]), ...EXTRA];
+    this.lately = JSON.parse(localStorage.getItem(LATELY) || '[]'); // where the last passengers went, newest last
+    this.known = [...game.nav.places.famous.filter((f) => !unrecorded(f[1])).map((f) => [f[0].split(',')[0], f[1], f[2] / 10, f[3] / 10]), ...EXTRA];
     this.ways = new Way(game.nav, this.known);
     this.talk = new Talk(this);
   }
@@ -215,9 +213,9 @@ export class Fares {
     const { nav, car } = this.g;
     for (let k = 0; k < 10; k++) {
       const a = ahead ? car.h + (Math.random() - 0.5) * 0.7 : Math.random() * 6.283, d = min + Math.random() * (max - min);
-      const hit = nav.nearest(car.x + Math.cos(a) * d, car.z + Math.sin(a) * d, 60, (e) => e.main && (e.cls <= 4 || e.wait) && e.name && e.len > 24 && !nav.shut.off(e, SOON));
+      const hit = nav.nearest(car.x + Math.cos(a) * d, car.z + Math.sin(a) * d, 60, (e) => e.main && e.cls <= 4 && e.name && e.len > 24 && !nav.shut.off(e, SOON));
       if (!hit) continue;
-      const e = hit.e, [from, to] = e.wait || [9, e.len - 9], s = Math.min(Math.max(hit.s, from), to);
+      const e = hit.e, s = Math.min(Math.max(hit.s, 9), e.len - 9);
       let sgn = Math.random() < 0.5 ? 1 : -1;
       if (e.one) sgn = 1;
       else if (this.rank < 2) {
@@ -238,37 +236,50 @@ export class Fares {
     this.g.people.actors = this.g.people.actors.filter((q) => q !== p);
   }
 
+  /** Of the places within reach those where nobody has gone lately, so that a driver does not hear the same few all evening. Are there hardly any, then a little further off too,
+      and if all of them were asked for, the ones longest ago. */
+  seldom(near, wide, name) {
+    const when = (f) => this.lately.lastIndexOf(name(f)), never = (l) => l.filter((f) => when(f) < 0), n = never(near);
+    if (n.length > 2) return n;
+    const w = never(wide);
+    return w.length ? w : [...near].sort((a, b) => when(a) - when(b)).slice(0, Math.ceil(near.length / 3));
+  }
+  went(name) {
+    this.lately = [...this.lately.filter((n) => n !== name), name].slice(-REMEMBER);
+    localStorage.setItem(LATELY, JSON.stringify(this.lately));
+  }
   destination() {
     const { nav, car } = this.g, P = nav.places, r = this.rank;
     const span = [Math.min(900, 350 + this.good * 60), Math.min(6500, 900 + this.good * 380)]; // close by at first, all over town in the end
     const open = (i) => !nav.shut.off(nav.edges[i], LATER);
-    const ok = (x, z, i) => {
+    const ok = (x, z, i, more = 1) => {
       const d = Math.hypot(x / 10 - car.x, z / 10 - car.z);
-      return d > span[0] && d < span[1] && open(i);
+      return d > span[0] && d < span[1] * more && open(i);
     };
     const mk = (x, z, i, el, en, radius, ask, px, pz) => {
       const e = nav.edges[i], hit = nav.nearest(x / 10, z / 10, 25, (q) => q === e);
       return { x: x / 10, z: z / 10, px: (px ?? x) / 10, pz: (pz ?? z) / 10, e, s: hit ? hit.s : e.len / 2, el, en, radius, ask };
     };
     const famous = () => {
-      const l = P.famous.filter((f) => ok(f[2], f[3], f[4]) && f[1] !== this.last);
+      const all = P.famous.filter((f) => !SIGHTS.includes(f[1])), l = this.seldom(all.filter((f) => ok(f[2], f[3], f[4])), all.filter((f) => ok(f[2], f[3], f[4], 1.6)), (f) => f[1]);
       if (!l.length) {
         // nothing that well known within reach: the nearest one that is a ride at all
-        const far = (f) => Math.hypot(f[2] / 10 - car.x, f[3] / 10 - car.z), next = P.famous.filter((f) => far(f) > span[0] && open(f[4]) && f[1] !== this.last).sort((a, b) => far(a) - far(b))[0];
+        const far = (f) => Math.hypot(f[2] / 10 - car.x, f[3] / 10 - car.z), next = all.filter((f) => far(f) > span[0] && open(f[4]) && f[1] !== this.lately.at(-1)).sort((a, b) => far(a) - far(b))[0];
         if (r || !next) return null;
         l.push(next);
       }
-      const [to, en, x, z, i, px, pz, off = 80, walk] = pick(l), forms = [`Καλησπέρα! ${cap(to)}, παρακαλώ.`, `Γεια σας, πάμε ${to};`, `${cap(to)}, όσο πιο γρήγορα γίνεται.`], say = pick(forms);
-      this.last = en;
+      const [to, en, x, z, i, px, pz, off = 80, walk] = pick(l), forms = asks(to), heard = forms.filter((f) => this.g.sound.recorded(f, this.p?.voice));
+      this.went(en);
       // where the name is not recorded yet, the greeting at least is heard
-      return { ...mk(x, z, i, to, en, off, [this.g.sound.recorded(say, this.p?.voice) ? say : forms[0], `To ${en}, please.`], px, pz), walk };
+      return { ...mk(x, z, i, to, en, off, [heard.length ? pick(heard) : forms[0], asksEn(en)], px, pz), walk };
     };
     const landmark = () => {
-      const l = P.landmarks.filter((f) => ok(f[4], f[5], f[6]) && f[2] !== 'station' && f[0].length < 46);
+      const all = P.landmarks.filter((f) => ok(f[4], f[5], f[6]) && f[2] !== 'station' && f[0].length < 46), l = this.seldom(all, all, (f) => f[0]);
       if (!l.length) return null;
       const [name, en, kind, si, x, z, i] = pick(l);
       const what = { museum: 'museum', hotel: 'hotel', theatre: 'theatre', cinema: 'cinema', hospital: 'hospital', university: 'university', stadium: 'stadium' }[kind];
       const st = nav.names[si];
+      this.went(name);
       return mk(x, z, i, name, en || name, 60, [`Καλησπέρα. ${name}, παρακαλώ. Είναι στην οδό ${st[0]}.`, `${en || name} (${what}), please. It's on ${st[1] || st[0]}.`]);
     };
     const address = (max) => {
