@@ -1,7 +1,7 @@
 // Lets Claude into /admin, by a click of the admin: OAuth 2.1, for one person and one thing, the tools at /mcp (lib/mcp.ts).
 // Any program may introduce itself and ask. That gives it nothing: what counts is the answer on /admin/connect, behind the admin's password.
 // Whoever holds a token can do all that the panel can. So the database has only hashes, a code is good for one try within two minutes, a token for an hour,
-// and a refresh token for one time: if it comes again somebody has a copy, and the whole connection ends. Another password ends them all.
+// and a refresh token for one time: if it comes again later than AGAIN somebody has a copy, and the whole connection ends. Another password ends them all.
 import { createHash, randomBytes } from 'node:crypto';
 import { and, desc, eq, lt, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -13,7 +13,7 @@ import { crowded, same, seal, sign, signed } from './guard';
 import { NAME, SITE } from './site';
 
 export const HOME = new URL(SITE).origin, RESOURCE = `${HOME}/mcp`;
-const SCOPE = 'admin', SECS = { code: 120, access: 3600, refresh: 30 * 86400 }, WAITS = 900; // seconds. The last one: how long a question may lie on /admin/connect
+const SCOPE = 'admin', SECS = { code: 120, access: 3600, refresh: 30 * 86400 }, WAITS = 900, AGAIN = 60; // seconds. WAITS: how long a question may lie on /admin/connect. AGAIN: Claude asks once more with the same refresh token if our answer was lost, or from two windows at once
 type Kind = keyof typeof SECS;
 /** Opens Claude's dialog for a new connector, with the name and the address filled in. See claude.com/docs/connectors/building/directory-vs-custom. */
 export const ADD = `https://claude.ai/customize/connectors?${new URLSearchParams({ modal: 'add-custom-connector', connectorName: NAME, connectorUrl: RESOURCE })}`;
@@ -152,14 +152,14 @@ export async function token(req: Request): Promise<Response> {
     // whoever comes with the same one in the same moment waits here, and then finds it used
     const [r] = await t.select({ t: tokens, client: connections.client, lock: connections.lock, id: connections.id }).from(tokens).innerJoin(connections, eq(connections.id, tokens.connectionId)).where(and(eq(tokens.hash, hash(sent)), eq(tokens.kind, kind))).for('update');
     if (!r) return null;
-    const why = r.t.usedAt ? `a ${kind} came twice` : !same(r.lock, lock(RESOURCE)) ? 'the password has changed' : +r.t.until <= Date.now() ? `the ${kind} was too old` : r.client !== one('client_id') ? 'another program'
+    const why = r.t.usedAt && !(kind === 'refresh' && Date.now() - +r.t.usedAt < AGAIN * 1000) ? `a ${kind} came twice` : !same(r.lock, lock(RESOURCE)) ? 'the password has changed' : +r.t.until <= Date.now() ? `the ${kind} was too old` : r.client !== one('client_id') ? 'another program'
       : kind === 'code' && (r.t.redirect !== one('redirect_uri') || !verified(one('code_verifier'), r.t.challenge!)) ? 'the code was not theirs' : '';
     if (why) {
       await t.delete(connections).where(eq(connections.id, r.id));
       console.warn(`[connect] ${r.id} is over: ${why}`);
       return null;
     }
-    await t.update(tokens).set({ usedAt: sql`now()` }).where(eq(tokens.hash, r.t.hash));
+    if (!r.t.usedAt) await t.update(tokens).set({ usedAt: sql`now()` }).where(eq(tokens.hash, r.t.hash)); // the first time counts, so that nobody can keep it alive
     await t.delete(tokens).where(and(eq(tokens.connectionId, r.id), lt(tokens.until, sql`now()`)));
     return { access_token: await make(t, r.id, 'access'), token_type: 'Bearer', expires_in: SECS.access, refresh_token: await make(t, r.id, 'refresh'), scope: SCOPE };
   });

@@ -127,9 +127,13 @@ test('a code is good for one try, by whoever asked for it', async () => {
   const both = await codeFor(id), two = await Promise.all([exchange(id, both), exchange(id, both)]);
   assert.deepEqual(two.map((r) => r.status).sort(), [200, 400]);
 });
-test('a refresh token is good for one time, and one that comes twice ends everything', async () => {
-  const id = await newcomer(), first = await enter(id), second: Tokens = await (await again(id, first.refresh_token)).json();
-  assert.equal((await call(second.access_token)).status, 200);
+test('a refresh token is good for one time, or for a minute if the answer was lost, and one that comes later ends everything', async () => {
+  const id = await newcomer(), first = await enter(id), second: Tokens = await (await again(id, first.refresh_token)).json(), lost = await Promise.all([1, 2].map(() => again(id, first.refresh_token)));
+  assert.deepEqual(lost.map((r) => r.status), [200, 200]);
+  for (const t of [second, ...(await Promise.all(lost.map((r) => r.json())) as Tokens[])]) assert.equal((await call(t.access_token)).status, 200);
+  await rows(sql`update tokens set used_at = used_at - interval '40 seconds' where used_at is not null returning hash`);
+  assert.equal((await again(id, first.refresh_token)).status, 200); // and that does not begin the minute anew
+  await rows(sql`update tokens set used_at = used_at - interval '40 seconds' where used_at is not null returning hash`);
   await refused(await again(id, first.refresh_token));
   assert.deepEqual([(await call(second.access_token)).status, (await call(first.access_token)).status], [401, 401]);
   await refused(await again(id, second.refresh_token));
