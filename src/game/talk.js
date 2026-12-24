@@ -3,6 +3,7 @@
 // or a new line in the passenger's own voice right behind it, and marks for the tip.
 import { MOMENTS } from './moments.js';
 import { sends } from './out.js';
+import { TERMS, scribe } from './scribe.js';
 import { Ears } from '../ui/ears.js';
 import { euros, fetchPass } from '../ui/pay.js';
 import { APP, DEAF, refused } from '../ui/where.js';
@@ -14,7 +15,6 @@ const SHY = 2, SEEN = 2; // questions left without an answer before a passenger 
 const ASKED = 15; // seconds, from when the passenger brings something up, in which somebody without a pass is shown how one would answer
 const NEAR = 600; // metres before the end where the passenger comes back to what the driver told them, or the last third of the way
 const NEWS = 1 / 3, FRESH = 600e3, KEEP = 60; // how many questions are about today's news, milliseconds until we ask for new ones, and how many we remember
-const TERMS = ['υποκλοπές', 'Predator', 'ΕΥΠ', 'ΔΕΗ', 'ταρίφας', 'μουστακαλής', 'πράκτορες', 'Κολωνάκι', 'Σύνταγμα', 'Ομόνοια', 'Συγγρού', 'Πεντέλη', 'Νταβέλης', 'Μασόνοι', 'ψεκάζουν', 'εξωγήινοι', 'Ακρόπολη', 'περίπτερο', 'κεραίες', 'Λιακόπουλος'];
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const all = (o) => Object.values(o).flat();
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -126,12 +126,13 @@ class Mic {
   }
 }
 
+let shut = false; // this browser cannot reach ElevenLabs by itself: found out the first time, so that the next ones do not wait for it
 /**
  * One press of the key, written down by ElevenLabs twice: while it is being said, to notice when the driver has stopped and as a spare,
  * and all of it once more at the end, by the model that hears best.
  * The passenger is silent meanwhile: the microphone would take a «ναι;» from the speakers for the driver's own.
  */
-class Ear {
+export class Ear {
   constructor(pass, { english, onText }) {
     Object.assign(this, { pass, english, queue: [], all: [], sure: '', part: '' });
     this.live = new Promise((ok) => (this.finish = ok));
@@ -183,16 +184,18 @@ class Ear {
     return this.text;
   }
   async whole() {
-    const { whole } = await this.pass, u = new URL('https://api.elevenlabs.io/v1/speech-to-text'), f = new FormData();
+    const { whole } = await this.pass, pcm = new Blob(this.all), { english } = this;
     if (!whole) throw new Error('no pass for the whole story');
-    u.searchParams.set('token', whole);
-    const set = { model_id: 'scribe_v3', file_format: 'pcm_s16le_16', tag_audio_events: false, timestamps_granularity: 'none' };
-    for (const k in set) f.set(k, set[k]);
-    if (!this.english) f.set('language_code', 'el'), TERMS.forEach((t) => f.append('keyterms', t));
-    f.set('file', new Blob(this.all), 'story.pcm');
-    const r = await fetch(u, { method: 'POST', body: f, signal: AbortSignal.timeout(5000) });
-    if (!r.ok) throw new Error(`scribe ${r.status} ${(await r.text().catch(() => '')).slice(0, 150)}`);
-    return (await r.json()).text.replace(/\[[^\]]*\]/g, '').trim(); // [γέλια] is not something the driver said
+    if (!shut || this.up) try {
+      return await scribe(pcm, { token: whole, english, signal: AbortSignal.timeout(5000) });
+    } catch (e) {
+      if (e.status || this.up) throw e; // they were reached
+    }
+    // a blocker in this browser, or the network it is in, does not let it through to ElevenLabs. Our server is let through, and passes it on
+    const r = await fetch('talk/hear' + (english ? '?english' : ''), { method: 'POST', headers: { 'content-type': 'application/octet-stream', 'x-pass': whole }, body: pcm, signal: AbortSignal.timeout(10e3) });
+    if (!r.ok) throw new Error('hear ' + r.status);
+    this.round = shut = true;
+    return (await r.json()).text;
   }
   close() {
     this.finish();
@@ -535,6 +538,7 @@ export class Talk {
       this.peak = Math.max(this.peak * 0.995, level);
       this.most = Math.max(this.most, level);
       this.loud = level / this.peak; // microphones differ: loud is loud for this one
+      if (!ear.up && this.loud > 0.4) this.quietFor = 0; // nobody writes it down as it is said, so this is how we know that they are still talking
       ear.hear(pcm, !!last);
     };
     hud.advice(null);
@@ -561,7 +565,7 @@ export class Talk {
     this.ear = null;
     this.pass();
     const heard = Math.round(performance.now() - t0);
-    this.g.record.note('said', { held: +held.toFixed(1), letters: text.length, heard, by: this.finger ? 'finger' : 'key', loudest: +this.peak.toFixed(3) });
+    this.g.record.note('said', { held: +held.toFixed(1), letters: text.length, heard, by: this.finger ? 'finger' : 'key', loudest: +this.peak.toFixed(3), ...(ear.round && { round: true }) });
     if (ear.error) this.g.record.fault('talk ear', ear.error);
     if (text.length < 2) {
       this.state = 'idle';
