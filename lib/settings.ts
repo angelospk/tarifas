@@ -14,8 +14,9 @@ export const Settings = z.object({
   fine: z.boolean().catch(true), // whether the finer pass is for sale (src/game/fine.js). Whoever has one keeps it
   south: z.boolean().catch(false), // whether everybody has the southern suburbs, from the next time that they open the game. Without it only who has the link with ?notia
   radio: z.number().catch(0), // when it was switched on, or 0: everybody is asked again after each time
+  moderate: z.boolean().catch(false), // whether what is said on it is written down and checked (lib/moderate.ts)
   breaks: z.number().int().min(EVERY[0]).max(EVERY[1]).catch(15), // minutes of music between two breaks on the cars' radios (server/adverts.ts)
-  quiet: z.record(z.string(), z.number()).catch({}), // players an admin has taken off the air, and until when
+  quiet: z.record(z.string(), z.number()).catch({}), // players that an admin, or the third strike, has taken off the air, and until when
 });
 export type Settings = z.infer<typeof Settings>;
 export const DEFAULTS: Settings = Settings.parse({});

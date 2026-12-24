@@ -2,20 +2,21 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { City, FLAG, T, type ToPlayer, type Word } from './city';
 import { EXTRA, LAST } from '../lib/settings';
+import type { Spoken } from '../lib/moderate';
 import { SPAWNS, spawn } from './spawns';
 
 /** A city with a clock we turn by hand. got: everything it told each player. */
 function open(licences = 2, from = 0, ready = true) {
   let t = from;
-  const got: Record<string, ToPlayer[]> = {}, hung: string[] = [], heard: string[] = [], out: (ToPlayer | Uint8Array)[] = [];
+  const got: Record<string, ToPlayer[]> = {}, hung: string[] = [], heard: string[] = [], out: (ToPlayer | Uint8Array)[] = [], spoken: Spoken[] = [];
   const city = new City({
-    now: () => t, send: (id, m) => void (got[id] ??= []).push(m), close: (id) => void hung.push(id), chance: () => 0, sound: (ids) => void heard.push(ids.join('')), outside: (m) => void out.push(m),
+    now: () => t, send: (id, m) => void (got[id] ??= []).push(m), close: (id) => void hung.push(id), chance: () => 0, sound: (ids) => void heard.push(ids.join('')), outside: (m) => void out.push(m), spoke: (what) => void spoken.push(what),
     seal: (what, id) => `${what}|${id}`, open: (k, id) => (k.endsWith(`|${id}`) ? k.slice(0, k.lastIndexOf('|')) : null),
-  }, { licences, radio: 0, quiet: {} });
+  }, { licences, radio: 0, moderate: false, quiet: {} });
   const wait = (secs: number) => { for (let i = 0; i < secs; i++) (t += 1000), city.tick(); };
   if (ready) wait(T.grace / 1000);
   const last = <K extends ToPlayer['t']>(id: string, k: K) => got[id]?.findLast((m) => m.t === k) as Extract<ToPlayer, { t: K }> | undefined;
-  return { city, got, hung, heard, out, wait, last, state: (id: string) => city.people.get(id)?.state, drive: (...ids: string[]) => ids.forEach((id) => (city.join(id), city.take(id))), get t() { return t; } };
+  return { city, got, hung, heard, out, spoken, wait, last, state: (id: string) => city.people.get(id)?.state, drive: (...ids: string[]) => ids.forEach((id) => (city.join(id), city.take(id))), get t() { return t; } };
 }
 
 test('whoever comes to a full city waits, and gets the first licence that comes free', () => {
@@ -188,7 +189,7 @@ test('fewer licences throw nobody out', () => {
   const c = open(3);
   c.drive('a', 'b', 'c');
   c.city.join('d');
-  c.city.change({ licences: 1, radio: 0, quiet: {} });
+  c.city.change({ licences: 1, radio: 0, moderate: false, quiet: {} });
   c.city.leave('a'), c.city.leave('b');
   assert.deepEqual(c.city.counts, { licences: 1, driving: 1, offered: 0, waiting: 1 });
   c.city.leave('c');
@@ -264,7 +265,7 @@ test('with fifty free licences the numbers still go to 119 and no further', () =
   for (let i = 0; i < LAST - 50; i++) assert.ok(c.city.room, `${i}`), c.city.join(`p${i}`, undefined, pass(`x${i}`)), c.city.take(`p${i}`);
   assert.equal(c.city.room, false);
   assert.deepEqual([...c.city.people.values()].filter((p) => p.state === 'drive').map((p) => p.licence).sort((a, b) => a - b), [...Array(LAST).keys()].map((i) => i + 1));
-  c.city.change({ licences: 20, radio: 0, quiet: {} }); // throws nobody out, and those who are still there keep their numbers
+  c.city.change({ licences: 20, radio: 0, moderate: false, quiet: {} }); // throws nobody out, and those who are still there keep their numbers
   c.city.leave('f0');
   assert.deepEqual([c.city.counts.driving, c.city.room], [LAST - 1, true]);
 });
@@ -407,7 +408,7 @@ test('while the radio is off nothing that is sent mentions it', () => {
   const c = open();
   c.drive('a', 'b'), c.city.join('c'), c.wait(100), c.city.leave('a');
   assert.ok(!/radio|air|talk/i.test(JSON.stringify(c.got)));
-  c.city.change({ licences: 2, radio: 5, quiet: {} });
+  c.city.change({ licences: 2, radio: 5, moderate: false, quiet: {} });
   assert.deepEqual(c.last('b', 'set'), { t: 'set', licences: 2, radio: 5 });
 });
 test('impossible jumps are not passed on, but a cab may be put back on the road', () => {
@@ -503,7 +504,7 @@ test('the queue is told how long it will take, and afterwards we know whether it
 /** a and b drive, d waits, and all three want to hear the radio. */
 function radio() {
   const c = open(3);
-  c.city.change({ licences: 3, radio: 5, quiet: {} });
+  c.city.change({ licences: 3, radio: 5, moderate: false, quiet: {} });
   c.drive('a', 'b', 'c');
   c.city.join('d');
   for (const id of 'abd') c.city.radio(id, true);
@@ -534,7 +535,7 @@ test('those who only listen, from the menu, hear all of it, and are not in the c
   assert.deepEqual(c.city.speaker, { t: 'air', licence: 1 });
   c.city.sound('a', SOME), c.city.over('a');
   assert.deepEqual([c.out, c.city.speaker, c.city.people.size], [[{ t: 'air', licence: 1 }, SOME, { t: 'air', licence: null }], null, n]);
-  c.city.change({ licences: 3, radio: 0, quiet: {} });
+  c.city.change({ licences: 3, radio: 0, moderate: false, quiet: {} });
   c.city.talk('a'), c.city.sound('a', SOME);
   assert.equal(c.out.length, 3);
 });
@@ -593,14 +594,30 @@ test('whoever is muted by one is not heard by that one, and by three is off the 
 test('an admin takes one driver off the air, or all of them, at once', () => {
   const c = radio();
   c.city.talk('a');
-  c.city.change({ licences: 3, radio: 5, quiet: { a: c.t + 3600_000 } });
+  c.city.change({ licences: 3, radio: 5, moderate: false, quiet: { a: c.t + 3600_000 } });
   assert.equal(c.air('b'), null);
   c.wait(3), c.city.talk('a');
   assert.ok(c.last('a', 'quiet')!.secs > 3000);
   c.city.talk('b');
-  c.city.change({ licences: 3, radio: 0, quiet: {} });
+  c.city.change({ licences: 3, radio: 0, moderate: false, quiet: {} });
   assert.deepEqual([c.air('d'), c.last('d', 'set')], [null, { t: 'set', licences: 3 }]);
   const before = JSON.stringify(c.got);
   c.city.radio('a', true), c.city.talk('a'), c.city.sound('a', SOME), c.city.mute('a', 2, true), c.city.over('a');
   assert.equal(JSON.stringify(c.got), before); // as if there had never been one
+});
+test('while it is checked, all that somebody says goes on to be written down, and otherwise nothing', () => {
+  const c = radio(), set = { licences: 3, radio: 5, quiet: {} }, say = (id: string, n: number) => { c.city.talk(id); for (let i = 0; i < n; i++) c.city.sound(id, Uint8Array.of(i)); };
+  say('a', 5), c.city.over('a');
+  assert.equal(c.spoken.length, 0);
+  c.wait(3), say('a', 2); // in the middle of it an admin switches it on: they did not know
+  c.city.change({ ...set, moderate: true });
+  assert.deepEqual(c.last('a', 'set'), { t: 'set', licences: 3, radio: 5, checked: true });
+  c.city.sound('a', SOME), c.city.over('a');
+  assert.equal(c.spoken.length, 0);
+  c.wait(3), say('a', 3), c.city.over('a');
+  say('b', 1000), c.wait(T.speech / 1000 + 1); // and whoever does not let go is cut off
+  c.wait(3), c.city.talk('a'), c.city.over('a'); // not a sound
+  assert.deepEqual(c.spoken.map((s) => [s.id, s.licence, s.pieces.length, [...s.pieces.at(-1)!]]), [['a', 1, 3, [2]], ['b', 2, 160, [159]]]);
+  c.wait(3), say('a', 3), c.city.change({ ...set, moderate: false }), c.city.over('a'); // or off
+  assert.equal(c.spoken.length, 2);
 });

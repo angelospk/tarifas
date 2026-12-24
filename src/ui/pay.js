@@ -47,12 +47,15 @@ export async function leave(what, still = () => true) {
   go(url);
   return new Promise(() => {}); // on the way
 }
+let desk;
+/** Fetches the page for paying before anybody pays, because it stays the page of this version of the game. After two new ones the server no longer has it, and whoever has had the game open since then would have to leave it to pay. */
+export const early = () => (desk ??= import('./till.js').catch(() => (desk = null))); // the next one tries again
 /** Pays for a pass on a page over whatever is open (till.js). The menu is up before the game is: that hears of it as soon as it listens. renew: they are in the city already, which has to hear of it. */
 export async function buy(hud, what, from, sheets, { renew, ...more } = {}) {
-  const was = sheets.e, { till } = await import('./till.js').catch(() => ({}));
+  const was = sheets.e, note = (is, also) => void hud.heard.then(() => hud.onTill(is, also)), { till } = (await early()) || {};
   if (sheets.e !== was) return ''; // closed meanwhile
-  if (!till) return leave(what, () => sheets.e === was);
-  return till(what, from, sheets, { ...more, note: (is, also) => void hud.heard.then(() => hud.onTill(is, also)), paid: () => hud.heard.then(() => hud.onPaid(renew)) });
+  if (!till) return note('away', { why: 'no page' }), leave(what, () => sheets.e === was);
+  return till(what, from, sheets, { ...more, note, paid: () => hud.heard.then(() => hud.onPaid(renew)) });
 }
 export function go(url) {
   addEventListener('pageshow', (e) => e.persisted && location.reload()); // the browser's own way back shows this page as it was left

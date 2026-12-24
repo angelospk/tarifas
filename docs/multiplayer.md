@@ -41,7 +41,7 @@ One droplet, Docker Compose, four containers, and twice as many of `web` and `ci
                                            └──── db     Postgres
 
 - **`web` and `city` are two processes**, so that putting a new page online does not throw anybody out of the city.
-- **`city` keeps everything in memory.** It reads three things from Postgres: the settings, how long past shifts lasted, and the radio's adverts.
+- **`city` keeps everything in memory.** It reads three things from Postgres: the settings, how long past shifts lasted, and the radio's adverts. What drivers say, while it is checked, it writes there.
 - **Next.js stays.** It builds the game and runs `/admin` well. Replacing it would be a rewrite that brings players nothing.
 - **At home** Postgres runs in Docker too. PGlite allows one process only, and now there are two, so `lib/db.ts` loses its second driver.
 - **Size:** `s-2vcpu-4gb` in `fra1`, $24 a month with 4 TB of traffic. Positions for 20 cabs, full day and night, are about 0.3 TB; the cars around them add about as much again, and twice that with 40.
@@ -64,7 +64,7 @@ One droplet, Docker Compose, four containers, and twice as many of `web` and `ci
 - **Who is who:** the signed `tarifas` cookie we already have. `/play/join` gives one to new players before the socket opens. The server checks `Origin`, the size of messages and how many arrive.
 - **One licence per player.** A second tab takes over from the first.
 - **The page decides where its cab is.** The server only drops impossible jumps. There is nothing to win by cheating.
-- **Names:** drivers are known by licence number, on the roof and on the radio. No nicknames, so nothing to moderate.
+- **Names:** drivers are known by licence number, on the roof and on the radio. No nicknames, so there is only the radio to moderate.
 
 ## Licences and the queue
 
@@ -157,7 +157,16 @@ In Greek it is **ο ασύρματος**. «Ραδιόφωνο» is already the 
 - While somebody transmits, the game's own voices are silent, as they already are when talking to a passenger.
 - **From the menu one can listen too** (`Ear` in `src/game/wireless.js`): a button, only there while the radio is on. It cannot speak, needs no microphone and takes no place in the queue: `listen` instead of `join`, at most 500 at a time (`EARS` in `server/index.ts`). Who then starts playing goes on listening in the queue. The page before the first shift and the privacy page say so. An admin hears it in the same way, on every page of `/admin` (`app/admin/(in)/listen.tsx`): who speaks, with a link to that driver on `/admin/city`, where they can be taken off the air.
 - **Three ways to be rid of it:** choose «Χωρίς ασύρματο» before starting, switch it off at any time (the server then stops sending), or mute one driver.
-- **Nothing is recorded.** If three drivers mute the same one, that one is off the air for 10 minutes without anybody having to watch. An admin can take somebody off the air for a day, or switch the whole thing off, which works at once.
+- **No sound is ever kept.** Nor are the words, unless an admin has them checked (below). If three drivers mute the same one, that one is off the air for 10 minutes without anybody having to watch. An admin can take somebody off the air for a day, or switch the whole thing off, which works at once.
+- **AI can check what is said** (`moderate` in `lib/settings.ts`, off by default, the switch is in `/admin/wireless`). It is not about swear words: only attacks on another player, hatred and extreme obscenity are a strike. When somebody lets go of the key the city hands their words to `lib/moderate.ts`:
+  1. ElevenLabs writes them down (`scribe_v3`, $0.20 an hour).
+  2. Jev says how likely each of the three is. Below 0.15 that is the end of it, and nearly everything is.
+  3. Otherwise Claude Haiku decides, in doubt for the driver, with what others said just before. Its reason is for the admin.
+  4. The driver reads which strike it was and for what. The third within 7 days takes them off the air for 7 days: they still hear it. What they say in the minute after a strike brings no second one. All these numbers are at the top of `lib/moderate.ts`, and what the two are asked is in `lib/talk/referee.ts`.
+
+  It goes on behind the conversation, some seconds later: nothing that is said is ever held back. If one of them does not answer, nobody gets a strike, and the transcript says why.
+- **The transcript is deleted after 48 hours** (`talks`), whether the check is on or not. Of a strike only who, when and what kind stay, until it no longer counts. It is in no copy of the database, in no export and in no log. An admin reads it in `/admin/wireless`, takes a strike back, or lets somebody speak again; Claude does the same with `read_wireless`, `forgive_strike` and `silence_driver`, and tries out made-up lines with `try_moderation`.
+- **Drivers know.** While it is on the page before the first word says so, and so does the privacy page. Whoever chose the radio before that reads it once, when they press the key, instead of speaking.
 
 ## Adverts on the car's radio
 
@@ -182,7 +191,7 @@ The wireless has a page of its own. Nobody is on the air without having read it.
 >
 > Όσο κρατάτε το C, **η φωνή σας μεταδίδεται ζωντανά** σε όλους τους οδηγούς της πόλης, σε όσους περιμένουν στην ουρά και σε όποιον τον ανοίξει από την αρχική σελίδα.
 >
-> Μην πείτε ονόματα, τηλέφωνα ή διευθύνσεις. Δεν ηχογραφούμε, αλλά δεν ξέρουμε ποιος ακούει.
+> Μην πείτε ονόματα, τηλέφωνα ή διευθύνσεις. Δεν ηχογραφούμε, αλλά δεν ξέρουμε ποιος ακούει. *While it is checked:* Όσα λέτε γράφονται σε κείμενο, τα ελέγχει AI για επιθέσεις και χυδαιότητες, και σβήνονται σε 48 ώρες.
 >
 > Όποιον δεν θέλετε να ακούτε τον βάζετε σε σίγαση. Τον ασύρματο τον κλείνετε εντελώς όποτε θέλετε, με το X.
 >
@@ -194,7 +203,7 @@ The waiting room is the same screen with the place, the ETA and a live map of th
 
 ## Admin
 
-A tab «Πόλη»: licences (1 to 50; fewer than are driving throws nobody out), how many drive and wait, and who is driving, with a button that takes the licence away. The web asks the city for that with signed requests (`lib/city.ts`), which do not get in from outside. The same way «Ραδιόφωνο» asks how many radios are on, and has an advert played at once. With the radio come its switch, off by default, and a button that takes it from one driver; with the ETA, how good it was.
+A tab «Πόλη»: licences (1 to 50; fewer than are driving throws nobody out), how many drive and wait, and who is driving, with a button that takes the licence away. The web asks the city for that with signed requests (`lib/city.ts`), which do not get in from outside. The same way «Ραδιόφωνο» asks how many radios are on, and has an advert played at once. With the radio come its switch, off by default, and a button that takes it from one driver, and «Ασύρματος», a page with the switch of the check, the strikes, who may not speak and the transcript; with the ETA, how good it was.
 
 Below them the map: the paper one of the game (`src/ui/overview.js`) with every cab, its number, which way it drives, how fast and whether it has a passenger, and with the markets, the marches and the trams. Only the cabs are asked for, every two seconds while somebody looks (`/admin/cabs`): the city has them at hand, and the rest follows from its clock. A click anywhere lets an admin start a shift there, in another tab (`src/game/sent.js`). The place goes through the browser's storage and not in a link, which would soon be everybody's. For the city it is a driver like any other, with a licence or a code.
 
@@ -249,7 +258,7 @@ On the droplet, as root:
 
 Every night from 5:20 on `deploy/backup.sh` sends a copy to a bucket at DigitalOcean Spaces, in another city than the droplet. It then fetches it back, puts it into an empty Postgres and counts the rows of every table: only then it counts. One that failed is tried again every hour. The last 30 stay. `get_server` says when the last good one was, and both it and `get_city` speak up when that is more than 36 hours ago.
 
-- **Without** the diary of every visit (`logs`), the recordings of the passengers (`spoken`, which are made again by themselves, for some credits at ElevenLabs) and `box`. What is left is a few MB.
+- **Without** the diary of every visit (`logs`), the recordings of the passengers (`spoken`, which are made again by themselves, for some credits at ElevenLabs), `box`, and what drivers said on the radio (`talks`), which is deleted after 48 hours. What is left is a few MB.
 - **The key to the bucket** is in `/srv/backup/env`, which only `backup.sh` reads. Web and city know nothing of it.
 - **Back to an earlier day:** `/srv/game/deploy/backup.sh restore 2026-12-25`, or without a day for the last one. It fetches the copy, puts it next to the database, stops web and city for a few seconds and changes one for the other. What was there before is then `tarifas_before`.
 - **If the droplet is gone:** a new one with `deploy/first-boot.sh` as its user data, its key for reading the repository at GitHub, `/srv/env` and `/srv/backup/env` as they were, and the A records to the new address. Once the game is online: `backup.sh restore`. `/srv/env` is in none of the copies, because it has all the passwords. Keep it in a safe place: with another `SESSION_SECRET` nobody's cookie is known any more, and whoever has a pass has to type in the code again.
@@ -280,5 +289,5 @@ Tried on 24 December 2026 with a pretend bucket and a database of 1,200 players:
 - **An empty city is sadder than no city.** With 3 players nobody meets. The menu keeps quiet about the others below 3, as now, and new drivers start near somebody.
 - **A full evening can mean a long wait.** With no limit on shifts, 20 people who play for an hour hold the city for an hour. The ETA says so honestly. If it happens often, raise the licences.
 - **Money.** 20 cabs at one answer a minute use up the 5000 answers of the day in four hours, and 50 in less than two. Look at the real rate after the first evening and set the licences by it.
-- **Strangers talking live**, some of them children. That is why the radio is off, unrecorded and easy to leave. The privacy page has its part about it, shown only while it is on.
+- **Strangers talking live**, some of them children. That is why the radio is off, unrecorded and easy to leave, and why AI can check it. The privacy page has its part about it, shown only while it is on.
 - **We look after the server now.** Updates install themselves, and something outside checks every minute that the game answers. How full memory and disk are, and how busy the processors, the city server notes every minute: `get_server`, one of the tools for Claude, tells it, and says so when something runs short. It also notes how it copes itself: its memory, how much of the time it is at work, and the longest moment in which the other cars stood still. The same goes for the credits at ElevenLabs, which it asks for every quarter of an hour (`lib/credits.ts`): with none left nobody gets an answer and nothing can be bought.

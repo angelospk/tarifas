@@ -8,6 +8,7 @@ import { light, takeDown } from '@/lib/ads';
 import { putOut } from '@/lib/city';
 import { allow as allowPass, drop as dropPass } from '@/lib/codes';
 import { disconnect } from '@/lib/connect';
+import { forgive as takeBack } from '@/lib/moderate';
 import { allowFriend, breaks as setBreaks, change as changeCity, dropFriend, dropQuestion, eraseRide, giveCodes as makeCodes, headlines as readNews, invent as write, license as setLicences, playNow, poster, radioAd as saveRadioAd, saveQuestion, shares, silence as setQuiet, turnQuestion, type Told } from '@/lib/panel';
 import { voiced } from '@/lib/prompts';
 import { drop as dropAd, turnOn } from '@/lib/radio';
@@ -142,7 +143,18 @@ export async function south(f: FormData) {
 export async function silence(f: FormData) {
   await requireAdmin();
   await setQuiet(text(f, 'id'), text(f, 'to') === 'off');
-  revalidatePath('/admin/city');
+  for (const page of ['city', 'wireless']) revalidatePath(`/admin/${page}`);
+}
+export async function moderate(f: FormData) {
+  await requireAdmin();
+  await changeCity({ moderate: text(f, 'to') === 'on' });
+  revalidatePath('/admin/wireless');
+}
+/** A strike, given by AI. */
+export async function forgive(f: FormData) {
+  await requireAdmin();
+  await takeBack(text(f, 'id', 36));
+  revalidatePath('/admin/wireless');
 }
 
 export async function advertise(_: Told, f: FormData): Promise<Told> {
