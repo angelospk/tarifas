@@ -59,9 +59,11 @@ export async function weight() {
   return { mb: all.mb, tables };
 }
 
-/** The mean of the last quarter of an hour. Null: nothing was noted in it. */
+/** cpu: the mean of the last quarter of an hour. calm: what a quarter of the minutes of the last hour stayed under, which is about what the game takes while nothing is being built. Null: nothing was noted. */
 export async function lately() {
-  return (await rows<{ cpu: number | null }>(sql`select avg(cpu)::float8 as cpu from box where at > now() - interval '15 minutes'`))[0].cpu;
+  const [r] = await rows<{ cpu: number | null; calm: number | null }>(sql`
+    select avg(cpu) filter (where at > now() - interval '15 minutes')::float8 as cpu, (percentile_cont(0.25) within group (order by cpu))::float8 as calm from box where at > now() - interval '1 hour'`);
+  return r;
 }
 /** Percent. */
 export const full = (used: number, of: number) => (of ? Math.round((used / of) * 100) : 0);

@@ -1,6 +1,7 @@
 import { KEYS, SIDES, bare, el, esc, euro, keyList, sideOf } from './bits.js';
 import { Menu } from './menu.js';
 import { hold } from './touch.js';
+import { PAGE } from '../game/follow.js';
 import { brief } from '../game/onair.js';
 
 const BROKEN = {
@@ -19,7 +20,8 @@ export class Hud {
     this.pr = el('div', 'prompt');
     this.st = el('div', 'stats');
     this.rc = el('div', 'receipt');
-    this.kb = el('div', 'keys', '<button class="help" aria-expanded="false"><kbd>?</kbd>Πλήκτρα</button><a class="onair" target="_blank" rel="noopener" hidden></a><div class="hint"></div>');
+    this.kb = el('div', 'keys', '<button class="help" aria-expanded="false"><kbd>?</kbd>Πλήκτρα</button><a class="onair" target="_blank" rel="noopener" hidden></a>' +
+      `<a class="onair insta" href="${PAGE}" target="_blank" rel="me noopener" hidden><kbd>O</kbd><i>Ακολουθήστε αυτό το ταξί στο <span>Instagram</span></i></a><div class="hint"></div>`);
     this.hint = this.kb.lastChild;
     this.hp = el('div', 'allkeys', keyList());
     this.kb.firstChild.onclick = () => (this.kb.firstChild.blur(), this.help());
@@ -216,14 +218,22 @@ export class Hud {
     a.href = what.link;
     a.innerHTML = `<kbd>O</kbd>${LOUD}${site === what.name ? '' : `<b>${esc(what.name)}</b>`}<span>${esc(site)}</span>`;
     a.setAttribute('aria-label', `Διαφήμιση: ${what.name}. Ανοίγει το ${site} σε νέα καρτέλα`);
-    a.onclick = () => (a.blur(), this.onVisit?.());
+    this.opens(a, () => this.onVisit?.());
+  }
+  /** Our Instagram, after a long drive: a line like that, and the same key. on: whether it stands there. */
+  follow(on) {
+    const a = this.kb.children[2];
+    a.hidden = !on;
+    this.opens(a, () => this.onFollow?.('drive'));
+  }
+  opens(a, then) {
+    a.onclick = () => (a.blur(), then());
     // with the other thumb on the wheel or the gas there is no click
-    a.onpointerup = (e) => e.isPrimary || (this.onVisit?.(), window.open(what.link, '_blank', 'noopener'));
+    a.onpointerup = (e) => e.isPrimary || (then(), window.open(a.href, '_blank', 'noopener'));
   }
   /** Its key. */
   visit() {
-    const a = this.kb.children[1];
-    if (!a.hidden) a.click();
+    this.kb.querySelector('.onair:not([hidden])')?.click();
   }
   /** The first keys to know. The one for the whole list stays on screen. */
   keys() {

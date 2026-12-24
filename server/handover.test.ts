@@ -106,8 +106,8 @@ test('a tram that is late stays late, and a bus at its stop stays there', () => 
   const all = [...drivers, { id: 'c', x, z, h: Math.atan2(tz, tx) + 1.5, v: 0, here: true }], s = new Streets(nav, () => {});
   let k = 0;
   const go = (s: Streets) => (s.tick(START + ++k * 100, all), all.forEach((d) => s.frame(d.id)));
-  while (k < 3000 && !(k > 400 && s.flow.called.length && T.lateness(a.id, secs + k / 10) > 5)) go(s);
-  const now = START + k * 100, was = json(s.save()), late = T.lateness(a.id, now / 1000), stands = s.flow.called.map((c: any) => c.id).sort();
+  while (k < 3000 && !(k > 400 && s.flow.called.some((c: any) => c.halt) && T.lateness(a.id, secs + k / 10) > 5)) go(s);
+  const now = START + k * 100, was = json(s.save()), late = T.lateness(a.id, now / 1000), stands = s.flow.called.filter((c: any) => c.halt).map((c: any) => c.id).sort(); // one that has just driven off is on the list until the next tick
   assert.ok(late > 5 && stands.length, `${late} s late, ${stands.length} buses`);
   const old = json(was) as any, next = new Streets(streets(), () => {}), its = (next as any).nav.trams;
   assert.ok(next.load(was));

@@ -95,7 +95,7 @@ test('the pages that only show something', async () => {
   assert.deepEqual([box.processors.busy_percent_last_15_minutes, Math.max(...rows.map((r) => r[2])), rows.at(-1)![5], Math.max(...rows.map((r) => r[6] ?? 0))], [38, 50, 20_001, 11]);
   assert.ok(box.memory.percent > 0 && box.disk.of_mb > box.disk.used_mb && box.database.mb > 1 && box.database.biggest_tables.length === 5, JSON.stringify(box));
   const { server } = await good('get_city');
-  assert.deepEqual([server.processors_percent_last_15_minutes, server.disk_percent > 0, server.memory_percent > 0], [38, true, true]);
+  assert.deepEqual([server.processors_percent_last_15_minutes, server.processors_percent_in_calm_minutes_of_the_last_hour, server.disk_percent > 0, server.memory_percent > 0], [38, 31, true, true]);
   assert.equal((await good('get_server', { days: 7 })).history.rows[0][5], 9000);
   const q = await good('list_questions', { search: 'ΦΩΤΑ', listen: true });
   assert.deepEqual([q.of, q.questions[0].id, q.questions[0].answered, q.in_all.on], [1, 'lights', 3, 1]);
@@ -136,6 +136,13 @@ test('what players said comes marked as theirs, a page at a time', async () => {
     seen.push(...said.from_players.map((v: Got) => v.at));
   } while (next);
   assert.deepEqual([seen.length, parts > 1], [4, true]);
+});
+test('who sees and opens our Instagram is counted by day, each once in a report, and nothing that we do not know', async () => {
+  const { keep } = await import('./log'), report = (n: number, ...notes: unknown[]) => keep({ visit: ride(300 + n), items: notes.map((more) => [1, 'insta', more]) as never }, new Headers());
+  await report(1, { at: 'load' }, { at: 'load' }, { at: 'load', opened: true });
+  await report(2, { at: 'load' }, { at: 'drive' }, { at: 'elsewhere' }, 'x', null);
+  const [today] = (await good('read_log', { what: 'counts' })).newest_first;
+  assert.deepEqual(Object.entries(today).filter(([k]) => k.startsWith('insta')).sort(), [['insta:drive', 1], ['insta:load', 2], ['insta:load:opened', 1]]);
 });
 test('a question is written, corrected, taken out and deleted, but only its own words and only when it may', async () => {
   const { id, ok } = await good('save_question', { el: '  Πού   πάμε; ', moment: 'rain' }), find = async () => (await (await db()).select().from(s.prompts).where(eq(s.prompts.id, id)))[0];
