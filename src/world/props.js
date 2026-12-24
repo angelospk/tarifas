@@ -132,7 +132,7 @@ function limb(x0, y0, z0, x1, y1, z1, r0, r1, colour) {
 function fan(top, count, seed) {
   const r = rng(seed), p = [], n = [], uv = [], col = [], idx = [];
   for (let i = 0; i < count; i++) {
-    const t = (i + 0.5) / count, az = i * 2.39996, e = 1.25 - 2.05 * t, c = Math.cos(az), s = Math.sin(az), ce = Math.cos(e), se = Math.sin(e), k = p.length / 3, len = 1.7 + 0.5 * r(), w = 0.85 + 0.25 * r(), g = 0.42 + 0.5 * (1 - t);
+    const t = (i + 0.5) / count, az = i * 2.39996, e = 1.25 - 2.05 * t, c = Math.cos(az), s = Math.sin(az), ce = Math.cos(e), se = Math.sin(e), k = p.length / 3, len = 1.95 + 0.6 * r(), w = 0.85 + 0.25 * r(), g = 0.42 + 0.5 * (1 - t);
     for (const [a, b] of [[0.25, -0.35], [1, -1], [1, 1], [0.25, 0.35]]) {
       const d = 0.2 + a * len;
       p.push(c * ce * d - s * b * w * a, top + se * d - (a > 0.5 ? 0.16 : 0), s * ce * d + c * b * w * a);
@@ -170,7 +170,7 @@ export function treeKinds(fine) {
     // laurel, holm oak and whatever else has grown together: leaves from the ground up, for the edges of old gardens
     { leaf: 1, near: crown(thick, 330, 0.62, 19), far: crown(thick, 40, 1.5, 20) },
     // the Washington palms of the National Garden, planted in 1842 and over twenty metres tall by now
-    { leaf: 2, near: fan(21, 46, 21), far: fan(21, 24, 21), wood: [limb(0, 0, 0, 0.1, 9, 0.05, 0.46, 0.3, 0x6f5f4c), limb(0.1, 9, 0.05, 0, 20.6, 0, 0.3, 0.2, 0x75644f), limb(0, 17.6, 0, 0, 20.4, 0, 0.75, 0.55, 0x8a7550)] },
+    { leaf: 2, near: fan(21, 46, 21), far: fan(21, 24, 21), wood: [limb(0, 0, 0, 0.1, 9, 0.05, 0.38, 0.23, 0x6f5f4c), limb(0.1, 9, 0.05, 0, 20.6, 0, 0.23, 0.16, 0x75644f), limb(0, 18.3, 0, 0, 20.5, 0, 0.42, 0.6, 0x8a7550)] },
   ].map((t) => ({
     ...t,
     wood: t.wood && mergeGeometries(t.wood.map((g) => {

@@ -133,7 +133,8 @@ export const friends = pgTable('friends', {
 export const passes = pgTable('passes', {
   id: text().primaryKey(), // of the Checkout Session at Stripe, or one of ours if nobody paid for it
   code: text().unique(), // what one types in to take the pass to a browser. See lib/codes.ts
-  kind: text().notNull().default('paid'), // or friend, press, gift, test
+  mine: text().unique(), // of a prize, whose code many have seen: another one, for whoever was the first to type that in. Only they see it
+  kind: text().notNull().default('paid'), // or friend, press, gift, prize, test
   fine: boolean().notNull().default(false), // the finer of the two passes (src/game/fine.js). A version from before there were two leaves it out, and gives a plain one
   name: text(), // who it is for, if an admin gave it
   hours: integer().notNull().default(24), // how long it is good for, from when it is first used
@@ -175,6 +176,15 @@ export const crowd = pgTable('crowd', {
   free: integer().notNull(), // driving on one of the free licences
   paid: integer().notNull(), // driving with a code
   waiting: integer().notNull(), // in the queue
+});
+
+/** How the machine was doing, minute by minute, in megabytes: the city server notes it, get_server tells it (lib/box.ts). */
+export const box = pgTable('box', {
+  at: timestamp({ withTimezone: true }).primaryKey(), // a whole minute
+  cpu: real().notNull(), // how busy all processors together were, from 0 to 1
+  memory: integer().notNull(),
+  swap: integer().notNull(),
+  disk: integer().notNull(),
 });
 
 /** Adverts in the bus shelters. The game's own are here only once somebody has switched them: they have no picture and no hash. See lib/ads.ts. */

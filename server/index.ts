@@ -2,6 +2,7 @@
 import { createServer, type IncomingMessage } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { PLAYER, closed, seal, signed } from '../lib/guard';
+import { look as machine, meter, note } from '../lib/box';
 import { FRESH, type OnAir, WEB, stamp } from '../lib/city';
 import { key, secret } from '../lib/keys';
 import { lastBreak, spots, wasHeard, wasOpened, wentOut } from '../lib/radio';
@@ -292,10 +293,12 @@ if (key('DATABASE_URL')) {
   const past = () => shifts().then((l) => void (city.shifts = l)).catch((e) => console.warn('[city] shifts:', e.message));
   void past();
   setInterval(past, 600_000);
+  const busy = meter();
   setInterval(() => {
     if (!open || closing) return;
     const paid = city.drivers.filter((d) => d.paid).length, { driving, waiting } = city.counts;
     void count({ free: driving - paid, paid, waiting }).catch((e) => console.warn('[city] count:', e.message));
+    void machine().then(({ memory, swap, disk }) => note({ cpu: busy(), memory, swap, disk })).catch((e) => console.warn('[city] machine:', e.message));
   }, 60_000);
   setInterval(look, 3000); // the day's conversations run out, and come back at 19:00, without anybody telling us. The menus open by the same clock: whoever presses the button must not hear that it is closed
   postgres(key('DATABASE_URL'), { max: 1 }).listen('city', look, look).catch((e) => console.warn('[city] listen:', (e as Error).message));

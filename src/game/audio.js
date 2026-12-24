@@ -431,12 +431,14 @@ export class Sound {
     const all = (this.cast[who] ??= new Map());
     if (all.get(key(text))?.url !== clip.url) all.set(key(text), clip);
   }
-  /** The recordings that make up a line. Street names are not recorded, so «Εδώ δεξιά στην Σταδίου.» is spoken as «Εδώ δεξιά». */
+  /** The recordings that make up a line. Street names are not recorded, so «Εδώ δεξιά στη Σταδίου, και αμέσως αριστερά.» is spoken as «Εδώ δεξιά, και αμέσως αριστερά». */
   clips(text, who) {
     const all = this.cast[who], out = [];
     for (let rest = key(text); all && rest; ) {
       let n = rest.length;
       while (n > 0 && !(all.has(rest.slice(0, n)) && !/^[\p{L}\d]/u.test(rest.slice(n)))) n--;
+      const name = !n && out.length && /^(στ[ηο]ν?|συνεχίζει η|along|onto|staying on) [^,]+, /.exec(rest)?.[0].length;
+      if (name) { rest = rest.slice(name); continue; }
       if (!n) break;
       out.push(all.get(rest.slice(0, n)));
       rest = rest.slice(n).replace(/^[\s,.;!]+/, '');

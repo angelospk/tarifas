@@ -1,4 +1,4 @@
-import { KEYS, bare, el, esc, euro, keyList } from './bits.js';
+import { KEYS, SIDES, bare, el, esc, euro, keyList, sideOf } from './bits.js';
 import { Menu } from './menu.js';
 import { hold } from './touch.js';
 import { brief } from '../game/onair.js';
@@ -26,7 +26,7 @@ export class Hud {
     this.hp.onclick = () => this.help(false);
     this.credit = el('div', 'credit', 'Χάρτης © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>');
     this.jb = el('div', 'job'); // the passenger's note: where to, and the button for the lost
-    this.ar = el('div', 'arrow', '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 5 93 51H67V95H33V51H7Z"/></svg>');
+    this.ar = el('div', 'arrow', '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 2 86 44H63V98H37V44H14Z"/></svg><b></b>');
     this.note = el('button', 'note');
     this.new = el('button', 'new', '<kbd>T</kbd><span><b>Βέλος ως εκεί</b><i>μισή κούρσα</i></span>');
     this.ch = el('div', 'choices');
@@ -97,11 +97,14 @@ export class Hud {
     this.new.hidden = !lost;
     this.new.querySelector('i').textContent = free ? 'δωρεάν στην πρώτη' : 'μισή κούρσα';
   }
-  /** Points at the destination. angle: from straight ahead, to the right, or null for no arrow. */
+  /** Points at the destination, and says it in a word: up alone could be ahead or behind. angle: from straight ahead, to the right, or null for no arrow. */
   arrow(angle) {
     const on = angle !== null;
     if (on !== this.arOn) this.ar.classList.toggle('on', (this.arOn = on));
-    if (on) this.ar.firstChild.style.rotate = `${angle.toFixed(3)}rad`;
+    if (!on) return;
+    this.ar.firstChild.style.rotate = `${angle.toFixed(3)}rad`;
+    const side = sideOf(angle, this.side);
+    if (side !== this.side) this.ar.lastChild.textContent = SIDES[(this.side = side)];
   }
   /** Over somebody's head. x and y: where on the screen, from -1 to 1. At the edges it stays in view, to say which way to look. */
   flag(x, y) {

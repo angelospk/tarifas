@@ -30,6 +30,17 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .pick a:hover { background: var(--wash); }
 .pick a[aria-current] { background: var(--ink); color: #fff; }
 
+/* the drivers' wireless, on every page */
+.listen { position: fixed; z-index: 3; right: clamp(12px, 3vw, 32px); bottom: 16px; max-width: calc(100vw - 24px); display: flex; align-items: center; gap: 14px; padding: 9px 9px 9px 16px; border-radius: 4px; background: var(--ink); color: #fff; font-size: 14px; font-weight: 600; box-shadow: 0 0 0 1px #fff; }
+.listen::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 50%; background: #8d8a82; }
+.listen[data-now=on]::before { background: #35b567; }
+.listen[data-now=theirs] { background: var(--cab); color: var(--ink); }
+.listen[data-now=theirs]::before { background: var(--bad); }
+.listen p { font-variant-numeric: tabular-nums; }
+.listen button { padding: 5px 11px; border: 1px solid currentColor; border-radius: 3px; background: none; cursor: pointer; }
+.listen button:hover { background: rgb(128 128 128 / .3); }
+.item[id] { scroll-margin: 20px 0 80px; }
+
 /* the numbers, laid out like the lines of a receipt */
 .figures { display: grid; grid-template-columns: 1fr 1fr; gap: 24px 28px; align-content: space-between; }
 .figures dt { font-size: 14px; color: var(--soft); }

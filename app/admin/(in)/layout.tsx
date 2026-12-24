@@ -1,9 +1,12 @@
 import { requireAdmin } from '@/lib/admin';
+import { settled } from '@/lib/settings';
 import { leave } from '../actions';
+import { Listen } from './listen';
 import { Tabs } from './tabs';
 
 export default async function Inside({ children }: { children: React.ReactNode }) {
   await requireAdmin();
+  const { radio } = await settled();
   return (
     <>
       <header className="bar">
@@ -12,6 +15,7 @@ export default async function Inside({ children }: { children: React.ReactNode }
         <form action={leave}><button>Έξοδος</button></form>
       </header>
       <main className="page">{children}</main>
+      {!!radio && <Listen />}
     </>
   );
 }

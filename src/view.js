@@ -113,8 +113,9 @@ class Compose {
   setSize(w, h) {
     this.ao.setSize(Math.ceil(w / 2), Math.ceil(h / 2));
   }
-  render(renderer, street, write) {
-    const v = this.v, q = this.quad.material.uniforms, o = this.occ.material.uniforms;
+  /** The cabin by itself, with the street behind its glass. */
+  cabin(renderer, street) {
+    const v = this.v;
     v.glass.tWorld.value = street.texture;
     renderer.setRenderTarget(v.cab);
     renderer.setClearColor(0x000000, 0);
@@ -123,6 +124,10 @@ class Compose {
     renderer.render(v.cabin, v.cabinCamera);
     renderer.autoClear = true;
     renderer.setClearColor(0x000000, 1);
+  }
+  render(renderer, street, write) {
+    const v = this.v, q = this.quad.material.uniforms, o = this.occ.material.uniforms;
+    this.cabin(renderer, street);
     o.tDepth.value = q.tDepth.value = v.cab.depthTexture;
     o.inv.value.copy(v.cabinCamera.projectionMatrixInverse);
     o.proj.value.copy(v.cabinCamera.projectionMatrix);
@@ -471,7 +476,8 @@ export class View {
     else this.pace.adapt(ms);
   }
 
-  render(dt, hooks) {
+  /** whole: false leaves out all that is worked out on the finished picture (warm.js): what there is to draw has been drawn once, and that is enough there. */
+  render(dt, hooks, whole = true) {
     const r = this.renderer;
     this.frame++;
     if (NEW) roads.draw(r, this.camera.position.x, this.camera.position.z);
@@ -524,6 +530,11 @@ export class View {
     U.reach.value = this.q.contact && this.frame > 2 ? 1 : 0;
     r.render(this.scene, this.camera);
     U.fine.value.set(1, 0);
+    if (!whole) {
+      this.rebuild?.still(this.camera);
+      U.turn.value = 0;
+      return this.compose.cabin(r, this.current);
+    }
     this.motion?.render(r, this.current, this.camera, still);
     this.rebuild?.still(this.camera);
     this.send();

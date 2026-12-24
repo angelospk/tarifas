@@ -6,6 +6,7 @@ import { sales, testing } from '@/lib/pay';
 import { MOST, settled } from '@/lib/settings';
 import { guesses } from '@/lib/stats';
 import { CENTS, HOURS, MORE, NAME } from '@/src/game/fine.js';
+import { lasts } from '@/src/game/lasts.js';
 import { doors, expel, finer, silence, talkers, wireless } from '../../actions';
 import { Sure } from '../stories/sure';
 import { Fresh, Licences } from './forms';
@@ -23,7 +24,7 @@ const time = (d: Date) => d.toLocaleString('el', { timeZone: 'Europe/Athens', da
 
 function Item({ d, radio }: { d: Driver; radio: boolean }) {
   return (
-    <li className="item">
+    <li className="item" id={`taxi-${d.licence}`}>
       <div>
         <p className="q">Ταξί {d.licence}{d.paid && ', με κωδικό'}</p>
         <p className="soft small">{since(d.since)}{d.away ? ', έχασε τη σύνδεση' : d.idle ? ', λείπει από το τιμόνι' : ''}{radio && (d.quiet ? ', χωρίς δικαίωμα να μιλάει στον ασύρματο' : d.radio ? ', έχει ανοιχτό τον ασύρματο' : ', έχει κλειστό τον ασύρματο')}</p>
@@ -61,13 +62,13 @@ export default async function Page() {
         </form>}
         <form className="form" action={finer}>
           <h2>{NAME} <span className="soft">{fine ? `πουλιέται, ${euro(CENTS)}` : 'δεν πουλιέται'}</span></h2>
-          <p className="soft" style={{ maxWidth: '60ch' }}>Το ακριβό πάσο: ό,τι έχει το απλό, για {HOURS} ώρες. {MORE} {fine ? 'Αν το αποσύρετε, χάνεται αμέσως από το μενού, την ουρά και τους όρους. Όσοι το έχουν το κρατούν.' : 'Τώρα δεν φαίνεται πουθενά. Όσοι το έχουν το κρατούν, και οι κωδικοί που δίνετε εσείς δουλεύουν.'}</p>
+          <p className="soft" style={{ maxWidth: '60ch' }}>Το ακριβό πάσο: ό,τι έχει το απλό, για {lasts(HOURS)}. {MORE} {fine ? 'Αν το αποσύρετε, χάνεται αμέσως από το μενού, την ουρά και τους όρους. Όσοι το έχουν το κρατούν.' : 'Τώρα δεν φαίνεται πουθενά. Όσοι το έχουν το κρατούν, και οι κωδικοί που δίνετε εσείς δουλεύουν.'}</p>
           <input type="hidden" name="to" value={fine ? 'off' : 'on'} />
           <button className="go">{fine ? 'Αποσύρετέ το' : 'Βάλτε το σε πώληση'}</button>
         </form>
         <form className="form" action={wireless}>
           <h2>Ασύρματος <span className="soft">{radio ? 'ανοιχτός' : 'κλειστός'}</span></h2>
-          <p className="soft" style={{ maxWidth: '60ch' }}>{radio ? 'Οι οδηγοί μιλούν μεταξύ τους με τη φωνή τους, ένας κάθε φορά. Ο καθένας διαλέγει αν τον θέλει. Τους ακούν και όσοι περιμένουν στην ουρά ή τον ανοίξουν από την αρχική σελίδα, χωρίς να μπορούν να μιλήσουν. Όποιον βάλουν τρεις σε σίγαση, δεν μιλάει για 10 λεπτά. Αν τον κλείσετε, κόβεται αμέσως σε όλους.' : 'Οι οδηγοί θα μπορούν να μιλούν μεταξύ τους με τη φωνή τους, και θα τους ακούν και όσοι περιμένουν στην ουρά ή τον ανοίξουν από την αρχική σελίδα. Όσο είναι κλειστός δεν αναφέρεται πουθενά στο παιχνίδι.'}</p>
+          <p className="soft" style={{ maxWidth: '60ch' }}>{radio ? 'Οι οδηγοί μιλούν μεταξύ τους με τη φωνή τους, ένας κάθε φορά. Ο καθένας διαλέγει αν τον θέλει. Τους ακούν και όσοι περιμένουν στην ουρά ή τον ανοίξουν από την αρχική σελίδα, χωρίς να μπορούν να μιλήσουν. Όποιον βάλουν τρεις σε σίγαση, δεν μιλάει για 10 λεπτά. Τους ακούτε κι εσείς, με το κουμπί κάτω δεξιά. Αν τον κλείσετε, κόβεται αμέσως σε όλους.' : 'Οι οδηγοί θα μπορούν να μιλούν μεταξύ τους με τη φωνή τους, και θα τους ακούν και όσοι περιμένουν στην ουρά ή τον ανοίξουν από την αρχική σελίδα. Όσο είναι κλειστός δεν αναφέρεται πουθενά στο παιχνίδι.'}</p>
           <input type="hidden" name="to" value={radio ? 'off' : 'on'} />
           <button className="go">{radio ? 'Κλείστε τον' : 'Ανοίξτε τον'}</button>
         </form>

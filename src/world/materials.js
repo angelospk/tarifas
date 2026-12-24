@@ -168,7 +168,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
 
   U.noise.value = noiseTexture();
   const surface = await surfaceTextures(NEW ? photographed : undefined);
-  const [facade, photo, sheet, sprays] = await Promise.all([facadeTextures(), ...(NEW ? [loadPhotos(surface), streetSheet(), leafPhotos()] : [])]);
+  const [facade, photo, sheet, sprays] = await Promise.all([facadeTextures(), ...(NEW ? [loadPhotos({ ...surface }), streetSheet(), leafPhotos()] : [])]);
   if (photo) Object.assign(surface, photo.ground);
   const props = await propTextures();
   hangAdverts();
@@ -963,5 +963,5 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
       #endif`);
   }, { relief: [PEEL, 0.3, 0.06, 0.35], moves: true });
 
-  return { csm, lit, gloss, building, ground, paint, litter, prop, sign, leaves, bark, stone, metal };
+  return { full: photo?.full, csm, lit, gloss, building, ground, paint, litter, prop, sign, leaves, bark, stone, metal };
 }

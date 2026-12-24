@@ -37,6 +37,8 @@ import { Tips } from './game/tips.js';
 import { Record } from './game/record.js';
 import { done, steps, warmUp } from './warm.js';
 import { breathe, hushed, inSteps } from './breathe.js';
+import { arriving, early } from './files.js';
+import { MBPS, PHOTOS } from './world/photo.js';
 import { Street } from './street/index.js';
 import { Smoke } from './cab/smoke.js'; // smoking
 import { Cross } from './cab/cross.js';
@@ -48,11 +50,20 @@ const ALONE = DEBUG && params.has('alone'); // for tests: no city server, no oth
 const DATE = (DEBUG && Date.parse(params.get('date') + '+02:00')) || undefined; // for tests, with ?alone: ?date=2026-12-31T23:59:40
 const Q = LEVELS[LEVEL];
 
+// all at once, and not each when its turn comes: first what the most has to be made of, and last what one can drive without
+early([...['height.bin', 'index.json', 'cover.bin', 'graph.json', 'places.json', 'landmarks.json', 'rail.json', 'backdrop.bin', 'far.json'].map((f) => 'map/' + f), ...(NEW ? PHOTOS : []), 'map/far.bin']);
+
 const stats = { ms: 16 }, record = new Record(stats); // first of all, so that it hears of it when the rest does not start
 const root = document.getElementById('ui');
+let stage = 'pictures'; // what the start is waiting for ...
+const took = { ...(MBPS < 1e6 && { mbps: +MBPS.toFixed(1) }) }; // ... and how many ms each of them has taken
+let since = performance.now();
+const next = (to) => ((took[stage] = Math.round(performance.now() - since)), (since = performance.now()), (stage = to));
+record.look = () => ({ stage }); // whoever leaves before there is a game: where it stood
 const hud = new Hud(root);
 const was = recall(); // the shift to go back to, if there is one
 hud.onUse = (what) => record.use(what);
+hud.onPress = (fit) => record.note('press', { early: !fit });
 hud.menu((again) => enter(again), was);
 // what the menu says depends on whether they will talk, and the city takes a while to load. Whoever brings a pass will, and hands it in after that
 if (/[?&](k|pay|code)=/.test(location.search)) hud.talks({ think: true });
@@ -60,6 +71,11 @@ else void status().then((v) => v && hud.talks(v));
 
 const clock = new Clock(undefined, DATE); // the city's: the hour, the weather, the traffic lights and the date
 hud.onTime = (now) => DATE || clock.heard(now);
+
+/** How much of the start is behind us: what has come down, the streets nearby, and the graphics card. Each by about as long as it takes. */
+const share = () => 0.35 * arriving.share + 0.03 * Math.min(5, Object.keys(took).length) + 0.1 * streets + 0.4 * steps.share;
+let streets = 0;
+const meter = setInterval(() => hud.progress(Math.min(0.99, share())), 200);
 
 const canvas = document.getElementById('view');
 /** The page cannot become a game: it says so, and nothing further down runs. */
@@ -99,7 +115,8 @@ renderer.info.autoReset = false;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(56, innerWidth / innerHeight, 0.35, 40000);
-const mats = await got(makeMaterials(scene, camera, Q.shadow));
+const mats = await got(makeMaterials(scene, camera, Q.shadow)), photos = got(mats.full ?? Promise.resolve());
+next('cabin');
 const view = new View(renderer, scene, camera, Q, mats.csm);
 if (view.eyes) view.eyes.onBlind = () => record.fault('picture', 'not a number'); // one such dot spreads, and the picture stays black
 const sky = new Sky(renderer, scene, mats.csm);
@@ -112,7 +129,9 @@ view.resize();
 const city = new City(scene, mats, Q);
 const nav = new Nav();
 city.onMissed = (e) => record.fault('loading', e.split('\n')[0]);
+next('map');
 await got(Promise.all([city.init(), nav.load()]));
+next('city');
 nav.shut.set(clock.moment);
 if (NEW) ambient.init(renderer, city.grid, sky);
 const vehicles = new Vehicles(mats);
@@ -156,7 +175,7 @@ scene.add(beam, beam.target);
 
 const game = { record, city, nav, car, traffic, others, people, weather, cabin, sound, hud, clock, map, touch: TOUCH };
 const fares = (game.fares = new Fares(game));
-record.look = () => fares.now;
+record.look = () => ({ ...fares.now, ...(began === Infinity && { stage }) });
 const street = (game.street = new Street({ scene, camera, mats, vehicles, sky, ...game }, LEVEL));
 await inSteps(street.build());
 const smoke = (cabin.smoker = new Smoke(game)); // smoking: now and then the driver lights one, and on F
@@ -420,7 +439,6 @@ const back = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.045, Math.PI
 const REAR = new THREE.Vector3(0.3, 1.31, 0);
 let then = performance.now(), dialAt = 0, sunAt = 0, sunlit = 1;
 let warm = false; // nothing is drawn before the shaders are ready
-let stage = 'street'; // what the start is waiting for
 const mirror = {
   beforeRear: () => cabin.hideRear.forEach((o) => (o.visible = false)),
   afterRear: () => cabin.hideRear.forEach((o) => (o.visible = true)),
@@ -430,7 +448,7 @@ const mirror = {
 const PATIENCE = 45e3;
 let held = 0, mark = '';
 function watch(ms) {
-  const now = [stage, steps.n, city.built].join();
+  const now = [stage, steps.n, city.built, arriving.at].join();
   if (now !== mark) return (mark = now), (held = 0), hud.slow(false);
   if (held < PATIENCE && (held += Math.min(ms, 1000)) >= PATIENCE) {
     const all = [...city.chunks.values()];
@@ -465,12 +483,15 @@ function tick(dt, now) {
   if (!wasReady) {
     const near = [...city.chunks.values()].filter((c) => c.detail === 'on').length;
     city.most = Math.max(city.most || 1, city.pending);
-    for (const o of [hud, licence]) o.progress(Math.min(0.99, 1 - city.pending / city.most));
+    streets = Math.max(streets, 1 - city.pending / city.most);
+    if (began < Infinity) for (const o of [hud, licence]) o.progress(Math.min(0.99, 1 - city.pending / city.most)); // another place, for which the rest is there
     if (warm && near >= Math.max(1, Math.floor(Q.detail / 80)) && city.pending < 3) { // in the middle of a block a phone needs no other
       wasReady = true;
       began = now;
+      clearInterval(meter);
       hud.slow(false);
-      if (!door.open) hud.ready(), record.note('ready');
+      next('drive');
+      if (!door.open) hud.ready(), record.note('ready', took);
       licence.ready();
       void nav.loadStops();
     }
@@ -555,17 +576,18 @@ await breathe();
 sky.set(clock.hour, weather.cover); // its first light takes a while, and so does the first picture
 await breathe();
 renderer.setAnimationLoop(frame);
+next('street');
 
 if (DEBUG) {
   // Debug handle for testing from the console.
-  window.dbg = { better, others, trams, metro, licence, door, first, last, was, smoke, record, tips, THREE, renderer, scene, camera, view, city, nav, car, traffic, people, weather, sky, cabin, fares, clock, input, keys, stats, U, tick, frame, paints: [TAXI, paintOf(40), paintOf(3)], gaze, sound, map, landmarks, street, start: enter };
+  window.dbg = { took, better, others, trams, metro, licence, door, first, last, was, smoke, record, tips, THREE, renderer, scene, camera, view, city, nav, car, traffic, people, weather, sky, cabin, fares, clock, input, keys, stats, U, tick, frame, paints: [TAXI, paintOf(40), paintOf(3)], gaze, sound, map, landmarks, street, start: enter };
 }
 
 while (![...city.chunks.values()].some((c) => c.detail === 'on')) await new Promise((go) => setTimeout(go, 30));
-stage = 'shaders';
-await warmUp(renderer, [[view.current, scene, camera], [view.cab, cabin.scene, cabin.camera]], () => ((view.frame = 2), view.render(0.016, mirror)), () => record.fault('picture', 'shaders take over a minute'));
-stage = 'light';
+next('compile');
+await warmUp(renderer, [[view.current, scene, camera], [view.cab, cabin.scene, cabin.camera]], (whole) => ((view.frame = 2), view.render(0.016, mirror, whole)), () => record.fault('picture', 'shaders take over a minute'), next, photos);
+next('light');
 if (NEW) await ambient.catchUp(camera.position.x, camera.position.z, () => done(renderer.getContext()));
 if (steps.deaf >= 3) record.fault('picture', 'the card never says that it is done');
 warm = true;
-stage = 'pieces';
+next('pieces');
