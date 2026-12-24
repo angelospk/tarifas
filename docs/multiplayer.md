@@ -201,6 +201,8 @@ The waiting room is the same screen with the place, the ETA and a live map of th
 
 A tab «Πόλη»: licences (1 to 50; fewer than are driving throws nobody out), how many drive and wait, and who is driving, with a button that takes the licence away. The web asks the city for that with signed requests (`lib/city.ts`), which do not get in from outside. The same way «Ραδιόφωνο» asks how many radios are on, and has an advert played at once. With the radio come its switch, off by default, and a button that takes it from one driver; with the ETA, how good it was.
 
+A tab «Χάρτης»: the paper map of the game (`src/ui/overview.js`) with every cab, its number, which way it drives, how fast and whether it has a passenger, and with the markets, the marches and the trams. Only the cabs are asked for, every two seconds while somebody looks (`/admin/cabs`): the city has them at hand, and the rest follows from its clock. A click anywhere lets an admin start a shift there, in another tab (`src/game/sent.js`). The place goes through the browser's storage and not in a link, which would soon be everybody's. For the city it is a driver like any other, with a licence or a code.
+
 One new table, `settings (key, value)`. A change reaches the city server at once through Postgres `LISTEN`.
 
 ## Off Vercel
