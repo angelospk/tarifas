@@ -418,7 +418,7 @@ export class View {
       shadows.call(renderer.shadowMap, lights, ...more);
       if (lights.length) this.send(); // a scene, and not a step over the whole picture
     };
-    this.pace = new Pace(q, keptScale(), { rescale: () => this.resize(), keep: keepScale, lower });
+    this.pace = new Pace(q, keptScale(), { rescale: () => this.resize(), keep: keepScale, lower, thin: () => ((this.spare = true), this.onThin?.()) });
     this.resize();
   }
 
@@ -484,17 +484,18 @@ export class View {
     this.frame++;
     if (NEW) roads.draw(r, this.camera.position.x, this.camera.position.z);
     // the mirror, the wider rings of shadow and the cabin's own take turns, so that every picture costs about the same
-    const turn = this.frame % 6, first = this.frame < 7;
+    // spare: for a phone that cannot follow, half as often, and never two of them in the same picture
+    const turn = this.frame % 6, first = this.frame < 7, spare = this.spare;
     this.csm.lights.forEach((l, i) => {
       l.shadow.autoUpdate = false;
-      l.shadow.needsUpdate = first || i === 0 || (i === 1 ? turn % 3 === 1 : turn === 5);
+      l.shadow.needsUpdate = first || (i === 0 ? !spare || turn % 2 === 0 : i === 1 ? turn % (spare ? 6 : 3) === 1 : turn === 5);
     });
     this.cabinSun ??= this.cabin?.children.find((o) => o.isDirectionalLight);
     if (this.cabinSun) {
       this.cabinSun.shadow.autoUpdate = false;
-      this.cabinSun.shadow.needsUpdate = first || turn % 3 === 2;
+      this.cabinSun.shadow.needsUpdate = first || turn % (spare ? 6 : 3) === (spare ? 5 : 2);
     }
-    const mirror = this.cabin && turn % 3 === 0, side = this.round && (first || turn === 2 || turn === 4);
+    const mirror = this.cabin && (spare ? turn === 3 : turn % 3 === 0), side = this.round && (first || turn === 2 || turn === 4);
     if (mirror || side) {
       // other eyes than the driver's: no new shadows, and nothing to look up in the last picture
       const auto = r.shadowMap.autoUpdate, keep = U.prevColor.value, reach = U.reach.value;

@@ -30,7 +30,7 @@ export function even(beat) {
 
 export class Pace {
   /** q: the level, see level.js. scale: how fine to begin with; 1 is what the level says. on: rescale() after the scale has changed,
-      keep(scale) for the next visit, lower() when this level is too much for the machine. */
+      keep(scale) for the next visit, lower() when this level is too much for the machine, thin() when there should be less in the picture right now. */
   constructor(q, scale, on) {
     Object.assign(this, { q, scale, on });
     this.most = 1; // how far up the scale may go: as many pixels as the screen has
@@ -42,6 +42,7 @@ export class Pace {
     // good ones before the next step up, how large it is, where the last one came from, what share of the pictures was late there, and where the way down began
     Object.assign(this, { wait: 6, step: 1.16, tried: 0, before: 0, from: null });
     Object.assign(this, { calm: 3, trial: 0, miss: 0 }); // the same for every picture the screen could show, instead of every second
+    Object.assign(this, { tired: -4, heavy: 0 }); // for a phone, see cools(). The first seconds are slow for other reasons
   }
 
   /** How far up it may go now: the window has another size. */
@@ -69,10 +70,11 @@ export class Pace {
     this.span = 0;
     if (this.gaps.length > 40) {
       const beat = rhythm(this.gaps);
-      if (this.every > 1 && beat > this.screen * 1.4) this.every = 1; // another screen, or it misses every second one by itself
+      if (this.every > 1 && !this.q.slow && beat > this.screen * 1.4) this.every = 1; // another screen, or it misses every second one by itself
       if (beat < 17.5) this.slowest = 16.7;
       this.screen = Math.min(beat, this.slowest);
     }
+    if (this.q.slow) this.cools(mean);
     if (this.rest-- > 0) return;
     // twenty seconds more of this than of anything better: next time with less in it
     this.hard = Math.max(0, this.hard + (mean > (this.q.slow ? 50 : 40) ? 1 : -1));
@@ -109,11 +111,28 @@ export class Pace {
     return ++this.miss < 3 || calm();
   }
 
+  /** A phone that draws as fast as it can does not keep that up. On 24 Dec 2026 iPhones went from 60 pictures a second to between 15 and 25 within a
+      minute, wherever they were, most likely from the heat, and those that never show more than 30 kept their 30 for the whole shift. So at the first
+      sign of it, or from the start where q.held says so, an even 30 or so until the page closes, which leaves time to rest in between. Where that is
+      too much as well, there has to be less in the picture. */
+  cools(mean) {
+    const n = Math.floor(34 / this.screen);
+    if (this.every === 1) {
+      this.tired = mean > 19 ? this.tired + 1 : 0;
+      if (n > 1 && (this.tired === 4 || this.q.held)) Object.assign(this, { every: n, good: 0, bad: 0, tried: 0 });
+      return;
+    }
+    this.every = Math.max(2, n); // the screen may have been taken for a slower one
+    this.heavy = mean > 40 ? this.heavy + 1 : 0;
+    if (this.heavy === 8) this.on.thin?.();
+  }
+
   /** Milliseconds a picture may take. Down to four fifths nobody misses the pixels, so there the aim is 70 pictures a second, or all that
       the screen can show; below that, 54. */
   goal(scale) {
     const beat = this.screen * this.every * 1.12;
-    return this.q.slow || (this.choice ? beat : Math.max(beat, scale > 0.8 ? 14.5 : 18.6));
+    if (this.q.slow) return Math.max(this.q.slow, this.every > 1 ? beat : 0);
+    return this.choice ? beat : Math.max(beat, scale > 0.8 ? 14.5 : 18.6);
   }
   rescale(scale) {
     Object.assign(this, { scale, good: 0, bad: 0, rest: 1 });
@@ -150,7 +169,7 @@ export class Pace {
       this.from = null;
       this.on.keep(this.scale); // the next visit starts from here
     }
-    if (this.every > 1 && this.scale >= 1 && this.good >= this.calm) return (this.every = 1), (this.trial = 2);
+    if (this.every > 1 && !this.q.slow && this.scale >= 1 && this.good >= this.calm) return (this.every = 1), (this.trial = 2);
     const was = this.scale, sharp = this.q.sharp;
     let up = was * (sharp ? this.step : 1.08);
     for (const to of [1, this.most]) if (was < to && up > to * (sharp ? 0.96 : 1)) up = to;
