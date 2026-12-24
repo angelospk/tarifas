@@ -21,6 +21,7 @@ import { X0, Z0, NCX, NCZ, CHUNK } from '../tools/geo.mjs';
 import { Nav } from './game/nav.js';
 import { Fares } from './game/fares.js';
 import { status } from './game/talk.js';
+import { able } from './clip/able.js';
 import { LOUDEST, Sound, USUAL_VOLUME, castFor } from './game/audio.js';
 import { paintOf, TAXI, Vehicles } from './actors/vehicles.js';
 import { Traffic } from './actors/traffic.js';
@@ -355,12 +356,16 @@ const volume = (hud.onVolume = (to) => {
 /** With thumbs there is one button for all of it: the first press shows what is on and how loud, the next ones change the station. */
 const radioButton = () => (!station?.st || sound.fixedVolume || hud.tuner ? nextStation() : tuner());
 const light = () => (tips.used('smoke'), smoke.ask() || hud.toast('Τσιγάρο, μόλις αδειάσει το χέρι σας'));
-/** The receipt, for a friend, while it is there. */
-async function send() {
-  const { slip } = fares;
+/** The receipt, for a friend, while it is there. After a good talk its film (src/clip) comes first. */
+async function send(paper) {
+  const { slip } = fares, clip = paper !== true && slip?.clip;
   if (!slip || !playing || door.open || hud.card) return;
-  record.note('send');
+  record.note('send', clip ? 'clip' : undefined);
   if (gaze.free) setLook(false); // the mouse is needed here
+  if (clip) {
+    const kit = await import('./clip/page.js').catch((e) => console.warn('[clip]', e.message));
+    if (kit && !hud.card) return kit.page(set, clip, { note: (what, more) => record.note(what, more), paper: () => send(true) });
+  }
   const kit = await import('./ui/share.js').catch((e) => console.warn('[share]', e.message));
   if (!kit) return hud.toast('Δεν έγινε. Δοκιμάστε ξανά σε λίγο.');
   if (!hud.card) return kit.receipt(hud, slip, (what, more) => record.note(what, more));
@@ -563,7 +568,23 @@ function watch(ms) {
   }
 }
 
+/** What a film is made with: the same cab and the same streets, while the game holds its breath. */
+const set = {
+  hud, car, city, traffic, people, signals, fares, weather, sky, clock, view, cabin, sound, winter, look, sunlight, mirror, U, canvas, info: renderer.info,
+  /** on: from now on the pictures are the film's. */
+  hold(on) {
+    film = on;
+    sound.pause(on);
+    sunAt = dialAt = 0;
+    if (on) Object.assign(car, { v: 0, side: 0, yaw: 0 });
+    else then = performance.now();
+  },
+};
+let film = false;
+// Not for everybody yet: first we want to know how long phones need for one. Whoever asks for it (/?clip) gets one of any talk
+if (params.has('clip')) able(...(DEBUG && params.get('clip') === 'test' ? [['vp09.00.31.08'], [360, 640]] : [])).then((config) => Object.assign(fares.tape, { on: !!(set.config = config), good: 0 }));
 function frame(now) {
+  if (film) return licence.update(), readInput(0); // the city still hears where we stand, and whoever steps on the gas wants to drive
   if (!view.due(now) || (!wasReady && (hushed() || now - then < 70))) return; // while it loads the menu comes first
   const dt = Math.min((now - then) / 1000, 0.06);
   if (!wasReady) watch(now - then);
@@ -575,6 +596,56 @@ function frame(now) {
   const from = performance.now();
   tick(dt, now);
   stats.page += (performance.now() - from - stats.page) * 0.05;
+}
+/** Where the driver's eyes are, and all that depends on it. car, gaze: ours, or those of a film (src/clip). */
+function look(dt, now, car, gaze) {
+  eul.set(gaze.pitch - car.accel * 0.0035, -Math.PI / 2 + gaze.yaw, car.lateral * -0.004);
+  local.setFromEuler(eul);
+  eye.copy(EYE);
+  eye.x += -car.accel * 0.004 - Math.abs(Math.sin(gaze.yaw)) * 0.02;
+  eye.z += -car.lateral * 0.0045 + gaze.yaw * -0.05;
+  cabin.camera.position.copy(eye);
+  cabin.camera.quaternion.copy(local);
+  camera.position.copy(eye).applyQuaternion(car.quat).add(car.pos);
+  camera.quaternion.copy(car.quat).multiply(local);
+  camera.updateMatrixWorld();
+  fares.point(camera);
+  if (DEBUG && window.dbg?.eye) {
+    // free camera for looking at things from outside
+    camera.position.set(...dbg.eye.at);
+    camera.lookAt(...dbg.eye.to);
+    camera.updateMatrixWorld();
+  }
+  cabin.scene.visible = !(DEBUG && window.dbg?.eye);
+  gleam.update(camera, [traffic.seenNow ?? traffic.cars, traffic.others], signals);
+  view.rearCam.position.copy(REAR).applyQuaternion(car.quat).add(car.pos);
+  view.rearCam.quaternion.copy(car.quat).multiply(back);
+  view.rearCabCam.position.copy(REAR);
+  view.rearCabCam.quaternion.copy(back);
+
+  if (now - sunAt > 90) (sunAt = now), (sunlit = car.checkSun(mats.csm.lightDirection.clone().negate()));
+  const lights = U.night.value > 0.2 || weather.rain > 0.1;
+  cabin.update(dt, {
+    wheelAngle: car.steer * 5.2 * (1 + Math.abs(car.v) * 0.05), accel: car.accel, lateral: car.lateral, rain: weather.rain, quat: car.quat,
+    sunlit, travel: car.travel, speed: Math.abs(car.v), onWipe: () => playing && !film && sound.wipe(),
+  }, sky);
+  if (now - dialAt > 50) {
+    dialAt = now;
+    if (playing && !film && Math.abs(car.v) > 1) {
+      const on = nav.nearest(car.x, car.z, 14, (e) => e.main && e.name);
+      if (on) hud.street(nav.names[on.e.name]);
+    }
+    const h = Math.floor(clock.hour), m = Math.floor((clock.hour % 1) * 60);
+    cabin.drawDials(Math.abs(car.v) * 3.6, car.rpm, 0.7, { gear: car.v < -0.3 ? 'R' : 'D' + car.gear, clock: `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`, lights, brake: input.hand });
+  }
+  const c = Math.cos(car.h), s = Math.sin(car.h);
+  beam.intensity = lights ? 15 * Math.max(U.night.value, 0.1) : 0;
+  beam.position.set(car.x + c * 0.4, car.y + 0.85, car.z + s * 0.4);
+  beam.target.position.set(car.x + c * 20, car.y - 0.4 + (city.H(car.x + c * 20, car.z + s * 20) - city.H(car.x, car.z)), car.z + s * 20);
+}
+function sunlight() {
+  mats.csm.update();
+  if (NEW && (warm || !ambient.laid)) ambient.update(camera.position.x, camera.position.z); // not while the card is busy with the shaders: the sun never stands still, so this never ends
 }
 function tick(dt, now) {
   U.time.value = now / 1000;
@@ -610,6 +681,7 @@ function tick(dt, now) {
     }
   }
   car.gaze = car.h - gaze.yaw;
+  if (fares.tape.on && fares.ride) fares.tape.drive(dt, car, [...traffic.cars, ...others.near], traffic.time);
   others.update(dt, car, licence.away);
   traffic.update(dt, car, weather.wet, U.night.value, clock.hour, clock.frame / 1000, others.near);
   signals.update(traffic.time, car.x, car.z);
@@ -635,57 +707,14 @@ function tick(dt, now) {
   const byHand = drag || gaze.free, wantYaw = gaze.glance ? gaze.glance * 1.2 : byHand ? gaze.ty + turnIn * Math.max(0, 1 - Math.abs(gaze.ty) * 3) : turnIn;
   gaze.yaw += (wantYaw - gaze.yaw) * Math.min(1, dt * (gaze.free ? 22 : gaze.glance || drag ? 9 : 4));
   gaze.pitch += (gaze.tp - gaze.pitch) * Math.min(1, dt * (gaze.free ? 22 : 9));
-  eul.set(gaze.pitch - car.accel * 0.0035, -Math.PI / 2 + gaze.yaw, car.lateral * -0.004);
-  local.setFromEuler(eul);
-  eye.copy(EYE);
-  eye.x += -car.accel * 0.004 - Math.abs(Math.sin(gaze.yaw)) * 0.02;
-  eye.z += -car.lateral * 0.0045 + gaze.yaw * -0.05;
-  cabin.camera.position.copy(eye);
-  cabin.camera.quaternion.copy(local);
-  camera.position.copy(eye).applyQuaternion(car.quat).add(car.pos);
-  camera.quaternion.copy(car.quat).multiply(local);
-  camera.updateMatrixWorld();
-  fares.point(camera);
-  if (DEBUG && window.dbg?.eye) {
-    // free camera for looking at things from outside
-    camera.position.set(...dbg.eye.at);
-    camera.lookAt(...dbg.eye.to);
-    camera.updateMatrixWorld();
-  }
-  cabin.scene.visible = !(DEBUG && window.dbg?.eye);
-  gleam.update(camera, [traffic.seenNow ?? traffic.cars, traffic.others], signals);
-  view.rearCam.position.copy(REAR).applyQuaternion(car.quat).add(car.pos);
-  view.rearCam.quaternion.copy(car.quat).multiply(back);
-  view.rearCabCam.position.copy(REAR);
-  view.rearCabCam.quaternion.copy(back);
-
-  if (now - sunAt > 90) (sunAt = now), (sunlit = car.checkSun(mats.csm.lightDirection.clone().negate()));
-  const lights = U.night.value > 0.2 || weather.rain > 0.1;
-  cabin.update(dt, {
-    wheelAngle: car.steer * 5.2 * (1 + Math.abs(car.v) * 0.05), accel: car.accel, lateral: car.lateral, rain: weather.rain, quat: car.quat,
-    sunlit, travel: car.travel, speed: Math.abs(car.v), onWipe: () => playing && sound.wipe(),
-  }, sky);
+  look(dt, now, car, gaze);
   better.update(dt, hud.mn?.shown === 'fine');
   smoke.update(dt, playing); // smoking: after the cabin, before the sounds
   cross.update(dt, playing);
-  if (now - dialAt > 50) {
-    dialAt = now;
-    if (playing && Math.abs(car.v) > 1) {
-      const on = nav.nearest(car.x, car.z, 14, (e) => e.main && e.name);
-      if (on) hud.street(nav.names[on.e.name]);
-    }
-    const h = Math.floor(clock.hour), m = Math.floor((clock.hour % 1) * 60);
-    cabin.drawDials(Math.abs(car.v) * 3.6, car.rpm, 0.7, { gear: car.v < -0.3 ? 'R' : 'D' + car.gear, clock: `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`, lights, brake: input.hand });
-  }
-  const c = Math.cos(car.h), s = Math.sin(car.h);
-  beam.intensity = lights ? 15 * Math.max(U.night.value, 0.1) : 0;
-  beam.position.set(car.x + c * 0.4, car.y + 0.85, car.z + s * 0.4);
-  beam.target.position.set(car.x + c * 20, car.y - 0.4 + (city.H(car.x + c * 20, car.z + s * 20) - city.H(car.x, car.z)), car.z + s * 20);
   sound.update(car, input.gas, weather.rain, weather.wet);
 
   street.update(dt, playing);
-  mats.csm.update();
-  if (NEW && (warm || !ambient.laid)) ambient.update(camera.position.x, camera.position.z); // not while the card is busy with the shaders: the sun never stands still, so this never ends
+  sunlight();
   if (!warm || ((door.open || covered()) && wasReady)) return; // nobody sees it
   renderer.info.reset();
   const from = performance.now();
@@ -703,7 +732,7 @@ next('street');
 
 if (DEBUG) {
   // Debug handle for testing from the console.
-  window.dbg = { took, better, shop, others, trams, metro, licence, door, first, follow, last, was, smoke, record, tips, THREE, renderer, scene, camera, view, city, nav, car, traffic, people, weather, gleam, sky, cabin, fares, clock, input, keys, stats, U, tick, frame, paints: [TAXI, paintOf(40), paintOf(3)], gaze, sound, map, landmarks, street, start: enter };
+  window.dbg = { set, took, better, shop, others, trams, metro, licence, door, first, follow, last, was, smoke, record, tips, THREE, renderer, scene, camera, view, city, nav, car, traffic, people, weather, gleam, sky, cabin, fares, clock, input, keys, stats, U, tick, frame, paints: [TAXI, paintOf(40), paintOf(3)], gaze, sound, map, landmarks, street, start: enter };
 }
 
 shaders();

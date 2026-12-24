@@ -422,13 +422,18 @@ export class View {
     this.resize();
   }
 
+  /** film: the size of its pictures, or nothing for the size of the page (src/clip). */
+  shoot(film) {
+    this.film = film;
+    this.resize();
+  }
   resize() {
     // the canvas has every pixel of the screen; the street may be drawn smaller and enlarged at the end
-    const w = innerWidth, h = innerHeight, upTo = (n) => Math.sqrt((n || Infinity) / (w * h)), full = Math.min(devicePixelRatio, 2, upTo(this.q.screen));
+    const { film } = this, [w, h] = film ?? [innerWidth, innerHeight], upTo = (n) => Math.sqrt((n || Infinity) / (w * h)), full = film ? 1 : Math.min(devicePixelRatio, 2, upTo(this.q.screen));
     const base = Math.min(full, upTo(this.q.most), Math.max(this.q.pixelRatio, Math.sqrt((this.q.pixels || 0) / (w * h))));
-    this.pace.upTo(this.q.sharp ? Math.min(full, upTo(this.q.sharp)) / base : 1);
-    const pr = base * this.scale, sharp = this.scale > 1;
-    const out = this.scale < 0.79 ? Math.min(full, pr * 1.3) : full; // a slow card is spared the last enlargement as well
+    if (!film) this.pace.upTo(this.q.sharp ? Math.min(full, upTo(this.q.sharp)) / base : 1);
+    const pr = film ? base : base * this.scale, sharp = this.scale > 1;
+    const out = this.scale < 0.79 && !film ? Math.min(full, pr * 1.3) : full; // a slow card is spared the last enlargement as well
     this.renderer.setPixelRatio(out);
     this.renderer.setSize(w, h, false);
     // the more it is enlarged, the less, or edges break into dashes; edges put together from many pictures hold
