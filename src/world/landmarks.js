@@ -9,21 +9,26 @@ import more from './more.json'; // those that came after the map: tools/more.mjs
 
 const linear = new Float32Array(256).map((_, i) => Math.round(255 * Math.min(1, new THREE.Color().setRGB(i / 255, 0, 0, THREE.SRGBColorSpace).r)));
 
+/** One bench for all buildings: numbers go straight into arrays of the card's kind, and each building takes a copy of its part. Half the time of ordinary arrays. */
+let room = 1 << 16, P = new Float32Array(room * 3), N = new Int8Array(room * 4), C = new Uint8Array(room * 4), W = new Float32Array(room * 3);
+function widen() {
+  const more = (a) => { const b = new a.constructor(a.length * 2); b.set(a); return b; };
+  (room *= 2), (P = more(P)), (N = more(N)), (C = more(C)), (W = more(W));
+}
 class Solid {
   constructor() {
-    this.p = [];
-    this.n = [];
-    this.c = [];
-    this.w = [];
+    this.size = 0; // corners so far
     this.flood = 255; // how brightly it is lit up at night
     this.own = 0;
   }
   /** w: [bays along, floors up, pattern] for walls; the pattern of `own` for everything else. */
   vert(q, n, c, w) {
-    this.p.push(q[0], q[1], q[2]);
-    this.n.push(n[0] * 127, n[1] * 127, n[2] * 127, 0);
-    this.c.push(linear[c >> 16], linear[(c >> 8) & 255], linear[c & 255], this.flood);
-    this.w.push(w ? w[0] : 0, w ? w[1] : 0, w ? w[2] : this.own);
+    if (this.size === room) widen();
+    const k = this.size++, i = k * 3, j = k * 4;
+    (P[i] = q[0]), (P[i + 1] = q[1]), (P[i + 2] = q[2]);
+    (N[j] = n[0] * 127), (N[j + 1] = n[1] * 127), (N[j + 2] = n[2] * 127), (N[j + 3] = 0);
+    (C[j] = linear[c >> 16]), (C[j + 1] = linear[(c >> 8) & 255]), (C[j + 2] = linear[c & 255]), (C[j + 3] = this.flood);
+    (W[i] = w ? w[0] : 0), (W[i + 1] = w ? w[1] : 0), (W[i + 2] = w ? w[2] : this.own);
   }
   /** Triangle facing its normals, whichever way round the corners come. */
   tri(a, b, c, na, nb, nc, col, wa, wb, wc) {
@@ -356,10 +361,10 @@ export async function addLandmarks(scene, mats) {
     const S = new Solid();
     for (const p of L.parts) part(S, p, L.win);
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(S.p, 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(S.n), 4, true));
-    g.setAttribute('color', new THREE.BufferAttribute(Uint8Array.from(S.c), 4, true));
-    g.setAttribute('wall', new THREE.Float32BufferAttribute(S.w, 3));
+    g.setAttribute('position', new THREE.BufferAttribute(P.slice(0, S.size * 3), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(N.slice(0, S.size * 4), 4, true));
+    g.setAttribute('color', new THREE.BufferAttribute(C.slice(0, S.size * 4), 4, true));
+    g.setAttribute('wall', new THREE.BufferAttribute(W.slice(0, S.size * 3), 3));
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, mat);
     m.position.set(L.x, L.y, L.z);

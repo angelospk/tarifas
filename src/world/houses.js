@@ -18,6 +18,12 @@ export function within(p, ring) {
   return odd;
 }
 
+/** The same for a house, asked of many houses: most are ruled out by the box round them. */
+function covers(o, p) {
+  const b = (o.box ??= o.rings[0].reduce((m, q) => [Math.min(m[0], q[0]), Math.min(m[1], q[1]), Math.max(m[2], q[0]), Math.max(m[3], q[1])], [1e9, 1e9, -1e9, -1e9]));
+  return p[0] > b[0] - 0.05 && p[0] < b[2] + 0.05 && p[1] > b[1] - 0.05 && p[1] < b[3] + 0.05 && within(p, o.rings[0]);
+}
+
 /** Old houses nobody lives in: windows bricked up, bushes on the cornice. Whole numbers, because the wall shader does the same sum (materials.js). */
 export const forsaken = (b) => b.style === 1 && ((b.seed & 255) * 37 + 11) % 100 < 9;
 /** Houses behind scaffolding. */
@@ -115,7 +121,7 @@ export function sideWalls(P, b, all, fine) {
     const r = [(A[0] - B[0]) / len, (A[1] - B[1]) / len], n = [-r[1], r[0]];
     let low = -1e9;
     for (const s of [0.12, 0.5, 0.88]) {
-      const p = [B[0] + r[0] * len * s + n[0] * 0.8, B[1] + r[1] * len * s + n[1] * 0.8], next = all.find((o) => o !== b && Math.abs(o.rings[0][0][0] - p[0]) < 90 && Math.abs(o.rings[0][0][1] - p[1]) < 90 && within(p, o.rings[0]));
+      const p = [B[0] + r[0] * len * s + n[0] * 0.8, B[1] + r[1] * len * s + n[1] * 0.8], next = all.find((o) => o !== b && covers(o, p));
       if (!next?.up) return; // next door is in another piece
       low = Math.max(low, next.top + (next.style === 1 ? 1.6 : next.parapet));
     }
