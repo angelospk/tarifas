@@ -93,6 +93,7 @@ change() { # <version of the web> <version of the city>
   tidy
   trap undo EXIT
 
+  [ -d "$KEPT" ] || keep "$web1" || say "no files kept of the web before the last" # nobody has done it yet, and it makes room now
   new=("$web1")
   if [ "$city1" != "$city0" ]; then new+=("$city1"); fi
   if runs "$city0"; then from=http://$city0:5181; fi
