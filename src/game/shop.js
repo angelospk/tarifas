@@ -2,6 +2,7 @@
 import { buy } from '../ui/pay.js';
 import { Sheets } from '../ui/sheet.js';
 
+const HELD = 1e3; // milliseconds on the gas or at full lock before that closes the page: whoever has just been driving still taps the keys, and one tap used to close what they had wanted to read
 const LONG = 10 * 60e3; // milliseconds: for as long as this whoever pays is there, however still. What they do in Stripe's form we do not see
 
 export class Shop {
@@ -14,18 +15,29 @@ export class Shop {
   async open([from, at]) {
     const { hud, fares, record } = this.g, { talk } = fares;
     if (hud.card || !talk.price) return;
-    let rested = false;
+    let rested = false, since = 0;
+    this.opened = performance.now();
+    this.by = 'back';
     const card = (hud.card = {
       holds: true, // nothing goes on in the cab until it is closed
       close: () => (this.sheets.e ? this.sheets.back() : this.shut()), // the page may still be on its way
-      /** Whoever steps on the gas has seen enough, but not of a payment. What was held down when it opened does not count. */
-      free: (driving) => (!driving ? (rested = true) : rested && this.sheets.kind !== 'till' && card.close()),
+      /** Whoever steps on the gas and stays on it has seen enough, but not of a payment. What was held down when it opened does not count, and on a phone the pedals are under the page: what is left there is a thumb on the wheel. */
+      free: (driving) => {
+        if (!driving) return void ([rested, since] = [true, 0]);
+        if (!rested || this.g.touch || this.sheets.kind === 'till') return;
+        since ||= performance.now();
+        if (performance.now() - since > HELD) (this.by = 'gas'), card.close();
+      },
     });
     record.note('shop', { at, ride: !!fares.ride });
     const { sale } = await import('../ui/sale.js').catch(() => ({}));
     if (hud.card !== card) return; // and they have not waited for it
     if (!sale) return (hud.card = null), hud.toast('Δεν άνοιξε. Δοκιμάστε ξανά σε λίγο.');
     sale('talk', from, this.sheets, talk.can, (id) => record.use(id), (what, b) => ((this.since = performance.now()), buy(hud, what, b, this.sheets, { on: 'Πίσω στο ταξί', then: () => this.hears(), late: () => this.hears(), renew: true })));
+    const { e } = this.sheets;
+    e.tabIndex = -1;
+    e.style.outline = 'none';
+    e.focus({ preventScroll: true }); // and not «Πίσω», which has it in the menu: here the space bar is for the brake, and would press it
   }
   /** They have a pass now: time for the microphone. */
   async hears() {
@@ -33,6 +45,7 @@ export class Shop {
     hud.toast(why || (fares.ride ? 'Ο πελάτης σάς ακούει. Πείτε του κάτι.' : 'Ο επόμενος πελάτης θα σας ακούει.'), 7);
   }
   shut() {
+    if (this.g.hud.card) this.g.record.note('shop', { shut: this.by, secs: Math.round((performance.now() - this.opened) / 100) / 10 });
     this.g.hud.card = null;
     document.activeElement?.blur(); // the next press of the space bar is for the passenger, not for a button
   }
