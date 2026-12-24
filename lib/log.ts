@@ -3,6 +3,7 @@ import { and, asc, eq, gt, gte, inArray, notExists, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { answers, logs, players, prompts, rides, sessions, usage, type Note } from '../db/schema';
 import { db } from './db';
+import { note } from './events';
 import { count, crowded, today } from './guard';
 
 export const Log = z.object({ visit: z.uuid(), items: z.array(z.tuple([z.number(), z.string().max(20), z.unknown()])).min(1).max(600) });
@@ -14,7 +15,9 @@ export async function keep({ visit, items }: z.infer<typeof Log>, headers: Heade
   try {
     const text = JSON.stringify(items).replace(/\\u(0000|d[89a-f][0-9a-f]{2})/gi, ''); // letters that Postgres does not take
     if (text.length > LONGEST || (await crowded(headers, 'log', text.length))) return;
-    await (await db()).insert(logs).values({ visit, items: JSON.parse(text) as Note[] });
+    const notes = JSON.parse(text) as Note[];
+    await (await db()).insert(logs).values({ visit, items: notes });
+    await note(visit, notes);
     const seen = items.map((i) => Insta.safeParse(i).data?.[2]).filter((i) => !!i);
     await count(Object.fromEntries(seen.map(({ at, opened }) => [`insta:${at}${opened ? ':opened' : ''}`, 1]))); // each once, however often it is in there
   } catch (e) {
@@ -49,8 +52,9 @@ export const GUIDE = {
     air: 'spoke on the wireless. secs: of sound. It leaves in pieces of 100 ms; page: the longest pause between two in ms when they left, city: and when they reached the city. Far more than page: it was the line. lost: seconds that the microphone swallowed. No city: the line was cut', rough: 'heard a colleague on the wireless with holes in between. licence: whom; silent: seconds of holes; late: ms that a piece came too late', // «air heard» under `used`: with or without holes
     insta: 'our Instagram. at: where it stood, as under `counts`; opened: they opened it',
     streets: 'somebody paid, and on so many streets the driver has been, on all shifts together',
-    kalanta: 'children sang at the window. yes: let them; coin: euros it cost, left: drove off in the middle',
+    kalanta: 'children asked at the window whether to sing. yes: let them; coin: euros it cost, late: gave no answer, left: drove off in the middle, or without yes while they asked',
     check: 'an alcohol test. secs: how long they waited for it, again: they had just been at another one and were waved through, left: drove off in the middle, ran: did not stop at all',
+    closed: 'came by a street that a market or a march had closed. in: and drove into it', omen: 'saw something odd in the street that proves a story. theme: of the story, level: 0 to 2, how plain it was; alone: nobody had told one', fireworks: 'drove while those of the new year went up',
     away: 'the page was hidden, and in the middle of what. stage: it was still loading, and this part of it', back: 'and looked at again', gone: 'closed. alone: seconds without a passenger',
   },
 };

@@ -108,14 +108,14 @@ export class Kalanta {
     this.t += dt;
     if (S === 'come' || S === 'ask' || S === 'sing') {
       const drove = v > 0.9, stop = drove || !playing || fares.state === 'boarding' || fares.state === 'paying' || fares.state === 'leaving';
-      if (stop) return this.hush(), S !== 'come' && drove && this.say('left'), S === 'sing' && this.note({ yes: true, left: true }), this.leave();
+      if (stop) return this.hush(), S !== 'come' && drove && this.say('left'), S === 'sing' ? this.note({ yes: true, left: true }) : S === 'ask' && drove && this.note({ yes: false, left: true }), this.leave();
       if (S !== 'come') fares.hush = Math.max(fares.hush, 0.6); // the passenger listens as well
     }
     if (S === 'come' && (this.kids.every((k) => !k.way.length) || this.t > 16)) {
       if (this.t > 16 || this.g.fares.talk.busy) return this.leave();
       this.say('ask'), this.go('ask');
       hud.choices([['Πείτε τα!'], ['Όχι τώρα']]);
-    } else if (S === 'ask' && this.t > PATIENCE) this.answer(1);
+    } else if (S === 'ask' && this.t > PATIENCE) this.answer(1, true);
     else if (S === 'sing') {
       // by the same time as the sound, which does not wait for a slow machine
       const { words, quaver } = this.song, t = (performance.now() - this.began) / 1000, line = words.findLastIndex(([at]) => at * quaver <= t);
@@ -123,11 +123,11 @@ export class Kalanta {
       if (t > lasts(this.song) + 0.7) this.paid();
     } else if (S === 'bye' && this.t > 2.6 && (this.t > 10 || v > 0.9 || this.calm(this.kids[0].home))) this.leave();
   }
-  /** The driver's answer; true if it was for them. */
-  answer(i) {
+  /** The driver's answer; true if it was for them. late: there was none. */
+  answer(i, late) {
     if (this.step !== 'ask') return false;
     this.g.hud.choices(null);
-    if (i) return this.say('no'), this.note({ yes: false }), this.go('bye'), true;
+    if (i) return this.say('no'), this.note({ yes: false, ...(late && { late }) }), this.go('bye'), true;
     this.song = SONGS[carol(this.g.clock.now)] || SONGS.birth;
     (this.line = -1), (this.began = performance.now());
     this.sing();

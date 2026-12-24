@@ -16,6 +16,7 @@ import { SPANS, allow as allowPass, drop as dropPass, everyCode, link, shown } f
 import { CLAUDE, HOME, holder, stranger, type Who } from './connect';
 import { RANGES, history, type Range } from './crowd';
 import { db } from './db';
+import { DID, KINDS, met } from './events';
 import { HEAVY, Refused, file, fit, loudness } from './files';
 import { everyone, link as linkOf } from './friends';
 import { live } from './live';
@@ -66,10 +67,10 @@ export const TOOLS: Record<string, Tool> = {
   // ---- reading
   get_stats: tool({
     title: 'Statistics', reads: true,
-    about: 'The numbers of the first page of the panel: players, new players, hours, rides, stories and answers in the last 7, 30 or 90 days next to the same time before; how far players get; when and how long they play; devices and countries; how fast the game loaded and ran in each of the last 24 hours; the 15 questions with the best stories; what today has cost; and how many were driving and waiting over the last 1, 7 or 30 days. To see who is driving right now use get_city.',
+    about: 'The numbers of the first page of the panel: players, new players, hours, rides, stories and answers in the last 7, 30 or 90 days next to the same time before; how far players get; when and how long they play; devices and countries; how fast the game loaded and ran in each of the last 24 hours; the 15 questions with the best stories; what today has cost; how many met the small things that happen on the road, such as children with carols and alcohol tests, and what they made of them; and how many were driving and waiting over the last 1, 7 or 30 days. To see who is driving right now use get_city.',
     takes: z.strictObject({ days: z.union([z.literal(7), z.literal(30), z.literal(90)]).default(30), crowd_days: z.union([z.literal(1), z.literal(7), z.literal(30)]).default(1).describe('How far back the list of how many were in the city goes') }),
     async run({ days, crowd_days }) {
-      const [s, now, crowd, hours] = await Promise.all([stats(days), live(), history(crowd_days as Range), hourly()]), top = s.asked.slice(0, 15);
+      const [s, now, crowd, hours, small] = await Promise.all([stats(days), live(), history(crowd_days as Range), hourly(), met(days)]), top = s.asked.slice(0, 15);
       const names = new Map(top.length ? (await (await db()).select({ id: prompts.id, el: prompts.el }).from(prompts).where(inArray(prompts.id, top.map((q) => q.id)))).map((p) => [p.id, p.el]) : []);
       const all = (t: typeof s.now) => ({ players: t.players, new_players: t.fresh, shifts: t.shifts, hours: n1(t.hours), median_minutes_of_a_shift: n1(t.median), paid_rides: t.paid, answers: t.answers, average_story_of_3: n1(t.score, 2), came_back_another_day: n1(t.back, 2) });
       return {
@@ -84,6 +85,10 @@ export const TOOLS: Record<string, Tool> = {
         countries: s.countries.map((c) => [c.country || 'unknown', c.players]),
         questions: top.map((q) => ({ id: q.id, question: names.get(q.id) || '(deleted)', ...did(q) })),
         today: { answers: s.today.answers, answers_of_friends: s.today.friends, answers_with_own_keys: s.today.own, claude_dollars: n1(s.today.claude, 2), voice_dollars: n1(s.today.voice, 2), dollars_per_answer: n1(s.today.each, 4) },
+        on_the_road: { means: DID, list: small.map(({ what, players, times, wait, since, how, days: by }) => ({
+          what: KINDS[what][1], players, times, first_in_these_days: when(since), ...(wait !== null && { median_seconds_waited: Math.round(wait) }),
+          what_they_did: { columns: ['what', 'players', 'times'], rows: how.map((h) => [h.how, h.players, h.times]) }, by_day: { columns: ['day', 'players', 'times'], rows: by.map((d) => [d.day, d.players, d.times]) },
+        })) },
         in_the_city: { minutes_per_row: RANGES[crowd_days as Range], columns: ['from', 'most driving', 'most waiting'], rows: crowd.list.map((m) => [when(m.from), m.online, m.waiting]), queue_counted_since: when(crowd.since) },
       };
     },
