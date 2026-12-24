@@ -612,8 +612,8 @@ export class Talk {
     const log = { heard, words: text.length, asks }, t0 = performance.now(), take = tape.heard(text, sound);
     await this.answer(R, rhythm, log, my);
     if (!my.signal.aborted && !log.unheard) tape.done(take);
-    const { react, first, voice, short, unheard } = log; // milliseconds after the words were clear
-    this.g.record.note('answer', { rhythm, short, react, first, voice, over: Math.round(performance.now() - t0), ...(unheard && { unheard }), ...(my.signal.aborted && { cut: true }) });
+    const { react, begun, first, voice, short, unheard } = log; // milliseconds after the words were clear
+    this.g.record.note('answer', { rhythm, short, react, begun, first, voice, over: Math.round(performance.now() - t0), ...(unheard && { unheard }), ...(my.signal.aborted && { cut: true }) });
     if (first !== undefined && rhythm === 'back') R.recalled = true;
     if (first !== undefined && rhythm === 'odd') R.baited = true;
     const over = rhythm === 'rest' || rhythm === 'back';
@@ -684,7 +684,7 @@ export class Talk {
         } else if (m.t === 'words') {
           line = m.line;
           other = m.other;
-          log.first = m.first;
+          (log.begun = m.begun), (log.first = m.first);
           if (showAt) show();
         } else if (m.t === 'pcm') {
           voice ??= sound.ctx && !sound.mute ? sound.stream(RATE, R.p.voice, (s) => ((log.voice = at() + Math.round(s * 1000)), setTimeout(() => ((showAt = 1), show()), s * 1000)), kept) : { push() {}, end() {} };

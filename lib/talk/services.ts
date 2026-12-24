@@ -97,8 +97,8 @@ export function services(key: (name: string) => string, spent: (what: string, n:
         marks: { absurd: ten(a.absurd), real: ten(a.real), taxi: ten(a.taxi), mean: a.mood.choice === 'cold' && a.mood.confidence > SURE },
       };
     },
-    /** The passenger's own words, piece by piece. */
-    async *think(q: Question, signal: AbortSignal) {
+    /** The passenger's own words, piece by piece. begun: called when Claude has read it all and begins. It may think for a moment before the first word. */
+    async *think(q: Question, signal: AbortSignal, begun = () => {}) {
       const { kept, now } = scene(q), text = (t: string) => ({ type: 'text' as const, text: t }), cache_control = { type: 'ephemeral' as const };
       const s = (await client()).beta.messages.stream({
         ...ONCE, max_tokens: 1500, output_config: { effort: 'low' },
@@ -110,7 +110,7 @@ export function services(key: (name: string) => string, spent: (what: string, n:
       let u: Used = { input_tokens: Math.round((now.length + kept.at(-1)!.length) / 3), cache_creation_input_tokens: 0, cache_read_input_tokens: Math.round((PASSENGER.length + kept.join('').length) / 3), output_tokens: 0 };
       try {
         for await (const e of s) {
-          if (e.type === 'message_start') u = { ...e.message.usage, output_tokens: 0 };
+          if (e.type === 'message_start') (u = { ...e.message.usage, output_tokens: 0 }), begun();
           if (e.type === 'message_delta') {
             u.output_tokens = e.usage.output_tokens;
             if (e.delta.stop_reason === 'refusal') throw new Error('declined');
