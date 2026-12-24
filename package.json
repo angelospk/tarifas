@@ -14,7 +14,7 @@
     "city": "tsx server/index.ts",
     "robots": "tsx tools/robots.ts",
     "watch": "tsx tools/watch.ts",
-    "test": "tsx --test server/*.test.ts lib/*.test.ts src/*/*.test.js",
+    "test": "tsx --no-wasm-code-gc --test server/*.test.ts lib/*.test.ts src/*/*.test.js",
     "db": "node tools/db.mjs",
     "phone": "node tools/phone.mjs",
     "fetch": "node tools/fetch-osm.mjs",

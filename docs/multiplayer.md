@@ -240,7 +240,8 @@ On the droplet, as root:
 
 `.github/workflows/tests.yml` runs all of `npm test` and a full build for every pull request, and once more for what came out of the merge. It takes about two minutes, and `passed` sums it up. Meanwhile the droplet builds the same commit, and asks GitHub how the tests went before it puts it online (`tested` in `deploy/up.sh`): one whose tests failed does not go online, and the version before goes on. If GitHub does not say anything for ten minutes it goes online without.
 
-- The next commit goes online as usual, so repair it there. When only the test was to blame: run it again on GitHub, then `rm /srv/tried && systemctl start follow`.
+- The next commit goes online as usual, so repair it there. When the commit was not to blame, run its failed tests again on GitHub: the droplet asks every few minutes, and puts it online once they have passed.
+- Now and then Node itself dies on WebAssembly («Fatal error in», [nodejs/node#67556](https://github.com/nodejs/node/issues/67556)), and so do the tests that have a database. Then everything runs once more by itself. A test that fails gets no second chance.
 - `UNTESTED=1 /srv/game/deploy/up.sh` puts a version online that fails them.
 - The repository and its logs are public: no secrets there, and nothing from the real database.
 
