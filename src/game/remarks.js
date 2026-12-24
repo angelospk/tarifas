@@ -1,0 +1,34 @@
+// What a passenger writes at the foot of the receipt when there was no story to write about. One dry line, by how the ride went. The server knows them by their ids (lib/share.ts).
+export const REMARKS = {
+  wreck: ['Μετά το πέμπτο τρακάρισμα σταμάτησα να φωνάζω.', 'Χτυπήσαμε ό,τι είχε η διαδρομή. Δεν έμεινα με την απορία.', 'Φτάσαμε. Το ταξί, όχι ολόκληρο.'],
+  crash: ['Τρακάραμε μερικές φορές. Έφταιγαν πάντα οι άλλοι.', 'Έψαχνα τη ζώνη σε όλη τη διαδρομή.', 'Ο προφυλακτήρας έφτασε λίγο μετά από εμάς.'],
+  tour: ['Είδα όλη την Αθήνα. Δεν την είχα ζητήσει.', 'Το αεροδρόμιο δεν το είδαμε. Όλα τα άλλα, ναι.'],
+  late: ['Έφτασα. Το ραντεβού μου είχε ήδη παντρευτεί.', 'Με τα πόδια θα ήταν πιο γρήγορα. Και πιο ήσυχα.'],
+  lost: ['Ρώτησα αν ξέρει τον δρόμο. Μου έδειξε το κομπολόι.', 'Χαθήκαμε. Μου είπε ότι ήταν συντόμευση.'],
+  bump: ['Μικροζημιές. Για Αθήνα το λες και προσοχή.', 'Κάτι χτυπήσαμε. Δεν κατεβήκαμε να δούμε.'],
+  rain: ['Έβρεχε και βρήκα ταξί. Δεν θα με πιστέψει κανείς.'],
+  tourist: ['Πλήρωσα ό,τι έγραφε το ταξίμετρο. Στο ξενοδοχείο δεν με πίστεψαν.'],
+  arrow: ['Το βρήκε με βέλος. Στην εποχή μου το έβρισκαν με τη μύτη.', 'Τον δρόμο τον ήξερε το βέλος. Το τιμόνι, κάπως.'],
+  clean: ['Δεν ρώτησε πουθενά τον δρόμο. Μάλλον το κάνει και στ’ αλήθεια.', 'Ούτε τρακάρισμα ούτε λάθος στροφή. Κάτι δεν πάει καλά.'],
+  quiet: ['Δεν μου έπιασε κουβέντα. Σπάνιο πράγμα.'],
+  poor: ['Έχω μπει και σε χειρότερα. Δεν θυμάμαι πότε.'],
+  plain: ['Φτάσαμε. Αυτό ζήτησα, αυτό πήρα.'],
+};
+/** The words of one, by its id: «crash1». */
+export function words(id) {
+  const [, kind, n] = /^([a-z]+)(\d)$/.exec(id) || [];
+  return (Object.hasOwn(REMARKS, kind || '') && REMARKS[kind][n]) || '';
+}
+/** Which one fits a ride. What went wrong comes before what went well, and among equals it is left to chance. not: the ids of those that were written lately.
+    hits, tour, late (0.5: half as long again as expected), lost, arrow, asks, wet, tourist, stars, talked. */
+export function remark({ hits = 0, tour, late = 0, lost = 0, arrow, asks = 0, wet, tourist, stars = 5, talked }, not = [], chance = Math.random) {
+  const ids = (...kinds) => kinds.filter(Boolean).flatMap((k) => REMARKS[k].map((_, i) => k + i)), one = (list) => {
+    const fresh = list.filter((id) => !not.includes(id)), from = fresh.length ? fresh : list;
+    return from[Math.floor(chance() * from.length)];
+  };
+  if (hits > 5) return one(ids('wreck'));
+  const bad = ids(hits > 2 && 'crash', tour && 'tour', late > 0.6 && 'late', lost && 'lost');
+  if (bad.length) return one(bad);
+  const fine = ids(hits && 'bump', wet && 'rain', tourist && 'tourist', arrow && 'arrow', !hits && !arrow && !asks && stars === 5 && 'clean', !talked && stars >= 4 && 'quiet');
+  return one(fine.length ? fine : ids(stars < 3 ? 'poor' : 'plain'));
+}

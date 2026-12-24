@@ -65,6 +65,15 @@ export const rides = pgTable('rides', {
   remark: text(),
 }, (t) => [index('rides_player').on(t.playerId), index('rides_started').on(t.startedAt), index('rides_score').on(t.score)]);
 
+/** A receipt that its driver has sent to somebody: only then does it have an address, and only whoever knows it sees the ride. See lib/share.ts. */
+export const shares = pgTable('shares', {
+  code: text().primaryKey(),
+  rideId: uuid('ride_id').notNull().unique().references(() => rides.id, { onDelete: 'cascade' }),
+  line: text().notNull().default(''), // what the passenger wrote on it, an id of src/game/remarks.js
+  createdAt: now('created_at'),
+  opened: integer().notNull().default(0), // how many times somebody came to the game by it
+});
+
 /** Where a line about the news comes from. about: what the passenger knows about it. See lib/news.ts. */
 export type News = { about: string; from: { title: string; link: string; outlet: string }[] };
 
