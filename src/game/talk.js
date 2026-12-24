@@ -495,7 +495,7 @@ export class Talk {
     if (this.state === 'air') return;
     if (this.state === 'listening') return this.latched && this.release();
     if (this.quiet && this.can.think) return void this.allow().then((why) => hud.toast(why || 'Τώρα έχετε μικρόφωνο. Μιλήστε στον πελάτη.', 7));
-    if (this.plain) return; // there is no button for it either
+    if (this.plain) return this.g.tips?.unheard(this); // there is no button for it either
     if (!this.on) return hud.toast('Η κουβέντα είναι κλειστή προς το παρόν');
     if (!R?.person) return this.g.record.use('talk without a passenger'), hud.toast('Δεν έχετε κανέναν να τα πείτε. Βρείτε πρώτα πελάτη.');
     if (!this.mic.node) return void this.allow().then((why) => why && hud.toast(why, 7));
