@@ -10,3 +10,4 @@ docs
 deploy
 *.tsbuildinfo
 public/packed
+public/pieces

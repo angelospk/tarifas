@@ -1,4 +1,4 @@
-# Before anything goes live: a merge to main is online a few minutes later (deploy/first-boot.sh), and GitHub does not let one in without `passed`, at the bottom.
+# Before anything goes live: a merge to main is online a few minutes later (deploy/first-boot.sh), but not one that fails `passed`, at the bottom (deploy/up.sh).
 # The repository and what is printed here are public: no secrets, and nothing from the real database.
 name: tests
 on:
@@ -41,6 +41,22 @@ jobs:
       - *node
       - *packages
       - run: npm run build # with the types, and with the database from nothing to today
+  # The same image that the droplet would build. It fetches this one instead (deploy/up.sh), because building takes both its processors for minutes, and whoever is loading the game then waits.
+  image:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: { contents: read, packages: write }
+    steps:
+      - *code
+      - run: docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<< "$TOKEN"
+        env: { TOKEN: "${{ github.token }}" }
+      - run: >
+          docker build --push -f deploy/Dockerfile -t "$IMAGE:$GITHUB_SHA" -t "$IMAGE:latest"
+          --cache-from "$IMAGE:latest" --build-arg BUILDKIT_INLINE_CACHE=1
+          --label org.opencontainers.image.source=https://github.com/christosporios/tarifas
+          --build-arg SITE_URL=https://www.tarifas.cab --build-arg BUILD_SHA="${GITHUB_SHA::7}" .
+        env: { IMAGE: ghcr.io/christosporios/tarifas }
   passed:
     if: always()
     needs: [test, build]
