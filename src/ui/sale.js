@@ -1,6 +1,7 @@
 // The two pages about what one can buy: what it is like to talk to the passengers, and what the better cab has. Only downloaded where something is for sale, with their texts, their looks and their pictures.
 import { file } from '../files.js';
 import { CREST, euro } from './bits.js';
+import { either, lasts } from '../game/lasts.js';
 import { euros, pay } from './pay.js';
 
 /** How the two cabs drive, the plain one first: seconds from 0 to 50, km/h at most, metres from 50 to standing. As measured in src/cab/better.test.js. */
@@ -17,10 +18,12 @@ const REPLIES = [
 const PLAY = '<svg class="play" viewBox="0 0 24 24" aria-hidden="true"><path class="go" d="M7 4.5v15l13-7.5Z"/><path class="on" d="M4 9.5v5M8.5 5v14M13 8v8M17.5 3.5v17M22 9.5v5"/></svg>';
 
 const TERMS = '<a href="/oroi" target="_blank">Όροι</a>';
-const foot = (cents, hours, more) => `<footer><button class="pay"><b>Πάρτε το</b><span>${euros(cents)}</span><small>${hours} ώρες</small></button><p class="wrong" role="status"></p><p class="small">${more}</p></footer>`;
+/** passes: with more than one, each has a button that says how long it lasts, and pressing it is the choice. */
+const foot = (passes, more) => `<footer>${passes.length > 1 ? `<div class="pick">${passes.map((p) => `<button class="pay" data-hours="${p.hours}"><b>${lasts(p.hours)}</b><span>${euros(p.cents)}</span></button>`).join('')}</div>` : passes.map((p) => `<button class="pay" data-hours="${p.hours}"><b>Πάρτε το</b><span>${euros(p.cents)}</span><small>${lasts(p.hours)}</small></button>`).join('')}<p class="wrong" role="status"></p><p class="small">${more}</p></footer>`;
+
 
 const PAGES = {
-  talk: ({ cents, fine, plain }) => `<div class="page">
+  talk: ({ passes, fine, plain }) => `<div class="page">
     <h2>${plain ? 'Με κουβέντα' : 'Χωρίς ουρά'}</h2>
     <p class="lead">${plain ? 'Ο πελάτης σάς πιάνει την κουβέντα. Του απαντάτε στο μικρόφωνο, με τη φωνή σας, ό,τι σας κατέβει.' : 'Μπαίνετε αμέσως, όσοι κι αν περιμένουν, και οι κουβέντες σας δεν σταματούν όταν τελειώνουν οι δωρεάν της ημέρας.'}</p>
     <div class="try">
@@ -32,14 +35,14 @@ const PAGES = {
     <ul>
       <li><b>Τιπ ως 3 φορές την κούρσα</b> για μια καλή ιστορία.</li>
       ${plain ? '<li><b>Χωρίς ουρά.</b> Μπαίνετε αμέσως, όσοι κι αν περιμένουν.</li>' : ''}
-      <li><b>24 ώρες, όσο θέλετε.</b> Η άδεια μένει δική σας και αν λείψετε, και με τον κωδικό σας παίζετε και από άλλη συσκευή.</li>
+      <li><b>${either(passes)}, όσο θέλετε.</b> Η άδεια μένει δική σας και αν λείψετε, και με τον κωδικό σας παίζετε και από άλλη συσκευή.</li>
     </ul>
-    ${fine ? `<button class="to">Και με καλύτερο ταξί; <b>${euros(fine.cents)}</b></button>` : ''}</div>
-    ${foot(cents, 24, `Όσα λέτε στους πελάτες γράφονται σε κείμενο και τα κρατάμε. <a href="/aporrito" target="_blank">Τι κρατάμε</a> ${TERMS}`)}`,
-  fine: ({ cents, fine, paid, plain }) => `<img class="beads" src="/cab/beads.webp" alt="Χρυσό κομπολόι με μπλε φούντα" width="394" height="1718">
+    ${fine ? `<button class="to">Και με καλύτερο ταξί; <b>${lasts(fine.hours)}, ${euros(fine.cents)}</b></button>` : ''}</div>
+    ${foot(passes, `Όσα λέτε στους πελάτες γράφονται σε κείμενο και τα κρατάμε. <a href="/aporrito" target="_blank">Τι κρατάμε</a> ${TERMS}`)}`,
+  fine: ({ passes, fine, paid, plain }) => `<img class="beads" src="/cab/beads.webp" alt="Χρυσό κομπολόι με μπλε φούντα" width="394" height="1718">
     <div class="page">
     <h2 aria-label="${fine.name}"><span>ΤΑΡΙ</span><span>ΦΑΣ</span><em>${fine.name.replace(/^Ταρίφας /, '')}</em></h2>
-    <p class="lead">${paid || !cents ? 'Το ίδιο παιχνίδι, με το καλό το ταξί.' : `<b>Ό,τι έχει το πάσο των ${euros(cents)}</b>, συν το καλό το ταξί.`}</p>
+    <p class="lead">${paid || !passes ? 'Το ίδιο παιχνίδι, με το καλό το ταξί.' : '<b>Ό,τι έχει το απλό πάσο</b>, συν το καλό το ταξί.'}</p>
     <img class="dash" src="/cab/dash.webp" alt="Το ταμπλό από τη θέση του οδηγού: δέρμα με χρυσή ραφή, ταξίμετρο, και στην άκρη του καπό ένα όρθιο αστέρι" width="1100" height="630">
     <dl>
       <div><dt>Τελική</dt><dd><b>${DRIVES.top[1]}</b> χλμ/ώρα</dd> <dd>αντί ${DRIVES.top[0]}</dd></div>
@@ -47,10 +50,10 @@ const PAGES = {
       <div><dt>50–0</dt><dd><b>${say(DRIVES.stop[1])}</b> μέτρα</dd> <dd>αντί ${say(DRIVES.stop[0])}</dd></div>
     </dl>
     <ul><li>Χρυσό κομπολόι</li><li>Αστέρι στο καπό</li><li>Δέρμα με χρυσή ραφή</li><li>Κασετίνα στο ταμπλό</li></ul>
-    ${paid || !cents ? '' : `<div class="too"><h3>Μαζί και όλο το πάσο των <b>${euros(cents)}</b></h3>
+    ${paid || !passes ? '' : `<div class="too"><h3>Μαζί και όλο το απλό πάσο</h3>
       <ul>${plain ? '<li>Κουβέντα με τους πελάτες</li><li>Τιπ ως 3 φορές την κούρσα</li>' : '<li>Κουβέντες που δεν σταματούν</li>'}<li>Χωρίς ουρά, μπαίνετε αμέσως</li><li>Κωδικός για άλλη συσκευή</li></ul>
       <button class="to">Μου φτάνει αυτό</button></div>`}</div>
-    ${foot(fine.cents, fine.hours, paid ? `Οι ${fine.hours} ώρες αρχίζουν τώρα. Όσες σας μένουν από το απλό πάσο συνεχίζουν μετά. ${TERMS}` : `Οι ώρες αρχίζουν μόλις πληρώσετε. ${TERMS}`)}`,
+    ${foot([fine], paid ? `Οι ${lasts(fine.hours)} αρχίζουν τώρα. Όσες ώρες σας μένουν από το απλό πάσο συνεχίζουν μετά. ${TERMS}` : `Οι ${lasts(fine.hours)} αρχίζουν μόλις πληρώσετε. ${TERMS}`)}`,
 };
 
 const LOOKS = `
@@ -58,6 +61,10 @@ const LOOKS = `
 .sheet .pay { display: flex; align-items: baseline; gap: 10px; min-height: 60px; padding: 0 22px; border: 0; font: 900 24px/60px var(--text); letter-spacing: -.02em; cursor: pointer; transition: background .15s, color .15s; }
 .sheet .pay b { flex: 1; font-weight: inherit; text-align: left; }
 .sheet .pay small { font: 600 13px var(--text); letter-spacing: 0; opacity: .85; }
+/* one of them for each length */
+.sheet .pick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.sheet .pick .pay { flex-wrap: wrap; align-content: center; gap: 0 10px; padding: 9px 18px; line-height: 1.25; }
+.sheet .pick b { flex: 1 0 auto; white-space: nowrap; }
 .sheet .pay:disabled { cursor: default; opacity: .7; }
 .sheet .wrong { margin: 0; font-size: 15px; font-weight: 700; }
 .sheet .small { font-size: 12.5px; line-height: 1.45; }
@@ -117,7 +124,6 @@ const LOOKS = `
 .sheet.fine li { padding-left: 22px; background: radial-gradient(circle at 5px .68em, var(--gold) 4.5px, #0000 5.2px) no-repeat; }
 .too { position: relative; margin: 14px 0 4px; padding: 13px 20px 12px; background: #fffdf4; color: var(--ink); transform: rotate(-.7deg); -webkit-mask: radial-gradient(circle at 0 50%, #0000 8px, #000 8.5px) 0 / 51% no-repeat, radial-gradient(circle at 100% 50%, #0000 8px, #000 8.5px) 100% / 51% no-repeat; mask: radial-gradient(circle at 0 50%, #0000 8px, #000 8.5px) 0 / 51% no-repeat, radial-gradient(circle at 100% 50%, #0000 8px, #000 8.5px) 100% / 51% no-repeat; } /* the other ticket, stuck on this one */
 .too h3 { margin: 0 0 7px; font-size: 18px; line-height: 1.2; font-weight: 900; letter-spacing: -.02em; }
-.too h3 b { color: var(--red); white-space: nowrap; }
 .too ul { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 20px; margin: 0; padding: 0; list-style: none; font-size: 14.5px; line-height: 1.35; font-weight: 500; }
 .sheet.fine .too li { position: relative; padding-left: 21px; background: none; }
 .too li::before { content: ''; position: absolute; left: 3px; top: .22em; width: 4px; height: 9px; border: solid var(--red); border-width: 0 3px 3px 0; transform: rotate(42deg); }
@@ -149,19 +155,20 @@ let looks;
 /** Opens one of them out of the button `from`. can: what the server says, and plain: whether the passengers keep silent to them. use(what): counts. */
 export function sale(kind, from, sheets, can, use) {
   looks ??= document.head.appendChild(Object.assign(document.createElement('style'), { textContent: LOOKS }));
-  const e = sheets.show(kind, from, PAGES[kind](can)), fine = kind === 'fine', b = e.querySelector('.pay'), wrong = e.querySelector('.wrong'), to = e.querySelector('.to');
+  const e = sheets.show(kind, from, PAGES[kind](can)), fine = kind === 'fine', all = [...e.querySelectorAll('.pay')], wrong = e.querySelector('.wrong'), to = e.querySelector('.to');
   const beads = e.querySelector('.beads'), page = e.querySelector('.page');
   if (beads) page.onscroll = () => (beads.style.translate = `0 ${-page.scrollTop}px`); // they belong to the page and go up with it, or they would hang over its words
   use('sale ' + kind);
-  b.onclick = async () => {
-    use('sale pay ' + kind);
-    b.disabled = true;
+  for (const b of all) b.onclick = async () => {
+    const { hours } = b.dataset, was = b.firstChild.textContent;
+    use(`sale pay ${kind}${fine ? '' : ' ' + hours}`);
+    for (const o of all) o.disabled = true;
     wrong.textContent = '';
-    b.firstChild.textContent = 'Ανοίγει η πληρωμή…';
-    wrong.textContent = await pay(fine);
+    b.firstChild.textContent = all.length > 1 ? 'Ανοίγει…' : 'Ανοίγει η πληρωμή…';
+    wrong.textContent = await pay(fine ? 'fine' : +hours);
     if (!wrong.textContent) return; // on the way
-    b.disabled = false;
-    b.firstChild.textContent = 'Πάρτε το';
+    for (const o of all) o.disabled = false;
+    b.firstChild.textContent = was;
   };
   if (to) to.onclick = () => (hush(), sale(fine ? 'talk' : 'fine', to, sheets, can, use));
   if (!fine) talk(e, use);

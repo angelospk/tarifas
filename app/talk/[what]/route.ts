@@ -11,7 +11,8 @@ import { about } from '@/lib/news';
 import { Keys, drop, own, put, wrong } from '@/lib/own';
 import { link, shown } from '@/lib/codes';
 import { held } from '@/lib/hours';
-import { CENTS, seat, sells, testing } from '@/lib/pay';
+import { DEAR, PLAIN, wanted } from '@/lib/passes';
+import { seat, sells, testing } from '@/lib/pay';
 import { Turn, heard, judged, line, replied, said } from '@/lib/play';
 import { settled } from '@/lib/settings';
 import * as FINE from '@/src/game/fine.js';
@@ -68,7 +69,10 @@ export async function GET(_: Request, { params }: RouteContext<'/talk/[what]'>) 
     const { fine, radio, talk } = await settled(), air = { ...(radio && { air: radio }), ...(!talk && { apart: true }) }; // no radio: not a word about it. apart: conversations are only for those with a pass
     const pass = paid && { until: paid.until, free: paid.free, ...(paid.fine && { fine: paid.fine, name: FINE.NAME }), ...(paid.code && { code: shown(paid.code), link: link(paid.code) }) };
     /** What is for sale. Whoever has a plain pass can still have the finer one; while an admin has it closed there is not a word about it. */
-    const till = (open: boolean) => open && sells() ? { ...(!paid && { cents: CENTS }), ...(fine && !paid?.fine && { fine: { cents: FINE.CENTS, hours: FINE.HOURS, name: FINE.NAME, more: FINE.WITH, brief: FINE.BRIEF } }) } : {};
+    const till = (open: boolean) => open && sells() ? {
+      ...(!paid && { passes: PLAIN, cents: wanted(false)!.cents }), // cents: for pages that were opened before one could choose
+      ...(fine && !paid?.fine && { fine: { cents: DEAR.cents, hours: DEAR.hours, name: FINE.NAME, more: FINE.WITH, brief: FINE.BRIEF } }),
+    } : {};
     if (S) return json({ ...S.can(), ...air, own: true, opens: OPENS, paid: pass, ...till(true) });
     const pal = await friend(jar), full = await closed(player, pal, paid), can = HOUSE.can();
     // nobody pays for passengers who do not answer, unless it is not real money

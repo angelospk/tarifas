@@ -6,6 +6,7 @@ import { sales, testing } from '@/lib/pay';
 import { MOST, settled } from '@/lib/settings';
 import { guesses } from '@/lib/stats';
 import { CENTS, HOURS, MORE, NAME } from '@/src/game/fine.js';
+import { lasts } from '@/src/game/lasts.js';
 import { doors, expel, finer, silence, talkers, wireless } from '../../actions';
 import { Sure } from '../stories/sure';
 import { Fresh, Licences } from './forms';
@@ -61,7 +62,7 @@ export default async function Page() {
         </form>}
         <form className="form" action={finer}>
           <h2>{NAME} <span className="soft">{fine ? `πουλιέται, ${euro(CENTS)}` : 'δεν πουλιέται'}</span></h2>
-          <p className="soft" style={{ maxWidth: '60ch' }}>Το ακριβό πάσο: ό,τι έχει το απλό, για {HOURS} ώρες. {MORE} {fine ? 'Αν το αποσύρετε, χάνεται αμέσως από το μενού, την ουρά και τους όρους. Όσοι το έχουν το κρατούν.' : 'Τώρα δεν φαίνεται πουθενά. Όσοι το έχουν το κρατούν, και οι κωδικοί που δίνετε εσείς δουλεύουν.'}</p>
+          <p className="soft" style={{ maxWidth: '60ch' }}>Το ακριβό πάσο: ό,τι έχει το απλό, για {lasts(HOURS)}. {MORE} {fine ? 'Αν το αποσύρετε, χάνεται αμέσως από το μενού, την ουρά και τους όρους. Όσοι το έχουν το κρατούν.' : 'Τώρα δεν φαίνεται πουθενά. Όσοι το έχουν το κρατούν, και οι κωδικοί που δίνετε εσείς δουλεύουν.'}</p>
           <input type="hidden" name="to" value={fine ? 'off' : 'on'} />
           <button className="go">{fine ? 'Αποσύρετέ το' : 'Βάλτε το σε πώληση'}</button>
         </form>

@@ -5,8 +5,8 @@ import { eq, sql } from 'drizzle-orm';
 import type Stripe from 'stripe';
 
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '', SESSION_SECRET: 'x'.repeat(40), STRIPE_SECRET_KEY: 'sk_test_none', STRIPE_WEBHOOK_SECRET: 'whsec_none' });
-const { db } = await import('./db'), { passes, usage } = await import('../db/schema'), { CENTS: PLAIN, claim, grant, revoke, sales } = await import('./pay'), { allow, everyCode, give } = await import('./codes'), { held } = await import('./hours');
-const { PAYING, closed, limited } = await import('./guard'), { forget } = await import('./play'), { everything } = await import('./log'), { books } = await import('../server/past'), { CENTS } = await import('../src/game/fine.js');
+const { db } = await import('./db'), { passes, usage } = await import('../db/schema'), { claim, grant, revoke, sales } = await import('./pay'), { allow, everyCode, give } = await import('./codes'), { held } = await import('./hours');
+const { PAYING, closed, limited } = await import('./guard'), { forget } = await import('./play'), { everything } = await import('./log'), { books } = await import('../server/past'), { CENTS } = await import('../src/game/fine.js'), PLAIN = 270;
 
 before(async () => {
   const { migrate } = await import('drizzle-orm/pglite/migrator');

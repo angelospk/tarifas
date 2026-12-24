@@ -5,8 +5,8 @@ import { eq } from 'drizzle-orm';
 import type Stripe from 'stripe';
 
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '', SESSION_SECRET: 'x'.repeat(40), STRIPE_SECRET_KEY: 'sk_test_none', STRIPE_WEBHOOK_SECRET: 'whsec_none' });
-const { db } = await import('./db'), { passes } = await import('../db/schema'), { CENTS: PLAIN, checkout, claim, grant, hear, revoke, sales, seat } = await import('./pay'), { held } = await import('./hours'), { everyCode, give, link, shown } = await import('./codes'), { signed } = await import('./guard');
-const { DEFAULTS, settle, settled } = await import('./settings'), { default: S } = await import('stripe'), { CENTS, HOURS, NAME } = await import('../src/game/fine.js');
+const { db } = await import('./db'), { passes } = await import('../db/schema'), { checkout, claim, grant, hear, revoke, sales, seat } = await import('./pay'), { held } = await import('./hours'), { everyCode, give, link, shown } = await import('./codes'), { signed } = await import('./guard');
+const { DEFAULTS, settle, settled } = await import('./settings'), { default: S } = await import('stripe'), { CENTS, NAME } = await import('../src/game/fine.js'), { DEAR, PLAIN: LENGTHS } = await import('./passes'), PLAIN = LENGTHS[1].cents;
 
 before(async () => {
   const { migrate } = await import('drizzle-orm/pglite/migrator');
@@ -14,7 +14,7 @@ before(async () => {
 });
 let who = 0, n = 0;
 const player = () => `00000000-0000-4000-8000-${String(++who).padStart(12, '0')}`, HOUR = 3600e3;
-/** What Stripe tells us of a payment. more: what the session says besides. */
+/** What Stripe tells us of a payment, from before one could choose for how long: 24 hours, or 48 with the finer cab. The others are in passes.test.ts. more: what the session says besides. */
 const session = (id: string, by: string, fine: boolean, more = {}) => ({ id: `cs_test_something${id}`, payment_status: 'paid', client_reference_id: by, metadata: { what: 'tarifas-24h', ...(fine && { pass: 'excellence' }) }, amount_total: fine ? CENTS : PLAIN, payment_intent: `pi_${id}`, ...more }) as unknown as Stripe.Checkout.Session;
 const buy = async (by: string, fine: boolean, id = `x${++n}`) => (await grant(session(id, by, fine)), id);
 const code = async (id: string) => (await (await db()).select().from(passes).where(eq(passes.id, `cs_test_something${id}`)))[0].code!;
@@ -31,7 +31,6 @@ test('it is for sale until an admin says otherwise', async () => {
   assert.equal((await settled()).fine, true);
 });
 test('each gives its own hours, and is known by its name afterwards', async () => {
-  assert.equal(HOURS, 48);
   const A = player();
   await buy(A, true);
   assert.deepEqual(await left(A), [48, 48]);
@@ -210,14 +209,14 @@ test('what Stripe is asked for: the price, our own name, and which of the two it
   const { port } = till.address() as { port: number };
   try {
     const at = new S('sk_test_none', { host: '127.0.0.1', port, protocol: 'http' });
-    await checkout(player(), true, at), await checkout(player(), false, at);
+    await checkout(player(), DEAR, at), await checkout(player(), LENGTHS[0], at);
   } finally {
     till.close();
   }
-  const [fine, plain] = asked, what = (q: URLSearchParams) => ['line_items[0][price_data][unit_amount]', 'metadata[what]', 'metadata[pass]', 'payment_intent_data[metadata][pass]'].map((k) => q.get(k));
-  assert.deepEqual([what(fine), what(plain)], [[String(CENTS), 'tarifas-24h', 'excellence', 'excellence'], [String(PLAIN), 'tarifas-24h', null, null]]);
+  const [fine, plain] = asked, what = (q: URLSearchParams) => ['line_items[0][price_data][unit_amount]', 'metadata[what]', 'metadata[pass]', 'metadata[hours]', 'payment_intent_data[metadata][pass]'].map((k) => q.get(k));
+  assert.deepEqual([what(fine), what(plain)], [['550', 'tarifas-24h', 'excellence', '168', 'excellence'], ['120', 'tarifas-24h', null, '8', null]]);
   const named = (q: URLSearchParams) => q.get('line_items[0][price_data][product_data][name]')!, told = (q: URLSearchParams) => q.get('line_items[0][price_data][product_data][description]')!;
-  assert.ok(named(fine).startsWith(`${NAME}: 48 ώρες`) && named(plain).startsWith('Ταρίφας: 24 ώρες'));
-  assert.ok(told(fine).includes('οι 48 ώρες') && told(plain).includes('οι 24 ώρες'));
+  assert.ok(named(fine).startsWith(`${NAME}: 7 μέρες`) && named(plain).startsWith('Ταρίφας: 8 ώρες'));
+  assert.ok(told(fine).includes('οι 7 μέρες') && told(plain).includes('οι 8 ώρες'));
   assert.doesNotMatch(decodeURIComponent(fine.toString()), /kar[ei]lia|καρέλια|τσιγάρ/i);
 });

@@ -1,4 +1,5 @@
 // The first page: a poster over the street outside. What stands on it depends on who comes: for the first time, with a shift to go on with, with a pass, or while it is closed.
+import { lasts } from '../game/lasts.js';
 import { restarted } from '../level.js';
 import { CREST, bare, el, esc, euro, keyList } from './bits.js';
 import { dots } from './cabs.js';
@@ -104,6 +105,7 @@ export class Menu {
   async press() {
     if (this.going) return;
     this.going = true;
+    this.hud.onPress?.(this.fit);
     this.label();
     await this.hud.heard;
     const why = await this.hud.onAllow?.();
@@ -150,7 +152,7 @@ export class Menu {
   get shown() {
     return this.sheets.e && innerWidth > 720 && this.sheets.kind;
   }
-  /** Whether anybody can talk now, why not and for how long, and with whose keys. cents: what it costs to be in at once. fine: the dearer pass, if they can have it. paid: { until, code, link, free, and of the dearer one fine (until when) and name }. told: what went wrong with a payment or a code.
+  /** Whether anybody can talk now, why not and for how long, and with whose keys. passes: what it costs to be in at once, by how long that lasts. fine: the dearer pass, if they can have it. paid: { until, code, link, free, and of the dearer one fine (until when) and name }. told: what went wrong with a payment or a code.
       apart: only those with a pass, a friend's link or keys of their own talk. The others drive for nothing, and the menu offers them the rest. */
   talks(can) {
     const { think, full, own, friend, stale, opens, wait, paid, told, air, apart } = (this.can = can), m = this.e, plain = !!apart && !think;
@@ -188,15 +190,15 @@ export class Menu {
     };
   }
   /** What one can buy from here, as tickets. Each grows into the page about it, which is fetched only now: whoever has nothing to buy never hears of it. */
-  offer({ cents, fine, full, paid }, plain) {
+  offer({ passes, fine, full, paid }, plain) {
     const list = DEAF ? [] : [
-      cents && { kind: 'talk', name: plain ? 'Με κουβέντα' : full ? 'Παίξτε τώρα' : 'Χωρίς ουρά', says: plain ? 'Τους μιλάτε, σας απαντούν.' : 'Μπαίνετε αμέσως, όσοι κι αν περιμένουν.', price: cents, hours: '24 ώρες' },
-      fine && { kind: 'fine', name: fine.name.replace(/^Ταρίφας /, ''), says: `${paid ? 'Από τώρα και' : cents ? 'Τα ίδια,' : 'Κουβέντα,'} ${fine.brief}.`, price: fine.cents, hours: `${paid ? '+' : ''}${fine.hours} ώρες` },
+      passes && { kind: 'talk', name: plain ? 'Με κουβέντα' : full ? 'Παίξτε τώρα' : 'Χωρίς ουρά', says: plain ? 'Τους μιλάτε, σας απαντούν.' : 'Μπαίνετε αμέσως, όσοι κι αν περιμένουν.', price: passes[0].cents, from: passes.length > 1, hours: passes.length > 1 ? '' : lasts(passes[0].hours) }, // with several lengths the page behind it says which
+      fine && { kind: 'fine', name: fine.name.replace(/^Ταρίφας /, ''), says: `${paid ? 'Από τώρα και' : passes ? 'Τα ίδια,' : 'Κουβέντα,'} ${fine.brief}.`, price: fine.cents, hours: `${paid ? '+' : ''}${lasts(fine.hours)}` },
     ].filter(Boolean), e = this.at('.offer'), into = e.lastChild;
     e.hidden = !list.length;
-    e.firstChild.innerHTML = plain && cents ? '<span>Οι πελάτες θέλουν ιστορίες:</span> <span>όσο πιο τρελές, τόσο μεγαλύτερο το τιπ.</span>' : '';
+    e.firstChild.innerHTML = plain && passes ? '<span>Οι πελάτες θέλουν ιστορίες:</span> <span>όσο πιο τρελές, τόσο μεγαλύτερο το τιπ.</span>' : '';
     into.className = 'tickets ' + (list.length === 1 ? 'one' : 'two');
-    into.innerHTML = list.map((t) => `<button class="tick ${t.kind}"><span><b>${t.kind === 'fine' ? CREST : ''}${esc(t.name)}</b><i>${esc(t.says)}</i></span><em><strong>${euros(t.price)}</strong><small>${t.hours}</small></em></button>`).join('');
+    into.innerHTML = list.map((t) => `<button class="tick ${t.kind}"><span><b>${t.kind === 'fine' ? CREST : ''}${esc(t.name)}</b><i>${esc(t.says)}</i></span><em><strong>${t.from ? '<small>από</small> ' : ''}${euros(t.price)}</strong><small>${t.hours}</small></em></button>`).join('');
     if (!list.length) return;
     this.shop ??= import('./sale.js').catch(() => (this.shop = null)); // the next press tries again
     for (const b of into.children) b.onclick = async () => {
