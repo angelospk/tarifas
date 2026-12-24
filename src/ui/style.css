@@ -401,8 +401,8 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 .touch .menu { position: fixed; padding-left: max(24px, env(safe-area-inset-left)); }
 .pads > * { position: absolute; touch-action: none; }
 .wheel { left: 0; bottom: 0; width: 42%; height: 52%; pointer-events: auto; }
-.wheel::before { content: ''; position: absolute; left: 24px; bottom: 26px; width: 190px; height: 62px; border-radius: 31px; background: rgba(10,14,22,.42); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.4); }
-.wheel i { position: absolute; left: 88px; bottom: 26px; width: 62px; height: 62px; border-radius: 50%; background: rgba(255,255,255,.88); box-shadow: 0 2px 9px rgba(0,0,0,.45); }
+.wheel b { position: absolute; left: 24px; bottom: 26px; width: 190px; height: 62px; border-radius: 31px; background: rgba(10,14,22,.42); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.4); }
+.wheel i { position: absolute; left: calc(50% - 31px); top: 0; width: 62px; height: 62px; border-radius: 50%; background: rgba(255,255,255,.88); box-shadow: 0 2px 9px rgba(0,0,0,.45); }
 .wheel i::before { content: ''; position: absolute; inset: 19px 25px; border: solid var(--ink); border-width: 0 2px; }
 .pedal { bottom: 18px; border: 0; border-radius: 10px; background: rgba(10,14,22,.62); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.5); color: #fff; font: 600 14px var(--text); }
 .pedal b { position: absolute; inset: auto 0 9px; text-align: center; font-weight: 600; }
@@ -504,8 +504,12 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
   .touch .onair { padding-left: 32px; }
   .touch .onair .loud { position: absolute; left: 9px; top: calc(50% - 7px); width: 17px; height: 14px; }
   .touch .playing:has(.onair:not([hidden])) .toast { top: 124px; }
+  /* side by side with the pedals, never under them: whoever pressed on the right end of the wheel used to brake */
+  .touch .wheel { width: calc(100% - 192px); height: 220px; }
+  .touch .wheel b { left: 14px; width: min(190px, 100% - 22px); }
+  .touch .pedal.gas { right: 12px; width: 78px; }
+  .touch .pedal.brake { right: 100px; width: 84px; }
   .touch .toast.tuner { z-index: 1; background: rgba(10,14,22,.94); } /* over the passenger's note and the sign */
-  .touch .wheel { height: 220px; }
 }
 
 /* narrow and upright: the picture above, the poster below it, cut at a slant, and the name across the cut */
@@ -629,9 +633,10 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 .touch .job.on ~ .first { top: 158px; }
 .touch .playing:has(.arrow.on):has(.advice.on) .first { visibility: hidden; }
 @media (orientation: portrait) {
-  .touch .job.on ~ .first { top: 262px; } /* under the advice, and under the arrow */
-  .touch .playing:has(.arrow.on) .first { top: 298px; }
+  .touch .first { top: auto !important; bottom: 128px; } /* over the dashboard: anywhere higher it hides the road from whoever drives for the first time */
 }
+/* and in the window of another app there is less of everything */
+@media (orientation: portrait) and (max-height: 600px) { .touch .sub { bottom: 212px !important; font-size: 16px; } }
 
 /* the black screen between the menu and the street */
 .door { --cab: #ffc400; --ink: #16150f; --text: Commissioner, "Avenir Next", "Helvetica Neue", Arial, sans-serif; position: fixed; inset: 0; z-index: 15; display: grid; place-items: center; padding: max(28px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left)); overflow-y: auto; background: #0b0b0a; color: #f3eee0; font-family: var(--text); visibility: hidden; opacity: 0; transition: opacity .7s, visibility 0s .7s; pointer-events: auto; }

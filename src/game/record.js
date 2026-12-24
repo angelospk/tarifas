@@ -14,7 +14,7 @@ const MOST = 3000, BATCH = 500, LETTERS = 14e3; // notes in a shift; notes and l
 function browser() {
   const ua = navigator.userAgent, name = ['Edg', 'OPR', 'SamsungBrowser', 'FxiOS', 'Firefox', 'CriOS', 'Chrome', 'Version'].find((n) => ua.includes(n + '/')) || '?';
   return {
-    browser: `${name === 'Version' ? 'Safari' : name} ${ua.split(name + '/')[1]?.match(/^\d+/)?.[0] || ''}`.trim(), system: ua.match(/Windows|Android|iPhone|iPad|Macintosh|CrOS|Linux/)?.[0] || '?',
+    browser: `${name === 'Version' ? 'Safari' : name} ${ua.split(name + '/')[1]?.match(/^\d+/)?.[0] || ''}`.trim(), system: ['Windows', 'Android', 'iPhone', 'iPad', 'Macintosh', 'CrOS', 'Linux'].find((n) => ua.includes(n)) || '?',
     app: APP, size: [innerWidth, innerHeight, +devicePixelRatio.toFixed(2)], from: document.referrer && new URL(document.referrer).host,
   };
 }
@@ -44,6 +44,7 @@ export class Record {
       this.note(away ? 'away' : 'back', away ? this.look?.() : undefined);
       if (away) this.beat(true);
     });
+    matchMedia('(orientation: portrait)').addEventListener?.('change', (e) => this.note('turned', { up: e.matches, size: [innerWidth, innerHeight] }));
     addEventListener('pagehide', () => {
       this.note('gone', this.look?.());
       this.beat(true);
