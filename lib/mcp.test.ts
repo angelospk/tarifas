@@ -14,7 +14,7 @@ const city = createServer((req, res) => {
   let body = '';
   req.on('data', (d) => (body += d)).on('end', () => {
     if (req.url !== '/city/drivers' && req.url !== '/city/radio') out.push(`${req.url} ${JSON.parse(body).id}`);
-    res.end(JSON.stringify({ '/city/drivers': { licences: 5, offered: 0, waiting: 2, drivers: [cab] }, '/city/radio': { radios: 3, air: null, next: null }, '/city/ad': { out: { radios: 3, secs: 8 } } }[req.url!] || {}));
+    res.end(JSON.stringify({ '/city/drivers': { licences: 5, offered: 0, waiting: 2, drivers: [cab], traffic: { cars: 900, thin: 0.8 } }, '/city/radio': { radios: 3, air: null, next: null }, '/city/ad': { out: { radios: 3, secs: 8 } } }[req.url!] || {}));
   });
 }).listen(0, '127.0.0.1');
 await new Promise((r) => city.once('listening', r));
@@ -28,7 +28,9 @@ const real = globalThis.fetch, written = { questions: [{ el: 'Τι τρέχει 
 globalThis.fetch = async (to, init) => {
   const u = new URL(to instanceof Request ? to.url : to);
   if (u.hostname === '127.0.0.1') return real(to, init);
+  if (u.hostname === 'api.typesafe.ai') return Response.json({ answers: { attack: { noul: 0.8 }, hate: { noul: 0.01 }, filth: { noul: 0.3 } } });
   if (u.hostname !== 'api.anthropic.com') throw new Error('nobody there');
+  if (!JSON.parse(String(init!.body)).stream) return Response.json({ id: 'm', type: 'message', role: 'assistant', model: 'x', content: [{ type: 'text', text: '{"verdict":"attack","why":"Απείλησε τον 12"}' }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 900, output_tokens: 90 } });
   const events = [{ type: 'message_start', message: { id: 'm', type: 'message', role: 'assistant', model: 'x', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1000, output_tokens: 0 } } }, { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }, { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: JSON.stringify(written) } }, { type: 'content_block_stop', index: 0 }, { type: 'message_delta', delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: 200 } }, { type: 'message_stop' }];
   return new Response(events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(''), { headers: { 'content-type': 'text/event-stream' } });
 };
@@ -95,6 +97,7 @@ test('the pages that only show something', async () => {
   assert.deepEqual([rest.length + 4, payments, paid, Math.abs(rest.reduce((left, n) => left - n, paid) - profit) < 0.05], [st.money.columns.length, 1, 3, true]);
   assert.deepEqual([st.on_the_road.list, carols.what, carols.players, carols.times, carols.what_they_did.rows, carols.by_day.rows[0].slice(1)], [[], 'carols', 1, 3, [['coin', 1, 2], ['no', 1, 1]], [1, 3]]);
   const now = await good('get_city');
+  assert.deepEqual(now.other_cars, { now: 900, percent_of_the_usual_number: 80 });
   assert.deepEqual([now.waiting, now.drivers[0].driver, now.drivers[0].taxi, now.payments.euros], [2, '00000000', 7, 3]);
   assert.deepEqual([now.drivers[0].pass, now.drivers[0].paid_euros, now.drivers[0].finer], ['bought', 3, undefined]);
   const ago = (minutes: number) => new Date(Math.floor(Date.now() / 60_000 - minutes) * 60_000), noted = (cpu: number, disk: number) => ({ cpu, memory: 1500, swap: 10, disk });
@@ -189,8 +192,8 @@ test('codes and friends', async () => {
   for (const wrong of [{ kind: 'paid' }, { hours: 25 }, { count: 51 }, { for: '' }]) await bad('give_codes', { for: 'x', ...wrong }, /nvalid/);
 });
 test('the city', async () => {
-  const { now } = await good('change_settings', { free_licences: 9, driver_radio: true, finer_pass_for_sale: false, minutes_between_radio_breaks: 12 });
-  assert.deepEqual(now, { free_licences: 9, finer_pass_for_sale: false, driver_radio: true, minutes_between_radio_breaks: 12 });
+  const { now } = await good('change_settings', { free_licences: 9, driver_radio: true, wireless_moderation: true, finer_pass_for_sale: false, minutes_between_radio_breaks: 12 });
+  assert.deepEqual(now, { free_licences: 9, finer_pass_for_sale: false, driver_radio: true, wireless_moderation: true, minutes_between_radio_breaks: 12 });
   assert.equal((await settled()).licences, 9);
   await bad('change_settings', {}, /καμία αλλαγή/);
   await bad('change_settings', { free_licences: 0 }, /nvalid|mall/);
@@ -201,6 +204,22 @@ test('the city', async () => {
   await bad('expel_driver', { driver: 'ffffffff' }, /Δεν οδηγεί/);
   await good('expel_driver', { driver: '00000000' });
   assert.deepEqual(out, [`/city/out ${ME}`]);
+});
+test('what drivers said on the radio, and what came of it', async () => {
+  const YOU = '11111111-0000-4000-8000-000000000001', d = await db(), said = { licence: 7, secs: 2 }, ago = (hours: number) => new Date(Date.now() - hours * 3600e3);
+  await d.insert(s.players).values({ id: YOU });
+  await d.insert(s.talks).values([{ ...said, playerId: ME, at: ago(1), text: LINE }, { ...said, playerId: YOU, licence: 9, at: ago(2), text: 'κάτι κακό', strike: 'attack', why: 'Απείλησε' }, { ...said, playerId: YOU, at: ago(50), text: 'παλιό' }]);
+  await d.update(s.settings).set({ value: { [YOU]: Date.now() + 1e8 } }).where(eq(s.settings.key, 'quiet'));
+  const { moderation, strikes: [one], may_not_speak: [off], from_players } = await good('read_wireless');
+  assert.deepEqual([moderation, one.driver, one.reason, off.driver, off.strikes, from_players.map((t: Got) => t.said)], [true, '11111111', 'Απείλησε', '11111111', 1, [LINE, 'κάτι κακό']]);
+  assert.deepEqual([(await good('read_wireless', { driver: '11111111' })).from_players.length], [1]);
+  await bad('read_wireless', { driver: 'ffffffff' }, /Δεν είπε/);
+  await good('forgive_strike', { id: one.id });
+  await bad('forgive_strike', { id: one.id }, /δεν μετράει/);
+  await good('silence_driver', { driver: '11111111', silent: false }); // who does not drive now
+  assert.deepEqual((await settled()).quiet, {});
+  const { tried } = await good('try_moderation', { lines: ['ένα', 'δύο'], before: ['κάτι'] });
+  assert.deepEqual([tried.length, tried[0].line, tried[0].doubt.attack, tried[0].claude.verdict], [2, 'ένα', 0.8, 'attack']);
 });
 test('a poster and the shares of the shelters', async () => {
   const base64 = (await sharp({ create: { width: 700, height: 700, channels: 3, background: '#ff0000' } }).png().toBuffer()).toString('base64');

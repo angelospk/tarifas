@@ -8,6 +8,8 @@ const PRICE = { 'claude-in': 4, 'claude-write': 5, 'claude-read': 0.2, 'claude-o
 const VOICE = 40; // dollars per million letters, for eleven_v4_turbo
 /** Dollars for an hour of listening: every answer is written down twice, by scribe_v3_live and by scribe_v3, both with words to look out for. How long somebody spoke is only in the notes, so it follows from what they said: 14 letters for a second with the key down, measured on 24 December 2026. */
 const EAR = 0.22 + 0.2 + 2 * 0.05, PACE = 14;
+/** And for an hour of the drivers' wireless, written down once by scribe_v3 while it is being checked (lib/moderate.ts). */
+const AIR = 0.2;
 /** Dollars a month for the machine that everything runs on. */
 export const SERVER = 32;
 /** Dollars for one euro. The European Central Bank had 1.0695 on 24 December 2026. */
@@ -20,7 +22,7 @@ export const heard = sql`select (created_at at time zone 'Europe/Athens')::date 
 /** What Claude and ElevenLabs took, in dollars. used: the counts of a day, by key. */
 export const spent = (used: Record<string, number>) => ({
   claude: Object.entries(PRICE).reduce((sum, [what, price]) => sum + ((used['used:' + what] || 0) * price) / 1e6, 0),
-  voice: ((used['used:voice-letters'] || 0) * VOICE) / 1e6 + ((used['said:letters'] || 0) / PACE / 3600) * EAR,
+  voice: ((used['used:voice-letters'] || 0) * VOICE) / 1e6 + ((used['said:letters'] || 0) / PACE / 3600) * EAR + ((used['used:air-ms'] || 0) / 3600e3) * AIR,
 });
 
 /** paid: what players paid, without what went back to them. voice: ElevenLabs, for speaking and for listening. */

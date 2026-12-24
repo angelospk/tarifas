@@ -176,6 +176,13 @@
       "when": 1798148271059,
       "tag": "0024_city_server",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798150411848,
+      "tag": "0025_talks",
+      "breakpoints": true
     }
   ]
 }
