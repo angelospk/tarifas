@@ -165,6 +165,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
       if (LEVELS[LEVEL].fine && NEW) finer(shader);
     };
     material.customProgramCacheKey = () => name;
+    material.userData.moves = !!moves;
     return material;
   }
 
@@ -940,7 +941,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
 
   // ------------------------------------------------------------ trees
   const leaves = [0, 1, 2].map((sort) =>
-    lit('leaf' + sort, new THREE.MeshStandardMaterial({ map: sprays?.[sort] ?? leafTexture(sort), alphaTest: sprays?.[sort] ? 0.33 : 0.4, side: THREE.DoubleSide, roughness: sort ? 0.82 : 0.5, vertexColors: true }), (s) => {
+    lit('leaf', new THREE.MeshStandardMaterial({ map: sprays?.[sort] ?? leafTexture(sort), alphaTest: sprays?.[sort] ? 0.33 : 0.4, side: THREE.DoubleSide, roughness: sort ? 0.82 : 0.5, vertexColors: true }), (s) => {
       s.vertexShader = s.vertexShader
         .replace('#include <common>', '#include <common>\nuniform float uTime; varying vec3 vWP; varying float vTint;')
         .replace('#include <begin_vertex>', `#include <begin_vertex>
