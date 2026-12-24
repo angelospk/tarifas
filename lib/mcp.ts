@@ -10,7 +10,7 @@ import { MOMENTS } from '../src/game/moments.js';
 import { EVERY, LIMIT as LOUD, LONGEST } from '../src/game/onair.js';
 import { MOST as PANELS, SHELTERS, spread } from '../src/world/posters.js';
 import { KEPT, adverts, light, picture, takeDown } from './ads';
-import { full, lately, look, meter, past, weight, worries } from './box';
+import { copied, full, lately, look, meter, past, weight, worries } from './box';
 import { onAir, putOut, state } from './city';
 import { SPANS, allow as allowPass, drop as dropPass, everyCode, link, shown } from './codes';
 import { CLAUDE, HOME, holder, stranger, type Who } from './connect';
@@ -98,7 +98,7 @@ export const TOOLS: Record<string, Tool> = {
     about: 'Who is driving right now and where, how many wait in the queue, the settings of the city, how often the waiting time that was promised came true, the last payments, and how full the server is (more in get_server). Gives the short name of each driver that silence_driver and expel_driver want.',
     takes: z.strictObject({}),
     async run() {
-      const [s, city, eta, sold, b, { cpu, calm }] = await Promise.all([settled(), state(), guesses(), sales(), look(), lately()]), wrong = worries(b, cpu);
+      const [s, city, eta, sold, b, { cpu, calm }, copy] = await Promise.all([settled(), state(), guesses(), sales(), look(), lately(), copied()]), wrong = worries(b, cpu, copy);
       return {
         settings: { free_licences: s.licences, free_licences_at_most: MOST, finer_pass_for_sale: s.fine, prices: [...PLAIN, DEAR].map((p) => ({ pass: p.fine ? FINER : 'plain', euros: euro(p.cents), hours: p.hours })), driver_radio: !!s.radio, minutes_between_radio_breaks: s.breaks },
         ...(city ? {
@@ -113,17 +113,17 @@ export const TOOLS: Record<string, Tool> = {
   }),
   get_server: tool({
     title: 'The machine', reads: true,
-    about: 'How the server that the game runs on is doing: memory, swap, processors and disk now and over the last 1, 7 or 30 days, how big the database is, and under `look_at` what is running short. No `look_at`: all is well. While a new version is built, after every push, the processors are busy for a few minutes: the calm minutes show what the game alone takes.',
+    about: 'How the server that the game runs on is doing: memory, swap, processors and disk now and over the last 1, 7 or 30 days, how big the database is and when it was last copied to somewhere else, and under `look_at` what is running short. No `look_at`: all is well. While a new version is built, after every push, the processors are busy for a few minutes: the calm minutes show what the game alone takes.',
     takes: z.strictObject({ days: z.union([z.literal(1), z.literal(7), z.literal(30)]).default(1).describe('How far back the history goes') }),
     async run({ days }) {
-      const busy = meter(), [b, { cpu, calm }, list, base] = await Promise.all([look(), lately(), past(days as Range), weight(), new Promise((ok) => setTimeout(ok, 1000))]), wrong = worries(b, cpu);
+      const busy = meter(), [b, { cpu, calm }, list, base, copy] = await Promise.all([look(), lately(), past(days as Range), weight(), copied(), new Promise((ok) => setTimeout(ok, 1000))]), wrong = worries(b, cpu, copy);
       const of = (used: number, all: number) => ({ used_mb: used, of_mb: all, percent: full(used, all) }), percent = (v: number | null) => v === null ? null : full(v, 1);
       return {
         ...(wrong.length && { look_at: wrong }),
         memory: of(b.memory, b.memoryOf), swap: of(b.swap, b.swapOf), disk: of(b.disk, b.diskOf),
         processors: { count: b.processors, busy_percent_now: percent(busy()), busy_percent_last_15_minutes: percent(cpu), busy_percent_in_calm_minutes_of_the_last_hour: percent(calm) },
         on_for_days: n1(b.hours / 24), this_web_server_mb: Math.round(process.memoryUsage().rss / 2 ** 20),
-        database: { mb: n1(base.mb), biggest_tables: base.tables.map((t) => [t.name, n1(t.mb)]) },
+        database: { mb: n1(base.mb), biggest_tables: base.tables.map((t) => [t.name, n1(t.mb)]), nightly_copy_elsewhere: { last: when(copy.at), ...brief({ mb: copy.mb, trouble: copy.trouble, key_for_github: copy.key }) } },
         history: { minutes_per_row: RANGES[days as Range], columns: ['from', 'processors % on average', 'processors % in the busiest minute', 'most memory mb', 'most swap mb', 'most disk mb', 'most driving'], rows: list.map((m) => [when(m.from), percent(m.cpu), percent(m.peak), m.memory, m.swap, m.disk, m.driving]) },
       };
     },

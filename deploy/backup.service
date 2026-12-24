@@ -1,0 +1,7 @@
+[Unit]
+Description=A copy of the database, elsewhere
+After=network-online.target docker.service
+[Service]
+Type=oneshot
+Nice=10
+ExecStart=/srv/game/deploy/backup.sh
