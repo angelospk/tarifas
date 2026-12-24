@@ -44,3 +44,18 @@ test('the first picture does without what moves and what is out of sight, and it
   assert.deepEqual(spare([[null, scene, camera]], ['hill']).map((m) => m.name), ['house', 'cab', 'behind', 'guest'], 'what the houses hide comes first of all');
   assert.ok([house, behind, cab, guest].every((o) => o.material.visible), 'only looking hides nothing');
 });
+
+test('what the start does not wait for is not asked for ahead of it', async () => {
+  const scene = new THREE.Scene(), asked = [], renderer = { setRenderTarget() {}, compile: (list) => list.traverse((o) => asked.push(o.material.name)) };
+  const put = (name, moves) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial({ name }));
+    m.material.userData = { moves };
+    m.material.customProgramCacheKey = () => name;
+    scene.add(m);
+  };
+  put('house'), put('cab', true), put('hill');
+  await ahead(renderer, null, scene, null, ['hill']);
+  assert.deepEqual(asked, ['house']);
+  await ahead(renderer, null, scene, null);
+  assert.deepEqual(asked, ['house', 'cab', 'hill'], 'whoever waits for all of them gets them all');
+});

@@ -28,11 +28,17 @@ export async function done(gl) {
   steps.n++;
 }
 
+const wears = (o) => [o.material].flat();
+/** How soon it is missed: what stands behind something at the start, by name, comes last. Then what moves about. */
+const rank = (m, behind) => (behind.includes(m.customProgramCacheKey()) ? 0 : m.userData.moves ? 1 : 2);
 const known = new WeakSet();
 /** Has the card make the shaders for all that is in a scene by now, and waits for nothing: that takes many seconds, and it does it by itself while the map is still on its way.
-    What they depend on has to be there, or they are made twice: every light, and the reflections. */
-export async function ahead(renderer, target, scene, camera, all = []) {
-  scene.traverse((o) => DRAWN(o) && !known.has(o) && all.push(o));
+    What they depend on has to be there, or they are made twice: every light, and the reflections.
+    later: the start does not wait for these, by name, nor for what moves about or is not shown yet, so they are not asked for either. The card makes them in the order in which they come. */
+export async function ahead(renderer, target, scene, camera, later) {
+  const all = [];
+  if (later) scene.traverseVisible((o) => DRAWN(o) && !known.has(o) && !wears(o).every((m) => rank(m, later) < 2) && all.push(o));
+  else scene.traverse((o) => DRAWN(o) && !known.has(o) && all.push(o));
   for (const o of all) known.add(o);
   for (let i = 0; i < all.length; i += 6) {
     const some = all.slice(i, i + 6), list = { traverse: (f) => some.forEach(f), traverseVisible() {} };
@@ -43,7 +49,6 @@ export async function ahead(renderer, target, scene, camera, all = []) {
   }
 }
 
-const wears = (o) => [o.material].flat();
 /** The same for a card that loses all it has when much is asked of it at once: two at a time, and no more once go() says no. */
 export async function gently(renderer, target, scene, camera, go) {
   const all = [];
@@ -67,20 +72,21 @@ function within(sight, o) {
   if (boundingSphere === null) o.boundingSphere = null;
   return seen;
 }
-/** By name, what stands behind the houses of Syntagma, where everybody starts. To see what belongs here, leave one after the other out of the first picture: none of these changes a thousandth of it. */
-export const BEHIND = ['terrain-near', 'terrain', 'rock', 'skyline', 'lettering', 'basin', 'rim'];
+/** By name, what stands behind the houses of Syntagma, where everybody starts. And the panes in the cab, over the dials and on the cup of coffee. To see what belongs here, leave one after the other out of the first picture: none of these changes a thousandth of it. */
+export const BEHIND = ['terrain-near', 'terrain', 'rock', 'skyline', 'lettering', 'basin', 'rim', 'cab-pane'];
+/** And what is out of sight there, for ahead(): nobody stands in the camera's place yet to look. One of them that is in sight after all is asked for when the wait begins. */
+export const AWAY = ['people', 'evzone', 'pigeon', 'stone', 'marble', 'pond', 'flag', 'pane'];
 /** The materials that the first picture can do without: they stand behind something, move about or are not in sight. In that order, because the first are missed most once the cab drives off. */
 export function spare(worlds, behind = []) {
-  const rank = (m) => (behind.includes(m.customProgramCacheKey()) ? 0 : m.userData.moves ? 1 : 2);
   const must = new Set(), others = new Set(), sight = new THREE.Frustum(), to = new THREE.Matrix4();
   for (const [, scene, camera] of worlds) {
     scene.updateMatrixWorld();
     camera.updateMatrixWorld();
     sight.setFromProjectionMatrix(to.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
-    scene.traverseVisible((o) => DRAWN(o) && o.count !== 0 && o.layers.test(camera.layers) && within(sight, o) && wears(o).forEach((m) => rank(m) > 1 && must.add(m)));
+    scene.traverseVisible((o) => DRAWN(o) && o.count !== 0 && o.layers.test(camera.layers) && within(sight, o) && wears(o).forEach((m) => rank(m, behind) > 1 && must.add(m)));
     scene.traverse((o) => DRAWN(o) && wears(o).forEach((m) => m.visible && others.add(m)));
   }
-  return [...others].filter((m) => !must.has(m)).sort((a, b) => rank(a) - rank(b));
+  return [...others].filter((m) => !must.has(m)).sort((a, b) => rank(a, behind) - rank(b, behind));
 }
 
 /** worlds: [target, scene, camera] each; draw(whole) makes a picture, mirrors and shadows included: with all that is worked out on the finished one, or without.

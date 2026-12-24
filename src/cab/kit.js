@@ -1,6 +1,7 @@
 // Modelling tools for the cabin: lofts, sweeps, soft solids, blended shapes and surface textures.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { U } from '../world/materials.js';
 import { atOnce } from '../breathe.js';
 
@@ -252,15 +253,40 @@ export const BARE = 1e-4; // as much lacquer as nobody sees
 /** What a small part of the cab is made of. They all wear one shader, also those with no picture on them, no light in them and no lacquer:
     on a phone every further shader makes the first visit wait longer, and there used to be a dozen for these alone. */
 export const stuff = (o) => new THREE.MeshPhysicalMaterial({ map: WHITE, emissiveMap: WHITE, clearcoat: BARE, ...o });
+/** The same for a thin part that one sees from both sides. Asking the card for that would take a shader of its own: pack() gives the part a second side instead. */
+export const sheer = (o) => Object.assign(stuff(o), { userData: { sheer: true } });
+/** The same shape once more, turned inside out: of any two sides the card draws the one that faces us. When fewer triangles do (lean.js), it is the shape itself that gets thinner, and then the inside again. */
+export function lined(g) {
+  const n = g.attributes.position.count, out = new THREE.BufferGeometry();
+  const both = (at) => Uint32Array.from({ length: at.length * 2 }, (_, i) => (i < at.length ? at[i] : at[i - at.length + [0, 1, -1][i % 3]] + n));
+  for (const [k, { array, itemSize }] of Object.entries(g.attributes)) {
+    const all = new Float32Array(array.length * 2);
+    all.set(array), all.set(k === 'normal' ? array.map((v) => -v) : array, array.length);
+    out.setAttribute(k, new THREE.BufferAttribute(all, itemSize));
+  }
+  out.userData = { shape: g, both };
+  return out.setIndex(new THREE.BufferAttribute(both(g.index?.array ?? Array.from({ length: n }, (_, i) => i)), 1));
+}
+/** One small shape in many places as a single thing. An InstancedMesh would need a shader of its own. */
+export const sown = (g, places) => Object.assign(mergeGeometries(places.map((m) => g.clone().applyMatrix4(m))), { userData: { whole: true } }); // stitches are millimetres long, see lean.js
+/** And for a pane one looks through. The first picture of the drive can do without it, see BEHIND in warm.js. */
+export const pane = (o) => Object.assign(stuff({ transparent: true, ...o }), { customProgramCacheKey: () => 'cab-pane' });
 
-/** Adds real-scale grain, smudges and a little dust to a cabin material. */
-export function textured(m, { tex, size = 0.05, amount = 0.4, smudge = 0.25, dust = 0 }) {
+// the trim band and the buttons wear one shader
+const FIGURE = `
+        if (gMix.z > 0.) {
+          float w = texture2D(tNoise, vec2(vOP.z * .55, vOP.y * 2.6)).r, k = texture2D(tNoise, vec2(vOP.z * 1.3 + .3, vOP.y * 9.)).g;
+          float ring = .5 + .5 * sin((vOP.y * 420. + w * 46.) + k * 5.);
+          diffuseColor.rgb *= mix(vec3(.42, .36, .32), vec3(1.7, 1.45, 1.2), ring * .7 + k * .35) * (.8 + .5 * w);
+        }`;
+/** Adds real-scale grain, smudges and a little dust to a cabin material. figure: that of wood, in what is lacquered. */
+export function textured(m, { tex, size = 0.05, amount = 0.4, smudge = 0.25, dust = 0, figure = 0 }) {
   m.side = THREE.DoubleSide;
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { tGrain: { value: tex }, gScale: { value: 1 / size }, gAmt: { value: amount }, tNoise: U.noise, gMix: { value: new THREE.Vector2(smudge, dust) } });
+    Object.assign(s.uniforms, { tGrain: { value: tex }, gScale: { value: 1 / size }, gAmt: { value: amount }, tNoise: U.noise, gMix: { value: new THREE.Vector3(smudge, dust, figure) } });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOP, vON;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOP = position; vON = objectNormal;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D tGrain, tNoise; uniform float gScale, gAmt; uniform vec2 gMix; varying vec3 vOP, vON;\n#ifndef USE_NORMALMAP_OBJECTSPACE\nuniform mat3 normalMatrix;\n#endif')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D tGrain, tNoise; uniform float gScale, gAmt; uniform vec3 gMix; varying vec3 vOP, vON;\n#ifndef USE_NORMALMAP_OBJECTSPACE\nuniform mat3 normalMatrix;\n#endif')
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec3 gW = pow(abs(normalize(vON)), vec3(4.)); gW /= gW.x + gW.y + gW.z;
         vec3 gP = vOP * gScale;
@@ -268,7 +294,7 @@ export function textured(m, { tex, size = 0.05, amount = 0.4, smudge = 0.25, dus
         float gH = gA.b * gW.x + gB.b * gW.y + gC.b * gW.z;
         float gN = texture2D(tNoise, vOP.xz * 1.7 + vOP.y * 1.3).g * .6 + texture2D(tNoise, vOP.zy * 5.1 + vOP.x).r * .4;
         diffuseColor.rgb *= mix(1., .78 + .4 * gH, min(gAmt * 1.4, .8));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.33, .30, .25), gMix.y * gW.y * smoothstep(.35, .8, gN));`)
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.33, .30, .25), gMix.y * gW.y * smoothstep(.35, .8, gN));` + (m.clearcoat ? FIGURE : ''))
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(roughness + (gN - .5) * gMix.x, .05, 1.);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         gA = gA * 2. - 1.; gB = gB * 2. - 1.; gC = gC * 2. - 1.;
