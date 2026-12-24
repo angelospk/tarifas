@@ -11,9 +11,11 @@ function say(n: number): string {
   return n === 1 ? 'Παίζει 1 τώρα' : `Παίζουν ${n} τώρα`;
 }
 
-function away(n: number, others: boolean): string {
-  const more = others ? ' ακόμα' : '';
-  return (n === 1 ? `Ένας${more} λείπει από το τιμόνι: έχει` : `${n}${more} λείπουν από το τιμόνι: έχουν`) + ' αφήσει το παιχνίδι ανοιχτό. Στον χάρτη είναι γκρι, και μετράνε στις άδειες.';
+/** Of all who have a licence, n do not drive. They are among the numbers above it. */
+function away(n: number, all: number): string {
+  const drive = all - n, grey = 'Στον χάρτη είναι γκρι.';
+  if (!drive) return `Άδεια ${n === 1 ? 'έχει ένας, αλλά λείπει: έχει' : `έχουν ${n}, αλλά λείπουν όλοι: έχουν`} αφήσει το παιχνίδι ανοιχτό. ${grey}`;
+  return `Άδεια έχουν ${all}: ${drive === 1 ? 'ο ένας οδηγεί' : `οι ${drive} οδηγούν`}, και ${n === 1 ? 'ο άλλος έχει αφήσει το παιχνίδι ανοιχτό και λείπει' : `οι άλλοι ${n} έχουν αφήσει το παιχνίδι ανοιχτό και λείπουν`}. ${grey}`;
 }
 
 /** Who is driving now and where in the game's Athens, kept fresh while the page is being looked at. */
@@ -47,7 +49,7 @@ export function LiveMap({ first }: { first: Live & { city: Headcount | null } })
           </dl>
         ) : <p className="note bad">Ο διακομιστής της πόλης δεν απαντάει, οπότε δεν ξέρουμε πόσοι περιμένουν.</p>}
         <p className="soft">Πού είναι τα ταξί τους μέσα στην Αθήνα του παιχνιδιού, όχι πού βρίσκονται οι ίδιοι. Ανανεώνεται μόνο του.</p>
-        {left > 0 && <p>{away(left, n > 0)}</p>}
+        {left > 0 && <p>{away(left, n + left)}</p>}
         {starting > 0 && <p className="soft">{starting === 1 ? 'Ένας μόλις ξεκινάει' : `${starting} μόλις ξεκινάνε`} και δεν είναι ακόμα στον χάρτη.</p>}
       </figcaption>
       <div className="athens">
