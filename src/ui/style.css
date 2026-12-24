@@ -14,6 +14,12 @@ html, body { margin: 0; height: 100%; background: #0d1016; overflow: hidden; fon
 #still img { width: 100%; height: 100%; display: block; object-fit: cover; }
 #still.off { opacity: 0; }
 #ui { position: fixed; inset: 0; pointer-events: none; }
+/* what the page says before the menu is there. Only a slow line gets to see it */
+.early { position: absolute; left: 0; bottom: 0; max-width: 440px; padding: 18px 24px 20px; background: var(--cab); color: var(--ink); font: 500 17px/1.4 Commissioner, var(--text); animation: early .4s 4s backwards; }
+.early h1 { margin: 0; font: 400 44px/1 Oi, var(--text); color: #d8301a; }
+.early p { margin: 8px 0 0; }
+.early a { color: inherit; font-weight: 700; }
+@keyframes early { from { opacity: 0; visibility: hidden; } }
 #ui a, #ui button, #ui label, #ui .map, #ui .menu { pointer-events: auto; }
 .sub { position: absolute; left: 50%; bottom: 7vh; width: min(760px, 88vw); translate: -50% 0; text-align: center; opacity: 0; transition: opacity .25s; text-shadow: 0 1px 3px #000, 0 0 14px rgba(0,0,0,.7); }
 .sub.on { opacity: 1; }
@@ -177,7 +183,7 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 
 /* the small print */
 .more { display: flex; flex-wrap: wrap; gap: 0 20px; margin-top: 12px; }
-.more button { padding: 8px 0; border: 0; background: none; color: inherit; font-size: 14.5px; line-height: 1.4; font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; cursor: pointer; }
+.more :is(a, button) { padding: 8px 0; border: 0; background: none; color: inherit; font-size: 14.5px; line-height: 1.4; font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; cursor: pointer; }
 .foot { display: flex; flex-wrap: wrap; gap: 0 14px; font-size: 12.5px; line-height: 1.6; font-weight: 500; }
 .foot a { color: inherit; white-space: nowrap; }
 
@@ -490,7 +496,7 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
   .pass > div { margin-top: 7px; padding-top: 7px; }
   .pass div strong { font-size: 22px; }
   .more { gap: 0 16px; margin-top: 4px; }
-  .more button { padding: 5px 0; font-size: 13px; }
+  .more :is(a, button) { padding: 5px 0; font-size: 13px; }
   .foot { font-size: 11.5px; }
   .sheet { --edge: 74vw; --in: max(26px, env(safe-area-inset-left)); }
   .sheet .back { margin-top: 6px; padding-block: 7px; }
@@ -547,7 +553,7 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
   .one .tick { --tear: 104px; }
   .one .tick em { margin: 12px 0; }
   .more { gap: 0 18px; margin-top: 8px; }
-  .more button { font-size: 14px; }
+  .more :is(a, button) { font-size: 14px; }
   .foot { gap: 0 13px; font-size: 12px; }
   .sheet { --in: 20px; clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%); }
   .sheet > :not(.back, img) { width: 100%; }
@@ -564,7 +570,7 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
   .tick { --tear: 38px; }
   .tick > span { padding: 9px 13px 8px; }
   .more { margin-top: 4px; }
-  .more button { padding: 6px 0; }
+  .more :is(a, button) { padding: 6px 0; }
 }
 @media (max-width: 359px) and (min-height: 521px) { /* 320 across */
   .about .lead > span + span { display: none; }
@@ -573,7 +579,7 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
   .tick.fine .crest { display: none; }
   .tick strong { font-size: 19px; }
   .more { gap: 0 14px; }
-  .more button { font-size: 13px; }
+  .more :is(a, button) { font-size: 13px; }
   .foot { font-size: 11.5px; }
 }
 @media (max-height: 940px) and (min-height: 521px) and (min-width: 721px) {
