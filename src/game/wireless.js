@@ -195,14 +195,14 @@ export default class Wireless {
     this.key = e.querySelector('.key');
     this.help = document.createElement('div');
     this.help.style.display = 'contents';
-    this.help.innerHTML = '<span><kbd>C</kbd>Ασύρματος, σας ακούν όλοι</span><span><kbd>X</kbd>Ασύρματος, ανοιχτός ή κλειστός</span>';
+    this.help.innerHTML = '<span><kbd>C</kbd>Ασύρματος, σας ακούν όλοι</span><span><kbd>L</kbd>Ασύρματος, ανοιχτός ή κλειστός</span>';
     this.g.hud.hp.append(this.help);
     this.life = new AbortController();
     const listen = (what, f, on = window) => on.addEventListener(what, f, { signal: this.life.signal });
     listen('keydown', (ev) => {
       if (ev.repeat || ev.target.closest?.('input, textarea') || !seat.started) return;
       if (ev.code === 'KeyC') this.press();
-      if (ev.code === 'KeyX') this.turn(!this.on);
+      if (ev.code === 'KeyL') this.turn(!this.on); // beside K, which does the same for the passenger's voice. On X, where it was, the indicator is
     });
     listen('keyup', (ev) => ev.code === 'KeyC' && this.release());
     listen('blur', () => this.release());
@@ -226,7 +226,7 @@ export default class Wireless {
     const how = this.g.touch ? 'κρατάτε το κουμπί του ασυρμάτου' : 'κρατάτε το C';
     return {
       sign: 'ΣΤΟΝ ΑΕΡΑ', head: 'Στον ασύρματο σας ακούνε αληθινοί άνθρωποι.',
-      says: [`Όσο ${how}, <b>η φωνή σας μεταδίδεται ζωντανά</b> σε όλους τους οδηγούς της πόλης, σε όσους περιμένουν στην ουρά και σε όποιον τον ανοίξει από την αρχική σελίδα.`, 'Μην πείτε ονόματα, τηλέφωνα ή διευθύνσεις. Δεν ηχογραφούμε, αλλά δεν ξέρουμε ποιος ακούει.', `Όποιον δεν θέλετε να ακούτε τον βάζετε σε σίγαση. Τον ασύρματο τον κλείνετε εντελώς όποτε θέλετε${this.g.touch ? '' : ', με το X'}.`],
+      says: [`Όσο ${how}, <b>η φωνή σας μεταδίδεται ζωντανά</b> σε όλους τους οδηγούς της πόλης, σε όσους περιμένουν στην ουρά και σε όποιον τον ανοίξει από την αρχική σελίδα.`, 'Μην πείτε ονόματα, τηλέφωνα ή διευθύνσεις. Δεν ηχογραφούμε, αλλά δεν ξέρουμε ποιος ακούει.', `Όποιον δεν θέλετε να ακούτε τον βάζετε σε σίγαση. Τον ασύρματο τον κλείνετε εντελώς όποτε θέλετε${this.g.touch ? '' : ', με το L'}.`],
       go: 'Με ασύρματο', also: 'Χωρίς ασύρματο',
     };
   }
@@ -259,7 +259,7 @@ export default class Wireless {
     this.choose(on);
     this.tune(on);
     this.g.record.use(on ? 'air on' : 'air off');
-    this.g.hud.toast(on ? 'Ο ασύρματος είναι ανοιχτός' : this.g.touch ? 'Ο ασύρματος έκλεισε' : 'Ο ασύρματος έκλεισε. Με X ανοίγει ξανά');
+    this.g.hud.toast(on ? 'Ο ασύρματος είναι ανοιχτός' : this.g.touch ? 'Ο ασύρματος έκλεισε' : 'Ο ασύρματος έκλεισε. Με L ανοίγει ξανά');
   }
   /** In the queue: only to hear, and only if they ask for it. */
   get waiting() {
@@ -405,7 +405,7 @@ export default class Wireless {
   show() {
     this.hush();
     const shut = !this.on && !this.asked, now = shut ? 'shut' : this.mine ? 'mine' : this.theirs ? 'theirs' : 'free', { e } = this, mute = e.querySelector('.mute');
-    // One thing at a time: somebody new first learns to drive. Whoever has closed it finds it with the X key, and with thumbs there is only this button to open it again
+    // One thing at a time: somebody new first learns to drive. Whoever has closed it finds it with the L key, and with thumbs there is only this button to open it again
     e.hidden = shut ? !this.g.touch : !this.on && !this.g.fares.done;
     e.dataset.now = now;
     this.key.querySelector('span').textContent = { mine: 'Σας ακούν όλοι', theirs: `Ταξί ${this.theirs}`, free: 'Ασύρματος', shut: 'Ασύρματος' }[now];
