@@ -20,19 +20,31 @@ export const NCZ = 40; // chunks in z
 export const HNX = (NCX * CHUNK) / CELL + 1;
 export const HNZ = (NCZ * CHUNK) / CELL + 1;
 
+/** The map comes in two sheets, counted in chunks from the same corner: the centre, which everybody loads, and the southern suburbs down to
+    the sea, for whoever drives there. They overlap: see tools/south.mjs. */
+export const sheet = (i0, j0, ni, nj) => ({ i0, j0, ni, nj, x0: X0 + i0 * CHUNK, z0: Z0 + j0 * CHUNK, nx: (ni * CHUNK) / CELL + 1, nz: (nj * CHUNK) / CELL + 1 });
+export const CENTRE = sheet(0, 0, NCX, NCZ);
+export const SOUTH = sheet(-25, 30, 64, 54);
+/** How its far.bin counts, to fit 16 bits: from where, and so many steps to the metre. */
+SOUTH.at = [-2750, 7500, 4];
+/** Both in one. */
+export const WHOLE = sheet(SOUTH.i0, CENTRE.j0, SOUTH.ni, SOUTH.j0 + SOUTH.nj);
+/** Where one goes by the centre: outside it by the south, if that is there. Where they overlap both say the same. */
+export const central = (x, z) => x >= CENTRE.x0 && z <= CENTRE.z0 + (CENTRE.nz - 1) * CELL;
+
 /** Piecewise-linear terrain height: every cell is split along its x+z diagonal. */
-export function makeHeight(grid) {
+export function makeHeight(grid, { x0, z0, nx, nz } = CENTRE) {
   return (x, z) => {
-    let fx = (x - X0) / CELL;
-    let fz = (z - Z0) / CELL;
-    fx = Math.min(Math.max(fx, 0), HNX - 1.0001);
-    fz = Math.min(Math.max(fz, 0), HNZ - 1.0001);
+    let fx = (x - x0) / CELL;
+    let fz = (z - z0) / CELL;
+    fx = Math.min(Math.max(fx, 0), nx - 1.0001);
+    fz = Math.min(Math.max(fz, 0), nz - 1.0001);
     const i = Math.floor(fx);
     const j = Math.floor(fz);
     fx -= i;
     fz -= j;
-    const k = j * HNX + i;
-    const a = grid[k], b = grid[k + 1], c = grid[k + HNX], d = grid[k + HNX + 1];
+    const k = j * nx + i;
+    const a = grid[k], b = grid[k + 1], c = grid[k + nx], d = grid[k + nx + 1];
     return fx + fz <= 1 ? a + fx * (b - a) + fz * (c - a) : d + (1 - fx) * (c - d) + (1 - fz) * (b - d);
   };
 }
