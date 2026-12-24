@@ -20,7 +20,7 @@ export function enough(q: Question, quick: Quick) {
 /** One answer: a quick reaction first, then, if it is due, a line of the passenger's own, as text and as sound. */
 export async function answer(S: Services, q: Question, out: (m: Record<string, unknown>) => void, signal: AbortSignal, voice: Voice | null) {
   const t0 = performance.now(), ms = () => Math.round(performance.now() - t0), can = S.can();
-  let pieces: string[] = [], wake = () => {}, over = false, failed: Error | null = null, stop = () => {};
+  let pieces: string[] = [], wake = () => {}, over = false, begun = 0, failed: Error | null = null, stop = () => {};
   signal.addEventListener('abort', () => stop());
   /** Claude writes a line. Once it is stopped, nothing more is heard of it. */
   const write = (map?: string) => {
@@ -28,7 +28,7 @@ export async function answer(S: Services, q: Question, out: (m: Record<string, u
     stop = () => mine.abort();
     if (signal.aborted) stop();
     return (async () => {
-      for await (const p of S.think({ ...q, map }, mine.signal)) into.push(p), now() && wake();
+      for await (const p of S.think({ ...q, map }, mine.signal, () => now() && (begun = ms()))) into.push(p), now() && wake();
     })().catch((e) => now() && (failed = e)).finally(() => now() && ((over = true), wake()));
   };
   // Claude starts at once, without the map, which few answers need. If Jev finds that a quick reaction will do, the unfinished line is dropped.
@@ -70,7 +70,7 @@ export async function answer(S: Services, q: Question, out: (m: Record<string, u
   const m = text.match(mark);
   if (signal.aborted) return;
   if (failed && !text) return out({ t: 'end', error: (failed as Error).message, ms: ms() });
-  out({ t: 'words', line: (m ? text.slice(0, m.index) : text).trim(), other: m ? text.slice(m.index! + m[0].length).trim() : '', first, ms: ms() });
+  out({ t: 'words', line: (m ? text.slice(0, m.index) : text).trim(), other: m ? text.slice(m.index! + m[0].length).trim() : '', begun, first, ms: ms() });
   if (voice) await Promise.race([voice.over, late(5000).then(() => heard && late(10_000))]); // silent for so long, it will not come: the words are shown
   out({ t: 'end', ms: ms(), error: voice?.error });
 }

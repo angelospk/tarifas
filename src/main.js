@@ -708,8 +708,8 @@ function tick(dt, now) {
   if (clock.tick(dt, now)) weather.snap();
   nav.tell(clock.moment);
   input.hand = false;
-  if (playing && !door.open) readInput(dt);
-  else if (playing) (input.gas = input.steer = 0), (input.hand = true); // reads something on the black screen
+  if (playing && !door.open && !licence.extra?.sign) readInput(dt);
+  else if (playing) (input.gas = input.steer = 0), (input.hand = true); // reads something on the black screen, or the sign that a strike brings
   else input.gas = input.brake = input.steer = 0;
 
   car.update(dt, input, weather.wet, [...traffic.cars, ...others.solid, ...trams.solid, ...street.closed.solid, ...street.police.solid]);
