@@ -1,7 +1,8 @@
 // The other cars: in the city they are the same for everybody and the city says where they are, in the menu and without a connection they are our own.
 import * as THREE from 'three';
-import { BLACK, BOTH, COACH, Flow, HALF, LENS, LORRY, MOTO, POLICE, REFUSE, spun, TROLLEY, VAN } from '../game/flow.js';
+import { BASE, BLACK, BOTH, COACH, Flow, HALF, LENS, LORRY, MOTO, POLICE, REFUSE, spun, TROLLEY, VAN } from '../game/flow.js';
 import { LIT } from '../game/wire.js';
+import { pack } from './coat.js';
 import { Hazards } from './hazard.js';
 import { POLES, says } from './heavy.js';
 import { delay, easing, heard, settle, turn, where } from './track.js';
@@ -16,7 +17,23 @@ const STYLE = { [TROLLEY]: 1, [COACH]: 2, [LORRY]: 3, [REFUSE]: 4 };
 const HERE = 45; // metres: whoever is as near as that is drawn even behind one's back, for their shadow and for a quick look round
 const CUT = 2.5; // seconds without news, as far as this page has been awake: from then on they drive by themselves
 const ZEBRA = 60; // metres: our walkers on a crossing, for whom the city's cars should stop
+const SPRUNG = 70; // metres: further away nobody sees what the body does on its springs, or where the front wheels point
 const STILL = 450; // milliseconds: whoever we have not heard of for so long has been standing there
+
+/** The body of a car on its springs, and where its front wheels point: all of it follows from how it moves. */
+function sway(c, dt) {
+  const v = c.v || 0, b = (c.body ??= { h: c.h, v, a: 0, dip: 0, roll: 0, down: 0, out: 0, steer: 0 }), t = Math.min(dt, 0.1);
+  if (!(t > 0)) return b;
+  const rate = Math.max(-1.5, Math.min(1.5, turn(c.h - b.h) / dt)), soft = 0.007; // radians for every metre per second and second: twice what a real one gives
+  b.a += (Math.max(-6, Math.min(6, (v - b.v) / dt)) - b.a) * Math.min(1, t * 9);
+  b.down += ((-b.a * soft - b.dip) * 70 - b.down * 8) * t;
+  b.out += ((v * rate * soft - b.roll) * 70 - b.out * 8) * t;
+  (b.dip += b.down * t), (b.roll += b.out * t);
+  if (v > 0.4) b.steer += (Math.max(-0.55, Math.min(0.55, Math.atan((BASE[c.kind] * rate) / Math.max(v, 1)))) - b.steer) * Math.min(1, t * 8); // whoever stops in a bend leaves them as they are
+  (b.h = c.h), (b.v = v);
+  return b;
+}
+const STIFF = { dip: 0, roll: 0, steer: 0 };
 
 export class Traffic extends Flow {
   /** count: how many of our own around us at an ordinary hour. most: to draw at once, besides the cabs of the other players. camera: what it does not see need not be drawn. */
@@ -131,7 +148,7 @@ export class Traffic extends Flow {
     }
     const lit = night > 0.25 || wet > 0.4 ? 1 : 0;
     for (const list of [this.cars, others]) for (const c of list) (c.lights = lit), (c.paint ||= paint(c));
-    this.draw();
+    this.draw(dt);
   }
 
   /** Whoever the camera or a mirror can see, or no more than this computer can draw of them: the nearest. */
@@ -171,7 +188,7 @@ export class Traffic extends Flow {
     return (c.poles = (c.poles ?? c.swing) + (c.swing - (c.poles ?? c.swing)) * 0.06);
   }
 
-  draw() {
+  draw(dt = 0) {
     const all = (this.lists ??= [...new Set(this.pools.flatMap((p) => (p.list ? [...p.list, ...(p.box || [])] : [])))]);
     for (const p of all) p.n = 0;
     let shades = 0;
@@ -217,7 +234,8 @@ export class Traffic extends Flow {
       this.shade.setMatrixAt(shades++, c.len > 5 ? _t.copy(_m).multiply(_s.makeScale((c.len + 0.5) / 5.1, 1, (c.hw * 2 + 0.7) / 2.5)) : _m);
       // the third: how far the wheels have turned, and sixteen turns more for the finer cab. Last number: 1 for a taxi, which is always another player's, plus 2 or 4 while the left or right indicator is lit, or both. For another player: 8 while one can drive through it, 16 while it is taken, and 32 times its licence
       const own = c.look === POLICE ? 1 + 32 * FORCE : (c.taxi ? 1 : 0) + (c.licence ? (c.ghost ? 8 : 0) + (c.busy ? 16 : 0) + 32 * c.licence : 0);
-      p.state.array.set([c.lights, c.brake, (c.spin % 6.2832) + (c.fine ? FINE : 0), own + (on ? (c.blink === BOTH ? 6 : c.blink < 0 ? 2 : c.blink > 0 ? 4 : 0) : 0)], i * 4);
+      const { steer, dip, roll } = d < SPRUNG ? sway(c, dt) : ((c.body = undefined), STIFF), [lights, brake] = pack(c.lights, c.brake, steer, dip, roll);
+      p.state.array.set([lights, brake, (c.spin % 6.2832) + (c.fine ? FINE : 0), own + (on ? (c.blink === BOTH ? 6 : c.blink < 0 ? 2 : c.blink > 0 ? 4 : 0) : 0)], i * 4);
       if (p.more) {
         const style = STYLE[c.kind] || 0;
         p.more.array.set([style, says(style, c.look), c.kind === TROLLEY ? this.reachUp(c) : 0], i * 3);
