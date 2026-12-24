@@ -51,24 +51,27 @@ function within(sight, o) {
   if (boundingSphere === null) o.boundingSphere = null;
   return seen;
 }
-/** The materials that the first picture can do without, because they move about or are not in sight: with those that move first. */
-export function spare(worlds) {
+/** By name, what stands behind the houses of Syntagma, where everybody starts. To see what belongs here, leave one after the other out of the first picture: none of these changes a thousandth of it. */
+export const BEHIND = ['terrain-near', 'terrain', 'rock', 'skyline', 'lettering', 'basin', 'rim'];
+/** The materials that the first picture can do without: they stand behind something, move about or are not in sight. In that order, because the first are missed most once the cab drives off. */
+export function spare(worlds, behind = []) {
+  const rank = (m) => (behind.includes(m.customProgramCacheKey()) ? 0 : m.userData.moves ? 1 : 2);
   const must = new Set(), others = new Set(), sight = new THREE.Frustum(), to = new THREE.Matrix4();
   for (const [, scene, camera] of worlds) {
     scene.updateMatrixWorld();
     camera.updateMatrixWorld();
     sight.setFromProjectionMatrix(to.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
-    scene.traverseVisible((o) => DRAWN(o) && o.count !== 0 && o.layers.test(camera.layers) && within(sight, o) && wears(o).forEach((m) => m.userData.moves || must.add(m)));
+    scene.traverseVisible((o) => DRAWN(o) && o.count !== 0 && o.layers.test(camera.layers) && within(sight, o) && wears(o).forEach((m) => rank(m) > 1 && must.add(m)));
     scene.traverse((o) => DRAWN(o) && wears(o).forEach((m) => m.visible && others.add(m)));
   }
-  return [...others].filter((m) => !must.has(m)).sort((a, b) => !!b.userData.moves - !!a.userData.moves);
+  return [...others].filter((m) => !must.has(m)).sort((a, b) => rank(a) - rank(b));
 }
 
 /** worlds: [target, scene, camera] each; draw(whole) makes a picture, mirrors and shadows included: with all that is worked out on the finished one, or without.
     late(): the card has not said that the shaders are done. next(what): that is what comes now. photos: when the last pictures have arrived.
-    few: only what the first picture needs. The rest stays hidden, and the function that comes back brings it, a little at a time. */
+    few: only what the first picture needs, and it names what stands behind something there. The rest stays hidden, and the function that comes back brings it, a little at a time. */
 export async function warmUp(renderer, worlds, draw, late, next = () => {}, photos, few) {
-  const hidden = new Set(few ? spare(worlds) : []), here = (o) => DRAWN(o) && !wears(o).every((m) => hidden.has(m));
+  const hidden = new Set(few ? spare(worlds, few) : []), here = (o) => DRAWN(o) && !wears(o).every((m) => hidden.has(m));
   for (const m of hidden) m.visible = false;
   const end = breath(LONG).then(() => true); // it may never say so. Then we draw all the same: at worst the page stands still until they are
   const lots = [[worlds[0][0], quads.filter((q) => !q.userData.screen), worlds[0][2]], [null, quads.filter((q) => q.userData.screen), worlds[0][2]]];

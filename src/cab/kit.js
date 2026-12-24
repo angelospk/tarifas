@@ -246,8 +246,15 @@ export const felt = (size = 256) => {
   return slopes(size, (x, y) => (at(x, y) + at(x + 1, y) + at(x, y + 1) + at(x - 1, y - 1)) / 4, 1.3);
 };
 
-/** Adds real-scale grain, smudges and a little dust to a cabin material. glow: GLSL for how much stray light reaches vOP. */
-export function textured(m, { tex, size = 0.05, amount = 0.4, smudge = 0.25, dust = 0, glow }) {
+const WHITE = new THREE.DataTexture(new Uint8Array(4).fill(255), 1, 1);
+WHITE.needsUpdate = true;
+export const BARE = 1e-4; // as much lacquer as nobody sees
+/** What a small part of the cab is made of. They all wear one shader, also those with no picture on them, no light in them and no lacquer:
+    on a phone every further shader makes the first visit wait longer, and there used to be a dozen for these alone. */
+export const stuff = (o) => new THREE.MeshPhysicalMaterial({ map: WHITE, emissiveMap: WHITE, clearcoat: BARE, ...o });
+
+/** Adds real-scale grain, smudges and a little dust to a cabin material. */
+export function textured(m, { tex, size = 0.05, amount = 0.4, smudge = 0.25, dust = 0 }) {
   m.side = THREE.DoubleSide;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { tGrain: { value: tex }, gScale: { value: 1 / size }, gAmt: { value: amount }, tNoise: U.noise, gMix: { value: new THREE.Vector2(smudge, dust) } });
@@ -266,9 +273,9 @@ export function textured(m, { tex, size = 0.05, amount = 0.4, smudge = 0.25, dus
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         gA = gA * 2. - 1.; gB = gB * 2. - 1.; gC = gC * 2. - 1.;
         vec3 gG = gW.x * vec3(0., gA.y, gA.x) + gW.y * vec3(gB.x, 0., gB.y) + gW.z * vec3(gC.x, gC.y, 0.);
-        normal = normalize(normal - normalMatrix * gG * gAmt);`);
-    if (glow) s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `totalEmissiveRadiance *= (.8 + .4 * gH) * (${glow});`);
+        normal = normalize(normal - normalMatrix * gG * gAmt);`)
+      // only the lining of the roof has any light in it: thrown up from seats and street, most of it close to the glass
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= (.8 + .4 * gH) * (.5 + 1.1 * exp(-3.2 * max(0., .26 - vOP.x)) + .6 * smoothstep(.25, .6, abs(vOP.z)));');
   };
-  if (glow) m.customProgramCacheKey = () => glow;
   return m;
 }
