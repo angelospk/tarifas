@@ -86,8 +86,9 @@ export const SMALL = LEVEL === 'phone' || LIGHT;
 export const APPLE = /^Apple/.test(globalThis.navigator?.vendor) || (SMALL && /iP(hone|ad|od)|Mac/.test(globalThis.navigator?.platform));
 /** The start waits only for the shaders of the first picture, and the rest comes while one drives. All of them take an iPhone half a minute on a first
     visit. Half of the iPhones tried it on 24 Dec 2026: ready after 22 s and not 38, and none lost its graphics. */
-// A Mac needs six to seventeen seconds for its first picture. Half of the computers with another browser try the same (24 Dec 2026)
-export const FEW = APPLE || (!SMALL && Math.random() < 0.5);
+// Macs with Chrome wait for them longest of all computers: 9 s and not 14. On Windows it made no difference as long as all shaders were asked for ahead all the same (24 Dec 2026).
+// Now ahead() leaves out those that can wait, and half of the other computers and of the Android phones try it
+export const FEW = APPLE || /Mac/.test(globalThis.navigator?.platform) || Math.random() < 0.5;
 /** An iPhone waits 9 to 20 s for its shaders after all else is there. Half of them get those of the cab made while the map is on its way, two at a time and not all at once as others do:
     is it ready sooner, and does it keep its graphics (24 Dec 2026)? One that has lost them before is not asked again. */
 export const SOON = APPLE && LEVEL === 'phone' && Math.random() < 0.5;
