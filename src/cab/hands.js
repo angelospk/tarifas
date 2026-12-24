@@ -2,7 +2,7 @@
 // Grip space: origin in the rim, x away from the wheel's centre, y along the rim, z towards the driver.
 import * as THREE from 'three';
 import { SMALL } from '../level.js';
-import { carve, puff, V } from './kit.js';
+import { carve, puff, stuff, V } from './kit.js';
 
 export const FOREARM = V(0.02, -0.65, 0.76).normalize();
 export const WRIST = V(0.043, -0.046, 0.085);
@@ -77,7 +77,7 @@ export function tone(x, y, z, fingers = FINGERS) {
 }
 
 export const flesh = (grainTex, textured) => textured(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.52, sheen: 0.35, sheenRoughness: 0.5, sheenColor: new THREE.Color(0.75, 0.25, 0.16) }), { tex: grainTex, size: 0.016, amount: 0.13, smudge: 0.12 });
-export const nails = () => new THREE.MeshPhysicalMaterial({ color: 0xb87f68, roughness: 0.3, clearcoat: 0.5 });
+export const nails = () => stuff({ color: 0xb87f68, roughness: 0.3, clearcoat: 0.5 });
 
 export function* buildHands(grainTex, textured) {
   const geo = yield* carve(hand, [-0.03, -0.128, -0.045], [0.08, 0.075, 0.178], SMALL ? 0.0036 : 0.0023, tone); // a third of the triangles on a phone, and a quarter of the time to make them

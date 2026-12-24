@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { U } from '../world/materials.js';
 import { joints } from './fingers.js';
 import { Fumes } from './fumes.js';
-import { lerp, rbox, sm, V } from './kit.js';
+import { lerp, rbox, sm, stuff, V } from './kit.js';
 import { SMOKE_LINES } from './lines.js';
 import { frame, Loose } from './loose.js';
 
@@ -55,7 +55,7 @@ export class Smoke extends Loose {
 
     this.burn = { value: new THREE.Vector3(LONG, 0, 0) };
     this.cig = stick(this.burn);
-    this.lighter = new THREE.Mesh(rbox(0.0225, 0.058, 0.0115, 0.005, 4), new THREE.MeshPhysicalMaterial({ color: 0x0c7f93, roughness: 0.22, clearcoat: 0.8 }));
+    this.lighter = new THREE.Mesh(rbox(0.0225, 0.058, 0.0115, 0.005, 4), stuff({ color: 0x0c7f93, roughness: 0.22, clearcoat: 0.8 }));
     this.cap = new THREE.Mesh(rbox(0.0205, 0.015, 0.0108, 0.0035, 3), cabin.mat.satin);
     this.wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.0043, 0.0043, 0.006, 18).rotateX(Math.PI / 2), cabin.mat.plastic);
     for (const m of [this.cig, this.lighter, this.cap, this.wheel]) (m.visible = m.frustumCulled = false), (m.receiveShadow = m.userData.loose = true), S.add(m);

@@ -1,4 +1,4 @@
-// The receipt of a ride, to send to a friend: a link with a picture of its own (app/(text)/r). Only downloaded when somebody asks for one.
+// The receipt of a ride, to send to a friend: a link with a page and a picture of its own (app/r). Only downloaded when somebody asks for one.
 import { TOUCH } from './touch.js';
 import { el, esc } from './bits.js';
 

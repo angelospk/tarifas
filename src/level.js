@@ -31,6 +31,14 @@ function known() {
     return null;
   }
 }
+function keep(level) {
+  try {
+    localStorage.setItem(STORE, JSON.stringify({ level, at: Date.now() }));
+  } catch {
+    return false;
+  }
+  return true;
+}
 /** What the graphics card calls itself. Null: there is none. */
 function card() {
   const gl = document.createElement('canvas').getContext('webgl2');
@@ -48,21 +56,37 @@ export function byCard(name) {
 /** The chips of cheaper and older Android phones. On 24 Dec 2026 an Adreno 618 gave 7 pictures a second, a Mali-G68 17, and a Mali-G615 MC2 no more than that with less to draw. */
 export const byChip = (name) => (/Adreno \(TM\) ([1-5]\d\d|6[0-3]\d|64[2-4]|702)\b|Mali-(T\d|G[35]\d\b|G68\b|G7[12]\b|G76 MC4|G61[05] MC[1-4]\b)|PowerVR/i.test(name) ? 'light' : 'phone');
 const asked = new URLSearchParams(location.search).get('q');
+export const OPEN = 'tarifas-open'; // the mark of a page that is being looked at, see game/record.js
+/** A phone that runs out of memory closes the page without a word, and Safari opens it again by itself. A page that goes in the ordinary way takes its mark with it, so whoever finds one was killed. */
+export const killed = (() => {
+  try {
+    const { since, at, rides } = JSON.parse(sessionStorage.getItem(OPEN));
+    return { after: Math.round((at - since) / 1000), ago: Math.round((Date.now() - at) / 1000), ...(rides >= 0 && { rides }) };
+  } catch {
+    return null;
+  }
+})();
+/** What was too much a moment ago is too much again: a phone begins with less then, from now on. On a computer that was closed with the browser open, the mark says nothing. */
+export const after = (level, killed) => (killed?.ago < 120 && /phone|light/.test(level) && BELOW[level]) || level;
 function first() {
   // an iPad with a keyboard says that it is a Mac with a mouse, but no Mac can be touched
   // An iPhone does not say which one it is, and is not to be bothered for nothing while it loads
   if (TOUCH || (navigator.maxTouchPoints > 1 && /Mac|iPad/.test(navigator.platform))) return /Android/.test(navigator.userAgent) ? byChip(card()) : 'phone';
   return byCard(card());
 }
-export const LEVEL = LEVELS[asked] ? asked : known() || first();
+const usual = LEVELS[asked] ? asked : known() || first();
+export const LEVEL = asked ? usual : after(usual, killed);
+if (LEVEL !== usual) keep(LEVEL);
 
 /** Phones get smaller pictures: a third of the download and a quarter of the memory. */
 export const LIGHT = LEVEL === 'light' || LEVEL === 'least';
 export const SMALL = LEVEL === 'phone' || LIGHT;
 /** iPhones and iPads: a page gets little memory there, and loses its graphics when it wants too much at once. */
 export const APPLE = SMALL && /iP(hone|ad|od)|Mac/.test(globalThis.navigator?.platform);
-// An iPhone needs half a minute for all its shaders on a first visit. Half of them wait only for those of the first picture, to see how they take it (24 Dec 2026)
-export const FEW = APPLE && Math.random() < 0.5;
+/** The start waits only for the shaders of the first picture, and the rest comes while one drives. All of them take an iPhone half a minute on a first
+    visit. Half of the iPhones tried it on 24 Dec 2026: ready after 22 s and not 38, and none lost its graphics. */
+// A Mac needs six to seventeen seconds for its first picture. Half of the computers try the same (24 Dec 2026)
+export const FEW = APPLE || (!SMALL && Math.random() < 0.5);
 // No iPhone kept 60 pictures a second for more than a minute. Half of them are held to 30 from the start and half at the first sign (picture/pace.js), to see which does them more good (24 Dec 2026)
 export const HELD = SMALL && /iPhone|iPod/.test(globalThis.navigator?.platform) && Math.random() < 0.5;
 /** Whose card chokes on triangles before it does on pixels: the same shapes with fewer of them. */
@@ -89,11 +113,5 @@ export function restart() {
 /** From the next time the page opens, one level less. False if there is none. */
 export function lower() {
   const level = BELOW[LEVEL];
-  if (!level || asked) return false;
-  try {
-    localStorage.setItem(STORE, JSON.stringify({ level, at: Date.now() }));
-  } catch {
-    return false;
-  }
-  return true;
+  return !!level && !asked && keep(level);
 }

@@ -1,6 +1,8 @@
 // Where the page has been opened. An app that shows pages by itself, like Twitter's, may keep the microphone from them.
 const ua = navigator.userAgent;
-export const APP = ua.match(/Twitter|FBAN|FBAV|Instagram|TikTok|musical_ly|LinkedInApp|GSA|; wv\)/)?.[0];
+/** Which app, in its own word. Every one on Android says '; wv)' too, and before its name: that is the answer only for an app without one. TikTok says musical_ly. */
+export const named = (ua) => (ua.match(/Twitter|FBAN|FBAV|Instagram|TikTok|musical_ly|BytedanceWebview|LinkedInApp|GSA/) || ua.match(/; wv\)/))?.[0];
+export const APP = named(ua);
 const ANDROID = /Android/.test(ua), APPLE = /iPhone|iPad/.test(ua);
 /** On Android none of them has ever given it. */
 export const DEAF = /; wv\)/.test(ua);
@@ -17,7 +19,7 @@ export function came() {
   if (from.sent || from.via || from.fb) history.replaceState(history.state, '', u);
   return from;
 }
-/** What the page of that receipt has left here: { stars, from }. */
+/** What the page of that receipt has left here: { code, stars, from }. */
 function letter() {
   try {
     return JSON.parse(sessionStorage.getItem('tarifas-sent'));
