@@ -7,7 +7,7 @@ import { codeForm } from './code.js';
 import { DRUMS, show } from './drums.js';
 import { euros, till } from './pay.js';
 import { Sheets } from './sheet.js';
-import { CHROME, DEAF, beforehand } from './where.js';
+import { DEAF, beforehand, chrome } from './where.js';
 
 /** Whose game it is, at the foot of it. */
 const MAIL = 'christos.porios@gmail.com', TWITTER = 'christosporios', INSTAGRAM = 'tarifas.cab';
@@ -62,7 +62,7 @@ export class Menu {
         <section class="pass" hidden></section>
         <section class="shutter"><div role="status"><h2></h2><p></p></div><div class="clock" role="timer">${DRUMS}</div></section>
         ${was ? old(was) : ''}
-        ${DEAF ? `<a class="chrome with-talk" href="${esc(CHROME)}">Άνοιγμα στον Chrome</a>` : ''}
+        ${DEAF ? `<a class="chrome with-talk" href="${esc(chrome())}">Άνοιγμα στον Chrome</a>` : ''}
         <div class="begin">${CAB}<button class="start"></button>${was ? '<button class="other" disabled></button>' : ''}</div>
         <button class="dumb" hidden>Οδηγήστε χωρίς κουβέντα</button>
         <p class="need" role="status"></p>
@@ -165,6 +165,7 @@ export class Menu {
     this.offer(can, plain);
     this.at('.pal').textContent = paid ? '' : told || (friend && think ? (apart ? 'Έχετε κλειδί φίλου: οι πελάτες σάς απαντούν.' : 'Έχετε κλειδί φίλου: παίζετε και όταν είναι κλειστά.') : stale ? 'Το κλειδί του συνδέσμου δεν ισχύει πια.' : '');
     this.at('[data-page=code]').hidden = !!paid || DEAF;
+    if (DEAF) this.at('.chrome').href = chrome();
     this.at('[data-page=own]').textContent = own ? 'Τα κλειδιά σας' : 'Δικά σας κλειδιά';
     if (!this.need.classList.contains('no')) this.need.textContent = [restarted && 'Τα γραφικά ζορίστηκαν και ξαναφόρτωσαν πιο ελαφριά.', think && beforehand(!!paid || friend || own)].filter(Boolean).join(' ');
     clearInterval(this.waitT);

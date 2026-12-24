@@ -1,5 +1,5 @@
 {
-  "id": "0aa42a23-4c40-47b5-8724-e05dda844590",
+  "id": "8aa0ffe0-2dd3-4ef8-88d9-4f20064d7ea2",
   "prevId": "019d255c-77ce-4ad1-bb4a-1a6c7be02ca1",
   "version": "7",
   "dialect": "postgresql",
@@ -335,49 +335,6 @@
           "onUpdate": "no action"
         }
       },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.box": {
-      "name": "box",
-      "schema": "",
-      "columns": {
-        "at": {
-          "name": "at",
-          "type": "timestamp with time zone",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "cpu": {
-          "name": "cpu",
-          "type": "real",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "memory": {
-          "name": "memory",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "swap": {
-          "name": "swap",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "disk": {
-          "name": "disk",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
@@ -804,6 +761,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "mine": {
+          "name": "mine",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "kind": {
           "name": "kind",
           "type": "text",
@@ -909,6 +872,13 @@
           "nullsNotDistinct": false,
           "columns": [
             "code"
+          ]
+        },
+        "passes_mine_unique": {
+          "name": "passes_mine_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "mine"
           ]
         }
       },
