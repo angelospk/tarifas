@@ -70,7 +70,7 @@ export class Menu {
         <p class="need" role="status"></p>
         <p class="nokeys">Η κουβέντα είναι κλειστή προς το παρόν. Μπορείτε όμως να οδηγήσετε.</p>
         <section class="offer"><p>&nbsp;</p><div class="tickets two">${BLANK}${BLANK}</div></section>
-        <nav class="more"><button data-page="how">Πώς παίζεται</button><button data-page="code">Έχω κωδικό</button><button data-page="own">Δικά σας κλειδιά</button></nav>
+        <nav class="more"><a href="/odigos" data-page="how">Πώς παίζεται</a><button data-page="code">Έχω κωδικό</button><button data-page="own">Δικά σας κλειδιά</button></nav>
         <p class="foot"><a href="mailto:${MAIL}">${MAIL}</a> <a href="https://x.com/${TWITTER}" target="_blank" rel="me noopener">Twitter</a> <a class="insta" href="${PAGE}" target="_blank" rel="me noopener">Instagram</a> <a href="/aporrito" target="_blank">Τι κρατάμε</a> <a href="/oroi" target="_blank">Όροι</a></p></div>
       </div>
       <div class="city"><figure class="others" hidden><figcaption></figcaption><div class="athens"></div></figure></div>`));
@@ -86,7 +86,11 @@ export class Menu {
       this.progress(0);
       hud.onAgain?.(this.again);
     };
-    for (const b of m.querySelectorAll('.more button')) b.onclick = () => this.page(b.dataset.page, b);
+    for (const b of m.querySelectorAll('.more [data-page]')) b.onclick = (e) => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey) return; // «Πώς παίζεται» is a link, so that search engines find the page behind it: whoever wants that in a new tab gets it
+      e.preventDefault();
+      this.page(b.dataset.page, b);
+    };
     this.at('.insta').onclick = () => hud.onFollow?.('foot');
     if (this.at('a.tow')) this.at('a.tow').onclick = () => hud.onFollow?.('load');
     this.progress(0);

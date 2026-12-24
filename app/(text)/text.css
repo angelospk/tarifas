@@ -10,3 +10,14 @@ a { color: #123f94; }
 button { font: 600 16px "Avenir Next", "Helvetica Neue", Arial, sans-serif; background: #1b1a17; color: #fff; border: 0; border-radius: 3px; padding: 12px 20px; cursor: pointer; }
 button:focus-visible, a:focus-visible { outline: 3px solid #f2b008; outline-offset: 2px; }
 button:disabled { opacity: .55; cursor: default; }
+ol { margin: 0 0 14px; padding-left: 1.4em; }
+img { display: block; width: 100%; height: auto; margin: 22px 0; border-radius: 3px; }
+a.go { display: inline-block; margin: 4px 14px 4px 0; padding: 12px 22px; border-radius: 3px; background: #f2b008; color: #1b1a17; font-weight: 700; text-decoration: none; }
+a.go:hover { background: #ffc528; }
+table { width: 100%; margin: 0 0 16px; border-collapse: collapse; line-height: 1.4; }
+th, td { padding: 9px 0 9px 16px; border-bottom: 1px solid #dedbd0; text-align: right; vertical-align: top; white-space: nowrap; font-variant-numeric: tabular-nums; }
+th { padding-left: 0; text-align: left; font-weight: 400; white-space: normal; }
+thead :is(th, td) { font-size: 14px; font-weight: 600; }
+.keys { padding: 0; list-style: none; columns: 2 220px; }
+kbd { display: inline-block; min-width: 28px; padding: 1px 7px; border: 1px solid #b9b5a6; border-radius: 3px; font-family: inherit; font-size: 14px; font-weight: 600; line-height: 1.5; text-align: center; }
+footer { display: flex; flex-wrap: wrap; gap: 4px 20px; max-width: 640px; margin: 0 auto; padding: 0 22px 40px; font-size: 15px; }
