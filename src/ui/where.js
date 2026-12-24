@@ -10,11 +10,11 @@ export const DEAF = /; wv\)/.test(ua);
 export const chrome = () => `intent://${location.host}${location.pathname}${location.search}#Intent;scheme=https;package=com.android.chrome;end`;
 
 let from;
-/** Where they came from: the site and the app, the receipt that somebody sent them (lib/share.ts), or a link that we have put somewhere (VIA in lib/site.ts). It leaves the address, so that nobody passes it on. */
+/** Where they came from: the site and the app, the receipt that somebody sent them (lib/share.ts), or a link that we have put somewhere (VIA in lib/site.ts). reload: the page was open already. It leaves the address, so that nobody passes it on. */
 export function came() {
   if (from) return from;
   const u = new URL(location), take = (k) => [u.searchParams.get(k)?.slice(0, 20), u.searchParams.delete(k)][0];
-  from = { sent: take('sent'), via: take('via'), fb: !!take('fbclid'), app: APP, from: (document.referrer && new URL(document.referrer).host) || '' };
+  from = { sent: take('sent'), via: take('via'), fb: !!take('fbclid'), app: APP, from: (document.referrer && new URL(document.referrer).host) || '', ...(performance.getEntriesByType('navigation')[0]?.type === 'reload' && { reload: true }) };
   if (from.sent) from.from = letter()?.from || ''; // the page of the receipt was in between
   if (from.sent || from.via || from.fb) history.replaceState(history.state, '', u);
   return from;
