@@ -123,8 +123,8 @@ export class Car {
   }
 
   /** by: whoever we hit, if somebody drives it. Then each of the two takes half of the blow, on their own page. Who did not run into anybody only makes room here, and hears of the blow from the other page (`bumped`): or a cab that brushes past would drag this one along. */
-  hit(nx, nz, depth, kind, bounce = 0.25, by = null) {
-    const half = by ? 0.5 : 1;
+  hit(nx, nz, depth, kind, bounce = 0.25, by = null, them = by) {
+    const half = by ? 0.5 : 1, was = Math.hypot(this.v, this.side);
     this.against = kind;
     this.x += nx * depth * half;
     this.z += nz * depth * half;
@@ -138,7 +138,7 @@ export class Car {
     const k = 1 - Math.min(0.25, into * 0.03);
     this.v = (vx * c + vz * s) * k;
     this.side = (-vx * s + vz * c) * 0.4;
-    if (into > 0.6) this.hits.push({ force: into, own, kind, by, way: [-nx, -nz] });
+    if (into > 0.6) this.hits.push({ force: into, own, kind, by, way: [-nx, -nz], was, them });
   }
   /** Another cab has run into us, says its driver's page. way: where to. force: how fast it came. */
   bumped([x, z], force) {
@@ -153,8 +153,8 @@ export class Car {
     for (const o of [1.45, 0.45, -0.55, -1.4]) {
       const c = Math.cos(this.h), s = Math.sin(this.h);
       let px = this.x + c * o, pz = this.z + s * o;
-      const push = (nx, nz, depth, kind, b, by) => {
-        this.hit(nx, nz, depth, kind, b, by);
+      const push = (nx, nz, depth, kind, ...more) => {
+        this.hit(nx, nz, depth, kind, ...more);
         px += nx * depth;
         pz += nz * depth;
       };
@@ -200,7 +200,7 @@ export class Car {
     }
     eu /= d;
     ev /= d;
-    push(eu * c - ev * s, eu * s + ev * c, depth, kind, 0.1, mover?.licence ? mover : null);
+    push(eu * c - ev * s, eu * s + ev * c, depth, kind, 0.1, mover?.licence ? mover : null, mover);
     if (mover) mover.struck = 2.5;
   }
 
