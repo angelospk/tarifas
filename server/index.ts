@@ -4,6 +4,7 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { PLAYER, seal, signed } from '../lib/guard';
 import { look as machine, meter, note } from '../lib/box';
 import { FRESH, type OnAir, WEB, stamp } from '../lib/city';
+import { note as credits } from '../lib/credits';
 import { key, secret } from '../lib/keys';
 import { lastBreak, spots, wasHeard, wasOpened, wentOut } from '../lib/radio';
 import { settled } from '../lib/settings';
@@ -294,11 +295,13 @@ if (key('DATABASE_URL')) {
   void past();
   setInterval(past, 600_000);
   const busy = meter();
+  let minutes = 0;
   setInterval(() => {
     if (!open || closing) return;
     const paid = city.drivers.filter((d) => d.paid).length, { driving, waiting } = city.counts;
     void count({ free: driving - paid, paid, waiting }).catch((e) => console.warn('[city] count:', why(e)));
     void machine().then(({ memory, swap, disk }) => note({ cpu: busy(), memory, swap, disk })).catch((e) => console.warn('[city] machine:', why(e)));
+    if (minutes++ % 15 === 0) void credits().catch((e) => console.warn('[city] credits:', why(e)));
   }, 60_000);
   setInterval(look, 3000); // word of a change can get lost
   postgres(key('DATABASE_URL'), { max: 1 }).listen('city', look, look).catch((e) => console.warn('[city] listen:', why(e)));
