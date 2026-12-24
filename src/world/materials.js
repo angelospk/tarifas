@@ -971,13 +971,15 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
 
   // scooters: paint, rubber and chrome told apart by brightness
   const gloss = lit('gloss', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.1 }), (s) => {
-    // the instance colour is the paint, and only pure white parts are painted
+    // the instance colour is the paint, and only pure white parts are painted. Whiter than white: by how much is how much sky they see. A blue of 4 and more: cloth
     s.vertexShader = s.vertexShader.replace('#include <color_vertex>', `
       vColor = vec4(1.);
-      vColor.rgb = color;
+      vCloth = step(3., color.b);
+      vColor.rgb = color - vec3(0., 0., 4. * vCloth);
       #ifdef USE_INSTANCING_COLOR
-        if (color.r > .99 && color.g > .99) vColor.rgb = instanceColor.rgb;
-      #endif`);
+        if (color.r > .99 && color.g > .99) vColor.rgb = instanceColor.rgb * (color.r > 1.001 ? color.r - 1. : 1.);
+      #endif`).replace('#include <common>', '#include <common>\nvarying float vCloth;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vCloth;').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .92, vCloth);');
   }, { relief: [PEEL, 0.3, 0.06, 0.35], moves: true });
 
   return { full: photo?.full, csm, lit, gloss, building, ground, paint, litter, prop, sign, leaves, bark, stone, metal };
