@@ -5,7 +5,10 @@ import { load } from '../files.js';
 import { fit } from './photo.js';
 import { mirrored } from './round.js';
 import { STONE } from './grain.js';
+import { fromSteps } from '../../tools/geo.mjs';
 import more from './more.json'; // those that came after the map: tools/more.mjs
+
+for (const l of more) for (const p of l.parts) p[8].forEach(fromSteps);
 
 const linear = new Float32Array(256).map((_, i) => Math.round(255 * Math.min(1, new THREE.Color().setRGB(i / 255, 0, 0, THREE.SRGBColorSpace).r)));
 

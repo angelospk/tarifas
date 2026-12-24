@@ -606,6 +606,7 @@ export function build(map) {
     // level with the higher part of its ground, so that no doorstep sinks into the slope
     Object.assign(S, { H, low: hs[0] + 0.14, y: hs[Math.floor(hs.length * 0.6)] + 0.14 });
     recipe(S, own.slice());
+    for (const p of S.parts) p[4] = +p[4].toFixed(2); // which way a roof falls: no need for fourteen digits
     list.push({ name, x: S.x, z: S.z, y: +S.y.toFixed(2), win: 0, seen, parts: S.parts, signs: S.signs, solid: S.solid });
     for (const b of own) {
       // how much sky it takes from the street: the highest wall of any size on this outline
@@ -627,7 +628,7 @@ function within([x, z], ring) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), { list, gone, skyline } = build(path.join(root, 'public/map'));
-  fs.writeFileSync(path.join(root, 'src/world/more.json'), JSON.stringify(list));
+  fs.writeFileSync(path.join(root, 'src/world/more.json'), JSON.stringify(list.map((l) => ({ ...l, parts: l.parts.map((p) => p.with(8, p[8].map(G.toSteps))) }))));
   fs.writeFileSync(path.join(root, 'src/world/gone.js'), `// Written by tools/more.mjs: the houses that famous buildings stand in for, by piece of the map: [number, height of the new one].\nexport const GONE = ${JSON.stringify(gone)};\n// and their boxes in far.bin\nexport const FAR = ${JSON.stringify(skyline)};\n`);
   for (const l of list) console.log(l.name, l.parts.length, 'parts', JSON.stringify(l.parts).length >> 10, 'kB');
   console.log('gone', JSON.stringify(gone), 'boxes', skyline.join(' '));

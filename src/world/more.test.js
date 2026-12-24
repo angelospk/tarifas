@@ -5,9 +5,11 @@ import { fileURLToPath } from 'node:url';
 import { build, houses, MORE, number, outlines, TWICE } from '../../tools/more.mjs';
 import { FAR, GONE } from './gone.js';
 import { KNOWN, LOW } from './known.js';
+import { fromSteps } from '../../tools/geo.mjs';
 import { Nav } from '../game/nav.js';
 
 const map = fileURLToPath(new URL('../../public/map', import.meta.url)), list = JSON.parse(fs.readFileSync(new URL('./more.json', import.meta.url), 'utf8'));
+for (const l of list) for (const p of l.parts) p[8].forEach(fromSteps); // as landmarks.js does
 
 test('what the page loads is what the recipes make of the map as it is now', () => {
   const now = build(map);
