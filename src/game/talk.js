@@ -59,6 +59,7 @@ const TAP = `registerProcessor('tap', class extends AudioWorkletProcessor {
 const ENOUGH = {
   you: 'Για σήμερα τα είπατε όλα.',
   dry: 'Τα credits μας τελείωσαν.',
+  waits: 'Τα credits μας τελείωσαν. Όσο δεν σας απαντούν, οι ώρες του πάσου σας δεν μετρούν.',
   own: 'Τα κλειδιά σας δεν έχουν άλλα credits.',
   off: 'Οι ώρες σας με κουβέντα τελείωσαν.',
 };
@@ -373,7 +374,7 @@ export class Talk {
     this.leave();
     this.can = { ...this.can, hear: false, speak: false, quick: false, think: false, plain: true };
     this.g.hud.plain(true);
-    this.g.hud.toast(`${ENOUGH[e.who] || ENOUGH.off} Η βάρδιά σας συνεχίζεται.`, 9);
+    this.g.hud.toast(`${ENOUGH[e.who === 'dry' && this.can.paid ? 'waits' : e.who] || ENOUGH.off} Η βάρδιά σας συνεχίζεται.`, 9);
   }
 
   // ---- a ride

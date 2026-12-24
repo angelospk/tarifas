@@ -3,6 +3,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { or, sql } from 'drizzle-orm';
 import { usage } from '../db/schema';
 import { db, rows } from './db';
+import { alone, longer } from './hours';
 import { secret } from './keys';
 
 export const today = sql`(now() at time zone 'Europe/Athens')::date`;
@@ -91,13 +92,19 @@ export async function limited(kind: Kind, player: string, headers: Headers, { ow
   if (paid && !own && (await purse(paid, kind)).key !== pot) return limited(kind, player, headers, { paid }); // somebody took the last one of that pass in the same moment, and there is another
   return 'you';
 }
-/** An account of ours has nothing left. Nobody asks it again for a while, and then somebody finds out whether it has been filled. */
-const REST = 10; // minutes
+/** An account of ours has nothing left. Nobody asks it again for a while, and then somebody finds out whether it has been filled (lib/dry.ts). For that while nobody is answered, so whoever has a pass gets as much on top of it. */
+export const REST = 10; // minutes
 let dryAt = 0;
 export const dry = () => Date.now() - dryAt < REST * 60e3;
-export async function ranDry(account: 'claude' | 'voice') {
-  dryAt = Date.now();
-  await rows(sql`insert into usage (day, key, n) values (${today}, ${'dry:' + account}, ${Math.floor(dryAt / 60e3)}) on conflict (day, key) do update set n = excluded.n returning n`);
+export async function ranDry(account: 'claude' | 'voice', now = Date.now()) {
+  dryAt = now;
+  const minute = Math.floor(now / 60e3);
+  await alone(async (t, at) => {
+    const [{ last }] = await rows<{ last: number | null }>(sql`select max(n) as last from usage where day >= ${today} - 1 and key like 'dry:%'`, t);
+    await rows(sql`insert into usage (day, key, n) values (${today}, ${'dry:' + account}, ${minute}) on conflict (day, key) do update set n = greatest(usage.n, excluded.n) returning n`, t);
+    const more = Math.min(REST, minute - (last || 0)); // several find out at once, and what they had back already they do not get twice
+    if (more > 0) await longer(t, more, at);
+  });
 }
 /** Why this player cannot talk now, if that is so, without counting: they have used up what they had, an account of ours is empty, or they have neither a pass nor a friend's key. friend, paid: as in limited(). */
 export async function closed(player: string | null, friend: string | null, paid: Paid | null = null): Promise<'you' | 'dry' | 'off' | null> {
