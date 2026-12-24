@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 globalThis.location ??= new URL('http://localhost/'); // the line asks for it at once
 const { default: Wireless, Listener } = await import('./wireless.js');
+const { KEYS } = await import('../ui/bits.js');
 
 test('the passenger and the radio come back only when the last word on the wireless has been heard', async () => {
   const said = [], w = { on: true, mine: false, theirs: 7, speaker: { next: 10.05 }, g: { sound: { ctx: { currentTime: 10 }, wireless: (on) => said.push(on) } } }, hush = () => w.hush();
@@ -48,7 +50,15 @@ test('whoever has closed it can open it again, with thumbs too', () => {
     return [!e.hidden, !parts['.off'].hidden, w.key.ariaLabel];
   };
   assert.deepEqual(look({}, false, false, 0), [true, false, 'Ανοίξτε τον ασύρματο']);
-  assert.equal(look(null, false, false, 3)[0], false); // at a keyboard it is X
+  assert.equal(look(null, false, false, 3)[0], false); // at a keyboard it is L
   assert.deepEqual(look({}, true, false, 0), [true, true, null]);
   assert.deepEqual([look({}, false, true, 0)[0], look({}, false, true, 1)[0]], [false, true]); // before the first fare nothing of it is there
+});
+test('no key does two things: the wireless listens for its own, beside those of the game', () => {
+  const read = (file) => readFileSync(new URL(file, import.meta.url), 'utf8'), codes = (text) => new Set([...text.matchAll(/code === '(\w+)'/g)].map((m) => m[1]));
+  const game = codes(read('../main.js')), ours = codes(read('./wireless.js'));
+  assert.ok(game.has('KeyX') && ours.has('KeyC'));
+  assert.deepEqual([...ours].filter((c) => game.has(c)), []);
+  const said = [...KEYS.flatMap(([k]) => k.split(' ')), ...[...read('./wireless.js').matchAll(/<span><kbd>(\w)<\/kbd>/g)].map((m) => m[1])];
+  assert.deepEqual(said.filter((k, i) => said.indexOf(k) !== i), [], 'nor is it twice in the list');
 });
