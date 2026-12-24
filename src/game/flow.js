@@ -1049,7 +1049,7 @@ export class Flow {
     this.detour();
     this.halting(tick, drivers);
     this.nav.trams?.drive(this.time, this);
-    const walkers = this.people ? this.people.walkers.filter((w) => w.on) : [];
+    const walkers = this.people ? [...this.people.walkers, ...(this.people.others || [])].filter((w) => w.on) : [];
 
     for (let n = cars.length - 1; n >= 0; n--) {
       const c = cars[n];

@@ -179,5 +179,11 @@ export class Sounds {
       for (const k of b) for (const f of [520, 780, 1150]) this.puff(A, t + 1.76 + k, o, f, 4, 0.2, 2.6);
     }, 20);
   }
+  /** A shoe with sixty nails comes down on marble. */
+  boot(x, z, hard = 1) { this.once(x, z, 0.42 * hard, (A, t, o) => { this.puff(A, t, o, 2700, 1.1, 0.045, 0.9), this.puff(A, t + 0.012, o, 5200, 1.6, 0.03, 0.5), this.note(A, t, o, 118, 0.09, 0.8, 'sine', 62, 0.003); }, 13); }
+  /** The butt of a rifle on the same marble: wood, and all the iron on it. */
+  butt(x, z) { this.once(x, z, 0.5, (A, t, o) => { this.puff(A, t, o, 900, 1.2, 0.07, 1), this.note(A, t, o, 210, 0.1, 0.7, 'triangle', 120, 0.002); for (const f of [1870, 2940, 4210]) this.note(A, t + 0.004, o, f, 0.12, 0.09, 'triangle', f, 0.002); }, 15); }
+  /** A command: a long call, and then the short one on which everybody moves. */
+  order(x, z, n) { this.once(x, z, 0.16, (A, t, o) => this.voice(A, t, o, n % 2 ? [[0, 196, 700, 1150, 0.42], [0.95, 262, 720, 1250, 0.13]] : [[0, 175, 480, 1700, 0.16], [0.2, 196, 700, 1150, 0.4], [1.0, 247, 460, 820, 0.14]], 0.82, 6), 16); }
   boo(x, z) { this.once(x, z, 0.04, (A, t, o) => { this.note(A, t, o, 420, 1.1, 0.6, 'sine', 300, 0.25), this.note(A, t, o, 424, 1.1, 0.4, 'triangle', 298, 0.25); }, 14); }
 }

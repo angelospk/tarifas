@@ -75,7 +75,7 @@ export class Traffic extends Flow {
     }
     if (now - (this.walked || 0) < 250) return;
     this.walked = now;
-    const { x, z } = this.playerAt, on = (this.people?.walkers || []).filter((w) => w.on && Math.hypot(w.x - x, w.z - z) < ZEBRA).slice(0, 8);
+    const { x, z } = this.playerAt, on = [...(this.people?.walkers || []), ...(this.people?.others || [])].filter((w) => w.on && Math.hypot(w.x - x, w.z - z) < ZEBRA).slice(0, 8);
     if (on.length || this.walking) this.tell?.({ t: 'walk', at: on.map((w) => [+w.x.toFixed(1), +w.z.toFixed(1), +w.h.toFixed(2), +w.v.toFixed(1)]) });
     this.walking = on.length > 0;
   }

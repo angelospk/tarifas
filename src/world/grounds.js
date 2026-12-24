@@ -53,6 +53,7 @@ const KINDS = {
   palace: { base: 0.5, wall: PLAIN, stone: 0xd9d4c6, rail: 1.45, bars: PIC.spears, iron: 0x15181a, post: [0.36, 2.5, 26], hedge: [1.15, 0.7] },
   maximos: { base: 0.55, wall: PIC.ashlar, stone: 0xdccdb2, rail: 1.5, bars: PIC.spears, iron: 0x15181a, post: null, hedge: [1.75, 1.1], step: true },
   barracks: { base: 1.5, wall: PLAIN, stone: 0xe3d3a8, rail: 1.1, bars: PIC.spears, iron: 0x1d2a3a, post: [0.28, 2.8, 9], hedge: null },
+  court: { base: 0.12, wall: PLAIN, stone: 0xdcd6c9, rail: 0, post: null, hedge: [0.85, 1.2] }, // below the walls of the monument
   front: { base: 0.7, wall: PLAIN, stone: 0xe6e2d8, rail: 0, post: null, hedge: [1.25, 0.8] }, // before the blocks of flats
 };
 /** [kind, line; what is fenced in lies to the right of it] */
@@ -68,7 +69,11 @@ const FENCES = [
   // the flats have gardens in front
   ['front', 502.6, 87, 506.3, 61.5], ['front', 497.6, 121, 501.8, 92], ['front', 507, 132.6, 497.6, 131.4, 496.3, 128.5, 496.6, 126], ['front', 495, 153, 496.2, 144, 497.4, 142.9, 505.6, 143.8],
   ['front', 492.9, 168, 494.3, 158], ['front', 490.9, 182, 492.2, 173], ['front', 489.2, 194.5, 490.3, 187],
+  // hedges below the walls to either side of the Unknown Soldier
+  ['court', 125.3, 57, 130.7, 28.1], ['court', 135.3, 3.3, 140.7, -25.6],
 ];
+/** What is built by others (tomb.js), and only stops a cab: the steps to his monument. */
+const BARE = [[130.7, 28.1, 126.7, 27, 131.2, 2.8, 135.3, 3.3], [125.3, 57, 132.8, 58.4], [140.7, -25.6, 148.1, -24.2]];
 /** Gates: [kind, one hinge, the other, how far the two leaves stand open]. Shut or open, no cab gets in: bollards. */
 const GATES = [
   ['barracks', 495, 4.6, 494.1, 10.4, 1.25, 1.25], ['garden', 477.55, 127.9, 477.05, 131.3, 0, 0], ['garden', 450.7, 331.2, 450.05, 337.2, 0, 0],
@@ -87,6 +92,7 @@ const LAID = [
   [GRASS, [GROUND], 507, 60, 519, 61, 508, 134, 497, 131.6], [GRASS, [GROUND], 497, 143, 507, 144, 500, 200, 489.8, 198], [WALK, [GRASS], 500, 87, 516, 89, 515.5, 92.4, 499, 91.6], [WALK, [GRASS], 496, 121, 511, 123, 510.5, 126.6, 495, 125.8],
   [WALK, [GRASS], 493, 153, 506, 154.6, 505.6, 158.6, 492.6, 157.8], [WALK, [GRASS], 491, 168, 504, 169.6, 503.6, 173.4, 490.6, 172.8], [WALK, [GRASS], 489.6, 182, 502.4, 183.6, 502, 187, 489, 186.8], [WALK, [GRASS], 512, 66, 520, 67, 516, 92.5, 509, 91.6], [WALK, [GRASS], 509.6, 101, 514, 101.6, 511, 126, 506.4, 125.4],
   [WALK, [GRASS], 503, 146, 508, 146.6, 500.5, 199, 496.6, 198.4], [GRASS, [GROUND, PED], 479, 266, 512, 275, 512, 335, 468, 340],
+  [GRASS, [GROUND, PED], 129.3, 27.9, 132.6, 28.5, 127.2, 57.3, 123.9, 56.7], [GRASS, [GROUND, PED], 133.9, 2.9, 137.1, 3.5, 142.5, -25.3, 139.3, -25.9],
 ];
 /** Nobody leaves a scooter, a skip or a bollard here, and the trees and lamps on the pavements are ours: corners of a convex piece. */
 const CLEAR = [[488, -12, 512, -12, 509, 50, 486, 50], [483, 45, 508, 45, 498, 136, 474, 134], [475, 130, 498, 137, 490, 252, 456, 250], [457, 245, 483, 248, 470, 350, 440, 345], [440, 335, 471, 335, 453, 492, 428, 490]];
@@ -250,7 +256,7 @@ const BOX = bound([...FENCES.flatMap((f) => f.slice(1)), ...LAID.flatMap((l) => 
 export function walls(i, j) {
   const ox = X0 + i * CHUNK, oz = Z0 + j * CHUNK, out = [];
   if (!meets(BOX, ox, oz)) return out;
-  for (const [, ...line] of [...FENCES, ...GATES.map((g) => g.slice(0, 5))]) for (let q = 0; q + 3 < line.length; q += 2) {
+  for (const [, ...line] of [...FENCES, ...GATES.map((g) => g.slice(0, 5)), ...BARE.map((l) => ['', ...l])]) for (let q = 0; q + 3 < line.length; q += 2) {
     const [ax, az, bx, bz] = line.slice(q, q + 4), n = Math.ceil(hyp(bx - ax, bz - az) / 20), at = (k) => [ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n];
     for (let k = 0; k < n; k++) { const a = at(k), b = at(k + 1); if (here((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, ox, oz)) out.push([...a, ...b]); }
   }
@@ -344,8 +350,8 @@ export function build(P, i, j, H, fine) {
 
 /** The box of an evzone: white boards, a gabled roof in blue, an awning in blue and white over the place where he stands. Its middle at (x, z), h: where its front looks. */
 export function sentry(P, x, y, z, h, fine) {
-  const f = [Math.cos(h), Math.sin(h)], r = [-f[1], f[0]], at = (u, v, w) => [x + f[0] * u + r[0] * v, y + w, z + f[1] * u + r[1] * v], blue = 0x2f6fae, white = 0xeeede8;
-  P.box(at(0.25, 0, -0.1), r, f, 0.95, 1.15, 0.2, PLAIN, blue), P.box(at(0.25, 0, 0.1), r, f, 0.9, 1.1, 0.015, PLAIN, 0xc9a79b);
+  const f = [Math.cos(h), Math.sin(h)], r = [-f[1], f[0]], at = (u, v, w) => [x + f[0] * u + r[0] * v, y + w, z + f[1] * u + r[1] * v], blue = 0x1f4f8c, white = 0xeeede8;
+  P.box(at(-0.2, 0, -0.1), r, f, 0.66, 0.62, 0.2, PLAIN, blue);
   P.box(at(-0.2, 0, 0.1), r, f, 0.55, 0.55, 2.1, PLAIN, white, PLAIN, white);
   P.quad(at(0.36, 0.36, 0.14), at(0.36, -0.36, 0.14), at(0.36, -0.36, 2.02), at(0.36, 0.36, 2.02), [f[0], 0, f[1]], PLAIN, 0x2a3440);
   for (const s of [-1, 1]) {

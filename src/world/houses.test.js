@@ -128,7 +128,7 @@ test('arcades, scaffolds and open ground floors stop no car: what is solid is th
         assert.ok(m.idx.reduce((a, k) => Math.max(a, k), -1) < m.pos.length / 3);
       }
       const top = detail.r.props.lay.reduce((a, k) => Math.max(a, k), 0);
-      assert.ok(top <= (fine ? PICTURES.scaffold : PICTURES.advert), `picture ${top}`); // the smaller machines have no more than that
+      assert.ok(top <= (fine ? PICTURES.scaffold : PICTURES.advert) + 3, `picture ${top}`); // the smaller machines have no more than that, and the three of grounds.js
       out.push([base.r, detail.r]);
     }
     const [[a, c], [b, d]] = out;
