@@ -6,7 +6,7 @@ import { unhang } from '../../actions';
 import { Sure } from '../stories/sure';
 import { Drawn, Shares, Switch, Upload } from './forms';
 
-export const metadata: Metadata = { title: 'Διαφημίσεις' };
+export const metadata: Metadata = { title: 'Στάσεις' };
 
 const Item = ({ a }: { a: Ad }) => (
   <li className={a.on ? undefined : 'off'}>
@@ -28,7 +28,7 @@ export default async function Page() {
   return (
     <>
       <div className="head">
-        <h1>Διαφημίσεις</h1>
+        <h1>Διαφημίσεις στις στάσεις</h1>
         <p className="soft" style={{ maxWidth: '62ch' }}>Στις φωτεινές πινακίδες των στάσεων. {on ? `Παίζουν ${on}, ως ${MOST} μαζί, σε ${SHELTERS} στάσεις με στέγαστρο.` : 'Τώρα γράφουν όλες «Διαθέσιμος χώρος».'} Οι αλλαγές φτάνουν στους παίκτες σε ένα λεπτό, όταν ανοίξουν το παιχνίδι.</p>
       </div>
       {on > 0 && <Shares key={all.filter((a) => a.on).map((a) => a.id).join()} ads={all.filter((a) => a.on).map(({ id, name, share }) => ({ id, name, share }))} />}

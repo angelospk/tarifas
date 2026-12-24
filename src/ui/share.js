@@ -27,7 +27,7 @@ const LOOKS = `
 let looks;
 
 /** The page over the street. While it is open the cab drives itself nowhere: whoever steps on the gas has seen enough of it. todo: [label, what it does, how it is counted], the first one is the one that is meant. */
-function lay(hud, { head, says, alt, shape, todo }, note) {
+export function lay(hud, { head, says, alt, shape, todo }, note) {
   looks ??= document.head.appendChild(Object.assign(document.createElement('style'), { textContent: LOOKS }));
   const e = el('div', 'send', `<div role="dialog" tabindex="-1" aria-modal="true" aria-label="${esc(head)}"><button class="shut" aria-label="Κλείσιμο">×</button><figure style="--shape:${shape}"><span>Τυπώνεται…</span></figure><div class="do"><h2>${esc(head)}</h2><p>${esc(says)}</p></div></div>`);
   const figure = e.querySelector('figure'), box = e.querySelector('.do'), card = {
@@ -49,8 +49,9 @@ function lay(hud, { head, says, alt, shape, todo }, note) {
         i.src = src;
       });
     },
-    ready: () => buttons.forEach((b) => (b.disabled = false)),
-    fail: (why) => (figure.firstChild.textContent = why),
+    ready: (...ids) => buttons.forEach((b, i) => ids.includes(todo[i][2]) && (b.disabled = false)),
+    fail: (why) => figure.replaceChildren(el('span', '', esc(why))),
+    figure, box,
   };
   const buttons = todo.map(([label, act, id]) => {
     const b = el('button', '', esc(label));
@@ -65,7 +66,7 @@ function lay(hud, { head, says, alt, shape, todo }, note) {
     box.append(b);
     return b;
   });
-  e.onclick = (ev) => ev.target === e && card.close();
+  e.onclick = (ev) => void (ev.target === e && card.close()); // false would undo the click on a switch inside
   e.querySelector('.shut').onclick = card.close;
   hud.root.append((hud.card = card).e = e);
   e.firstChild.focus({ preventScroll: true });
@@ -73,7 +74,7 @@ function lay(hud, { head, says, alt, shape, todo }, note) {
 }
 
 const copy = (text) => navigator.clipboard?.writeText(text).then(() => true, () => false) ?? Promise.resolve(false);
-const sends = (file) => TOUCH && !!navigator.canShare?.({ files: [file] });
+export const sends = (file) => TOUCH && !!navigator.canShare?.({ files: [file] });
 const get = (url) => fetch(url).then((r) => (r.ok ? r.blob() : Promise.reject(new Error('HTTP ' + r.status))));
 
 /** Where a receipt can be seen from now on. The ride may be on its way to the server still. */
@@ -88,26 +89,37 @@ async function address(ride, line) {
 /** slip: { ride, line }. note(what, more) writes it down. */
 export async function receipt(hud, { ride, line }, note) {
   const text = 'Η απόδειξη από την τελευταία μου κούρσα.', name = 'tarifas-apodeixi.png';
+  const whole = sends(new File([], name, { type: 'image/png' })); // the phone takes pictures too
   let link, tall;
   const copied = async () => ((await copy(link)) ? 'Αντιγράφηκε' : (prompt('Ο σύνδεσμος:', link), ''));
   const post = (at, what) => async () => void open(`${at}?${new URLSearchParams(what())}`, '_blank', 'noopener');
   const story = async () => void (await navigator.share({ files: [tall] }));
   const card = lay(hud, {
-    head: 'Στείλτε την απόδειξη', says: 'Όποιος έχει τον σύνδεσμο βλέπει αυτή την εικόνα και τίποτε άλλο.', alt: 'Η απόδειξη της κούρσας', shape: '1200 / 630',
+    head: 'Στείλτε την σε φίλο', says: 'Όποιος έχει τον σύνδεσμο βλέπει αυτή την εικόνα και τίποτε άλλο.', alt: 'Η απόδειξη της κούρσας', shape: '1200 / 630',
     todo: TOUCH
-      ? [[navigator.share ? 'Στείλτε την' : 'Αντιγραφή συνδέσμου', () => (navigator.share ? navigator.share({ text, url: link }).then(() => '') : copied()), navigator.share ? 'share' : 'link'], ...(sends(new File([], name, { type: 'image/png' })) ? [['Εικόνα για story', story, 'story']] : [])]
+      ? [[navigator.share ? 'Στείλτε την' : 'Αντιγραφή συνδέσμου', () => (navigator.share ? navigator.share({ text, url: link }).then(() => '') : copied()), navigator.share ? 'share' : 'link'], ...(whole ? [['Εικόνα για story', story, 'story']] : [])]
       : [['Αντιγραφή συνδέσμου', copied, 'link'], ['Στο Facebook', post('https://www.facebook.com/sharer/sharer.php', () => ({ u: link })), 'facebook'], ['Στο X', post('https://x.com/intent/post', () => ({ text, url: link })), 'x']],
   }, note);
+  const from = performance.now();
+  let code;
   try {
-    const code = await address(ride, line);
-    link = `${location.origin}/r/${code}`;
+    code = await address(ride, line);
+  } catch (e) {
+    console.warn('[share]', e.message);
+    return card.fail('Ο εκτυπωτής μάσησε το χαρτί. Δοκιμάστε στην επόμενη κούρσα.');
+  }
+  link = `${location.origin}/r/${code}`;
+  card.ready('share', 'link', 'facebook', 'x'); // the address is all they need: the picture can take seconds
+  try {
     const src = URL.createObjectURL(await get(`/r/${code}/picture`));
     card.onClose = () => URL.revokeObjectURL(src);
     await card.show(src);
-    if (TOUCH && navigator.share) tall = new File([await get(`/r/${code}/picture?tall`)], name, { type: 'image/png' }); // before anybody asks: afterwards it would be too late for the phone, which wants it in the same moment as the tap
-    card.ready();
+    note('slip', { ms: Math.round(performance.now() - from), ...(hud.card !== card && { shut: true }) });
+    if (!whole || hud.card !== card) return;
+    tall = new File([await get(`/r/${code}/picture?tall`)], name, { type: 'image/png' }); // before anybody asks: afterwards it would be too late for the phone, which wants it in the same moment as the tap
+    card.ready('story');
   } catch (e) {
     console.warn('[share]', e.message);
-    card.fail('Ο εκτυπωτής μάσησε το χαρτί. Δοκιμάστε στην επόμενη κούρσα.');
+    card.fail('Η εικόνα δεν τυπώθηκε. Ο σύνδεσμος δουλεύει.');
   }
 }

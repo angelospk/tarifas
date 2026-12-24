@@ -49,13 +49,12 @@ export function LiveMap({ first }: { first: Live & { city: Headcount | null } })
             <div><dt>Μπαίνουν τώρα</dt><dd>{city.offered}</dd></div>
           </dl>
         ) : <p className="note bad">Ο διακομιστής της πόλης δεν απαντάει, οπότε δεν ξέρουμε πόσοι περιμένουν.</p>}
-        <p className="soft">Πού είναι τα ταξί τους μέσα στην Αθήνα του παιχνιδιού, όχι πού βρίσκονται οι ίδιοι. Ανανεώνεται μόνο του. <Link href="/admin/map">Μεγάλος χάρτης</Link></p>
         {left > 0 && <p>{away(left, n + left)}</p>}
         {starting > 0 && <p className="soft">{starting === 1 ? 'Ένας μόλις ξεκινάει' : `${starting} μόλις ξεκινάνε`} και δεν είναι ακόμα στον χάρτη.</p>}
       </figcaption>
       <div className="athens">
         {[city?.parked || [], cabs].map((some, k) => dots(some).map((d, i) => <i key={`${k} ${i}`} className={k ? undefined : 'parked'} style={{ left: `${d.x}%`, top: `${d.y}%` }}>{d.n > 1 && d.n}</i>))}
-        <small><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></small>
+        <small><Link href="/admin/city">Μεγάλος χάρτης</Link> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></small>
       </div>
     </figure>
   );

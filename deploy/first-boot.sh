@@ -32,7 +32,7 @@ fallocate -l 4G /swap && chmod 600 /swap && mkswap /swap && swapon /swap && echo
 say swap
 
 export DEBIAN_FRONTEND=noninteractive
-for try in 1 2 3 4 5; do apt-get -o DPkg::Lock::Timeout=300 update && apt-get -o DPkg::Lock::Timeout=300 install -y docker.io docker-compose-v2 docker-buildx git unattended-upgrades && break; sleep 15; done
+for _ in 1 2 3 4 5; do apt-get -o DPkg::Lock::Timeout=300 update && apt-get -o DPkg::Lock::Timeout=300 install -y docker.io docker-compose-v2 docker-buildx git unattended-upgrades && break; sleep 15; done
 systemctl enable --now docker
 say "$(docker --version), compose $(docker compose version --short)"
 

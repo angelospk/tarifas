@@ -1,0 +1,52 @@
+// When what happens in a film of a ride.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+globalThis.location = new URL('http://localhost/?q=phone');
+globalThis.document = { createElement: () => ({ getContext: () => null }) };
+globalThis.innerWidth = 390, (globalThis.innerHeight = 844), (globalThis.matchMedia = () => ({ matches: false }));
+const { Road, lips, pieces, plan } = await import('./plan.js'), { FPS } = await import('./able.js');
+
+const p = (duration, text = 'Και τι έγινε;') => ({ who: 'p', text, gap: 0, sound: [{ duration, sampleRate: 1000, getChannelData: () => new Float32Array(duration * 1000).map((_, i) => Math.sin(i) * (i < 500 ? 0.4 : 0.02)) }] }), d = (secs, text = 'Τίποτα.') => ({ who: 'd', text, gap: 0, sound: [new Int16Array(secs * 16000)] });
+const drive = (secs, v = 10) => Array.from({ length: secs * 10 + 1 }, (_, i) => ({ t: i / 10, time: i / 10, x: i * 0.1 * v, z: 0, h: 0, v, steer: 0, accel: 0, lateral: 0, travel: i * 0.1 * v, rpm: 1, gear: 2, deck: i / 10, cars: [], moves: new Float32Array() }));
+
+test('the driver looks at whoever speaks, and ahead while they speak themselves', () => {
+  const f = plan({ lines: [p(3), d(4), p(5), d(4), p(2)], road: drive(40) });
+  assert.deepEqual(f.shots.map((s) => s.is), ['face', 'road', 'face', 'mirror', 'face', 'road']);
+  assert.equal(f.shots[0].from, 0);
+  assert.ok(f.shots.every((s, i) => !i || s.from > f.shots[i - 1].from + 1));
+  assert.ok(f.paper > f.says.at(-1).to && f.end > f.paper && f.secs > f.end);
+});
+test('the cab arrives with the last word, and on a short road the talk ends standing', () => {
+  const long = plan({ lines: [p(3), d(4)], road: drive(40) }), short = plan({ lines: [p(3), d(9), p(9)], road: drive(6) });
+  assert.ok(Math.abs(long.at(long.paper) - 40) < 1e-6 && long.at(0) > 30);
+  assert.deepEqual([short.at(0), short.at(short.paper)], [0, 6]);
+});
+test('what is written comes in pieces that fit, cut where one breathes', () => {
+  const text = 'Κάτω από την Ακρόπολη έχει δεύτερη Ακρόπολη. Εφεδρική, για τις επισκευές, και τη βγάζουν μόνο όταν έρχονται ξένοι υπουργοί στην Αθήνα.', all = pieces(text);
+  assert.equal(all.join(' '), text);
+  assert.ok(all.length >= 3 && all.every((s) => s.length <= 63));
+  assert.equal(all[0], 'Κάτω από την Ακρόπολη έχει δεύτερη Ακρόπολη.');
+  assert.deepEqual([pieces('Ναι.'), pieces('α'.repeat(100)).map((s) => s.length)], [['Ναι.'], [62, 38]]);
+  const { subs, says } = plan({ lines: [d(8, text)], road: drive(20) });
+  assert.ok(subs[0].from === says[0].from && Math.abs(subs.at(-1).to - says[0].to) < 1e-9);
+});
+test('the mouth moves with the voice, and only while the passenger speaks', () => {
+  const f = plan({ lines: [p(1), d(2), p(1)], road: drive(9) }), open = lips(f), at = (t) => open[Math.round(t * FPS)];
+  assert.ok(at(f.says[0].from + 0.2) > 0.5 && at(f.says[0].from + 0.8) < 0.2);
+  assert.ok(open.slice(Math.ceil(f.says[1].from * FPS), Math.floor(f.says[1].to * FPS)).every((v) => v === 0));
+});
+test('between two places that were noted the cab goes on smoothly, also over north', () => {
+  const road = drive(3);
+  road.forEach((s, i) => (s.h = i < 15 ? 3.1 : -3.1));
+  const r = new Road(road);
+  assert.ok(Math.abs(r.at(1.234).x - 12.34) < 1e-6 && Math.abs(r.at(2.95).x - 29.5) < 1e-6 && r.at(99).x === 30);
+  assert.ok(Math.abs(Math.cos(r.at(1.45).h)) > 0.99);
+});
+test('the other cars are where they were, and stay as they are for the game', () => {
+  const road = drive(1), c = { kind: 1, x: 5, z: 0, h: 0, v: 9, licence: 7 };
+  road.forEach((s, i) => ((s.cars = [c]), (s.moves = Float32Array.of(100 + i, 2, 0, 10, 0, 0, -5))));
+  const [o] = new Road(road).at(0.55).cars;
+  assert.ok(Math.abs(o.x - 105.5) < 1e-3 && o !== c && c.x === 5);
+  assert.ok(o.deck === -5 && Math.abs(new Road(road).at(0.55).deck - 0.55) < 1e-6); // on a bridge or below it
+  assert.equal(o.licence, 0); // nobody's number is in somebody else's film
+});

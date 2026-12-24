@@ -92,3 +92,23 @@ test('a recording that has just been made is as loud as the others, without the 
   }
   assert.equal(even(new Float32Array(rate), rate), null);
 });
+test('without a pass there is a way to answer for a few seconds after the question, only where one is for sale', () => {
+  const { t, notes } = set(), shown = [], ride = rider('anna');
+  Object.assign(t.g, { first: { on: true }, hud: { offers: (price) => shown.push(price) } });
+  t.f.ride = ride;
+  t.bring(ride);
+  t.can.passes = [{ cents: 120 }, { cents: 270 }];
+  t.bring(ride);
+  assert.deepEqual(shown, [], 'nothing for sale, and then somebody on their first ride');
+  t.g.first.on = false;
+  t.bring(ride);
+  assert.deepEqual([shown, notes.at(-1)], [['1,20\u00a0€'], ['pass', { at: 'question' }]]);
+  for (let s = 0; s < 14; s++) t.update(1, 900);
+  assert.equal(shown.length, 1);
+  t.update(2, 900), t.update(9, 900);
+  assert.deepEqual(shown, ['1,20\u00a0€', null], 'it goes, and once');
+  t.f.ride = null;
+  assert.equal(t.offers(9), false, 'nobody is in the cab');
+  Object.assign(t.can, { think: true, plain: false });
+  assert.equal(t.price, null, 'whoever has a pass');
+});

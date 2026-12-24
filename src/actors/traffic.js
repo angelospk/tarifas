@@ -140,6 +140,14 @@ export class Traffic extends Flow {
     this.draw(dt);
   }
 
+  /** A picture with other cars than those that are there now (src/clip). */
+  show(cars, dt, player) {
+    const { others, playerAt } = this, now = this.cars;
+    for (const c of cars) c.spin -= spun(c, c.v * dt);
+    Object.assign(this, { cars, others: [], playerAt: player });
+    this.draw(dt);
+    Object.assign(this, { cars: now, others, playerAt });
+  }
   /** Whoever the camera or a mirror can see, or no more than this computer can draw of them: the nearest. */
   choose(eye) {
     const { camera, cars, most } = this, seen = (this.seenNow ??= []);

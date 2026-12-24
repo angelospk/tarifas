@@ -16,13 +16,14 @@ const mark = (what) => {
     what ? sessionStorage.setItem(OPEN, JSON.stringify(what)) : sessionStorage.removeItem(OPEN);
   } catch {}
 };
+const EVERY = 30e3; // ms between two reports
 const MOST = 3000, BATCH = 500, LETTERS = 14e3; // notes in a shift; notes and letters in a report
 /** Which browser, roughly: enough to see where the game does not work. */
 function browser() {
   const ua = navigator.userAgent, name = ['Edg', 'OPR', 'SamsungBrowser', 'FxiOS', 'Firefox', 'CriOS', 'Chrome', 'Version'].find((n) => ua.includes(n + '/')) || '?';
   return {
     browser: `${name === 'Version' ? 'Safari' : name} ${ua.split(name + '/')[1]?.match(/^\d+/)?.[0] || ''}`.trim(), system: ['Windows', 'Android', 'iPhone', 'iPad', 'Macintosh', 'CrOS', 'Linux'].find((n) => ua.includes(n)) || '?',
-    app: APP, size: [innerWidth, innerHeight, +devicePixelRatio.toFixed(2)], from: document.referrer && new URL(document.referrer).host,
+    app: APP, net: performance.getEntriesByType('navigation')[0]?.nextHopProtocol, size: [innerWidth, innerHeight, +devicePixelRatio.toFixed(2)], from: document.referrer && new URL(document.referrer).host,
   };
 }
 
@@ -121,6 +122,7 @@ export class Record {
         await new Promise((ok) => setTimeout(ok, pause));
       }
     }
+    this.at = performance.now() - EVERY + 3e3; // soon the first time: some pages are gone within half a minute, and without a word
     this.go(!!this.session);
   }
   /** Whether somebody has touched anything lately. */
@@ -135,7 +137,7 @@ export class Record {
     this.km += metres / 1000;
     if (dt > 0.05) this.slow++;
     if (now - this.trailAt > 5e3) (this.trailAt = now), this.trail.push([Math.round(now / 1000), Math.round(this.car.x), Math.round(this.car.z), Math.round(Math.abs(this.car.v) * 3.6)]), this.alive();
-    if (now - this.at > 30e3) this.beat();
+    if (now - this.at > EVERY) this.beat();
   }
   beat(last) {
     this.at = performance.now();
