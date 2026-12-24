@@ -104,12 +104,13 @@ function crown(blobs, cards, size, seed, { fruit = [0, 0], ripe = [0.95, 0.27, 0
   return out.finish();
 }
 
-/** A cypress: one dense dark flame from the ground to the tip, its sprays lying close against it. count, hw and hh (half as wide and high as a spray): close by and from afar. */
-function flame(high, wide, count, hw, hh, seed, pick) {
+/** A cypress: one dense dark flame from the ground to the tip, its sprays lying close against it. hw and hh (half as wide and high as a spray): close by and from afar.
+    From afar only every sixth is there: those stand 105 degrees apart. With every fifth they would wind round the trunk like a snake. */
+function flame(high, wide, count, hw, hh, seed) {
   const r = rng(seed), out = new Both();
-  for (let i = 0; i < count[0]; i++) {
-    const t = (i + 0.5) / count[0], girth = wide * Math.min(1, 0.55 + t * 3) * (1 - t ** 2.4) ** 0.8, foot = 0.35 - hh[0];
-    const az = i * 2.39996 + r() * 0.5, c = Math.cos(az), s = Math.sin(az), deep = i % 4 ? 0.62 + 0.34 * r() : 0.25, roll = (r() - 0.5) * 0.7, lean = 0.1 + 0.25 * t, g = 0.4 + 0.45 * deep, stay = stays(i, count[0], count[1], pick);
+  for (let i = 0; i < count; i++) {
+    const t = (i + 0.5) / count, girth = wide * Math.min(1, 0.55 + t * 3) * (1 - t ** 2.4) ** 0.8, foot = 0.35 - hh[0];
+    const az = i * 2.39996 + r() * 0.5, c = Math.cos(az), s = Math.sin(az), deep = i % 4 ? 0.62 + 0.34 * r() : 0.25, roll = (r() - 0.5) * 0.7, lean = 0.1 + 0.25 * t, g = 0.4 + 0.45 * deep, stay = i % 6 === 2;
     const at = (far, a, b) => {
       const H = hh[far], y = foot + H + (high - H * 2 - foot) * t ** (far ? 1.04 : 0.92), w = hw[far] * (1 - 0.55 * t * t), k = far && !stay ? 0 : 1; // the lowest and the highest end where they did
       const u = (a * w * Math.cos(roll) - b * H * Math.sin(roll)) * k, v = (a * w * Math.sin(roll) + b * H * Math.cos(roll)) * k, d = girth * (far ? Math.max(0.5, deep - 0.12) : deep) - v * lean;
@@ -193,7 +194,7 @@ export function treeKinds(fine) {
     ] },
     { leaf: 1, ...crown(mul, [210, 34], [0.52, 0.95], 7, { pick: 0.3, pull: 0.8 }), wood: [limb(0, 0, 0, 0.1, 3.0, 0, 0.17, 0.12, 0x57493b), limb(0.1, 2.8, 0, 1.1, 4.3, 0.4, 0.09, 0.04, 0x57493b), limb(0.1, 2.8, 0, -1.0, 4.4, 0.5, 0.09, 0.04, 0x57493b)] },
     { leaf: 2, ...crown(pine, [170, 26], [0.6, 0.98], 9, { pick: 0.5, pull: 0.8 }), wood: [limb(0, 0, 0, 0.35, 3.4, 0.1, 0.2, 0.15, 0x6a5240), limb(0.35, 3.4, 0.1, 0.1, 6.6, 0, 0.15, 0.07, 0x6a5240), limb(0.35, 3.4, 0.1, 1.3, 5.5, 0.6, 0.09, 0.04, 0x6a5240)] },
-    { leaf: 2, ...flame(9.2, 0.92, [130, 24], [0.4, 0.7], [0.62, 0.95], 11, 1), wood: [limb(0, 0, 0, 0, 1.2, 0, 0.13, 0.1, 0x5b4a3a)] },
+    { leaf: 2, ...flame(9.2, 0.92, 130, [0.4, 0.68], [0.62, 1.1], 11), wood: [limb(0, 0, 0, 0, 1.2, 0, 0.13, 0.1, 0x5b4a3a)] },
     { leaf: 2, ...fronds(6.9, 44, 6, 13), wood: [limb(0, 0, 0, 0, 6.4, 0, 0.3, 0.24, 0x6b5a45), limb(0, 6.3, 0, 0, 7.05, 0, 0.36, 0.2, 0x5d4a30)] },
     { leaf: 1, ...crown(tall, [400, 46], [0.52, 1.14], 15, { pick: 0.5, pull: 1.2 }), wood: [limb(0, 0, 0, 0.12, 4.2, 0.05, 0.24, 0.17, 0x6d6353), limb(0.12, 4.1, 0.05, 0, 7.4, 0, 0.15, 0.07, 0x6d6353), limb(0.12, 4.1, 0.05, 1.4, 6.2, 0.5, 0.11, 0.05, 0x6d6353), limb(0.12, 4.1, 0.05, -1.3, 6.4, 0.6, 0.11, 0.05, 0x6d6353), limb(0.12, 4.1, 0.05, 0.2, 6.1, -1.4, 0.1, 0.05, 0x6d6353)] },
     { leaf: 1, ...crown(bush, [90, 16], [0.26, 0.47], 17, { pick: 1, pull: 1, fruit: [34, 0], ripe: [0.9, 0.36, 0.46], thick: 0.032 }) }, // its stems are never seen
