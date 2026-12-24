@@ -177,13 +177,9 @@ test('codes and friends', async () => {
   for (const wrong of [{ kind: 'paid' }, { hours: 25 }, { count: 51 }, { for: '' }]) await bad('give_codes', { for: 'x', ...wrong }, /nvalid/);
 });
 test('the city', async () => {
-  const { now } = await good('change_settings', { free_licences: 9, conversations: 'everyone', driver_radio: true, finer_pass_for_sale: false, minutes_between_radio_breaks: 12 });
-  assert.deepEqual(now, { free_licences: 9, conversations: 'everyone', game: 'open', finer_pass_for_sale: false, driver_radio: true, minutes_between_radio_breaks: 12 });
-  assert.equal((await good('change_settings', { game: 'closed' })).now.game, 'shut');
-  assert.equal((await good('change_settings', { game: 'open' })).now.game, 'open');
-  await good('change_settings', { conversations: 'with_code' });
+  const { now } = await good('change_settings', { free_licences: 9, driver_radio: true, finer_pass_for_sale: false, minutes_between_radio_breaks: 12 });
+  assert.deepEqual(now, { free_licences: 9, finer_pass_for_sale: false, driver_radio: true, minutes_between_radio_breaks: 12 });
   assert.equal((await settled()).licences, 9);
-  await bad('change_settings', { game: 'closed' }, /κωδικό/);
   await bad('change_settings', {}, /καμία αλλαγή/);
   await bad('change_settings', { free_licences: 0 }, /nvalid|mall/);
   await good('silence_driver', { driver: '00000000' });

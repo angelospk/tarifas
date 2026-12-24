@@ -342,7 +342,6 @@ export class Fares {
     else if (this.hail.length < (this.state === 'free' ? 7 : 3)) this.addHailer(this.t < 2 ? 45 : 150, this.t < 2 ? 95 : 430, this.t < 2 || Math.random() < 0.4);
 
     if (this.state === 'free') {
-      if (this.talk.over) return this.talk.close();
       let near = null, bd = 130;
       for (const p of this.hail) {
         const d = Math.hypot(p.x - car.x, p.z - car.z);

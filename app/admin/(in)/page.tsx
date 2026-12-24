@@ -108,7 +108,7 @@ export default async function Page({ searchParams }: PageProps<'/admin'>) {
         <section>
           <h2>Σήμερα ξοδέψαμε</h2>
           <div className="table"><table><tbody>
-            <tr><td>Απαντήσεις οδηγών</td><td className="n">{n1(s.today.answers)} από {n1(s.limit)}</td></tr>
+            <tr><td>Απαντήσεις οδηγών, συνολικά</td><td className="n">{n1(s.today.answers)}</td></tr>
             <tr><td>Απαντήσεις φίλων</td><td className="n">{n1(s.today.friends)}</td></tr>
             <tr><td>Απαντήσεις με δικά τους κλειδιά</td><td className="n">{n1(s.today.own)}</td></tr>
             <tr><td>Claude, περίπου</td><td className="n">${s.today.claude.toFixed(2)}</td></tr>
