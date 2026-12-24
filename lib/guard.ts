@@ -129,8 +129,8 @@ export async function closed(player: string | null, friend: string | null, paid:
   return empty(r.dry);
 }
 const empty = (since: number | null) => (Date.now() / 60e3 - (since || 0) < REST ? 'dry' : null);
-/** Too much from one address in a day to be people: shifts, new players on their way to the city, letters of notes, visits to the till, tills opened there, codes that do not exist, and programs that want to be let into /admin or register for it (lib/connect.ts). */
-const CROWD = { start: 3000, join: 3000, log: 8e6, keys: 60, pay: 3000, till: 150, code: 150, connect: 200, register: 30 };
+/** Too much from one address in a day to be people: shifts, new players on their way to the city, letters of notes, visits to the till, tills opened there, codes that do not exist, stories that we pass on to be written down, and programs that want to be let into /admin or register for it (lib/connect.ts). */
+const CROWD = { start: 3000, join: 3000, log: 8e6, keys: 60, pay: 3000, till: 150, code: 150, hear: 3000, connect: 200, register: 30 };
 export async function crowded(headers: Headers, what: keyof typeof CROWD = 'start', n = 1) {
   const [r] = await rows<{ n: number }>(sql`insert into usage (day, key, n) values (${today}, ${`ip:${where(headers)}:${what}`}, ${n}) on conflict (day, key) do update set n = usage.n + excluded.n returning n`);
   return r.n > CROWD[what];

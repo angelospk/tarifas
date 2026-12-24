@@ -5,7 +5,7 @@ import { test } from 'node:test';
 
 globalThis.location = new URL('http://localhost/');
 globalThis.localStorage = { kept: {}, getItem(k) { return this.kept[k] ?? null; }, setItem(k, v) { this.kept[k] = v; } };
-const { Talk, status: ask } = await import('./talk.js'), { HEAVY, OPENERS, OPENERS_EN, PEOPLE, REACT } = await import('./tales.js'), { even, key, voices } = await import('./cast.js');
+const { Ear, Talk, status: ask } = await import('./talk.js'), { HEAVY, OPENERS, OPENERS_EN, PEOPLE, REACT } = await import('./tales.js'), { even, key, voices } = await import('./cast.js');
 const BOOK = JSON.parse(readFileSync(new URL('../../public/voices/voices.json', import.meta.url), 'utf8'));
 const shipped = Object.fromEntries(Object.entries(BOOK.secs).map(([who, sets]) => [who, new Set(Object.entries(sets).flatMap(([set, secs]) => secs.flatMap((s, i) => (s ? [key(BOOK.lines[set][i])] : []))))]));
 
@@ -130,4 +130,23 @@ test('without a pass there is a way to answer for a few seconds after the questi
   assert.equal(t.offers(9), false, 'nobody is in the cab');
   Object.assign(t.can, { think: true, plain: false });
   assert.equal(t.price, null, 'whoever has a pass');
+});
+
+/** What ElevenLabs and our own server answer, or null where nothing gets through. Says who was asked, and with what. */
+async function told({ them, us, up, english = false }) {
+  const asked = [], answer = (v) => { if (!v) throw new TypeError('NetworkError when attempting to fetch resource.'); return Response.json(v, { status: v.status || 200 }); };
+  globalThis.WebSocket = class { readyState = 1; constructor() { queueMicrotask(() => (up ? this.onmessage({ data: '{"message_type":"session_started"}' }) : this.onclose())); } send() {} close() {} };
+  globalThis.fetch = async (to, { body, headers }) => (String(to).startsWith('https://api.elevenlabs.io/') ? (asked.push('them'), answer(them)) : (asked.push([to, headers['x-pass'], body.size]), answer(us)));
+  const ear = new Ear(Promise.resolve({ token: 'a', whole: 'once' }), { english, onText() {} });
+  ear.hear(new Int16Array(1600)), ear.hear(new Int16Array(400), true);
+  return { text: await ear.words(), asked, round: !!ear.round, error: ear.error };
+}
+test('where something keeps the browser from ElevenLabs the story goes by our own server, and from then on at once', async () => {
+  assert.deepEqual(await told({ them: { text: 'Γεια [γέλια]' } }), { text: 'Γεια', asked: ['them'], round: false, error: undefined });
+  const no = await told({ them: { status: 403, text: '' }, us: { text: 'Γεια' } });
+  assert.deepEqual([no.text, no.asked, no.error.slice(0, 10)], ['', ['them'], 'scribe 403'], 'they were reached, and said no: we would hear the same');
+  assert.deepEqual((await told({ us: { text: 'Γεια' }, up: true })).asked, ['them'], 'they are listening, so nothing keeps us from them');
+  assert.deepEqual((await told({})).error, 'NetworkError when attempting to fetch resource.', 'no network at all');
+  assert.deepEqual(await told({ us: { text: 'Γεια' } }), { text: 'Γεια', asked: ['them', ['talk/hear', 'once', 4000]], round: true, error: undefined });
+  assert.deepEqual((await told({ us: { text: 'Hi' }, english: true })).asked, [['talk/hear?english', 'once', 4000]]);
 });
