@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Tips } from './tips.js';
 
 const game = () => {
-  const g = { said: [], notes: [], car: { v: 0 }, hud: { tip: (key, text) => g.said.push([key, text]) }, record: { note: (...n) => g.notes.push(n), use() {} } };
+  const g = { said: [], notes: [], car: { v: 0, x: 0, z: 0, against: 'tree' }, freed: [], free: (by) => g.freed.push(by) > 0, hud: { tip: (key, text) => g.said.push([key, text]), toast() {} }, record: { note: (...n) => g.notes.push(n), use() {} } };
   return g;
 };
 const push = (tips, secs, gas = 1) => {
@@ -30,4 +30,22 @@ test('nobody hears it who moves, stands without gas, or goes backwards', () => {
   g.car.v = 0.1;
   assert.equal(push(tips, 2), true);
   assert.deepEqual(g.said.map(([key]) => !!key), [false], 'with thumbs there is no key');
+});
+test('whoever stays stuck is put back on the road, and behind other cars that takes longer: it may be a red light', () => {
+  const g = game(), tips = new Tips(g, {}), tries = (secs) => { for (let t = 0; t < secs; t += 5) push(tips, 2.5), push(tips, 2.5, 0); };
+  tries(20);
+  assert.equal(g.freed.length, 0);
+  tries(10);
+  assert.deepEqual(g.freed, ['tree']);
+  g.car.against = 'car';
+  tries(60);
+  assert.equal(g.freed.length, 1);
+  tries(25);
+  assert.deepEqual([g.freed, g.notes.filter(([n]) => n === 'freed').length], [['tree', 'car'], 2]);
+});
+test('but not whoever gets on, if only slowly, or has stopped trying', () => {
+  const g = game(), tips = new Tips(g, {});
+  for (let n = 0; n < 30; n++) push(tips, 2), (g.car.x += 5);
+  push(tips, 3), push(tips, 60, 0);
+  assert.equal(g.freed.length, 0);
 });

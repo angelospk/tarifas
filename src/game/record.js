@@ -9,6 +9,20 @@ const send = async (what, data) => {
   return r.json();
 };
 const quiet = (p) => void p.catch((e) => console.warn('[record]', e.message));
+// A phone that runs out of memory closes the page without a word, and Safari opens it again by itself. A page that goes in the ordinary way takes this mark with it, so whoever finds one was killed
+const MARK = 'tarifas-open', mark = (what) => {
+  try {
+    what ? sessionStorage.setItem(MARK, JSON.stringify(what)) : sessionStorage.removeItem(MARK);
+  } catch {}
+};
+function killed() {
+  try {
+    const { since, at, rides } = JSON.parse(sessionStorage.getItem(MARK));
+    return { after: Math.round((at - since) / 1000), ago: Math.round((Date.now() - at) / 1000), ...(rides >= 0 && { rides }) };
+  } catch {
+    return null;
+  }
+}
 const MOST = 3000, BATCH = 500, LETTERS = 14e3; // notes in a shift; notes and letters in a report
 /** Which browser, roughly: enough to see where the game does not work. */
 function browser() {
@@ -35,7 +49,11 @@ export class Record {
     this.total = 0;
     const by = came();
     quiet(send('open', by));
+    const last = killed();
     this.note('open', { build: process.env.BUILD, ...browser(), ...(by.sent && { sent: true }), ...(by.via && { via: by.via }) });
+    if (last) this.note('killed', last);
+    this.since = Date.now();
+    this.alive();
     addEventListener('error', (e) => this.fault('page', `${e.message} ${e.filename?.split('?')[0].split('/').pop() || ''}:${e.lineno}:${e.colno}`));
     addEventListener('unhandledrejection', (e) => this.fault('page', e.reason));
     for (const n of ['pointerdown', 'pointermove', 'keydown', 'touchstart']) addEventListener(n, () => (this.input = performance.now()), { passive: true });
@@ -44,13 +62,19 @@ export class Record {
       const away = document.visibilityState === 'hidden';
       this.note(away ? 'away' : 'back', away ? this.look?.() : undefined);
       if (away) this.beat(true);
+      away ? mark(null) : this.alive(); // out of sight a phone may close what it likes
     });
     matchMedia('(orientation: portrait)').addEventListener?.('change', (e) => this.note('turned', { up: e.matches, size: [innerWidth, innerHeight] }));
     addEventListener('pagehide', () => {
       this.note('gone', this.look?.());
       this.beat(true);
       if (this.ride) this.end(this.ride, 'left', null, true);
+      mark(null);
     });
+  }
+  /** Still here: see killed(). */
+  alive() {
+    mark({ since: this.since, at: Date.now(), rides: this.look?.().rides });
   }
 
   // ---- notes for whoever tunes the game. lib/log.ts says what each one means. Never what somebody said: that has its own place.
@@ -81,7 +105,7 @@ export class Record {
   pack() {
     if (this.trail.length) this.note('trail', this.trail.splice(0));
     if (Object.keys(this.uses).length) this.note('used', this.uses), (this.uses = {});
-    if (this.secs > 5) this.note('speed', { ms: Math.round(this.stats.ms * 10) / 10, slow: this.slow, scale: Math.round(this.stats.scale * 100) / 100 }), (this.slow = 0);
+    if (this.secs > 5) this.note('speed', { ms: Math.round(this.stats.ms * 10) / 10, slow: this.slow, scale: Math.round(this.stats.scale * 100) / 100, ...(this.stats.every > 1 && { every: this.stats.every }) }), (this.slow = 0);
     let size = 0, n = 0;
     while (n < Math.min(this.log.length, BATCH) && size < LETTERS) size += JSON.stringify(this.log[n++]).length;
     return n ? { visit: this.visit, items: this.log.splice(0, n) } : undefined;
@@ -113,7 +137,7 @@ export class Record {
     this.secs += dt;
     this.km += metres / 1000;
     if (dt > 0.05) this.slow++;
-    if (now - this.trailAt > 5e3) (this.trailAt = now), this.trail.push([Math.round(now / 1000), Math.round(this.car.x), Math.round(this.car.z), Math.round(Math.abs(this.car.v) * 3.6)]);
+    if (now - this.trailAt > 5e3) (this.trailAt = now), this.trail.push([Math.round(now / 1000), Math.round(this.car.x), Math.round(this.car.z), Math.round(Math.abs(this.car.v) * 3.6)]), this.alive();
     if (now - this.at > 30e3) this.beat();
   }
   beat(last) {
