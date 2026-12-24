@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { WEAVE } from '../world/grain.js';
 import { casts, CLOSE } from '../world/rings.js';
+import { LEAN } from '../level.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { U } from '../world/materials.js';
 import { pigeon } from './models.js';
@@ -14,7 +15,7 @@ export class Pigeons {
   constructor(scene, mats, city, k) {
     this.city = city;
     this.max = Math.round(110 * k);
-    const g = mergeGeometries(pigeon(k < 0.6 ? 0.017 : 0.0125));
+    const g = mergeGeometries(pigeon(LEAN ? 0.026 : k < 0.6 ? 0.017 : 0.0125));
     // fly 0..1, wing or step phase, head turn, peck; then: the red blink, how dark a bird
     this.pose = new THREE.InstancedBufferAttribute(new Float32Array(this.max * 4), 4).setUsage(THREE.DynamicDrawUsage);
     this.more = new THREE.InstancedBufferAttribute(new Float32Array(this.max * 2), 2).setUsage(THREE.DynamicDrawUsage);
