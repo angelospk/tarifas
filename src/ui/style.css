@@ -77,7 +77,9 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 .receipt div span + span { white-space: nowrap; }
 .receipt .total { font-weight: 700; font-size: 16px; }
 .receipt .stars { font-size: 19px; margin-top: 8px; color: #a87400; }
-.receipt .charge { margin-top: 10px; font-size: 11.5px; line-height: 1.4; opacity: .75; text-wrap: balance; }
+.receipt .charge { margin-top: 10px; font-size: 11.5px; line-height: 1.4; text-wrap: balance; }
+.receipt p.charge button { display: inline-block; position: static; width: auto; min-height: 0; margin: 0; padding: 7px 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; box-shadow: none; }
+.receipt .charge kbd { margin-right: 5px; }
 .receipt .rank { margin-top: 8px; background: var(--cab); padding: 7px; line-height: 1.35; }
 .go { background: var(--cab); color: var(--ink); border: 0; border-radius: 3px; font: 700 20px var(--text); padding: 17px 34px; cursor: pointer; }
 .go:hover:not(:disabled) { background: #ffc528; }
@@ -195,6 +197,7 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 .veil { position: fixed; inset: 0; pointer-events: auto; background: rgba(13,12,9,.28); animation: dim .5s; }
 .veil:has(+ .fine) { background: none; } /* the cab behind it has turned into the better one */
 @keyframes dim { from { opacity: 0; } }
+.veil, .sheet { z-index: 16; } /* also over the black screen */
 .sheet { --edge: calc(var(--left) + var(--title) * 3.75 + 26px); --in: var(--left); position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--ink); color: #f3eee0; pointer-events: auto; clip-path: polygon(0 0, var(--edge) 0, calc(var(--edge) + 17vh) 100%, 0 100%); }
 .sheet > :not(.back, img) { width: calc(var(--edge) + 17vh); }
 .sheet .back { align-self: flex-start; display: flex; align-items: center; gap: 9px; margin: clamp(12px, 3.4vh, 34px) 0 0 calc(var(--in) - 8px); padding: 10px 14px 10px 8px; border: 0; background: none; color: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
@@ -384,7 +387,9 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 .hold { display: flex; align-items: center; border: 0; border-radius: 4px; padding: 9px 16px 9px 11px; background: var(--panel); color: #fff; text-align: left; font: 500 14px/1.25 var(--text); cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .hold b { display: block; font-size: 15px; font-weight: 600; }
 [data-state="listening"] .hold { background: var(--cab); color: var(--ink); text-shadow: none; box-shadow: 0 0 0 calc(2px + var(--loud, 0) * 11px) rgba(242,176,8,.38); transition: box-shadow .09s linear; }
-[data-state="listening"] .hold kbd { border-color: var(--ink); }
+[data-state="pass"] .hold { background: var(--cab); color: var(--ink); text-shadow: none; } /* like the ticket in the menu, and to be seen on any street */
+[data-state="pass"] .hold b { white-space: nowrap; }
+:is([data-state="listening"], [data-state="pass"]) .hold kbd { border-color: var(--ink); }
 .hold em { font: 700 20px/1 var(--cond); font-variant-numeric: tabular-nums; color: var(--cab); margin-left: 13px; }
 .hold em:empty { display: none; }
 .hold em.top { background: var(--cab); color: var(--ink); border-radius: 3px; padding: 3px 7px 2px; }
@@ -713,6 +718,6 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 }
 
 /* others wait, and nobody seems to be at the wheel */
-.warn { position: fixed; left: 50%; top: max(18px, env(safe-area-inset-top)); z-index: 12; width: max-content; max-width: min(92vw, 560px); padding: 14px 20px; background: #0b0b0a; color: #f3eee0; font-size: 17px; line-height: 1.4; font-variant-numeric: tabular-nums; transform: translate(-50%, -160%); transition: transform .4s; }
+.warn { position: fixed; left: 50%; top: max(18px, env(safe-area-inset-top)); z-index: 17; width: max-content; max-width: min(92vw, 560px); padding: 14px 20px; background: #0b0b0a; color: #f3eee0; font-size: 17px; line-height: 1.4; font-variant-numeric: tabular-nums; transform: translate(-50%, -160%); transition: transform .4s; }
 .warn.on { transform: translate(-50%, 0); }
 .warn b { color: #ffc400; }

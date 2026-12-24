@@ -70,6 +70,17 @@ export class Hud {
     this.tk.querySelector('kbd').textContent = key;
     this.tk.querySelector('.hold b').textContent = say;
   }
+  /** In the same place, for somebody whom no passenger hears: what it takes, and one press opens the page about it (game/shop.js). price: null when the moment is over. */
+  offers(price) {
+    this.mic(price ? 'pass' : null, 'Enter');
+    if (price) this.tk.querySelector('.hold b').innerHTML = `Απαντήστε με πάσο, από ${price}`;
+  }
+  /** What there is to buy with the Enter key, and how it is counted: whatever says so on the page at this moment. Null for nothing. */
+  get shop() {
+    if (this.tk.classList.contains('on') && this.micOn?.startsWith('pass')) return [this.tk.firstChild, 'cab'];
+    const b = this.rc.classList.contains('on') && this.rc.querySelector('.charge button');
+    return b ? [b, 'receipt'] : null;
+  }
   /** While the voices are off it says so for as long as there is somebody to talk to. */
   voices(on) {
     this.tk.querySelector('.off').hidden = on;
@@ -264,9 +275,10 @@ export class Hud {
       <div class="total"><span>ΣΥΝΟΛΟ</span><span>${euro(r.fare + r.tip + (story?.sum || 0) - r.cut - r.half)}</span></div>
       <p class="stars" aria-label="${r.stars} στα 5">${'★'.repeat(Math.floor(r.stars))}${r.stars % 1 ? '½' : ''}</p>
       ${story?.el ? `<div class="tale"><b>«${esc(story.el)}»</b>${story.remark ? `<i>${esc(story.remark)}</i>` : ''}</div>` : r.remark ? `<div class="tale"><b>«${esc(r.remark)}»</b></div>` : ''}
-      ${r.rank ? `<p class="rank"><b>${r.rank.el}</b><br>${r.rank.what}</p>` : ''}${!r.rank && r.next?.fares === 1 ? `<p class="next">Μία καλή κούρσα ακόμη για «${r.next.el}»</p>` : ''}${r.pass ? `<p class="charge">Η κουβέντα χρεώνεται χωριστά. Πάσο από ${r.pass}, στην αρχική σελίδα.</p>` : ''}${r.sends ? '<button><kbd>P</kbd>Στείλτε την σε φίλο</button>' : ''}`;
-    const b = this.rc.querySelector('button');
+      ${r.rank ? `<p class="rank"><b>${r.rank.el}</b><br>${r.rank.what}</p>` : ''}${!r.rank && r.next?.fares === 1 ? `<p class="next">Μία καλή κούρσα ακόμη για «${r.next.el}»</p>` : ''}${r.pass ? `<p class="charge">Η κουβέντα χρεώνεται χωριστά. <button><kbd>Enter</kbd>Πάσο από ${r.pass}</button></p>` : ''}${r.sends ? '<button><kbd>P</kbd>Στείλτε την σε φίλο</button>' : ''}`;
+    const b = this.rc.querySelector(':scope > button'), pass = this.rc.querySelector('.charge button');
     if (b) b.onclick = () => (b.blur(), this.onSend?.());
+    if (pass) pass.onclick = () => this.onShop?.([pass, 'receipt']);
   }
 
   /** The first page. was: the shift to go back to, or null. start(again). */

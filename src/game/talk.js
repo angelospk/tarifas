@@ -4,13 +4,14 @@
 import { MOMENTS } from './moments.js';
 import { sends } from './out.js';
 import { Ears } from '../ui/ears.js';
-import { fetchPass } from '../ui/pay.js';
-import { APP, refused } from '../ui/where.js';
+import { euros, fetchPass } from '../ui/pay.js';
+import { APP, DEAF, refused } from '../ui/where.js';
 import { ABROAD, ADVICE, ASK, HEAVY, NODS, OPENERS, OPENERS_EN, PARDON, PEOPLE, REACT, isGreek, worth } from './tales.js';
 
 const RATE = 24000; // of the live voice, as in lib/talk/voices.ts
 const LONGEST = 45; // seconds of holding the key
 const SHY = 2, SEEN = 2; // questions left without an answer before a passenger leaves the driver in peace, until spoken to, and odd sights they remark on in one ride
+const ASKED = 15; // seconds, from when the passenger brings something up, in which somebody without a pass is shown how one would answer
 const NEAR = 600; // metres before the end where the passenger comes back to what the driver told them, or the last third of the way
 const NEWS = 1 / 3, FRESH = 600e3, KEEP = 60; // how many questions are about today's news, milliseconds until we ask for new ones, and how many we remember
 const TERMS = ['υποκλοπές', 'Predator', 'ΕΥΠ', 'ΔΕΗ', 'ταρίφας', 'μουστακαλής', 'πράκτορες', 'Κολωνάκι', 'Σύνταγμα', 'Ομόνοια', 'Συγγρού', 'Πεντέλη', 'Νταβέλης', 'Μασόνοι', 'ψεκάζουν', 'εξωγήινοι', 'Ακρόπολη', 'περίπτερο', 'κεραίες', 'Λιακόπουλος'];
@@ -296,6 +297,18 @@ export class Talk {
   get plain() {
     return !!this.can.plain;
   }
+  /** What it would cost a driver without a pass to be heard. Null for everybody else, and where the menu has nothing for sale. */
+  get price() {
+    return this.plain && this.can.passes && !DEAF ? euros(this.can.passes[0].cents) : null;
+  }
+  /** Without a pass: where the button to talk would be there is a way to get one, for so many seconds. Whether there is. */
+  offers(secs) {
+    const { price } = this;
+    if (!price || !this.f.ride) return false;
+    this.chance = secs;
+    this.g.hud.offers(price);
+    return true;
+  }
   /** Somebody is telling something, or an answer is on its way. */
   get busy() {
     return this.state !== 'idle';
@@ -417,6 +430,7 @@ export class Talk {
 
   update(dt, d) {
     const R = this.f.ride, { hud } = this.g;
+    if (this.chance > 0 && (this.chance -= dt) <= 0 && this.plain) hud.offers(null);
     if (this.quiet && this.can.think && R?.person) hud.mic('quiet', this.g.touch ? 'Tap' : 'Space');
     if (!this.on || !R?.person) return;
     hud.mic(this.state, this.g.touch ? 'Tap' : 'Space', this.loud);
@@ -474,6 +488,7 @@ export class Talk {
     if (!o) return false;
     this.g.record.note('says', o.id);
     this.f.tell([[o.el, o.en, undefined, undefined, this.can.think ? o.id : undefined]]); // a question that nobody can answer does not count as one without an answer
+    if (this.price && !this.g.first.on && this.offers(ASKED)) this.g.record.note('pass', { at: 'question' }); // it is now that one would want to say something
     return true;
   }
   /** The passenger brings something up. */
@@ -495,7 +510,7 @@ export class Talk {
     if (this.state === 'air') return;
     if (this.state === 'listening') return this.latched && this.release();
     if (this.quiet && this.can.think) return void this.allow().then((why) => hud.toast(why || 'Τώρα έχετε μικρόφωνο. Μιλήστε στον πελάτη.', 7));
-    if (this.plain) return this.g.tips?.unheard(this); // there is no button for it either
+    if (this.plain) return this.g.tips?.unheard(this);
     if (!this.on) return hud.toast('Η κουβέντα είναι κλειστή προς το παρόν');
     if (!R?.person) return this.g.record.use('talk without a passenger'), hud.toast('Δεν έχετε κανέναν να τα πείτε. Βρείτε πρώτα πελάτη.');
     if (!this.mic.node) return void this.allow().then((why) => why && hud.toast(why, 7));

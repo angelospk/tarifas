@@ -1,8 +1,6 @@
 // Small things worth knowing, one at a time and only while nothing else is going on.
 // Only what one would not find out alone, or miss: a button that is in sight needs no line, and every key is in the list under «?».
 // Whatever the driver already uses is never explained, and nothing is said twice.
-import { euros } from '../ui/pay.js';
-import { DEAF } from '../ui/where.js';
 
 // el: with a keyboard, touch: with thumbs (without a line there is no tip for them), when: only if it is of use now
 const TIPS = [
@@ -15,12 +13,9 @@ const TIPS = [
 const KEYS = { KeyN: 'radio', ShiftLeft: 'hand', ShiftRight: 'hand', KeyQ: 'glance', KeyE: 'glance', KeyR: 'address', KeyM: 'map', KeyH: 'horn' }; // also those without a tip: the log counts them
 const COUNTED = [...new Set([...Object.values(KEYS), ...TIPS.map((t) => t.id), 'volume', 'smoke'])];
 const FIRST = 40, EVERY = 80, STORE = 'tarifas-tips';
-const SOLD = 2; // times that somebody without a pass reads what it takes to be heard
+const PRESSED = 9; // seconds that the way to a pass stands there
 const PUSHED = 1.4, BACK = 3; // seconds of gas that lead nowhere before we say how to back out, and how many times we say it
 const PUSHES = 8, HELP = 25, JAM = 75, ROOM = 4; // seconds of such gas in one place, and seconds since the first of it, before somebody helps. Behind other cars it may just be a red light. Metres: as far as that is one place
-
-/** What it costs to be heard by the passengers, for a driver without a pass. Null for everybody else, and where the menu has nothing for sale. */
-export const charge = ({ plain, can }) => (plain && can.passes && !DEAF ? euros(can.passes[0].cents) : null);
 
 export class Tips {
   constructor(game, touch) {
@@ -92,16 +87,13 @@ export class Tips {
     record.note('freed', { by: trap.by, free });
     if (free) hud.toast(jam ? 'Ένας τροχονόμος σάς έβγαλε από το μποτιλιάρισμα' : 'Δύο περαστικοί σάς έσπρωξαν ως τον δρόμο', 5);
   }
-  /** The talk key, pressed without a pass: nothing happens, and with a passenger in the cab a line says why. */
+  /** The talk key, pressed without a pass: nobody hears them, and with a passenger in the cab it says what that takes. Many press it to brake: so it opens nothing by itself. */
   unheard(talk) {
-    const { fares, hud, record } = this.g, price = charge(talk);
+    const { record } = this.g;
     record.use('talk without a pass');
-    if (!price || !fares.ride || this.told.has('pass') || this.seen.pass >= SOLD) return;
+    if (!talk.offers(PRESSED) || this.told.has('pass')) return;
     this.told.add('pass');
-    this.seen.pass = (this.seen.pass || 0) + 1;
-    this.save();
-    record.note('pass', { at: 'key' });
-    hud.tip('Space', `Για να σας ακούσει ο πελάτης θέλει πάσο, από ${price}, στην αρχική σελίδα`);
+    record.note('pass', { at: 'key' }); // once a shift
   }
   save() {
     try {

@@ -82,17 +82,21 @@ export class Touch {
     if ((v < 0.4 || v > 1) && b.textContent !== to) b.textContent = to; // in between it stays as it is
     this.pedal.classList.toggle('need', stuck);
   }
-  /** The whole screen, sideways, where the browser allows it, and no dimming halfway through a story. */
-  static async settle() {
-    const wide = async () => {
+  /** The whole screen, sideways, where the browser allows it. */
+  static async wide() {
+    const go = async () => {
       try {
         await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' });
         await screen.orientation?.lock?.('landscape');
       } catch {}
     };
-    await wide();
+    await go();
     // by the time the microphone has been allowed, the tap that started the shift may be too old for this: then the next one will do
-    if (document.fullscreenEnabled && !document.fullscreenElement) addEventListener('pointerup', wide, { once: true });
+    if (document.fullscreenEnabled && !document.fullscreenElement) addEventListener('pointerup', go, { once: true });
+  }
+  /** That, and no dimming halfway through a story. */
+  static async settle() {
+    await Touch.wide();
     const wake = () => navigator.wakeLock?.request('screen').catch(() => {});
     wake();
     document.addEventListener('visibilitychange', () => !document.hidden && wake());

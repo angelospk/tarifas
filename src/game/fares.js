@@ -10,7 +10,6 @@ import { remark, words } from './remarks.js';
 import { hot } from './season.js';
 import { Talk } from './talk.js';
 import { PARTING, PAYING, worth } from './tales.js';
-import { charge } from './tips.js';
 import { FINE, PASSED, WRONG, Way, bare, bareEn, metres } from './way.js';
 import { dressed, quarter } from '../world/quarters.js';
 
@@ -855,7 +854,7 @@ export class Fares {
     this.wrote = [...(this.wrote || []), line].slice(-6);
     this.slip = this.g.record.session ? { ride: R.key, line } : null;
     this.paper = 0;
-    const pass = this.shift === 1 && charge(this.talk); // on the first one of a shift
+    const pass = this.shift === 1 && this.talk.price; // on the first one of a shift
     if (pass) this.g.record.note('pass', { at: 'receipt' });
     hud.receipt({ pass, sends: !!this.slip, remark: words(line), to: plain(R.dest.el.replace(/^(στ[ηο]ν?|στους|στις|στα) /, '')), fare, tour, tip, cut, half, stars, story: R.turns ? { sum: story, times, el: verdict?.title, remark: verdict?.remark } : null, next: this.next, rank: this.rank > before ? this.level : null });
     sound.cash();
