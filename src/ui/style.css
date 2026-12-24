@@ -323,11 +323,12 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 .new i:empty { display: none; }
 .new kbd { border-color: var(--ink); }
 .job .new[hidden] { display: none; }
-/* it lies flat over the road, seen from behind: up is ahead */
-.arrow { position: absolute; left: 50%; top: 78px; width: 104px; height: 104px; translate: -50% 0; transform: perspective(260px) rotateX(48deg); filter: drop-shadow(0 7px 0 rgba(0,0,0,.45)); pointer-events: none; opacity: 0; transition: opacity .3s; }
+/* it faces the driver, like a road sign: up is ahead, down is behind. Lying flat it could not be told which, because it hangs above the horizon */
+.arrow { --size: 90px; position: absolute; left: 50%; top: 78px; display: grid; justify-items: center; gap: 3px; translate: -50% 0; pointer-events: none; opacity: 0; transition: opacity .3s; }
 .playing .arrow.on { opacity: 1; }
-.arrow svg { display: block; width: 100%; height: 100%; overflow: visible; }
-.arrow path { fill: var(--cab); stroke: var(--ink); stroke-width: 5; stroke-linejoin: round; }
+.arrow svg { display: block; width: var(--size); height: var(--size); overflow: visible; }
+.arrow path { fill: var(--cab); stroke: var(--ink); stroke-width: 6; stroke-linejoin: round; }
+.arrow b { padding: 0 9px 1px; border-radius: 4px; background: rgba(10,14,22,.78); font: 700 15px/20px var(--text); }
 .plate { position: absolute; left: 50%; top: 20px; translate: -50% 0; background: var(--plate); outline: 1.5px solid #fff; outline-offset: -5px; border-radius: 3px; padding: 9px 18px; text-align: center; opacity: 0; transition: opacity .35s; }
 .playing .plate.on { opacity: 1; }
 .plate b { display: block; font: 700 16px/1.2 var(--cond); }
@@ -419,6 +420,8 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 .touch .prompt b { font-size: 17px; }
 .touch .advice { left: 50%; right: auto; top: 62px; translate: -50% -8px; width: min(330px, 44vw); padding: 11px 14px; rotate: 0deg; }
 .touch .advice.on { translate: -50% 0; }
+.touch .arrow { --size: 74px; }
+.touch .playing:has(.arrow.on) .advice { top: 182px; } /* under the arrow */
 .touch .playing:has(.prompt.on) .advice { visibility: hidden; } /* the sign needs the room */
 .touch .advice b { font-size: 14.5px; }
 .touch .advice b + p { margin-top: 8px; padding-top: 7px; }
@@ -440,7 +443,8 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 .touch .spot, .touch .fold { left: calc(3% + 12px); top: calc(4% + 12px); }
 @media (max-height: 520px) { .spot { max-width: 230px; padding: 12px 15px 14px; } .spot b { font-size: 23px; } .spot p { font-size: 13.5px; } .spot button { margin-top: 10px; font-size: 17px; } }
 @media (max-height: 520px) {
-  .arrow { top: 68px; width: 84px; height: 84px; }
+  .arrow, .touch .arrow { --size: 64px; top: 68px; }
+  .touch .playing:has(.arrow.on) .advice { top: 162px; }
   .menu { --edge: 84vw; padding: 14px max(26px, env(safe-area-inset-right)) 12px max(26px, env(safe-area-inset-left)); align-items: center; }
   .panel { width: calc(84vw - 26px); display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 30px; align-items: center; }
   .about { width: 32vw; }
@@ -610,10 +614,10 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 .touch .first b { font-size: 16px; padding-right: 50px; }
 .touch .first p { font-size: 13px; }
 .touch .job.on ~ .first { top: 158px; }
+.touch .playing:has(.arrow.on):has(.advice.on) .first { visibility: hidden; }
 @media (orientation: portrait) {
   .touch .job.on ~ .first { top: 262px; } /* under the advice, and under the arrow */
   .touch .playing:has(.arrow.on) .first { top: 298px; }
-  .touch .playing:has(.arrow.on):has(.advice.on) .first { visibility: hidden; }
 }
 
 /* the black screen between the menu and the street */
