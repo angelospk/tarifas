@@ -5,12 +5,12 @@ import { dayAt, momentOf } from './clock.js';
 
 // Where: [name in the map, x, z, which way they drive in degrees], in metres: the front of the first car that waits. Those that most rides go through come first.
 // Each has room behind it for a queue and a wide pavement next to it, and no lights, no bus stop, no bus lane and no tracks near it: check.test.js says so.
+// Not in Βασιλίσσης Σοφίας before Σύνταγμα: with that light so close behind it a cab stood there for two minutes now and then.
 export const SPOTS = [
-  ['Βασιλίσσης Σοφίας', 155, -72, -171],
   ['Αθηνάς', -733, -269, -78],
   ['Πεσμαζόγλου', -308, -626, 147],
   ['Ρηγίλλης', 698, 189, -83],
-  ['Βασιλέως Γεωργίου Β΄', 562, 261, 8],
+  ['Βασιλέως Γεωργίου Β΄', 536, 258, 8],
   ['Μισαραλιώτου', -680, 906, 46],
   ['Ρήγα Φεραίου', -110, -617, -33],
   ['Χατζηχρήστου', -556, 850, -161],

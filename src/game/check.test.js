@@ -70,8 +70,8 @@ test('they queue, are let go one after another, and nobody is left when it is ov
   let most = 0, went = 0;
   nav.tell(NIGHT + 20_000);
   for (const o of nav.checks.on.slice(0, 4)) {
-    const since = new Map(), stood = new Set();
-    watch(o, NIGHT, 165, (f, t, now) => {
+    const since = new Map(), stood = new Set(), last = new Set(); // last: who was still in the queue when it was over
+    watch(o, NIGHT, 172, (f, t, now) => {
       let queue = 0;
       for (const c of f.cars) {
         if (!there(o, c)) continue;
@@ -82,7 +82,11 @@ test('they queue, are let go one after another, and nobody is left when it is ov
         if (c.clear === o.id && since.get(c) > 0) assert.ok(t - since.get(c) < 120, `${o.name}: one waits for ${Math.round(t - since.get(c))} s`), since.set(c, -1), went++;
       }
       most = Math.max(most, queue);
-      if (now > o.to + 14_000) assert.ok(queue < 2, `${o.name}: ${queue} still stand there`);
+      // the junction further on may hold them up again, but not the police
+      const behind = f.cars.filter((c) => there(o, c) && c.kind < BUS && c.s + c.len / 2 < f.before(o, lane(c)));
+      if (now >= o.to && now < o.to + 100) behind.forEach((c) => last.add(c));
+      if (now > o.to + 4000) assert.ok(!f.cars.some((c) => c.why === 'police' && c.v < 0.5), `${o.name}: somebody is still held`);
+      if (now > o.to + 30_000) assert.ok(!behind.some((c) => last.has(c)), `${o.name}: somebody still stands there`);
     });
   }
   assert.ok(most > 3 && went > 20, `at most ${most} in a queue, ${went} let go`);
