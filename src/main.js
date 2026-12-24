@@ -621,8 +621,8 @@ const set = {
   },
 };
 let film = false;
-// Not for everybody yet: first we want to know how long phones need for one. Whoever asks for it (/?clip) gets one of any talk
-if (params.has('clip')) able(...(DEBUG && params.get('clip') === 'test' ? [['vp09.00.31.08'], [360, 640]] : [])).then((config) => Object.assign(fares.tape, { on: !!(set.config = config), good: 0 }));
+// Where it cannot be made nobody hears of it. Whoever opens /?clip gets one of any talk, however dull
+if (params.get('clip') !== '0') able(...(DEBUG && params.get('clip') === 'test' ? [['vp09.00.31.08'], [360, 640]] : [])).then((config) => Object.assign(fares.tape, { on: !!(set.config = config) }, params.has('clip') && { good: 0 }));
 function frame(now) {
   if (film) return licence.update(), readInput(0); // the city still hears where we stand, and whoever steps on the gas wants to drive
   if (!view.due(now) || (!wasReady && (hushed() || now - then < 70))) return; // while it loads the menu comes first
@@ -725,7 +725,7 @@ function tick(dt, now) {
     }
   }
   car.gaze = car.h - gaze.yaw;
-  if (fares.tape.on && fares.ride) fares.tape.drive(dt, car, [...traffic.cars, ...others.near], traffic.time);
+  if (fares.tape.on && fares.ride && fares.talk.on) fares.tape.drive(dt, car, [...traffic.cars, ...others.near], traffic.time);
   others.update(dt, car, licence.away);
   traffic.update(dt, car, weather.wet, U.night.value, clock.hour, clock.frame / 1000, others.near);
   signals.update(traffic.time, car.x, car.z);

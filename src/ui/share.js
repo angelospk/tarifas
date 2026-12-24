@@ -1,5 +1,5 @@
 // The receipt of a ride, to send to a friend: a link with a page and a picture of its own (app/r). Only downloaded when somebody asks for one.
-import { TOUCH } from './touch.js';
+import { TOUCH, sends } from './touch.js';
 import { el, esc } from './bits.js';
 
 const LOOKS = `
@@ -74,7 +74,6 @@ export function lay(hud, { head, says, alt, shape, todo }, note) {
 }
 
 const copy = (text) => navigator.clipboard?.writeText(text).then(() => true, () => false) ?? Promise.resolve(false);
-export const sends = (file) => TOUCH && !!navigator.canShare?.({ files: [file] });
 const get = (url) => fetch(url).then((r) => (r.ok ? r.blob() : Promise.reject(new Error('HTTP ' + r.status))));
 
 /** Where a receipt can be seen from now on. The ride may be on its way to the server still. */

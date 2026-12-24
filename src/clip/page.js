@@ -1,6 +1,6 @@
 // The page with the film of a ride: made on the driver's own phone, while they watch, and sent by nobody but them.
-import { lay, sends } from '../ui/share.js';
-import { TOUCH } from '../ui/touch.js';
+import { lay } from '../ui/share.js';
+import { TOUCH, sends } from '../ui/touch.js';
 import { el } from '../ui/bits.js';
 import { join, shoot } from './film.js';
 import { mix } from './mix.js';
