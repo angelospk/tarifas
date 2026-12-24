@@ -53,7 +53,7 @@ export const smooth = (a, b, v) => { const t = Math.min(Math.max((v - a) / (b - 
 const PAPER = ['#efe9d9', '#e3b51f', '#f4f1ea', '#cfe0ea'], INKS = ['#1b1b1d', '#a3161a', '#14508f', '#1b1b1d'];
 
 export function sheet() {
-  const c = document.createElement('canvas'), k = SMALL ? 0.5 : 1, F = '"Avenir Next Condensed", "Arial Narrow", Arial, sans-serif', HAND = '"Marker Felt", "Comic Sans MS", "Segoe Print", "Bradley Hand", cursive';
+  const c = document.createElement('canvas'), k = SMALL ? 0.5 : 1, F = '"Arial Narrow", Arial, sans-serif', HAND = '"Marker Felt", "Comic Sans MS", "Segoe Print", "Bradley Hand", cursive';
   (c.width = W * k), (c.height = H * k);
   const g = c.getContext('2d');
   g.fillStyle = '#fff', g.fillRect(0, 0, W, 24 * k);

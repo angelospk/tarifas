@@ -21,7 +21,7 @@ const box = (name) => SPOTS[name].map((v) => v / SIZE);
 export function printSheet() {
   const c = document.createElement('canvas');
   c.width = c.height = SIZE;
-  const g = c.getContext('2d'), F = '"Avenir Next Condensed", "Arial Narrow", Arial, sans-serif';
+  const g = c.getContext('2d'), F = '"Arial Narrow", Arial, sans-serif';
   const area = (name, back) => {
     const [x, y, w, h] = SPOTS[name];
     g.setTransform(1, 0, 0, 1, x, y);
