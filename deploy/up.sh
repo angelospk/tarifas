@@ -1,6 +1,6 @@
 #!/bin/bash
 # Puts this checkout online, next to what is there, and nobody notices. The droplet runs it for every new commit (`follow`, in deploy/first-boot.sh).
-#   deploy/up.sh        builds it, starts it, and sends everybody there once it is healthy. Until then, and if it never is, the old one goes on
+#   deploy/up.sh        fetches it, or builds it, starts it, and sends everybody there once it is healthy. Until then, and if it never is, the old one goes on
 #   deploy/up.sh back   goes back to what was online before. Once more, and it is forward again
 #   deploy/up.sh tidy   stops what is not online. Comes by itself an hour after a change: until then open pages still get their files from it
 # A version whose tests fail does not go online. If it has to: UNTESTED=1 deploy/up.sh
@@ -103,23 +103,47 @@ change() { # <version of the web> <version of the city>
   say "online: $web, city $city"
 }
 
-# The tests of this commit run at GitHub (.github/workflows/tests.yml) while it is built here, and are mostly done first. If GitHub has nothing to say for ten minutes it goes online without: better that than never
+# GitHub tests every commit and builds its image (.github/workflows/tests.yml). What it says about one of the two: success, failure, or nothing yet. It answers 60 questions an hour, so there are pauses between them
+github() { # <check>
+  local says
+  says=$(curl -fsS -m 10 "https://api.github.com/repos/christosporios/tarifas/commits/$(git rev-parse HEAD)/check-runs?check_name=$1" 2> /dev/null || true)
+  sed -n 's/.*"conclusion":"\([a-z_]*\)".*/\1/p' <<< "${says//[[:space:]]/}"
+}
+# One whose tests fail does not go online. If GitHub has nothing to say for ten minutes it goes online without: better that than never
 tested() {
-  local how
+  local n
   [ -z "${UNTESTED:-}" ] || return 0
-  for _ in {1..30}; do
-    how=$(curl -fsS -m 10 "https://api.github.com/repos/christosporios/tarifas/commits/$(git rev-parse HEAD)/check-runs?check_name=passed" 2> /dev/null || true)
-    case ${how//[[:space:]]/} in
-      *'"conclusion":"success"'*) return 0 ;;
-      *'"conclusion":"failure"'*)
+  for n in {1..18}; do
+    case $(github passed) in
+      success) return 0 ;;
+      failure)
         say "its tests failed, see https://github.com/christosporios/tarifas/actions"
-        rm -f "$SRV/tried" # `follow` comes back to it, in case they are run again there: what is built stays built, so that costs next to nothing
+        rm -f "$SRV/tried" # `follow` comes back to it, in case they are run again there
         sleep "${PAUSE:-120}"
         return 1 ;;
     esac
-    sleep "${PAUSE:-20}"
+    sleep "${PAUSE:-$((n > 1 ? 30 : 90))}"
   done
   say "nobody knows how its tests went: online without"
+}
+# Building takes both processors for minutes, and whoever is loading the game then waits. So it is fetched, of which nobody notices anything, and only built here if it does not come
+fetch() { # <version>
+  local from
+  from=ghcr.io/christosporios/tarifas:$(git rev-parse HEAD)
+  [ "$SITE_URL" = https://www.tarifas.cab ] || return 1 # it is built for one address
+  for _ in {1..12}; do
+    if docker pull -q "$from" > /dev/null 2>&1; then
+      docker build -q -t "tarifas:$1" - > /dev/null <<< "FROM $from
+USER root
+RUN node tools/keys.mjs
+USER node" || return 1
+      docker rmi "$from" > /dev/null # only the name
+      return 0
+    fi
+    [ "$(github image)" != failure ] || return 1
+    sleep "${PAUSE:-30}"
+  done
+  return 1
 }
 
 # Every night a copy of the database goes elsewhere: deploy/backup.sh
@@ -134,10 +158,13 @@ nightly() {
 deploy() {
   local web city stripe made hook
   web=$(git rev-parse --short=7 HEAD)
-  say "building $web"
-  docker ps -q | xargs -r docker update --cpu-shares 10240 > /dev/null || true # who plays comes first: building takes what the processors have left
-  docker build -q -f deploy/Dockerfile --build-arg SITE_URL="$SITE_URL" --build-arg BUILD_SHA="$web" -t "tarifas:$web" .
+  say "waiting for the tests of $web"
   tested
+  if ! fetch "$web"; then
+    say "building $web here"
+    docker ps -q | xargs -r docker update --cpu-shares 10240 > /dev/null || true # who plays comes first: building takes what the processors have left
+    docker build -q -f deploy/Dockerfile --build-arg SITE_URL="$SITE_URL" --build-arg BUILD_SHA="$web" -t "tarifas:$web" .
+  fi
   # Payments: with a new key, or a new address, Stripe is told where to send word of them, and gives us the secret for it. If that fails the game goes online with what there was before.
   stripe=$(sed -n 's/^STRIPE_SECRET_KEY=//p' "$SRV/env")
   made=$(printf '%s %s' "$stripe" "$SITE_URL" | sha256sum | cut -c1-16)

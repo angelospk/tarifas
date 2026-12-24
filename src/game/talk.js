@@ -409,6 +409,7 @@ export class Talk {
     this.abort?.abort();
     this.ear?.close();
     this.mic.on = this.ear = this.abort = null;
+    this.f.tape.stop();
     if (this.state === 'listening') this.g.sound.listen(false);
     this.state = this.mic.air ? 'air' : 'idle';
   }
@@ -566,7 +567,7 @@ export class Talk {
       this.g.record.note('mic', 'silent');
       return this.check(this.g.hud.deaf(() => this.check(null)), () => setTimeout(() => (this.check(null), this.g.hud.deaf(null)), 1800));
     }
-    this.turn(text, heard);
+    this.turn(text, heard, ear.all);
   }
   listening(dt) {
     this.t += dt;
@@ -589,8 +590,9 @@ export class Talk {
     if (R.sane > 1 && !R.baited && !asks) return 'odd';
     return R.questioned ? 'give' : 'ask';
   }
-  async turn(text, heard) {
-    const R = this.f.ride, my = (this.abort = new AbortController());
+  /** sound: what the microphone heard of it, for the tape. */
+  async turn(text, heard, sound) {
+    const R = this.f.ride, { tape } = this.f, my = (this.abort = new AbortController());
     this.note('d', text);
     if (sends(text, this.f.here)) return (this.state = 'idle'), this.f.out();
     this.state = 'thinking';
@@ -600,8 +602,9 @@ export class Talk {
     R.waiting = null;
     const asks = /[;?]\s*$/.test(text), rhythm = this.beat(R, asks);
     R.questioned = rhythm !== 'give';
-    const log = { heard, words: text.length, asks }, t0 = performance.now();
+    const log = { heard, words: text.length, asks }, t0 = performance.now(), take = tape.heard(text, sound);
     await this.answer(R, rhythm, log, my);
+    if (!my.signal.aborted && !log.unheard) tape.done(take);
     const { react, first, voice, short, unheard } = log; // milliseconds after the words were clear
     this.g.record.note('answer', { rhythm, short, react, first, voice, over: Math.round(performance.now() - t0), ...(unheard && { unheard }), ...(my.signal.aborted && { cut: true }) });
     if (first !== undefined && rhythm === 'back') R.recalled = true;
@@ -615,6 +618,7 @@ export class Talk {
     this.state = 'thinking';
     const t0 = performance.now(), at = () => Math.round(performance.now() - t0);
     this.log.push(log);
+    const kept = []; // the sound of it, for the tape
     let voice = null, line = '', other = '', showAt = 0, spoke = false; // other: what a tourist said, in Greek
     const astray = R.tourist && rhythm !== 'alone' && isGreek(R.talk.at(-1)?.text || ''); // spoken to in Greek, they have nothing to react to
     const show = () => {
@@ -676,7 +680,7 @@ export class Talk {
           log.first = m.first;
           if (showAt) show();
         } else if (m.t === 'pcm') {
-          voice ??= sound.ctx && !sound.mute ? sound.stream(RATE, R.p.voice, (s) => ((log.voice = at() + Math.round(s * 1000)), setTimeout(() => ((showAt = 1), show()), s * 1000))) : { push() {}, end() {} };
+          voice ??= sound.ctx && !sound.mute ? sound.stream(RATE, R.p.voice, (s) => ((log.voice = at() + Math.round(s * 1000)), setTimeout(() => ((showAt = 1), show()), s * 1000)), kept) : { push() {}, end() {} };
           this.state = 'answering';
           voice.push(m.a);
         } else if (m.t === 'end') {
@@ -701,6 +705,7 @@ export class Talk {
         show();
         await wait(1200 + line.length * 55);
       }
+      if (!my.signal.aborted && !log.unheard) this.f.tape.put({ who: 'p', text: ((R.tourist && other) || line).replace(/\[[a-z ]+\]\s*/gi, '').trim(), sound: kept, gap: 0, read: true });
     } else if (!spoke && rhythm !== 'alone') react(astray ? ABROAD : REACT.plain); // never leave the driver hanging
     if (my.signal.aborted) return;
     this.abort = null;
@@ -723,6 +728,7 @@ export class Talk {
     this.stop();
     const R = this.f.ride, { sound } = this.g, my = (this.abort = new AbortController()), i = R.tourist ? 1 : 0;
     this.state = 'answering';
+    const kept = [];
     let voice = null;
     const captions = (at) => {
       for (const l of lines) {
@@ -740,7 +746,7 @@ export class Talk {
       const res = await post('speak', { who: R.p.voice, english: !!R.tourist, text: lines.map((l) => l[i]).join(' ') }, my.signal);
       if (!res.ok) throw new Error('speak ' + res.status);
       for await (const m of rows(res)) {
-        if (m.t === 'pcm') (voice ??= sound.stream(RATE, R.p.voice, captions)).push(m.a);
+        if (m.t === 'pcm') (voice ??= sound.stream(RATE, R.p.voice, captions, kept)).push(m.a);
         else if (m.t === 'enough') this.enough({ message: 'enough', who: m.who });
       }
       if (voice) voice.end(), await voice.done;
@@ -752,13 +758,14 @@ export class Talk {
     this.abort = null;
     this.state = 'idle';
     this.f.hush = 0.4;
-    if (voice) this.note('p', lines.map((l) => l[i]).join(' '), lines[0][2]);
+    if (voice) this.note('p', lines.map((l) => l[i]).join(' '), lines[0][2]), lines[0][2] && this.f.tape.put({ who: 'p', text: lines.map((l) => l[0]).join(' '), sound: kept, gap: 0 }, true);
     else this.f.queue.unshift(...lines.map(([el, en, id]) => [el, en, undefined, !id, id]));
   }
 
   // ---- what it is worth
   mark(m) {
     const R = this.f.ride, w = worth(m), { hud } = this.g;
+    this.f.tape.mark(w, m.mean);
     R.worth = m.mean ? 0 : Math.min(3, Math.max(R.worth, w) + (R.turns > 1 && w > 1 ? 0.2 : 0));
     hud.thirst(this.f.shown(R.worth));
     if (w > 1.3 || R.advised || this.tales.length > 5) return;

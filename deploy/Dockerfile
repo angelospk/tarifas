@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 # One image for the web and the city: they share lib/ and node_modules.
 FROM node:24-slim
 WORKDIR /app
@@ -9,7 +10,9 @@ COPY public/map public/map
 RUN node tools/pack.mjs
 COPY public/south public/south
 RUN node tools/pack.mjs south
-COPY . .
+# and so does everything big: what has not changed the droplet does not fetch again
+COPY public public
+COPY --exclude=public . .
 ARG SITE_URL BUILD_SHA
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 RUN SITE_URL=$SITE_URL BUILD_SHA=$BUILD_SHA npx next build && rm -rf .next/cache
