@@ -72,8 +72,8 @@ function within(sight, o) {
   if (boundingSphere === null) o.boundingSphere = null;
   return seen;
 }
-/** By name, what stands behind the houses of Syntagma, where everybody starts. To see what belongs here, leave one after the other out of the first picture: none of these changes a thousandth of it. */
-export const BEHIND = ['terrain-near', 'terrain', 'rock', 'skyline', 'lettering', 'basin', 'rim'];
+/** By name, what stands behind the houses of Syntagma, where everybody starts. And the panes in the cab, over the dials and on the cup of coffee. To see what belongs here, leave one after the other out of the first picture: none of these changes a thousandth of it. */
+export const BEHIND = ['terrain-near', 'terrain', 'rock', 'skyline', 'lettering', 'basin', 'rim', 'cab-pane'];
 /** And what is out of sight there, for ahead(): nobody stands in the camera's place yet to look. One of them that is in sight after all is asked for when the wait begins. */
 export const AWAY = ['people', 'evzone', 'pigeon', 'stone', 'marble', 'pond', 'flag', 'pane'];
 /** The materials that the first picture can do without: they stand behind something, move about or are not in sight. In that order, because the first are missed most once the cab drives off. */
