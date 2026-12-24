@@ -27,7 +27,7 @@ import { Others } from './actors/others.js';
 import { People } from './actors/people.js';
 import { Hud, PaperMap } from './ui/hud.js';
 import { Door } from './ui/door.js';
-import { APPLE, FEW, HELD, LEAN, LESS, LEVEL, LEVELS, lower, restart } from './level.js';
+import { APPLE, BELOW, FEW, HELD, LEAN, LEVEL, LEVELS, lower, restart } from './level.js';
 import { lighter } from './world/lean.js';
 import { TOUCH, Touch, hold } from './ui/touch.js';
 import { Clock } from './game/clock.js';
@@ -101,7 +101,10 @@ for (const n of ['KHR_parallel_shader_compile', 'WEBGL_multi_draw', 'WEBGL_clip_
 renderer.toneMapping = THREE.AgXToneMapping;
 {
   const gl = renderer.getContext(), more = gl.getExtension('WEBGL_debug_renderer_info');
-  record.note('picture', { level: LEVEL, ...(FEW && { few: true }), ...(HELD && { held: true }), card: String(gl.getParameter(more ? more.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).slice(0, 90) });
+  const card = String(gl.getParameter(more ? more.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).slice(0, 90);
+  record.note('picture', { level: LEVEL, ...(FEW && { few: true }), ...(HELD && { held: true }), card });
+  // Windows draws in place of the card, at less than two pictures a second: better to say what to switch on than to let them load all of it for that
+  if (/Basic Render/.test(card)) await stuck('flat', 'picture', new Error('drawn without a graphics card'));
 }
 // A shader that the card refuses leaves a hole where its things should be, or all of the picture black
 renderer.debug.onShaderError = (gl, program, ...shaders) => {
@@ -168,10 +171,14 @@ const people = new People(scene, mats, city, nav, Q.people);
 people.traffic = traffic; // they look before they cross ...
 traffic.people = people; // ... and drivers stop for them
 people.seat(cabin.scene);
-// A phone that cannot keep up in the middle of a shift gets less round it from now on: what was built for this level stays, but there are fewer to draw and nothing new so far away
+// Who cannot keep up in the middle of a shift gets less round them from now on, a level at a time: what was built for this one stays, but there are fewer to draw and nothing new so far away
+let about = LEVEL;
 view.onThin = () => {
-  if (LESS) Object.assign(Q, { radius: LESS.radius, detail: LESS.detail, skyline: LESS.skyline }), (city.sx = NaN), (traffic.most = LESS.cars), (people.count = LESS.people);
-  record.note('thin', { scale: Math.round(view.scale * 100) / 100 });
+  if (!(about = BELOW[about])) return;
+  const { radius, detail, skyline, cars, people: walkers } = LEVELS[about];
+  Object.assign(Q, { radius, detail, skyline });
+  Object.assign(traffic, { most: cars }), Object.assign(people, { count: walkers }), (city.sx = NaN); // the skyline is counted again
+  record.note('thin', { to: about, scale: Math.round(view.scale * 100) / 100 });
 };
 people.setRider(null);
 shaders();

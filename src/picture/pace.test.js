@@ -8,8 +8,8 @@ const HIGH = { sharp: 8.3e6 }, MEDIUM = {};
 const card = (always, street, all) => (scale) => always + street * scale ** 0.8 + all * scale * scale;
 const dice = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
-/** beat: ms between two pictures that the screen can show. page: ms that the page needs for one. shake: how wrong the times are that it is told. hot: how many times slower a card gets that is given no rest. Gives the last minute of three. */
-function drive({ q = HIGH, scale = 1, most = 1.333, beat, page = 4, needs, shake = 0, hot = 1 }) {
+/** beat: ms between two pictures that the screen can show. page: ms that the page needs for one. shake: how wrong the times are that it is told. hot: how many times slower a card gets that is given no rest. fuller: the same for everybody, in the course of the first minute. Gives the last minute of three. */
+function drive({ q = HIGH, scale = 1, most = 1.333, beat, page = 4, needs, shake = 0, hot = 1, fuller = 1 }) {
   const kept = [], pace = new Pace(q, scale, { rescale: () => (extra = 60), keep: (k) => kept.push(k), lower: () => (lowered = true), thin: () => thinned++ }), rnd = dice(1), done = [0, 0], log = [];
   let t = 0, free = 0, ready = 0, then = 0, extra = 0, lowered = false, thinned = 0, heat = 0;
   pace.upTo(most);
@@ -23,7 +23,7 @@ function drive({ q = HIGH, scale = 1, most = 1.333, beat, page = 4, needs, shake
     const p = page * (0.9 + 0.2 * rnd()) + extra;
     extra = 0;
     free = t + p;
-    const from = Math.max(t + p * 0.4, ready), work = needs(pace.scale) * (0.95 + 0.1 * rnd()) * (1 + (hot - 1) * Math.min(1, Math.max(0, heat * 4 - 2.4)));
+    const from = Math.max(t + p * 0.4, ready), work = needs(pace.scale) * (0.95 + 0.1 * rnd()) * (1 + (fuller - 1) * Math.min(1, t / 6e4)) * (1 + (hot - 1) * Math.min(1, Math.max(0, heat * 4 - 2.4)));
     heat += (work / (from + work - ready) - heat) * (1 - Math.exp((ready - from - work) / 2e4)); // the share of the last twenty seconds or so in which it had work
     ready = from + work;
     done.push(ready), done.shift();
@@ -31,7 +31,7 @@ function drive({ q = HIGH, scale = 1, most = 1.333, beat, page = 4, needs, shake
   const last = log.filter((l) => l.t > 12e4), typical = pace.screen * pace.every;
   return {
     scale: last.reduce((a, l) => a + l.scale, 0) / last.length, fps: (last.length * 1000) / last.reduce((a, l) => a + l.ms, 0),
-    late: last.filter((l) => l.ms > typical * 1.4).length / last.length, every: pace.every, highest: Math.max(...log.map((l) => l.scale)), kept, lowered, thinned,
+    late: last.filter((l) => l.ms > typical * 1.4).length / last.length, every: pace.every, highest: Math.max(...log.map((l) => l.scale)), kept, lowered, thinned, sharp: log.filter((l) => l.t > 3e4 && l.scale > 0.9).length / log.filter((l) => l.t > 3e4).length,
   };
 }
 const between = (x, a, b, what) => assert.ok(x >= a && x <= b, `${what}: ${x}, not from ${a} to ${b}`);
@@ -76,6 +76,13 @@ test('where the page is what takes long, or the screen shows only 30 a second, n
   }
 });
 
+test('where the streets fill up while it gives up pixels, it does not take them all back', () => {
+  for (const q of [MEDIUM, { slow: 34 }]) {
+    const r = drive({ q, most: 1, beat: 16.67, needs: card(14, 10, 14), fuller: 2.2 });
+    between(r.sharp, 0, 0.1, 'share of the time at full sharpness, after the first half minute');
+  }
+});
+
 test('a slow card is not taken for a slow screen', () => {
   const r = drive({ q: { least: 0.5 }, most: 1, beat: 16.67, needs: card(6, 12, 15) }); // 33 ms each to begin with, always
   between(r.scale, 0.5, 0.75, 'scale'), between(r.fps, 48, 61, 'fps');
@@ -115,8 +122,11 @@ test('one that stays cool keeps its 60, or its 120', () => {
 test('30 a second on a screen with 90 or 120 as well', () => {
   for (const beat of [11.11, 8.33]) between(drive({ q: HELD, most: 1, beat, page: 3, needs: card(8, 3, 2) }).fps, 29, 31, 'fps');
 });
-test('one that never keeps up with 30 gets less to draw, once', () => {
-  assert.equal(drive({ q: PHONE, most: 1, beat: 16.67, needs: card(40, 10, 8) }).thinned, 1);
+test('whoever does not get near 30 has less to draw, and then less again, and nobody else', () => {
+  for (const q of [PHONE, MEDIUM, HIGH]) {
+    const often = (needs) => drive({ q, most: 1, beat: 16.67, needs }).thinned;
+    assert.ok(often(card(50, 10, 8)) > 1), assert.equal(often(card(20, 8, 8)), 0);
+  }
 });
 test('a phone that shows no more than 30 by itself loses nothing', () => {
   const r = drive({ q: PHONE, most: 1, beat: 33.3, needs: card(10, 6, 4) });
