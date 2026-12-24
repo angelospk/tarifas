@@ -4,6 +4,7 @@ import { ambient } from './world/ambient.js';
 import { makeMaterials, U } from './world/materials.js';
 import { Sky } from './world/sky.js';
 import { City } from './world/city.js';
+import { under } from './world/levels.js';
 import { Weather } from './world/weather.js';
 import { Signals } from './world/signals.js';
 import { Gleam } from './world/gleam.js';
@@ -608,7 +609,7 @@ function tick(dt, now) {
     camera.updateMatrixWorld();
   }
   cabin.scene.visible = !(DEBUG && window.dbg?.eye);
-  gleam.update(camera, [traffic.seenNow ?? traffic.cars, traffic.others], signals);
+  gleam.update(camera, [traffic.seenNow ?? traffic.cars, traffic.others], signals, car.deck);
   view.rearCam.position.copy(REAR).applyQuaternion(car.quat).add(car.pos);
   view.rearCam.quaternion.copy(car.quat).multiply(back);
   view.rearCabCam.position.copy(REAR);
@@ -617,7 +618,7 @@ function tick(dt, now) {
   if (now - sunAt > 90) (sunAt = now), (sunlit = car.checkSun(mats.csm.lightDirection.clone().negate()));
   const lights = U.night.value > 0.2 || weather.rain > 0.1;
   cabin.update(dt, {
-    wheelAngle: car.steer * 5.2 * (1 + Math.abs(car.v) * 0.05), accel: car.accel, lateral: car.lateral, rain: weather.rain, quat: car.quat,
+    wheelAngle: car.steer * 5.2 * (1 + Math.abs(car.v) * 0.05), accel: car.accel, lateral: car.lateral, rain: weather.felt, quat: car.quat,
     sunlit, travel: car.travel, speed: Math.abs(car.v), onWipe: () => playing && sound.wipe(),
   }, sky);
   better.update(dt, hud.mn?.shown === 'fine');
@@ -626,17 +627,17 @@ function tick(dt, now) {
   if (now - dialAt > 50) {
     dialAt = now;
     if (playing && Math.abs(car.v) > 1) {
-      const on = nav.nearest(car.x, car.z, 14, (e) => e.main && e.name);
+      const on = nav.nearest(car.x, car.z, 14, (e) => e.main && e.name, car);
       if (on) hud.street(nav.names[on.e.name]);
     }
     const h = Math.floor(clock.hour), m = Math.floor((clock.hour % 1) * 60);
     cabin.drawDials(Math.abs(car.v) * 3.6, car.rpm, 0.7, { gear: car.v < -0.3 ? 'R' : 'D' + car.gear, clock: `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`, lights, brake: input.hand });
   }
-  const c = Math.cos(car.h), s = Math.sin(car.h);
+  const c = Math.cos(car.h), s = Math.sin(car.h), road = under(car, city.H);
   beam.intensity = lights ? 15 * Math.max(U.night.value, 0.1) : 0;
   beam.position.set(car.x + c * 0.4, car.y + 0.85, car.z + s * 0.4);
-  beam.target.position.set(car.x + c * 20, car.y - 0.4 + (city.H(car.x + c * 20, car.z + s * 20) - city.H(car.x, car.z)), car.z + s * 20);
-  sound.update(car, input.gas, weather.rain, weather.wet);
+  beam.target.position.set(car.x + c * 20, car.y - 0.4 + road(car.x + c * 20, car.z + s * 20) - road(car.x, car.z), car.z + s * 20);
+  sound.update(car, input.gas, weather.felt, weather.wet);
 
   street.update(dt, playing);
   mats.csm.update();

@@ -1,6 +1,7 @@
 // The way to a place, worked out from the map and put the way a passenger would put it:
 // at which light, into which street, on which side, and what comes right after. Nothing in here is guessed.
 import { ROUND } from './shut.js';
+import { level } from '../world/levels.js';
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
@@ -78,7 +79,7 @@ export class Way {
     return this.at[n];
   }
   /** The street the cab is really on: near, and running the way the cab points, so that a side street never wins. */
-  here(x, z, h) {
+  here({ x, z, h, deck, lev }) {
     const { nav } = this, c = Math.cos(h), s = Math.sin(h);
     let hit = null, best = 34;
     for (const { e, k } of nav.hash.query(x - 28, z - 28, x + 28, z + 28)) {
@@ -86,9 +87,9 @@ export class Way {
       const a = e.pts[k - 1], b = e.pts[k], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1;
       const t = Math.min(Math.max(((x - a[0]) * dx + (z - a[1]) * dz) / (l * l), 0), 1), px = a[0] + dx * t, pz = a[1] + dz * t, d = Math.hypot(px - x, pz - z);
       const along = (dx * c + dz * s) / l, off = e.one ? 1 - along : 1 - Math.abs(along), score = Math.max(0, d - e.hw) * 1.5 + d * 0.2 + off * 9;
-      if (score < best) (best = score), (hit = { e, s: e.cum[k - 1] + (e.cum[k] - e.cum[k - 1]) * t, x: px, z: pz });
+      if (score < best && level(e, px, pz, { deck, lev })) (best = score), (hit = { e, s: e.cum[k - 1] + (e.cum[k] - e.cum[k - 1]) * t, x: px, z: pz });
     }
-    return hit || nav.nearest(x, z, 160, (e) => e.main && e.cls < 6);
+    return hit || nav.nearest(x, z, 160, (e) => e.main && e.cls < 6, { deck, lev });
   }
 
   /** Which way every street sets off and arrives, for both directions. */
@@ -155,7 +156,7 @@ export class Way {
 
   /** The whole way from a cab to a place: { dist, turns, side, back, on, ahead }. old: the last answer, still good while the cab keeps to it. */
   plan(car, dest, old) {
-    const { nav } = this, { turn } = nav.shut, from = this.here(car.x, car.z, car.h);
+    const { nav } = this, { turn } = nav.shut, from = this.here(car);
     if (!from) return null;
     let legs = null;
     const k = old?.dest === dest ? old.legs.findIndex((l) => l.e === from.e) : -1;

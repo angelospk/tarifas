@@ -114,8 +114,8 @@ export class City {
     else this.ready.push(m);
   }
 
-  normal(x, z, out) {
-    const e = CELL / 2, H = this.H;
+  normal(x, z, out, H = this.H) {
+    const e = CELL / 2;
     return out.set(H(x - e, z) - H(x + e, z), CELL, H(x, z - e) - H(x, z + e)).normalize();
   }
 

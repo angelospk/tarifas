@@ -220,7 +220,7 @@ export class Fares {
     const { nav, car } = this.g;
     for (let k = 0; k < 10; k++) {
       const a = ahead ? car.h + (Math.random() - 0.5) * 0.7 : Math.random() * 6.283, d = min + Math.random() * (max - min);
-      const hit = nav.nearest(car.x + Math.cos(a) * d, car.z + Math.sin(a) * d, 60, (e) => e.main && e.cls <= 4 && e.name && e.len > 24 && !nav.shut.off(e, SOON));
+      const hit = nav.nearest(car.x + Math.cos(a) * d, car.z + Math.sin(a) * d, 60, (e) => e.main && e.cls <= 4 && e.name && e.len > 24 && !e.deck && !nav.shut.off(e, SOON));
       if (!hit) continue;
       const e = hit.e, s = Math.min(Math.max(hit.s, 9), e.len - 9);
       let sgn = Math.random() < 0.5 ? 1 : -1;
@@ -269,7 +269,7 @@ export class Fares {
   destination() {
     const { nav, car } = this.g, P = nav.places, r = this.rank;
     const span = [Math.min(900, 350 + this.good * 60), Math.min(6500, 900 + this.good * 380)]; // close by at first, all over town in the end
-    const open = (i) => !nav.shut.off(nav.edges[i], LATER);
+    const open = (i) => !nav.edges[i].deck && !nav.shut.off(nav.edges[i], LATER);
     const ok = (x, z, i, more = 1) => {
       const d = Math.hypot(x / 10 - car.x, z / 10 - car.z);
       return d > span[0] && d < span[1] * more && open(i);
@@ -429,7 +429,7 @@ export class Fares {
   }
   /** A shift begins: the map says where the cab stands. */
   whereabouts() {
-    const { car, map, nav } = this.g, [k, d] = this.closest(car.x, car.z), at = nav.nearest(car.x, car.z, 40, (e) => e.main && e.name), st = at && nav.names[at.e.name][0];
+    const { car, map, nav } = this.g, [k, d] = this.closest(car.x, car.z), at = nav.nearest(car.x, car.z, 40, (e) => e.main && e.name, car), st = at && nav.names[at.e.name][0];
     const known = d < 900 || !st;
     map.begin({ x: car.x, z: car.z, h: car.h }, ['Είστε', known ? `${d < 150 ? '' : 'κοντά '}${k[0]}` : `στην οδό ${bare(st)}`, known && st ? `στην οδό ${bare(st)}` : '']);
   }
@@ -637,7 +637,7 @@ export class Fares {
     const { car, nav, traffic, street } = this.g, c = Math.cos(car.h), s = Math.sin(car.h);
     if (street?.police?.holds) return true;
     if ([...traffic.cars, ...traffic.cabs].some((o) => { const x = o.x - car.x, z = o.z - car.z, u = x * c + z * s; return u > 2 && u < 10 + (o.len || 4.4) / 2 && Math.abs(z * c - x * s) < 2.4; })) return true;
-    const h = this.ways.here(car.x, car.z, car.h);
+    const h = this.ways.here(car);
     if (!h) return false;
     const [, , dx, dz] = nav.at(h.e, h.s, 1), dir = dx * c + dz * s >= 0 ? 1 : -1, left = dir > 0 ? h.e.len - h.s : h.s;
     return left < 45 && nav.signal(h.e, dir, traffic.time) > 0;

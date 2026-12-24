@@ -6,6 +6,7 @@ import { atOnce, inSteps } from '../breathe.js';
 import { Checks } from './check.js';
 import { ROUND, Shut } from './shut.js';
 import { alone, closed, lay } from './tram.js';
+import { laid, level, WAYS } from '../world/levels.js';
 
 export const ZEBRA = 26; // metres: shorter streets have none painted at the lights
 // metres from the edge of the junction, or from the middle of a crossing, to the front of the first car that waits
@@ -56,6 +57,7 @@ export class Nav {
       }
       const e = { i, a, b, cls, name, one, hw: hw / 10, speed, main, lanes, pts, cum, walk: (walk ?? 15) / 10, kerbside: (park || 0) / 10, sides: sides ? [0, 4].map((k) => (sides[k + 1] ? sides.slice(k, k + 4).map((v) => v / 10) : null)) : [null, null], bus: own & 3, wire: own >> 2, len: cum[cum.length - 1] };
       this.lanesOf(e);
+      if ((e.deck = WAYS.find((w) => w.holds(e)) || null)) (e.fwd = e.deck.lanes), (e.free = [e.fwd[0] - 0.8, e.fwd.at(-1) + 0.8]), (e.sides = [null, null]); // it leaves the ground: fewer lanes between walls, and nobody on foot
       for (let k = 1; k < pts.length; k++) {
         const p0 = pts[k - 1], p1 = pts[k];
         this.hash.insert(Math.min(p0[0], p1[0]), Math.min(p0[1], p1[1]), Math.max(p0[0], p1[0]), Math.max(p0[1], p1[1]), { e, k });
@@ -179,23 +181,26 @@ export class Nav {
     return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, ((b[0] - a[0]) / l) * dir, ((b[1] - a[1]) / l) * dir];
   }
 
-  nearest(x, z, R, ok) {
+  /** The street nearest to a place, of those on the ground there. who: for somebody who may be in a street below it. */
+  nearest(x, z, R, ok, who) {
     let bd = R, hit = null;
     for (const { e, k } of this.hash.query(x - R, z - R, x + R, z + R)) {
       if (ok && !ok(e)) continue;
       const a = e.pts[k - 1], b = e.pts[k], dx = b[0] - a[0], dz = b[1] - a[1];
       const t = Math.min(Math.max(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1), 0), 1);
       const d = Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z);
-      if (d < bd) (bd = d), (hit = { e, d, s: e.cum[k - 1] + (e.cum[k] - e.cum[k - 1]) * t, x: a[0] + dx * t, z: a[1] + dz * t });
+      if (d < bd && level(e, a[0] + dx * t, a[1] + dz * t, who)) (bd = d), (hit = { e, d, s: e.cum[k - 1] + (e.cum[k] - e.cum[k - 1]) * t, x: a[0] + dx * t, z: a[1] + dz * t });
     }
     return hit;
   }
 
+  /** Is this place of the ground no street? */
   offRoad(x, z) {
+    if (laid(x, z)) return true;
     for (const { e, k } of this.hash.query(x - 16, z - 16, x + 16, z + 16)) {
       const a = e.pts[k - 1], b = e.pts[k], dx = b[0] - a[0], dz = b[1] - a[1];
       const t = Math.min(Math.max(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1), 0), 1);
-      if (Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z) < e.hw + 0.25) return false;
+      if (Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z) < e.hw + 0.25 && level(e, x, z)) return false;
     }
     return true;
   }

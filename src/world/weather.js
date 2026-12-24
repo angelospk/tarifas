@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { U } from './materials.js';
 import { roads } from './roads.js';
+import { floor } from './levels.js';
 import { skyAt } from '../game/clock.js';
 
 export class Weather {
@@ -11,6 +12,7 @@ export class Weather {
     this.nav = roads.nav = nav; // wet and dry, the asphalt is worn along the lanes
     this.mode = 'auto'; // the city's. The others, 'clear' and 'rain', are for tests
     this.cover = this.rain = this.wet = 0;
+    this.felt = 0; // the rain on the cab itself: none under a roof
     this.target = { cover: 0, rain: 0 };
     this.snap();
 
@@ -86,9 +88,10 @@ export class Weather {
 
   update(dt, car, sky) {
     this.follow(dt, this.clock.frame);
-    U.rain.value = this.rain;
+    this.felt += ((car.roofed ? 0 : this.rain) - this.felt) * Math.min(1, dt * 6);
+    U.rain.value = this.felt;
     U.wet.value = this.wet;
-    this.drops.visible = this.splash.visible = this.rain > 0.01;
+    this.drops.visible = this.splash.visible = this.felt > 0.01;
     if (!this.drops.visible) return;
     const c = Math.cos(car.h), s = Math.sin(car.h);
     this.uni.vel.value.set(c * car.v, 0, s * car.v);
@@ -99,15 +102,16 @@ export class Weather {
       const o = i * 4;
       A[o + 3] += dt * 4.5;
       if (A[o + 3] >= 1 || A[o + 3] === 0) {
-        if (Math.random() > this.rain) {
+        if (Math.random() > this.felt) {
           A[o + 1] = -999;
           A[o + 3] = Math.random() * 0.5;
           continue;
         }
         const d = 3 + Math.random() * Math.random() * 26, a = car.h + (Math.random() - 0.5) * 2.4;
         const x = car.x + Math.cos(a) * d + c * car.v * 0.2, z = car.z + Math.sin(a) * d + s * car.v * 0.2;
+        const below = floor(x, z, car.deck);
         A[o] = x;
-        A[o + 1] = this.city.H(x, z) + (this.nav.offRoad(x, z) ? 0.15 : 0.01);
+        A[o + 1] = this.city.H(x, z) + (below ? below.height(x, z) : this.nav.offRoad(x, z) ? 0.15 : 0.01);
         A[o + 2] = z;
         A[o + 3] = Math.random() * 0.2;
       }

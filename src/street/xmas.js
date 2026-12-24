@@ -98,7 +98,7 @@ export class Xmas {
     const add = (x, z, dx, dz, fig, gap) => { const wire = !!nav.nearest(x, z, 18, (e) => e.wire); if (!S.some((o) => Math.hypot(o.x - x, o.z - z) < gap * 0.7)) S.push({ x, z, dx, dz, fig, wire, n: S.length, bag: null }); };
     for (const e of nav.edges) {
       const s = names.get(nav.names[e.name]?.[0]);
-      if (!s || !e.main || e.len < 22 || Math.hypot(e.pts[0][0] - s[1], e.pts[0][1] - s[2]) > s[3]) continue;
+      if (!s || !e.main || e.deck || e.len < 22 || Math.hypot(e.pts[0][0] - s[1], e.pts[0][1] - s[2]) > s[3]) continue;
       const n = Math.max(1, Math.round((e.len - 14) / s[5]));
       for (let i = 0; i < n; i++) add(...nav.at(e, 7 + ((i + 0.5) / n) * (e.len - 14)), s[4], s[5]);
     }

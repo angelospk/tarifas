@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { BLACK, BOTH, COACH, Flow, HALF, LENS, LORRY, MOTO, POLICE, REFUSE, spun, TROLLEY, VAN } from '../game/flow.js';
 import { LIT } from '../game/wire.js';
+import { stand, under } from '../world/levels.js';
 import { Hazards } from './hazard.js';
 import { POLES, says } from './heavy.js';
 import { pack, SPRUNG, STIFF, sway } from './sway.js';
@@ -54,6 +55,7 @@ export class Traffic extends Flow {
       c.blink = (lit & LIT.left && lit & LIT.right) ? BOTH : lit & LIT.left ? -1 : lit & LIT.right ? 1 : 0;
       if (lit & LIT.horn && !c.horn) this.onHonk?.(c);
       c.horn = lit & LIT.horn;
+      c.low = !!(lit & LIT.low);
       if (!last) {
         c.track.push(place), Object.assign(c, { x, z, h, v });
         continue;
@@ -69,6 +71,7 @@ export class Traffic extends Flow {
     for (const c of this.cars) {
       const h = c.h;
       settle(c, where(c.track, at), dt);
+      stand(c);
       c.spin -= spun(c, c.v * dt);
       // motorcycles tip into the bend, as far as speed and curve ask for
       if (c.kind === MOTO && dt > 0) c.roll += (Math.max(-0.42, Math.min(0.42, Math.atan((c.v * turn(c.h - h)) / dt / 9.8))) - c.roll) * Math.min(1, dt * 4);
@@ -92,8 +95,8 @@ export class Traffic extends Flow {
     if (keep) for (const c of cars) this.adopt(c);
   }
   /** Finds the lane a car is in. */
-  adopt({ kind, look, x, z, h, v, blink }) {
-    const { nav } = this, hit = nav.nearest(x, z, 12, (e) => e.main && e.cls < 6);
+  adopt({ kind, look, x, z, h, v, blink, deck, lev }) {
+    const { nav } = this, hit = nav.nearest(x, z, 12, (e) => e.main && e.cls < 6, { deck, lev });
     if (!hit) return;
     const { e, s } = hit, [cx, cz, dx, dz] = nav.at(e, s, 1), dir = dx * Math.cos(h) + dz * Math.sin(h) > 0 ? 1 : -1, all = dir > 0 || !e.one ? (dir > 0 ? e.fwd : e.bwd) : e.contra === null ? [] : [e.contra], off = dir * ((z - cz) * dx - (x - cx) * dz);
     if (!all.length) return;
@@ -181,12 +184,13 @@ export class Traffic extends Flow {
     for (const list of [this.choose(eye), this.others, this.posts]) for (const c of list) {
       const full = this.pools[c.kind], cs = Math.cos(c.h), sn = Math.sin(c.h);
       if (!full) continue;
-      this.city.normal(c.x, c.z, _u);
-      let y = this.city.H(c.x, c.z);
+      const H = under(this.shared || !c.route ? c : { deck: c.lev ? c.route[c.i].deck : null }, this.city.H);
+      this.city.normal(c.x, c.z, _u, H);
+      let y = H(c.x, c.z);
       _f.set(cs, 0, sn);
       if (c.len > 5) {
         // a long one stands on its axles, and not on the ground under its middle
-        const l = c.len * 0.28, a = this.city.H(c.x + cs * l, c.z + sn * l), b = this.city.H(c.x - cs * l, c.z - sn * l);
+        const l = c.len * 0.28, a = H(c.x + cs * l, c.z + sn * l), b = H(c.x - cs * l, c.z - sn * l);
         (_f.y = (a - b) / (2 * l)), (y = (a + b) / 2);
         _r.set(-sn, -(-sn * _u.x + cs * _u.z) / _u.y, cs).normalize();
         _f.normalize();

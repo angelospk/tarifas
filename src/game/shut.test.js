@@ -81,7 +81,7 @@ test('the way of a ride goes round a closed street, whoever is in one gets out, 
     on(o.day, 3);
     const usual = way.plan(spot(a), there), closed = usual.legs.some((l) => o.edges.has(l.e));
     nav.shut.set(o.set);
-    const now = way.plan(spot(a), there, usual) ?? assert.fail(`${o.where}: no way`), fresh = way.route(way.here(spot(a).x, spot(a).z, spot(a).h), spot(a).h, there), route = nav.route({ e: a, s: a.len / 2 }, spot(a).h, there);
+    const now = way.plan(spot(a), there, usual) ?? assert.fail(`${o.where}: no way`), fresh = way.route(way.here(spot(a)), spot(a).h, there), route = nav.route({ e: a, s: a.len / 2 }, spot(a).h, there);
     for (const legs of [now.legs, fresh, ...(nav.shut.cut(a) ? [] : [route.legs])]) assert.ok(!legs.some((l) => o.edges.has(l.e)), `${o.title} ${o.where}: right through it`);
     assert.equal(now.kept, !closed);
     assert.ok(now.back || way.plan(spot(a), there, now).kept, 'it changes its mind again');

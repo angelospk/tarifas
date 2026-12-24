@@ -8,6 +8,7 @@ import { fit, spent } from './photo.js';
 import { SMALL } from '../level.js';
 import { drawOpen } from './open.js';
 import { layRailway } from './rails.js';
+import { addDecks } from './decks.js';
 import { Trains } from './trains.js';
 import { outline } from '../../tools/rail.mjs';
 
@@ -295,6 +296,7 @@ export async function addMetro(scene, city, mats, nav) {
     works.add(s.x, s.z, (B, G) => drawOpen(B, G, S.cell, o, H, s.x, s.z), reach.open, SMALL ? CLOSE : CLOSE | MIDDLE, mid.filter((_, i) => i % 4 === 0));
   }
   layRailway(works, nav, H, tracks);
+  addDecks(works, city);
   works.trains = new Trains(scene, buildMaterial(mats, S.map, true), S.cell, open, H);
   return works;
 }

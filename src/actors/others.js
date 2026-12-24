@@ -1,8 +1,9 @@
 // The other players' cabs. The city says ten times a second where they are; here they are drawn a moment late, on their way between two places we know.
 
+import { stand } from '../world/levels.js';
 import { delay, easing, heard, settle, where } from './track.js';
 
-export const FLAG = { ride: 1, brake: 2, left: 4, right: 8, horn: 16, fine: 64, idle: 128 }; // as in server/city.ts
+export const FLAG = { ride: 1, brake: 2, left: 4, right: 8, horn: 16, low: 32, fine: 64, idle: 128 }; // as in server/city.ts. low: in a street below or above the others, see world/levels.js
 const FADE = 0.6; // seconds
 const FAR = 30; // metres at once: put back on the road, not driven
 const SOFT = 5, LOCKED = 3, APART = 6; // seconds after starting, seconds of pushing each other, metres until they are solid again
@@ -51,6 +52,7 @@ export class Others {
       c.horn = flags & FLAG.horn;
       c.busy = !!(flags & FLAG.ride);
       c.fine = !!(flags & FLAG.fine);
+      c.low = !!(flags & FLAG.low);
       c.brake = flags & FLAG.brake ? 1 : 0;
       c.blink = flags & FLAG.left ? -1 : flags & FLAG.right ? 1 : 0;
       const place = { t, x, z, h, v };
@@ -75,6 +77,7 @@ export class Others {
       c.lag = easing(c.lag, c.late, dt);
       const p = where(c.track, this.clock.frame - c.lag), v = p.v;
       settle(c, p, dt);
+      stand(c);
       Object.assign(c, { vx: Math.cos(p.h) * v, vz: Math.sin(p.h) * v });
       c.spin -= (v * dt) / 0.32;
       c.age += dt;

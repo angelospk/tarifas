@@ -28,7 +28,7 @@ export const T = {
   still: 3 * S, // a cab that has not moved the wheel or sent a word for this long is a ghost to the others
 };
 /** What a cab says about itself besides where it is: bits of the last number. */
-export const FLAG = { ride: 1, brake: 2, left: 4, right: 8, horn: 16, fine: 64, idle: 128 };
+export const FLAG = { ride: 1, brake: 2, left: 4, right: 8, horn: 16, low: 32, fine: 64, idle: 128 };
 const FASTEST = 70, EDGE = 9000; // metres a second, metres from Syntagma
 const LATE = 1 * S; // no place is older than this when it gets here, whatever the page says
 const ENOUGH = 3; // people who have muted somebody
@@ -440,7 +440,7 @@ export class City {
       if (this.gone(p, now)) return [];
       if (!p.at || p.state === 'offer') return p.spawn ? [{ id: p.id, x: p.spawn[1], z: p.spawn[2], h: 0, v: 0, here: false }] : [];
       const [x, z, h, v] = p.at, on = (v * Math.min(400, now - p.atTime)) / 1000;
-      return [{ id: p.id, x: x + Math.cos(h) * on, z: z + Math.sin(h) * on, h, v, gaze: p.gaze, horn: !!(p.at[4] & FLAG.horn), here: !this.asleep(p, now) }];
+      return [{ id: p.id, x: x + Math.cos(h) * on, z: z + Math.sin(h) * on, h, v, gaze: p.gaze, horn: !!(p.at[4] & FLAG.horn), low: !!(p.at[4] & FLAG.low), here: !this.asleep(p, now) }];
     });
   }
   /** Cut off, and not only for a moment. */

@@ -2,7 +2,7 @@
 import { LENS } from './flow.js';
 
 export const SOUND = 1, CARS = 2; // the first byte of everything from the city that is not words
-export const LIT = { brake: 1, left: 2, right: 4, horn: 8 };
+export const LIT = { brake: 1, left: 2, right: 4, horn: 8, low: 16 }; // low: in a street below or above the others, see world/levels.js
 const FINE = 80; // steps in a metre: 16 bits reach 409 m to either side
 export const REACH = 400;
 const TURN = 65536 / (2 * Math.PI);

@@ -8,6 +8,8 @@ import { busStops } from './stops.js';
 import { GONE } from './gone.js';
 import { KNOWN } from './known.js';
 import { build, tend, walls } from './grounds.js';
+import { dig } from './dig.js';
+import { WAYS } from './levels.js';
 import { periptero } from './kiosk.js';
 import { PICTURES, within, beside, forsaken, works, flats, lived, rooftop, sideWalls, scaffold, recess, church } from './houses.js';
 
@@ -22,7 +24,7 @@ async function load(i, j) {
   if (files.has(k)) return files.get(k);
   const c = await fetched(`map/c/${k}.bin`, 'arrayBuffer', unpack);
   (c.gone = GONE[k]), (c.known = KNOWN[k]);
-  tend(c, i, j, FINE);
+  tend(c, i, j, FINE), dig(c, i, j);
   files.set(k, c);
   if (files.size > 120) files.delete(files.keys().next().value);
   return c;
@@ -81,9 +83,9 @@ function surfaces(c, ox, oz) {
   let nv = 0, ni = 0;
   for (const l of LAYERS) if (c.s[l + 'P']) (nv += c.s[l + 'P'].length / 2), (ni += c.s[l + 'I'].length);
   const K = c.s.kerb || NONE;
-  const nk = K.length / 4, per = NEW ? 2 : 1;
-  nv += nk * 4 * per;
-  ni += nk * 6 * per;
+  const nk = K.length / 4, per = NEW ? 2 : 1, below = c.deck?.surf || [];
+  nv += nk * 4 * per + below.length * 4;
+  ni += nk * 6 * per + below.length * 6;
   const pos = new Float32Array(nv * 3), nrm = new Int8Array(nv * 4), lay = new Uint8Array(nv), turn = new Uint8Array(nv), idx = new Uint32Array(ni);
   let v = 0, q = 0;
   LAYERS.forEach((l, li) => {
@@ -105,6 +107,14 @@ function surfaces(c, ox, oz) {
     }
     for (let k = 0; k < I.length; k++) idx[q++] = I[k] + base;
   });
+  // streets below this one (dig.js)
+  for (const [corners, slope, [ux, uz], roof] of below) {
+    idx.set([v, v + 2, v + 1, v, v + 3, v + 2], q), (q += 6);
+    for (const [x, z, dy] of corners) {
+      const n = groundNormal(x, z), a = n[0] / n[1] - slope * ux, b = n[2] / n[1] - slope * uz, l = Math.hypot(a, 1, b);
+      pos.set([x - ox, H(x, z) + dy, z - oz], v * 3), nrm.set([(a / l) * 127, 127 / l, (b / l) * 127], v * 4), (turn[v] = roof ? 255 : 0), (lay[v++] = 0);
+    }
+  }
   for (let k = 0; k < K.length; k += 4) {
     const ax = K[k] * Q, az = K[k + 1] * Q, bx = K[k + 2] * Q, bz = K[k + 3] * Q;
     const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1;
@@ -143,20 +153,20 @@ function surfaces(c, ox, oz) {
 }
 
 function markings(c, ox, oz) {
-  const M = c.s.mark || NONE;
-  const n = M.length / 6;
+  const M = c.s.mark || NONE, below = c.deck?.marks || [];
+  const n = M.length / 6 + below.length;
   const pos = new Float32Array(n * 12), typ = new Uint8Array(n * 4), idx = new Uint32Array(n * 6);
   for (let k = 0; k < n; k++) {
-    const o = k * 6;
-    const ax = M[o] * Q, az = M[o + 1] * Q, bx = M[o + 2] * Q, bz = M[o + 3] * Q, w = M[o + 4] / 200;
+    const o = k * 6, own = below[k - M.length / 6]; // of a street below this one
+    const [ax, az, bx, bz, w] = own ? [own[0] - ox, own[1] - oz, own[3] - ox, own[4] - oz, own[6] / 2] : [M[o] * Q, M[o + 1] * Q, M[o + 2] * Q, M[o + 3] * Q, M[o + 4] / 200];
     const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1;
     const nx = (-dz / l) * w, nz = (dx / l) * w;
     [[ax - nx, az - nz], [bx - nx, bz - nz], [bx + nx, bz + nz], [ax + nx, az + nz]].forEach(([x, z], i) => {
       const v = k * 4 + i;
       pos[v * 3] = x;
-      pos[v * 3 + 1] = H(ox + x, oz + z) + 0.018;
+      pos[v * 3 + 1] = H(ox + x, oz + z) + 0.018 + (own ? own[i % 3 ? 5 : 2] : 0);
       pos[v * 3 + 2] = z;
-      typ[v] = M[o + 5];
+      typ[v] = own ? 0 : M[o + 5];
     });
     idx.set([k * 4, k * 4 + 2, k * 4 + 1, k * 4, k * 4 + 3, k * 4 + 2], k * 6);
   }
@@ -333,6 +343,14 @@ function raster(c, ox, oz) {
             (out[o] = b.tint >> 16), (out[o + 1] = (b.tint >> 8) & 255), (out[o + 2] = b.tint & 255), (out[o + 3] = h);
           }
       }
+    }
+  }
+  // where a street runs below this one (levels.js), how dark it is down there: some daylight comes in at the ends
+  for (const w of WAYS) {
+    const x0 = Math.max(0, Math.floor(w.box[0] - ox + 25)), x1 = Math.min(S - 1, w.box[2] - ox + 25), z0 = Math.max(0, Math.floor(w.box[1] - oz + 25)), z1 = Math.min(S - 1, w.box[3] - oz + 25);
+    for (let j = z0; j <= z1; j++) for (let i = x0; i <= x1; i++) {
+      const s = out[(j * S + i) * 4 + 3] ? null : w.on(ox + i - 24.5, oz + j - 24.5, 1);
+      if (s !== null && w.double(s)) out.fill(70 + 185 * Math.min(1, Math.min(s - w.at[1], w.at[2] - s) / 18), (j * S + i) * 4, (j * S + i) * 4 + 3);
     }
   }
   return out;

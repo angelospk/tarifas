@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { Quad } from '../picture/quad.js';
 import { X0, Z0, CHUNK, CELL, HNX, HNZ, makeHeight } from '../../tools/geo.mjs';
+import { floor } from './levels.js';
 
 const N = 160, STEP = 2; // points across, metres between them
 const HEIGHTS = [0.5, 2.2, 4.6, 8, 12.5, 18.5, 26, 38];
@@ -127,7 +128,7 @@ export class Ambient {
               add(sky(vec3(dir.x * cos(m), sin(m), dir.y * cos(m))), a0, a1, dir);
             }
           }
-          o0 = vec4(L0 / 32., 1.); o1.rgb = Lx * 3. / 32.; o2 = vec4(Ly * 3. / 32., open / 16.); o3 = vec4(Lz * 3. / 32., 1.);
+          o0 = vec4(L0 / 32., 1.); o1.rgb = Lx * 3. / 32.; o2 = vec4(Ly * 3. / 32., open / 16.); vec4 here = city(p); o3 = vec4(Lz * 3. / 32., here.a > 0. ? 1. : 1. - here.r); // how much of a street there is below this one
         }`,
     }));
   }
@@ -145,6 +146,7 @@ export class Ambient {
 
   /** How much of the sky a point sees, counted as the shader above does: for what the page itself has to know. */
   open(x, y, z) {
+    if (y < this.H(x, z) - 1 && floor(x, z, true)) return 0.1; // in a street below the others
     const roof = (x, z) => this.map[((((Math.floor(z - Z0) % M) + M) % M) * M + (((Math.floor(x - X0) % M) + M) % M)) * 4 + 3] / 4, H = this.H;
     if (y < H(x, z) + roof(x, z) + 0.2) return 1; // inside a house nothing is known
     let open = 0;
@@ -251,7 +253,7 @@ export const ambient = new Ambient();
 export const AMBIENT_GLSL = /* glsl */ `
 uniform sampler2D tA; uniform vec4 uAmb;
 vec4 aRead(vec2 p, float part){ return texture2D(tA, vec2(p.x, (p.y + part) * .25)); }
-vec3 aL0 = vec3(0.), aX = vec3(0.), aY = vec3(0.), aZ = vec3(0.); float aOpen = 1., ambK = 0.;
+vec3 aL0 = vec3(0.), aX = vec3(0.), aY = vec3(0.), aZ = vec3(0.); float aOpen = 1., aBore = 0., ambK = 0.;
 void ambientAt(vec3 p, vec3 n){
   vec2 g = (p.xz + n.xz * 1.35 - uAmb.xy) / ${STEP}. + .5, e = abs(g / ${N}. - .5);
   ambK = uAmb.w * smoothstep(.495, .42, max(e.x, e.y));
@@ -269,7 +271,13 @@ void ambientAt(vec3 p, vec3 n){
   vec4 y = mix(aRead(u, 2.), aRead(v, 2.), f);
   aL0 = c.rgb / c.a; aY = y.rgb / c.a; aOpen = y.a / c.a;
   aX = mix(aRead(u, 1.).rgb, aRead(v, 1.).rgb, f) / c.a;
-  aZ = mix(aRead(u, 3.).rgb, aRead(v, 3.).rgb, f) / c.a;
+  vec4 z = mix(aRead(u, 3.), aRead(v, 3.), f) / c.a; aZ = z.rgb;
+  // below the ground, where a street runs under another: no sky, but the lamps along its roof, day and night
+  aBore = (1. - z.a) * smoothstep(-.5, -1.2, h);
+  if (aBore > 0.) {
+    const vec3 L = vec3(.30, .262, .205); float sky = 1. - aBore;
+    aL0 = mix(aL0, L, aBore); aX *= sky; aY = mix(aY, L * .5, aBore); aZ *= sky; aOpen = mix(aOpen, -.2, aBore);
+  }
 }
 /** Light falling on a surface facing n, and light arriving from direction d. */
 vec3 ambientE(vec3 n){ return max(3.14159 * aL0 + 2.0944 * (aX * n.x + aY * n.y + aZ * n.z), aL0 * .85); }

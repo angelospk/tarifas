@@ -1,5 +1,6 @@
 // Arcade-real driving: a bicycle model with grip limits, plus body movement and collisions.
 import * as THREE from 'three';
+import { apart, stand, under } from '../world/levels.js';
 
 const G = 9.81;
 const WHEELBASE = 2.7;
@@ -38,7 +39,7 @@ export class Car {
   }
 
   place(x, z, h) {
-    Object.assign(this, { x, z, h, v: 0, side: 0, yaw: 0, steer: 0, drift: 0 });
+    Object.assign(this, { x, z, h, v: 0, side: 0, yaw: 0, steer: 0, drift: 0, deck: null });
     this.settle(1);
   }
 
@@ -63,7 +64,7 @@ export class Car {
     this.steer += clamp(want - this.steer, -rate * dt, rate * dt);
 
     // engine, brakes, drag, hill
-    const grade = (this.city.H(this.x + c, this.z + s) - this.city.H(this.x - c, this.z - s)) / 2;
+    const H = under(this, this.city.H), grade = (H(this.x + c, this.z + s) - H(this.x - c, this.z - s)) / 2;
     let a = -G * grade * 0.85 - 0.0011 * T.drag * this.v * speed - Math.sign(this.v) * 0.14;
     if (input.gas > 0) {
       if (this.v < -0.4) a += 7;
@@ -110,6 +111,7 @@ export class Car {
     this.accel += (a - Math.sign(this.v) * (speed > 0.1 ? brake : 0) - this.accel) * Math.min(1, dt * 9);
     this.lateral += (clamp(this.yaw * this.v, -12, 12) - this.lateral) * Math.min(1, dt * 9);
 
+    stand(this); // on the ground, or in a street below it
     this.collide(movers);
 
     // automatic gearbox, for the engine note and rev counter
@@ -149,7 +151,7 @@ export class Car {
   }
 
   collide(movers) {
-    const R = 0.88;
+    const R = 0.88, { deck } = this;
     for (const o of [1.45, 0.45, -0.55, -1.4]) {
       const c = Math.cos(this.h), s = Math.sin(this.h);
       let px = this.x + c * o, pz = this.z + s * o;
@@ -160,15 +162,16 @@ export class Car {
       };
       // walls belong to the square their building's middle is in, and a stadium reaches far out of it
       const walls = [this.city.rocks];
-      for (const ch of this.city.around(px, pz, 170)) walls.push(ch.walls);
+      if (!deck) for (const ch of this.city.around(px, pz, 170)) walls.push(ch.walls);
       for (const W of walls)
         for (const w of W?.query(px - R, pz - R, px + R, pz + R) || []) {
+          if (deck ? w[5] !== deck : w[5] && !w[6]) continue; // of another floor, see levels.js
           const dx = w[2] - w[0], dz = w[3] - w[1];
           const t = clamp(((px - w[0]) * dx + (pz - w[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1);
           const ex = px - (w[0] + dx * t), ez = pz - (w[1] + dz * t), d = Math.hypot(ex, ez);
           if (d < R && d > 1e-4) push(ex / d, ez / d, R - d, 'wall');
         }
-      for (const ch of this.city.around(px, pz, 4)) {
+      if (!deck) for (const ch of this.city.around(px, pz, 4)) {
         for (const S of [ch.solid, ch.d?.spots]) for (let q = 0; q < (S?.length || 0); q += 3) {
           const ex = px - S[q], ez = pz - S[q + 1], r = R + S[q + 2] * (S === ch.solid ? 1 : 0.6), d2 = ex * ex + ez * ez;
           if (d2 < r * r && d2 > 1e-6) {
@@ -179,7 +182,7 @@ export class Car {
         const P = ch.d?.solid;
         if (P) for (let q = 0; q < P.length; q += 3) this.box(px, pz, R, P[q], P[q + 1], P[q + 2], 2.12, 0.86, 'parked', push);
       }
-      for (const m of movers) if (Math.abs(m.x - px) < 4 + m.len / 2 && Math.abs(m.z - pz) < 4 + m.len / 2) this.box(px, pz, R, m.x, m.z, m.h, m.len / 2, m.hw ?? 0.9, m.is ?? 'car', push, m);
+      for (const m of movers) if (!apart(m, this) && Math.abs(m.x - px) < 4 + m.len / 2 && Math.abs(m.z - pz) < 4 + m.len / 2) this.box(px, pz, R, m.x, m.z, m.h, m.len / 2, m.hw ?? 0.9, m.is ?? 'car', push, m);
     }
   }
 
@@ -206,8 +209,9 @@ export class Car {
 
   /** Sits the car on the road and works out body roll, pitch and bounce. */
   settle(dt) {
-    const c = Math.cos(this.h), s = Math.sin(this.h), H = this.city.H;
-    const off = this.nav ? this.nav.offRoad(this.x, this.z) : 0;
+    stand(this);
+    const c = Math.cos(this.h), s = Math.sin(this.h), H = under(this, this.city.H);
+    const off = this.nav && !this.deck ? this.nav.offRoad(this.x, this.z) : 0;
     const lift = off ? 0.14 : 0;
     if (Math.abs(lift - this.lift) > 0.1 && Math.abs(this.v) > 1.5) {
       this.lean.vy += (lift > this.lift ? 0.7 : -0.5) * Math.min(1.4, Math.abs(this.v) * 0.12);
@@ -243,10 +247,13 @@ export class Car {
     this.pos.set(this.x, this.y + L.y * 0.5, this.z);
   }
 
+  /** Is there a street above us? */
+  get roofed() { return !!this.deck && this.deck.deep < 0 && this.deck.double(this.deck.near(this.x, this.z, [], true)[0]); }
+
   /** Is the sun on the car, or hidden behind a building? */
   checkSun(dir) {
     const flat = Math.hypot(dir.x, dir.z);
-    if (dir.y < 0.04) return 0;
+    if (dir.y < 0.04 || this.roofed) return 0;
     if (flat < 1e-3) return 1;
     const dx = dir.x / flat, dz = dir.z / flat, rise = dir.y / flat;
     const y0 = this.y + 1.1, reach = Math.min(130, 34 / rise);
