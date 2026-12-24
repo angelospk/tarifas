@@ -37,7 +37,7 @@ function byCard() {
   const plain = String(gl.getParameter(gl.RENDERER)), more = /^WebKit/.test(plain) && gl.getExtension('WEBGL_debug_renderer_info');
   const card = more ? String(gl.getParameter(more.UNMASKED_RENDERER_WEBGL)) : plain;
   gl.getExtension('WEBGL_lose_context')?.loseContext();
-  if (/Intel.*(HD|UHD|Iris)|Radeon(\(TM\))? (Graphics|R[4-9]\b|Vega)|SwiftShader|llvmpipe/i.test(card)) return 'low';
+  if (/Intel.*(HD|UHD|Iris)|Radeon(\(TM\))? (Graphics|R[4-9]\b|Vega)|SwiftShader|llvmpipe|Basic Render/i.test(card)) return 'low';
   return /Intel(?!.*\bArc.* [AB]\d{3}\b)/i.test(card) ? 'medium' : 'high';
 }
 const asked = new URLSearchParams(location.search).get('q');
