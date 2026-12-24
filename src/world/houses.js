@@ -167,3 +167,77 @@ export function recess(b, i, w, len, H, ox, oz) {
   }
   return { kind, k0, k1, deep, high: kind === 'stoa' ? 3.05 : 2.75 };
 }
+
+const area2 = (r) => r.reduce((s, a, i) => { const b = r[(i + 1) % r.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0);
+/** What makes a church of a parish church: the gabled arms of the cross, a drum with a dome over the middle, a bell tower or two towards the west.
+    Drawn on top of the outline from the map. wall(ring, y0, y1, windows): upright all round. tile(points, normals, uvs, tiled): a piece of roof, or the plaster of a gable.
+    False if the outline has no room for it. */
+export function church(b, wall, tile) {
+  const R = b.rings[0];
+  let best = 1e18, c, e, hl, hw;
+  R.forEach((a, i) => {
+    const q = R[(i + 1) % R.length], l = Math.hypot(q[0] - a[0], q[1] - a[1]);
+    if (l < 2) return;
+    const d = [(q[0] - a[0]) / l, (q[1] - a[1]) / l], u = R.map((p) => p[0] * d[0] + p[1] * d[1]), v = R.map((p) => p[1] * d[0] - p[0] * d[1]), [u0, u1, v0, v1] = [Math.min(...u), Math.max(...u), Math.min(...v), Math.max(...v)];
+    if ((u1 - u0) * (v1 - v0) > best - 1e-3) return;
+    best = (u1 - u0) * (v1 - v0);
+    const um = (u0 + u1) / 2, vm = (v0 + v1) / 2;
+    (c = [um * d[0] - vm * d[1], um * d[1] + vm * d[0]]), (e = d), (hl = (u1 - u0) / 2), (hw = (v1 - v0) / 2);
+  });
+  if (!c || hw < 2 || hl < 2.5) return false;
+  if (hl < hw) ([hl, hw] = [hw, hl]), (e = [-e[1], e[0]]);
+  if (e[0] < 0) e = [-e[0], -e[1]]; // the altar is in the east
+  const f = [-e[1], e[0]], at = (u, v) => [c[0] + e[0] * u + f[0] * v, c[1] + e[1] * u + f[1] * v], h = b.top;
+  const quad = (u0, u1, v0, v1) => [at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)], round = (u, v, r, n) => Array.from({ length: n }, (_, k) => at(u + Math.cos(((k + 0.5) / n) * 2 * Math.PI) * r, v + Math.sin(((k + 0.5) / n) * 2 * Math.PI) * r));
+  /** How far the arm with this half width can reach in a direction before it leaves the outline. */
+  const reach = (most, w, p) => { for (let l = most; l > 0; l -= 0.4) if (within(p(l, w), R) && within(p(l, -w), R)) return l; return 0; };
+  /** A body with a ridge along u (or along v), from the roof of the church up. */
+  const arm = (a, z, w, y0, y1, rise, turn) => {
+    const P = turn ? (u, v) => at(v, u) : at, d = turn ? f : e, s = turn ? e : f, o = 0.35, k = Math.hypot(rise, w), ring = [P(a, -w), P(z, -w), P(z, w), P(a, w)];
+    wall(area2(ring) > 0 ? ring : ring.reverse(), y0, y1, 1);
+    const [r0, r1] = [P(a - o, 0), P(z + o, 0)];
+    for (const v of [-1, 1]) {
+      const [p, q] = [P(a - o, v * (w + o)), P(z + o, v * (w + o))], n = [(s[0] * v * rise) / k, w / k, (s[1] * v * rise) / k], y = y1 - (o * rise) / w;
+      tile([[p[0], y, p[1]], [q[0], y, q[1]], [r1[0], y1 + rise, r1[1]], [r0[0], y1 + rise, r0[1]]], [n, n, n, n], [[0, 0], [z - a, 0], [z - a, k], [0, k]], true);
+    }
+    for (const [u, v] of [[a, -1], [z, 1]]) { const [p, q, m] = [P(u, -w), P(u, w), P(u, 0)], n = [d[0] * v, 0, d[1] * v]; tile([[p[0], y1, p[1]], [q[0], y1, q[1]], [m[0], y1 + rise, m[1]]], [n, n, n], [[0, 0], [1, 0], [0.5, 0.5]], false); }
+  };
+  /** Half a ball of tiles. */
+  const dome = (u, v, r, y, high, n, rows) => {
+    const p = (k, j) => { const a = ((k + 0.5) / n) * 2 * Math.PI, t = ((j / rows) * Math.PI) / 2, x = [Math.cos(a) * Math.cos(t), Math.sin(a) * Math.cos(t)], q = at(u + x[0] * r, v + x[1] * r), m = [e[0] * x[0] + f[0] * x[1], e[1] * x[0] + f[1] * x[1]]; return [[q[0], y + Math.sin(t) * high, q[1]], [m[0], Math.sin(t), m[1]], [(k / n) * 6.28 * r, ((j / rows) * 1.57 * (r + high)) / 2]]; };
+    for (let j = 0; j < rows; j++) for (let k = 0; k < n; k++) { const q = [p(k, j), p(k + 1, j), p(k + 1, j + 1), ...(j < rows - 1 ? [p(k, j + 1)] : [])]; tile(q.map((a) => a[0]), q.map((a) => a[1]), q.map((a) => a[2]), true); }
+    const x = at(u, v); // the cross
+    for (const [w, y0, y1] of [[0.05, high - 0.05, high + 1.3], [0.38, high + 0.8, high + 0.9]]) for (const s of [1, -1]) { const a = [x[0] - f[0] * w * s, x[1] - f[1] * w * s], z = [x[0] + f[0] * w * s, x[1] + f[1] * w * s], n = [e[0] * s, 0, e[1] * s]; tile([[a[0], y + y0, a[1]], [z[0], y + y0, z[1]], [z[0], y + y1, z[1]], [a[0], y + y1, a[1]]], [n, n, n, n], [[0, 0], [0, 0], [0, 0], [0, 0]], false); }
+  };
+  const small = b.area < 110, u0 = small ? 0 : hl * 0.1;
+  let half = small ? hw * 0.96 : Math.min(5.4, hw * (hw > 7 ? 0.42 : 0.5)), west, east;
+  for (let k = 0; ; k++, half *= 0.85) { // the arms may be narrower than one would guess from the whole
+    (west = reach(hl - 0.1, half, (l, w) => at(u0 - l, w))), (east = reach(hl - 0.1, half, (l, w) => at(u0 + l, w)));
+    if (Math.min(west, east) > half * 0.6) break;
+    if (k === 3) return false;
+  }
+  if (small) {
+    // a chapel: one roof, and a bell in the gable
+    arm(u0 - west, u0 + east, half, h - 0.05, h + 0.15, half * 0.62);
+    const y = h + half * 0.62;
+    for (const v of [-0.55, 0.55]) wall(quad(u0 - west - 0.05, u0 - west + 0.35, v - 0.2, v + 0.2), y - 0.5, y + 1.3, 0);
+    wall(quad(u0 - west - 0.05, u0 - west + 0.35, -0.75, 0.75), y + 1.3, y + 1.65, 0);
+    return true;
+  }
+  const side = reach(hw - 0.1, half, (l, w) => at(u0 + w, l)), other = reach(hw - 0.1, half, (l, w) => at(u0 + w, -l)), y1 = h + half * 0.75, rise = half * 0.58;
+  arm(u0 - west, u0 + east, half, h - 0.05, y1, rise);
+  if (Math.min(side, other) > half) arm(-other, side, half, h - 0.05, y1, rise, true);
+  const r = half * 0.86, n = r < 2.4 ? 8 : 12, y = y1 + rise * 0.45, tall = r * 0.75 + 0.7;
+  wall(round(u0, 0, r, n), y, y + tall, 2), wall(round(u0, 0, r * 1.07, n), y + tall - 0.1, y + tall + 0.12, 0), dome(u0, 0, r * 1.07, y + tall + 0.1, r * 0.86, n, 4);
+  // bell towers at the west corners, if the map has a corner there
+  const s = Math.min(3.8, 1.6 + hw * 0.16), spots = [-1, 1].map((v) => [-hl + s / 2 + 0.25, v * (hw - s / 2 - 0.25)]).filter(([u, v]) => quad(u - s / 2, u + s / 2, v - s / 2, v + s / 2).every((p) => within(p, R)));
+  const many = b.area > 420 && rnd(b.seed, 601) < 0.62 ? 2 : 1, first = rnd(b.seed, 602) < 0.5 ? 0 : 1;
+  for (const [u, v] of many === 2 || spots.length < 2 ? spots : [spots[first]]) {
+    const q = (d, y0, y2, rows = 0) => wall(quad(u - s / 2 - d, u + s / 2 + d, v - s / 2 - d, v + s / 2 + d), y0, y2, rows), a = y1 + 1.2, z = a + s * 0.95;
+    q(0, h - 0.05, a), q(0.15, a, a + 0.25);
+    for (const x of [-1, 1]) for (const w of [-1, 1]) { const m = s * 0.38; wall(quad(u + x * m - s * 0.12, u + x * m + s * 0.12, v + w * m - s * 0.12, v + w * m + s * 0.12), a + 0.2, z, 0); }
+    q(0.15, z, z + 0.4), tile([at(u - s / 2 - 0.15, v - s / 2 - 0.15), at(u + s / 2 + 0.15, v - s / 2 - 0.15), at(u + s / 2 + 0.15, v + s / 2 + 0.15), at(u - s / 2 - 0.15, v + s / 2 + 0.15)].map(([x, w]) => [x, z, w]), Array(4).fill([0, -1, 0]), Array(4).fill([0, 0]), false);
+    dome(u, v, s * 0.52, z + 0.4, s * 0.5, 8, 3);
+  }
+  return true;
+}

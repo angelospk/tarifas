@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { build, houses, MORE, number, outlines, TWICE } from '../../tools/more.mjs';
 import { FAR, GONE } from './gone.js';
+import { KNOWN, LOW } from './known.js';
 import { Nav } from '../game/nav.js';
 
 const map = fileURLToPath(new URL('../../public/map', import.meta.url)), list = JSON.parse(fs.readFileSync(new URL('./more.json', import.meta.url), 'utf8'));
@@ -59,4 +60,17 @@ test('no wall that came with a famous building stands where a car could drive be
       assert.ok(e.cls === 6 || Math.hypot(x - p[0] - vx * t, z - p[1] - vz * t) > e.hw + 1, `${l.name} ${x} ${z}`); // a drive in a garden may go round the porch
     }
   }
+});
+
+test('what the tags say is said of one house only, and never makes a house taller', () => {
+  for (const [piece, list] of Object.entries(KNOWN)) {
+    const [i, j] = piece.split('_').map(Number), all = [...houses(`${map}/c/${piece}.bin`, i, j)];
+    for (const [seed, sort, high] of list) {
+      const h = all.filter((b) => b.seed === seed);
+      assert.equal(h.length, 1, `${piece} ${seed}`);
+      assert.ok([0, 1, 2, 3, 5, 7].includes(sort) && (!high || (high >= 3 && high < h[0].height)), `${piece} ${seed}`);
+    }
+  }
+  const boxes = fs.statSync(`${map}/far.bin`).size / 16, at = LOW.filter((_, k) => k % 2 === 0).reduce((a, d) => [...a, (a.at(-1) ?? 0) + d], []);
+  assert.ok(at.every((k, i) => k < boxes && (!i || k > at[i - 1])));
 });

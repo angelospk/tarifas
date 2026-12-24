@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { forsaken, PICTURES } from './houses.js';
+import { church, forsaken, PICTURES, within } from './houses.js';
 import { housePictures } from './pictures.js';
 
 const text = (p) => fs.readFileSync(new URL(p, import.meta.url), 'utf8');
@@ -49,4 +49,19 @@ test('arcades, scaffolds and open ground floors stop no car: what is solid is th
     more += b.bld.idx.length - a.bld.idx.length;
   }
   assert.ok(more > 0); // there was something to compare
+});
+
+test('a church builds upwards only: no arm, dome or tower hangs out over the street, on whatever outline', () => {
+  const turned = (r, a) => r.map(([x, z]) => [x * Math.cos(a) - z * Math.sin(a), x * Math.sin(a) + z * Math.cos(a)]), size = (r) => Math.abs(r.reduce((s, a, i) => { const b = r[(i + 1) % r.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0)) / 2;
+  const shapes = { hall: [[0, 0], [24, 0], [24, 14], [0, 14]], cross: [[0, 6], [8, 6], [8, 0], [18, 0], [18, 6], [28, 6], [28, 14], [18, 14], [18, 20], [8, 20], [8, 14], [0, 14]], chapel: [[0, 0], [8, 0], [8, 5], [0, 5]], wedge: [[0, 0], [30, 0], [0, 4]], shed: [[0, 0], [3, 0], [3, 2], [0, 2]] };
+  const away = (p, r) => (within(p, r) ? 0 : Math.min(...r.map((a, i) => { const b = r[(i + 1) % r.length], dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz))); return Math.hypot(a[0] + dx * t - p[0], a[1] + dz * t - p[1]); })));
+  const built = {};
+  for (const [name, shape] of Object.entries(shapes)) for (let k = 0; k < 7; k++) {
+    const ring = turned(shape, k * 0.9), pts = [];
+    const done = church({ rings: [ring], area: size(ring), top: 9, seed: 100 + k }, (r, y0, y1) => { assert.ok(y1 > y0); for (const p of r) pts.push([p[0], y0, p[1]], [p[0], y1, p[1]]); }, (at, n, t) => { assert.ok(at.length === n.length && at.length === t.length); pts.push(...at); });
+    built[name] = done;
+    if (!done) assert.equal(pts.length, 0); // nothing half built: the old roof goes there
+    for (const p of pts) assert.ok(p.every(Number.isFinite) && p[1] > 7.5 && p[1] < 28 && away([p[0], p[2]], ring) < 0.8, `${name} ${k}: ${p}`);
+  }
+  assert.deepEqual(built, { hall: true, cross: true, chapel: true, wedge: false, shed: false });
 });

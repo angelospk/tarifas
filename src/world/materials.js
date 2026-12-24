@@ -381,6 +381,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
           // most walls are only a little dirty; what is left to rot is mostly found where nobody has the money
           float age = layer == 23 ? 1. : clamp(pow(h21(vec2(seed, 31.)), 1.4) * mix(.66, 1.18, vTint.w), 0., 1.);
           if (style == 1 && mod(seed * 37. + 11.5, 100.) < 9.5) age = 1.;
+          if (style == 4) age *= .3; // the parish sees to it
           #ifdef PHOTO
             // the wall itself: photographed render, concrete or stone, in the building's own colour
             vec4 wm = vec4(0., 0., .8, .5); float own = 0.;
@@ -388,8 +389,8 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
               vec2 q = vec2(dot(vWP, T), vWP.y), qx = vec2(dot(dpx, T), dpx.y), qy = vec2(dot(dpy, T), dpy.y);
               float pick = h21(vec2(seed, 71.));
               if (plaster > .02) {
-                int face = style == 1 ? (pick < .6 ? 3 : 2) : style == 3 || style == 5 ? 6 : pick < .44 ? 0 : pick < .66 ? 1 : pick < .86 ? 2 : 3;
-                if (flag == 0 && style != 1 && h21(vec2(seed, 23.)) < .45) face = 6;
+                int face = style == 1 || style == 4 ? (pick < .6 ? 3 : 2) : style == 3 || style == 5 ? 6 : pick < .44 ? 0 : pick < .66 ? 1 : pick < .86 ? 2 : 3;
+                if (flag == 0 && style != 1 && style != 4 && h21(vec2(seed, 23.)) < .45) face = 6;
                 bool clad = style == 7 || vB.y < 1. && flag == 1 && style != 1 && style != 4 && vInfo.w > 1. && h21(vec2(seed, 22.)) < .66;
                 if (clad) {
                   // entrance floors in sawn stone, each slab turned its own way

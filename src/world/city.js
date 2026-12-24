@@ -12,6 +12,7 @@ import { ambient } from './ambient.js';
 import { load } from '../files.js';
 import { fit } from './photo.js';
 import { FAR } from './gone.js';
+import { LOW } from './known.js';
 import { mirrored } from './round.js';
 
 const attr = (a, n, norm = false) => new THREE.BufferAttribute(a, n, norm);
@@ -185,6 +186,7 @@ export class City {
 
   addSkyline(data, groups) {
     for (const k of FAR) data[k * 8 + 6] = -9000; // famous buildings stand there now
+    for (let i = 0, k = 0; i < LOW.length; i += 2) data[(k += LOW[i]) * 8 + 5] = LOW[i + 1] * 10;
     const box = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
     const mat = this.m.lit('skyline', new THREE.MeshStandardMaterial({ roughness: 0.85 }), (s) => {
       s.uniforms.tMask = { value: this.maskTex };

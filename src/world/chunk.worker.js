@@ -5,9 +5,11 @@ import { load as fetched } from '../files.js';
 import { bayOf, trade, lookOf, pick, paintBoard, paintBlade, paintCross, paintPlate, paintWay, PLATES, shine } from './signs.js';
 import { busStops } from './stops.js';
 import { GONE } from './gone.js';
-import { PICTURES, within, forsaken, works, flats, lived, rooftop, sideWalls, scaffold, recess } from './houses.js';
+import { KNOWN } from './known.js';
+import { PICTURES, within, forsaken, works, flats, lived, rooftop, sideWalls, scaffold, recess, church } from './houses.js';
 
 const KERB = 0.14;
+const PARISH = [0xf0ebe0, 0xf0ebe0, 0xf0e6cd, 0xe9d8b4, 0xe6cfae, 0xe4c9b4]; // what churches are painted
 const Q = 1 / 50;
 let H, grid, NEW = false, FINE = false; // FINE: a machine with room for more shapes
 const files = new Map();
@@ -16,7 +18,7 @@ async function load(i, j) {
   const k = i + '_' + j;
   if (files.has(k)) return files.get(k);
   const c = await fetched(`map/c/${k}.bin`, 'arrayBuffer', unpack);
-  c.gone = GONE[k];
+  (c.gone = GONE[k]), (c.known = KNOWN[k]);
   files.set(k, c);
   if (files.size > 120) files.delete(files.keys().next().value);
   return c;
@@ -172,9 +174,14 @@ function* readBuildings(c) {
       for (let i = 0; i < n; i++, p += 3) ring.push([B[p] * Q, B[p + 1] * Q, B[p + 2] & 3, B[p + 2] >> 2]); // x, z, sort of wall, how busy the street before it is
       b.rings.push(ring);
     }
+    // what the map's tags say it is, where the map took it for flats
+    const w = c.known?.find(([seed]) => seed === b.seed);
+    if (w) (b.style = w[1]), w[2] && ((b.height = w[2]), (b.levels = Math.max(1, Math.round((w[2] - 1) / 3.1))));
     // a famous building stands here by now (more.json): of the house on the map only the walls that stop a car are left
     const g = c.gone?.find(([seed]) => seed === b.seed);
     if (g) (b.style = 6), (b.height = g[1]);
+    // where only the height was mapped, nobody has rooms of five metres and more
+    if ((b.style === 0 || b.style === 2) && b.levels > 1 && (b.height - 4.1) / (b.levels - 1) > 4.6) b.levels = Math.round((b.height - 4.1) / 3.2) + 1;
     yield b;
   }
 }
@@ -192,8 +199,8 @@ function layout(b, ox, oz) {
   b.gf = b.levels > 1 ? (b.style === 7 ? 4.9 : 4.1) : b.height;
   b.fh = b.levels > 1 ? (b.height - b.gf) / (b.levels - 1) : 0;
   b.top = b.y + b.height;
-  b.parapet = b.style === 1 ? 0.25 : b.style === 3 ? 0.4 : b.style === 7 ? 1.15 : 0.95;
-  b.tint = TINTS[tintIndex(b.seed, b.style)];
+  b.parapet = b.style === 1 ? 0.25 : b.style === 3 ? 0.4 : b.style === 7 ? 1.15 : b.style === 4 ? 0.25 : 0.95;
+  b.tint = b.style === 4 ? PARISH[Math.floor(rnd(b.seed, 45) * PARISH.length)] : TINTS[tintIndex(b.seed, b.style)];
   terraces(b);
 }
 
@@ -426,7 +433,17 @@ function buildings(c, ox, oz) {
       const a = R[i], m = R[(i + 1) % R.length], e = R[(i + 2) % R.length];
       if ((m[0] - a[0]) * (e[1] - m[1]) - (m[1] - a[1]) * (e[0] - m[0]) < 0) convex = false;
     }
-    if ((b.style === 1 || (b.style === 4 && b.area < 500)) && convex) {
+    const above = (ring, y0, y1, rows) => ring.forEach((A, i) => { // windows are drawn in every second row of a church's walls
+      const B = ring[(i + 1) % ring.length], n = rows ? Math.max(1, 2 * Math.round(Math.hypot(B[0] - A[0], B[1] - A[1]) / 5) - 1) : 1;
+      wall(A, B, rows ? { flag: 2, n, b0: 0, b1: 0, door: 0 } : blank, y0, y1, 2, 3);
+    });
+    const slope = (at, n, t, tiled) => {
+      const k = p.length / 3, [a, m, e] = at, up = [(m[1] - a[1]) * (e[2] - a[2]) - (m[2] - a[2]) * (e[1] - a[1]), (m[2] - a[2]) * (e[0] - a[0]) - (m[0] - a[0]) * (e[2] - a[2]), (m[0] - a[0]) * (e[1] - a[1]) - (m[1] - a[1]) * (e[0] - a[0])], out = up[0] * n[0][0] + up[1] * n[0][1] + up[2] * n[0][2] > 0;
+      at.forEach((q, i) => tri(...q, ...n[i], t[i][0], t[i][1], seed, b.style, tiled ? 4 : 0, 1, blank, tiled ? 0xffffff : b.tint));
+      for (let i = 2; i < at.length; i++) out ? idx.push(k, k + i - 1, k + i) : idx.push(k, k + i, k + i - 1);
+    };
+    if (b.style === 4 && church(b, above, slope)) floor(b.rings, b.top + 0.02, seed, b.style);
+    else if ((b.style === 1 || (b.style === 4 && b.area < 500)) && convex) {
       const cx = R.reduce((s, q) => s + q[0], 0) / R.length, cz = R.reduce((s, q) => s + q[1], 0) / R.length;
       const rise = Math.min(2.4, Math.sqrt(b.area) * 0.2), y = b.top + b.parapet;
       for (let i = 0; i < R.length; i++) {
