@@ -2,6 +2,9 @@
 export type Heard = { licence: number; text: string };
 export type Ruling = { verdict: 'none' | 'attack' | 'hate' | 'filth'; why: string };
 
+/** What drivers often say. Without it a word or two in bad sound came out as English, although the language is given: ElevenLabs takes that as the main one, not the only one, and whoever speaks English is still written down in English. No insults here, so that none is heard where there was none. From 100 on every press would cost as much as 20 seconds. */
+export const OFTEN = ['ασύρματος', 'συνάδελφε', 'συνάδελφοι', 'καλησπέρα', 'καλημέρα', 'καληνύχτα', 'χρόνια πολλά', 'καλά Χριστούγεννα', 'με ακούτε;', 'με ακούς;', 'ακούει κανείς;', 'ποιος μιλάει;', 'σ’ ακούω', 'έλα ρε', 'ρε μαλάκα', 'ρε φίλε', 'παιδιά', 'μάγκες', 'πού είσαι;', 'πού είστε;', 'τι κάνεις;', 'όχι ρε', 'ναι ρε', 'ευχαριστώ', 'δοκιμή', 'ταξί', 'ταρίφας', 'πελάτης', 'κούρσα', 'κίνηση', 'αλκοτέστ', 'μπλόκο', 'Σύνταγμα', 'Ομόνοια', 'Συγγρού', 'Κηφισίας', 'Πανεπιστημίου', 'Κολωνάκι', 'Ακρόπολη'];
+
 const SCENE = 'Players of a Greek taxi game talk to each other by voice on a channel that all of them share. `said` is what one of them said, written down by speech recognition.';
 /** For Jev. The words and nothing else: whatever does not matter makes its answers worse. */
 export const DOUBTS = {
