@@ -247,7 +247,7 @@ export class Hud {
   }
   /** Something else is there to be read. */
   get busy() {
-    return [this.hint, this.hp, this.ad, this.ch].some((e) => e.classList.contains('on')) || !!this.wr;
+    return [this.hint, this.hp, this.ad, this.ch, this.rc].some((e) => e.classList.contains('on')) || !!this.wr || !!this.card;
   }
   receipt(r) {
     this.rc.classList.toggle('on', !!r);
@@ -258,8 +258,10 @@ export class Hud {
       ${row(r.tour ? 'Κούρσα, χωρίς τις βόλτες' : 'Κούρσα', euro(r.fare))}${r.tip ? row('Τιπ', euro(r.tip)) : ''}${story?.sum ? row(`Ιστορίες ${x(story.times)}`, euro(story.sum)) : ''}${r.cut ? row('Ρωτήσατε τον δρόμο', '−' + euro(r.cut)) : ''}${r.half ? row('Το βέλος', '−' + euro(r.half)) : ''}
       <div class="total"><span>ΣΥΝΟΛΟ</span><span>${euro(r.fare + r.tip + (story?.sum || 0) - r.cut - r.half)}</span></div>
       <p class="stars" aria-label="${r.stars} στα 5">${'★'.repeat(Math.floor(r.stars))}${r.stars % 1 ? '½' : ''}</p>
-      ${story?.el ? `<div class="tale"><b>«${esc(story.el)}»</b>${story.remark ? `<i>${esc(story.remark)}</i>` : ''}</div>` : ''}
-      ${r.rank ? `<p class="rank"><b>${r.rank.el}</b><br>${r.rank.what}</p>` : ''}${!r.rank && r.next ? `<p class="next">${r.next.fares === 1 ? 'Μία καλή κούρσα' : `${r.next.fares} καλές κούρσες`} ακόμη για «${r.next.el}»</p>` : ''}`;
+      ${story?.el ? `<div class="tale"><b>«${esc(story.el)}»</b>${story.remark ? `<i>${esc(story.remark)}</i>` : ''}</div>` : r.remark ? `<div class="tale"><b>«${esc(r.remark)}»</b></div>` : ''}
+      ${r.rank ? `<p class="rank"><b>${r.rank.el}</b><br>${r.rank.what}</p>` : ''}${!r.rank && r.next ? `<p class="next">${r.next.fares === 1 ? 'Μία καλή κούρσα' : `${r.next.fares} καλές κούρσες`} ακόμη για «${r.next.el}»</p>` : ''}${r.sends ? '<button><kbd>P</kbd>Στείλτε την απόδειξη</button>' : ''}`;
+    const b = this.rc.querySelector('button');
+    if (b) b.onclick = () => (b.blur(), this.onSend?.());
   }
 
   /** The first page. was: the shift to go back to, or null. start(again). */
