@@ -126,7 +126,7 @@ city.dressing = dressSyntagma(scene, city, mats);
 city.dressing.glows.push(...dressOmonoia(scene, city, mats));
 const metro = await got(addMetro(scene, city, mats, nav));
 city.lods.push(metro);
-const trams = new Trams(scene, city, mats, nav);
+const trams = (people.trams = new Trams(scene, city, mats, nav));
 const signals = new Signals(scene, city, mats);
 const weather = new Weather(scene, city, nav, clock);
 const car = new Car(city, nav);

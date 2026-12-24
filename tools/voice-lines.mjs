@@ -1,7 +1,9 @@
 // Lists every line that gets recorded. `text` is what the game shows, `prompt` what the voice is asked to say.
 import fs from 'node:fs';
 import { TALKS, TOURIST, HERS } from '../src/game/chat.js';
+import { DOORS } from '../src/game/doors.js';
 const places = JSON.parse(fs.readFileSync(new URL('../public/map/places.json', import.meta.url)));
+places.famous.push(...DOORS.filter((d) => !places.famous.some((f) => f[1] === d[1])));
 const fares = fs.readFileSync(new URL('../src/game/fares.js', import.meta.url), 'utf8');
 const table = (name) => eval(fares.match(new RegExp(`const ${name} = (\\[[\\s\\S]*?\\]);\\n`))[1]);
 const TOWARDS = table('TOWARDS'), OUCH = table('OUCH'), EXTRA = table('EXTRA');

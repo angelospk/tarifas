@@ -205,9 +205,9 @@ export class Fares {
     const { nav, car } = this.g;
     for (let k = 0; k < 10; k++) {
       const a = ahead ? car.h + (Math.random() - 0.5) * 0.7 : Math.random() * 6.283, d = min + Math.random() * (max - min);
-      const hit = nav.nearest(car.x + Math.cos(a) * d, car.z + Math.sin(a) * d, 60, (e) => e.main && e.cls <= 4 && e.name && e.len > 24 && !nav.shut.off(e, SOON));
+      const hit = nav.nearest(car.x + Math.cos(a) * d, car.z + Math.sin(a) * d, 60, (e) => e.main && (e.cls <= 4 || e.wait) && e.name && e.len > 24 && !nav.shut.off(e, SOON));
       if (!hit) continue;
-      const e = hit.e, s = Math.min(Math.max(hit.s, 9), e.len - 9);
+      const e = hit.e, [from, to] = e.wait || [9, e.len - 9], s = Math.min(Math.max(hit.s, from), to);
       let sgn = Math.random() < 0.5 ? 1 : -1;
       if (e.one) sgn = 1;
       else if (this.rank < 2) {
@@ -248,9 +248,10 @@ export class Fares {
         if (r || !next) return null;
         l.push(next);
       }
-      const [to, en, x, z, i, px, pz] = pick(l);
+      const [to, en, x, z, i, px, pz, off = 80, walk] = pick(l), forms = [`Καλησπέρα! ${cap(to)}, παρακαλώ.`, `Γεια σας, πάμε ${to};`, `${cap(to)}, όσο πιο γρήγορα γίνεται.`], say = pick(forms);
       this.last = en;
-      return mk(x, z, i, to, en, 80, [pick([`Καλησπέρα! ${cap(to)}, παρακαλώ.`, `Γεια σας, πάμε ${to};`, `${cap(to)}, όσο πιο γρήγορα γίνεται.`]), `To ${en}, please.`], px, pz);
+      // where the name is not recorded yet, the greeting at least is heard
+      return { ...mk(x, z, i, to, en, off, [this.g.sound.recorded(say, this.p?.voice) ? say : forms[0], `To ${en}, please.`], px, pz), walk };
     };
     const landmark = () => {
       const l = P.landmarks.filter((f) => ok(f[4], f[5], f[6]) && f[2] !== 'station' && f[0].length < 46);
@@ -749,10 +750,13 @@ export class Fares {
     people.setRider(null);
     const c = Math.cos(car.h), s = Math.sin(car.h);
     const p = Object.assign(R.p, { x: car.x - c * 0.75 - s * 1.45, z: car.z - s * 0.75 + c * 1.45, h: car.h + Math.PI / 2, wave: 0, stride: 0, phase: 0, t: 3 });
-    // on to the pavement by the door, and away like anybody else
-    const near = this.g.nav.nearest(p.x, p.z, 30, (e) => e.cls < 5 && (people.path(e, 1) || people.path(e, -1)));
+    // to the door of the house if the way there is known; if that is on the other side of the road, round behind the cab
+    const to = R.dest.walk, over = to && (to[0][1] - car.z) * c - (to[0][0] - car.x) * s < 1.5;
+    // or on to the pavement by the door, and away like anybody else
+    const near = !to && this.g.nav.nearest(p.x, p.z, 30, (e) => e.cls < 5 && (people.path(e, 1) || people.path(e, -1)));
     const [ex, ez, dx, dz] = near ? this.g.nav.at(near.e, near.s, 1) : [0, 0, 1, 0], sgn = (p.z - ez) * dx - (p.x - ex) * dz > 0 ? 1 : -1, P = near && people.path(near.e, sgn);
-    if (P) {
+    if (to) people.send(p, [...(over ? [1.6, -1.7].map((v) => [car.x - c * 3.6 - s * v, car.z - s * 3.6 + c * v]) : []), ...to], over ? 3 : 0);
+    else if (P) {
       Object.assign(p, { lane: Math.random(), shy: 0, v: 1.25, dodge: 0, brolly: true, held: 0 });
       people.enter(p, near.e, sgn, Math.min(Math.max(near.s, P[0]), P[1]), dx * c + dz * s > 0 ? 1 : -1);
       people.walkers.push(p);
