@@ -12,7 +12,7 @@ test('people and scooters stay as light as the ones they came for', () => {
   // the figures drawn by code before had 3594 and 534 triangles, the scooters 2168 and 712, with a rider 3428 and 1124
   assert.ok(size(near()) <= 3600), assert.ok(size(far()) <= 540);
   for (const kind of ['CITY', 'ROUND']) assert.ok(size(scooterGeometry({ kind })) <= 2200, kind), assert.ok(size(scooterGeometry({ kind, lite: true })) <= 720, kind);
-  assert.ok(size(scooterGeometry({ rider: true })) <= 3430), assert.ok(size(scooterGeometry({ rider: true, lite: true })) <= 1180);
+  assert.ok(size(scooterGeometry({ rider: true })) <= 3430), assert.ok(size(scooterGeometry({ rider: true, lite: true })) <= 1124);
 });
 
 test('everybody stands on the ground, is as tall as gait.js and the hats expect, and looks forward', () => {
