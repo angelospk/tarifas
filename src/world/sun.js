@@ -1,6 +1,6 @@
 // The sun throws its shadows in three rings (rings.js), and three.js works out the whole light of the sun again for each of
 // them. It is one sun: here the rings are first put together into one shadow, and then it shines once. The picture stays the
-// same, and every program of the street is a third shorter: an iPhone needs half a minute to make them all.
+// same, and most programs of the street are a quarter shorter: an iPhone needs half a minute to make them all.
 
 /** Goes after three's own shadow functions. The five places to look at are the same for all rings, so they are found once. */
 export const RINGS = `
