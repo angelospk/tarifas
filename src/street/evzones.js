@@ -1,12 +1,12 @@
 // The Evzones of the Presidential Guard, drawn: one figure with both of its dresses, in one draw call near by and one further off. Where each of them
-// is and what he does is written down in drill.js; this is how it looks and sounds.
+// is and what he does is written down in drill.js; this is how it looks. They make no sound, and that is on purpose.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { pose } from '../actors/gait.js';
 import { follow } from '../picture/motion.js';
 import { WEAVE } from '../world/grain.js';
 import { casts, CLOSE, MIDDLE } from '../world/rings.js';
-import { changed, dress, DOWN, floor, GATE, PACE, parade, SHOUTS, slow, TOMB } from './drill.js';
+import { dress, floor, GATE, PACE, parade, slow, TOMB } from './drill.js';
 
 const REACH = 170, KERB = 0.14; // metres: further away nobody is drawn
 const RED = 0xa8161a, BLACK = 0x0e0e10, CREAM = 0xeee8da, WHITE = 0xf6f4ee, SKIN = 0xc08e6a, GOLD = 0xc8a04a, STEEL = 0xa9aeb2, DARK = 0x14182a;
@@ -268,14 +268,12 @@ export class Evzones {
       pl.mesh.setMatrixAt(i, _m), pl.mesh.before?.(i, w);
       for (const n of SETS) pl.a[n].array.set(all[n], i * 4);
       w.seen = this.frame;
-      if (this.st.playing !== false) this.noise(w, p);
     }
     for (const [id, w] of who) if (w.seen !== this.frame) who.delete(id);
     for (const { mesh, a, n } of [near, far]) {
       (mesh.count = n), (mesh.visible = n > 0);
       if (n) { mesh.instanceMatrix.needsUpdate = true; for (const k of SETS) a[k].needsUpdate = true; }
     }
-    this.commands(ms, car);
   }
   /** Where he is: where he should be, unless a cab is in the way. Then he steps aside and goes on from there. */
   step(w, p, dt, movers) {
@@ -295,22 +293,4 @@ export class Evzones {
     return (w.y = w.y === undefined || Math.abs(y - w.y) > 0.6 ? y : w.y + clamp(y - w.y, -1.1 * dt, 1.1 * dt)); // up a step in the time a foot needs for it
   }
   base(site) { return (site.y0 ??= this.g.city.H(site.x - 2, site.z) + KERB); }
-  // ---------------------------------------------------------------- what one hears of them
-  noise(w, p) {
-    const { sounds } = this.st, beat = p.kind === 'slow' ? p.k + (p.f > DOWN ? 1 : 0) : p.kind === 'quick' ? p.k : p.kind === 'knock' ? p.k + (p.f > 0.55 ? 1 : 0) : p.kind === 'turn' && p.f > 0.9 ? 1 : 0, key = p.kind + beat;
-    if (key === w.key) return;
-    const first = w.key === undefined;
-    w.key = key;
-    if (!beat || first) return;
-    if (p.kind === 'knock') sounds.butt(w.x, w.z);
-    else sounds.boot(w.x, w.z, p.kind === 'slow' ? 1 : p.kind === 'turn' ? 0.7 : 0.3);
-  }
-  /** The corporal's commands. */
-  commands(ms, car) {
-    for (const site of [TOMB, GATE]) {
-      if (Math.hypot(site.x - car.x, site.z - car.z) > 90) { site.said = undefined; continue; }
-      const t = changed(site, ms)[1], at = SHOUTS.findIndex((s, i) => { const q = (s + 200) % 200; return t >= q && t < q + 1 && (site.said !== i); });
-      if (at >= 0) (site.said = at), this.st.sounds.order(site.x, site.z, at);
-    }
-  }
 }
