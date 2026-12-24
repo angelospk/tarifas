@@ -5,7 +5,7 @@ import { fetchPass, go, leave, start, till as until } from './pay.js';
 import { TOUCH, Touch } from './touch.js';
 
 const FROM = 'https://js.stripe.com/endive/stripe.js'; // it has to come from there
-const LATE = 8e3, SLOW = 12e3, UP = 160; // milliseconds without a word from there, and they go to Stripe's page. The same without a form, and we say what else there is. Pixels: as high as that it is one
+const LATE = 8e3, SLOW = 12e3, UP = 160; // milliseconds without a word from there, and they go to Stripe's page. The same without a form, and we say what else there is. Pixels: lower than that it is none, but its empty frame is as high at once
 const AGAIN = [0, 1500, 3000, 6000], ONCE = [0, 4000]; // milliseconds before each time we ask for what they have paid for, and when they have closed the page
 
 const LOOKS = `
@@ -50,18 +50,21 @@ export async function till(what, from, sheets, { on = 'Εντάξει', then, no
   const [page, form, says, other] = ['.page', '.form', '[role=status]', '.else button'].map((s) => e.querySelector(s)), began = performance.now(), secs = () => Math.round((performance.now() - began) / 100) / 10;
   const wide = TOUCH && !!document.fullscreenElement; // the keyboard and the bank's own page need the phone as it is
   if (wide) document.exitFullscreen().catch(() => {});
-  let form_, up = false, done = false, open = true;
+  let form_, loaded = false, px = 0, up = false, done = false, open = true;
   note('open');
   const drop = () => (form_?.destroy(), (form_ = null));
   const slow = setTimeout(() => (note('slow'), (says.textContent = 'Αργεί να ανοίξει. Μπορείτε να πληρώσετε και στη σελίδα της Stripe.')), SLOW);
-  const tall = new ResizeObserver(() => {
-    if (up || form.offsetHeight < UP) return;
+  const look = () => {
+    px = form.offsetHeight || px;
+    if (up || !loaded || px < UP) return;
     up = true;
-    clearTimeout(slow), tall.disconnect();
+    clearTimeout(slow);
     says.textContent = '';
-    note('ready', { secs: secs() });
-  });
+    note('ready', { secs: secs(), px });
+  };
+  const tall = new ResizeObserver(look);
   tall.observe(form);
+  form.addEventListener('load', ({ target }) => ((loaded ||= /^https:/.test(target.src)), look()), true); // the frame that Stripe puts there. It does not bubble
   const away = async () => {
     note('away', { ready: up });
     other.disabled = true;
@@ -86,7 +89,7 @@ export async function till(what, from, sheets, { on = 'Εντάξει', then, no
   const complete = async () => {
     if (done) return;
     done = true;
-    note('paid', { secs: secs() });
+    note('paid', { secs: secs(), px });
     clearTimeout(slow), tall.disconnect(), drop();
     page.innerHTML = '<h2>Πληρώθηκε.</h2><p role="status">Μια στιγμή, βγαίνει το πάσο σας…</p>';
     const { is, says, can } = await fetched(AGAIN), { until: end, code } = can?.paid || {};
@@ -104,8 +107,8 @@ export async function till(what, from, sheets, { on = 'Εντάξει', then, no
       if (wide) void Touch.wide();
       over('');
       if (done) return;
-      note('closed', { ready: up, secs: secs() });
-      const { can } = up ? await fetched(ONCE) : {};
+      note('closed', { ready: up, secs: secs(), px });
+      const { can } = px < UP ? {} : await fetched(ONCE);
       if (can) late?.(can); // paid, and the word of it got lost
     };
     Promise.resolve().then(() => Stripe(at.key).createEmbeddedCheckoutPage({ fetchClientSecret: async () => at.secret, onComplete: complete })).then((f) => {
