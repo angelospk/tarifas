@@ -20,13 +20,13 @@ const WALL = ['roughcast', 'stucco', 'plaster_cracked', 'plaster_mottled', 'weat
 export const GROUND_SIZE = [2.2, 2.4, 2.0, 2.0, 3.2, 5, 9, 4.3, 2.6, 1.1, 3.0, 2.4];
 export const WALL_SIZE = [2.4, 2.0, 2.6, 2.6, 3.0, 2.4, 2.7, 1.9, 1.5, 1.3, 0.9, 2.0, 1.0, 2.5, 3.0];
 
-const address = (name) => `photo/${N > 512 ? '' : '512/'}${name}.jpg`;
+const address = (name) => (N > 512 ? `photo/${name}.jpg` : `photo/512/${name}.avif`); // JPEG is larger, but AVIF takes several times as long to open: at this size that hardly shows
 const heights = (kind, names) => Array.from({ length: Math.ceil(names.length / 3) }, (_, i) => `${kind}_h${i}`);
 /** What there is to download, for files.js. */
 export const PHOTOS = [...['decals', 'leaf0', 'leaf1', 'clouds'].map((n) => `photo/${n}.avif`), ...[['g', GROUND], ['w', WALL]].flatMap(([kind, names]) => [...names.filter(Boolean).flatMap((n) => [`${kind}_${n}`, `${kind}_${n}_m`]), ...heights(kind, names)]).map(address)];
 
 async function pixels(name) {
-  const r = await load(address(name), 'blob'); // JPEG: larger than AVIF, but opened several times faster
+  const r = await load(address(name), 'blob');
   const b = await createImageBitmap(r, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
   const g = new OffscreenCanvas(N, N).getContext('2d', { willReadFrequently: true });
   await breathe();

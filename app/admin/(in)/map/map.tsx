@@ -1,0 +1,123 @@
+'use client';
+import Link from 'next/link';
+import { useEffect, useRef, useState } from 'react';
+import type { Taxi } from '@/lib/city';
+import { send, stand } from '@/src/game/sent.js';
+import type { Overview } from '@/src/ui/overview.js';
+
+const EVERY = 2000;
+type Spot = { x: number; z: number; h: number; street: string };
+type Picked = { taxi?: number; event?: number; x?: number; z?: number; spot?: Spot | null } | null;
+type Event = { id: number; kind: 'market' | 'march'; title: string; where: string; shut: number; open: number; mid: { x: number; z: number } };
+
+const mins = (ms: number) => { const m = Math.max(1, Math.round(ms / 60_000)); return m === 1 ? '1 λεπτό' : `${m} λεπτά`; };
+const clock = (h: number) => `${Math.floor(h)}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`;
+const when = (e: Event, now: number) => (now < e.shut ? `Ο δρόμος κλείνει σε ${mins(e.shut - now)}` : `Τώρα, για ${mins(e.open - now)} ακόμα`);
+const does = (t: Taxi) => (t.away ? 'Έχασε τη σύνδεση' : t.idle ? 'Λείπει από το τιμόνι' : t.ride ? 'Με πελάτη' : 'Ελεύθερο');
+
+/** From here an admin drives, in another tab. The place goes along in the browser, not in the address: a link that starts somewhere else would soon be everybody's. */
+function Go({ spot, children }: { spot: Spot | null; children: string }) {
+  if (!spot) return <p className="soft">Εδώ κοντά δεν υπάρχει ανοιχτός δρόμος για να ξεκινήσετε.</p>;
+  return (
+    <>
+      <a className="go" href="/" target="_blank" onClick={() => send(spot)}>{children}</a>
+      <p className="soft small">Ανοίγει το παιχνίδι σε άλλη καρτέλα. Χρειάζεστε ελεύθερη άδεια ή κωδικό, όπως όλοι.</p>
+    </>
+  );
+}
+
+/** Everything that goes on in the city right now, on the map of the game. */
+export function BigMap() {
+  const box = useRef<HTMLDivElement>(null), map = useRef<Overview | null>(null);
+  const [state, setState] = useState<'' | 'ready' | 'broken'>(''), [taxis, setTaxis] = useState<Taxi[] | null>([]), [picked, setPicked] = useState<Picked>(null);
+  useEffect(() => {
+    let gone = false, t: ReturnType<typeof setInterval>;
+    async function look() {
+      if (document.hidden || !map.current) return;
+      const res = await fetch('/admin/cabs').catch(() => null); // no line for a moment: the last picture stays
+      if (!res?.ok || gone) return;
+      const said = await res.json();
+      if (said.taxis) map.current?.hear(said);
+      setTaxis(said.taxis);
+    }
+    (async () => {
+      const [{ Overview }, { Nav }] = await Promise.all([import('@/src/ui/overview.js'), import('@/src/game/nav.js')]), nav = await new Nav().load();
+      if (gone) return;
+      map.current = new Overview(box.current!, nav, setPicked);
+      setState('ready');
+      t = setInterval(look, EVERY);
+      document.addEventListener('visibilitychange', look);
+      look();
+    })().catch((e) => (console.warn('[map]', e), gone || setState('broken')));
+    return () => {
+      gone = true;
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', look);
+      map.current?.stop();
+      map.current = null;
+      box.current?.replaceChildren();
+    };
+  }, []);
+  const m = map.current;
+  if (m) m.picked = picked;
+  const now = m?.now || 0, events: Event[] = m?.events || [], driving = taxis?.filter((d) => !d.idle && !d.away) || [];
+  const taxi = picked?.taxi ? taxis?.find((d) => d.licence === picked.taxi) : null, event = picked?.event !== undefined ? events.find((e) => e.id === picked.event) : null;
+  const pick = (what: Picked, x: number, z: number) => (setPicked(what), m?.show(x, z));
+  return (
+    <div className="big">
+      <div className="paper">
+        <div ref={box} />
+        {state !== 'ready' && <p className={state ? 'note bad' : 'soft'} role="status">{state ? 'Ο χάρτης δεν φόρτωσε. Ανανεώστε τη σελίδα.' : 'Φορτώνει ο χάρτης…'}</p>}
+        {m && picked && (taxi || event || picked.x !== undefined) && (
+          <section className="card" aria-live="polite">
+            <button className="plain" aria-label="Κλείσιμο" onClick={() => setPicked(null)}>✕</button>
+            {taxi ? (
+              <>
+                <h2>Ταξί {taxi.licence}</h2>
+                <p>{does(taxi)}{!taxi.idle && !taxi.away && (Math.abs(taxi.v) < 0.5 ? ', σταματημένο' : `, ${Math.round(Math.abs(taxi.v) * 3.6)} χλμ./ώρα`)}<br />{taxi.at && m.street(...taxi.at)}</p>
+                <p className="soft small">Οδηγεί {mins(now - taxi.since)}{taxi.paid && ', με κωδικό'}. <Link href={`/admin/city#taxi-${taxi.licence}`}>Στη λίστα</Link></p>
+                {taxi.at && <Go spot={stand(m.nav, ...taxi.at)}>Οδηγήστε δίπλα του</Go>}
+              </>
+            ) : event ? (
+              <>
+                <h2>{event.title}</h2>
+                <p>{event.where[0].toUpperCase() + event.where.slice(1)}<br />{when(event, now)}</p>
+                <Go spot={stand(m.nav, event.mid.x, event.mid.z)}>Οδηγήστε εκεί κοντά</Go>
+              </>
+            ) : (
+              <>
+                <h2>{picked.spot?.street || 'Εδώ'}</h2>
+                <Go spot={picked.spot || null}>Οδηγήστε από εδώ</Go>
+              </>
+            )}
+          </section>
+        )}
+      </div>
+      <aside>
+        <p className={driving.length ? 'live' : 'live none'} role="status">{!taxis ? 'Ο διακομιστής της πόλης δεν απαντάει' : driving.length === 1 ? 'Οδηγεί 1 τώρα' : `Οδηγούν ${driving.length} τώρα`}</p>
+        {m && <p>Στην πόλη είναι {clock(m.hour)}{m.rains && ' και βρέχει'}.</p>}
+        <ul className="signs">
+          <li><i className="free">7</i>Ελεύθερο ταξί</li>
+          <li><i className="ride">7</i>Με πελάτη</li>
+          <li><i>7</i>Λείπει ο οδηγός</li>
+          <li><i className="shut" />Κλειστός δρόμος</li>
+          <li><i className="crowd" />Ο κόσμος της πορείας</li>
+          <li><i className="tram" />Τραμ</li>
+        </ul>
+        {events.length > 0 && (
+          <section>
+            <h2>Στους δρόμους</h2>
+            <ul>{events.map((e) => <li key={e.id}><button onClick={() => pick({ event: e.id }, e.mid.x, e.mid.z)}><b>{e.title}</b> {e.where}<small>{when(e, now)}</small></button></li>)}</ul>
+          </section>
+        )}
+        {m && !!taxis?.length && (
+          <section>
+            <h2>Ταξί</h2>
+            <ul>{taxis.map((d) => <li key={d.licence}><button disabled={!d.at} onClick={() => d.at && pick({ taxi: d.licence }, ...d.at)}><b>{d.licence}</b> {d.at ? m.street(...d.at) : 'Μόλις ξεκινάει'}<small>{does(d)}</small></button></li>)}</ul>
+          </section>
+        )}
+        <p className="soft small">Πατήστε όπου θέλετε στον χάρτη για να οδηγήσετε από εκεί.</p>
+      </aside>
+    </div>
+  );
+}

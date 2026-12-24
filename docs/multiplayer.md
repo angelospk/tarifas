@@ -201,6 +201,8 @@ The waiting room is the same screen with the place, the ETA and a live map of th
 
 A tab «Πόλη»: licences (1 to 50; fewer than are driving throws nobody out), how many drive and wait, and who is driving, with a button that takes the licence away. The web asks the city for that with signed requests (`lib/city.ts`), which do not get in from outside. The same way «Ραδιόφωνο» asks how many radios are on, and has an advert played at once. With the radio come its switch, off by default, and a button that takes it from one driver; with the ETA, how good it was.
 
+A tab «Χάρτης»: the paper map of the game (`src/ui/overview.js`) with every cab, its number, which way it drives, how fast and whether it has a passenger, and with the markets, the marches and the trams. Only the cabs are asked for, every two seconds while somebody looks (`/admin/cabs`): the city has them at hand, and the rest follows from its clock. A click anywhere lets an admin start a shift there, in another tab (`src/game/sent.js`). The place goes through the browser's storage and not in a link, which would soon be everybody's. For the city it is a driver like any other, with a licence or a code.
+
 One new table, `settings (key, value)`. A change reaches the city server at once through Postgres `LISTEN`.
 
 ## Off Vercel
@@ -232,7 +234,7 @@ On the droplet, as root:
 
 `npm run watch -- --url https://www.tarifas.cab --drivers 0 --waiting 0 --secs 600` shows what visitors notice meanwhile: it asks for the page and its files all the time. Without the two zeros it also holds the lines of 20 people who drive and 8 who wait. That is for a copy on another machine: on the real site it would take everybody's licences.
 
-**A rush of new visitors** costs more than those who drive: 50 drivers take a quarter of one processor, and every visit 13 MB. The texts of the map are therefore compressed once, when the site is built (`tools/pack.mjs`), and not again for every visitor. That took a visit from 0.6 to 0.15 seconds of a processor.
+**A rush of new visitors** costs more than those who drive: 50 drivers take a quarter of one processor, and every first visit from a phone 9 MB. The map is therefore compressed once, when the site is built (`tools/pack.mjs`), and not again for every visitor. That took a visit from 0.6 to 0.15 seconds of a processor, and with the pieces of the city and smaller photographs (`tools/photo-small.py`) from 13 to 9 MB.
 
 **What can still interrupt somebody:** a new version of Caddy or Postgres, and a new `SITE_HOST`, restart those two. A crash is a crash: the city comes back within seconds, by tickets. A page that was opened two versions ago, within the hour, no longer finds its old files. And building takes both processors for a while. What is online goes before it (`--cpu-shares` in `deploy/up.sh`), but pages may still load a little slower. Whoever connects in the very few milliseconds in which Caddy reads its configuration again may have to try twice.
 
