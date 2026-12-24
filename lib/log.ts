@@ -3,10 +3,11 @@ import { and, asc, eq, gt, gte, inArray, notExists, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { answers, logs, players, prompts, rides, sessions, usage, type Note } from '../db/schema';
 import { db } from './db';
-import { crowded, today } from './guard';
+import { count, crowded, today } from './guard';
 
 export const Log = z.object({ visit: z.uuid(), items: z.array(z.tuple([z.number(), z.string().max(20), z.unknown()])).min(1).max(600) });
 const LONGEST = 24_000; // letters, for one report
+const Insta = z.tuple([z.number(), z.literal('insta'), z.object({ at: z.enum(['load', 'drive', 'foot']), opened: z.literal(true).optional() })]);
 
 /** Keeps a report. Never a reason for anything else to fail. */
 export async function keep({ visit, items }: z.infer<typeof Log>, headers: Headers): Promise<void> {
@@ -14,6 +15,8 @@ export async function keep({ visit, items }: z.infer<typeof Log>, headers: Heade
     const text = JSON.stringify(items).replace(/\\u(0000|d[89a-f][0-9a-f]{2})/gi, ''); // letters that Postgres does not take
     if (text.length > LONGEST || (await crowded(headers, 'log', text.length))) return;
     await (await db()).insert(logs).values({ visit, items: JSON.parse(text) as Note[] });
+    const seen = items.map((i) => Insta.safeParse(i).data?.[2]).filter((i) => !!i);
+    await count(Object.fromEntries(seen.map(({ at, opened }) => [`insta:${at}${opened ? ':opened' : ''}`, 1]))); // each once, however often it is in there
   } catch (e) {
     console.warn('[log]', (e as Error).message);
   }
@@ -28,6 +31,7 @@ export const GUIDE = {
     questions: 'What passengers may bring up; `prompt` and `asks` point here.',
     counts: 'By day: pages opened, and what the conversations used. share:made: receipts that got an address to be sent; share:came: pages opened by one; via:…: pages opened by a link of ours (VIA in lib/site.ts). from:… and began:…: pages opened and shifts begun by the site or the app they came from; none: typed in, or a link in a message.',
   },
+  counts: 'open: the page was opened. insta: people who saw our Instagram, load: under the start button while the game loaded, drive: once after twenty minutes of driving; opened: and opened it from there, foot: from the foot of the menu.',
   ride: 'metres: the way as planned. transcript: d driver, p passenger. answers: each thing the driver said as the server heard it, with quick marks 0-10. absurd, real, taxi, funny: final marks. score: 0-3 from the marks. times: how many times the fare it paid. cut: euros lost by asking the way and by the arrow.',
   notes: {
     form: '[seconds since the page was opened, what, more]',
@@ -42,6 +46,7 @@ export const GUIDE = {
     out: 'the driver told the passenger to get out. near: close enough to the destination to be paid', 'put out': 'and they did, far from it, without paying: the ride as it ended',
     paid: 'the ride as it ended. stuck: seconds at lights and in queues, left: metres to go, unmarked: no verdict came', tip: 'a hint was shown', late: 'a recording took so many ms to arrive; unheard: the talk had moved on by then', unspoken: 'a line of so many letters was only shown, there is no recording of it', radio: 'station', send: 'opened a receipt to send it; sent: how it went on: share (the phone\'s own list), story, link, facebook, x', fault: 'something broke. where stuck: nothing had loaded for 45 seconds, and at what it stood', lost: 'the graphics card took everything back, mostly on phones: what the start was waiting for, ready: seconds since the game could be played or false, and how many pictures and shapes the card held',
     advert: 'one on the car radio. whole: from its first word on; share: how much of it nobody talked over',
+    insta: 'our Instagram. at: where it stood, as under `counts`; opened: they opened it',
     streets: 'somebody paid, and on so many streets the driver has been, on all shifts together',
     kalanta: 'children sang at the window. yes: let them; coin: euros it cost, left: drove off in the middle',
     away: 'the page was hidden, and in the middle of what. stage: it was still loading, and this part of it', back: 'and looked at again', gone: 'closed. alone: seconds without a passenger',
