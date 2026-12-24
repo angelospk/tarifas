@@ -526,6 +526,8 @@ function tick(dt, now) {
       began = now;
       clearInterval(meter);
       hud.slow(false);
+      const still = document.getElementById('still'); // the picture of a street has done its work
+      still?.classList.add('off'), setTimeout(() => still?.remove(), 1300);
       next('drive');
       if (!door.open) hud.ready(), record.note('ready', took);
       licence.ready();

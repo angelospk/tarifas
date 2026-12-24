@@ -9,6 +9,10 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: #0d1016; overflow: hidden; font-family: var(--text); color: #fff; }
 #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+/* what they are waiting for: the same view, as a picture, until the city itself is there and comes up through it */
+#still { position: fixed; inset: 0; pointer-events: none; transition: opacity 1.2s; }
+#still img { width: 100%; height: 100%; display: block; object-fit: cover; }
+#still.off { opacity: 0; }
 #ui { position: fixed; inset: 0; pointer-events: none; }
 #ui a, #ui button, #ui label, #ui .map, #ui .menu { pointer-events: auto; }
 .sub { position: absolute; left: 50%; bottom: 7vh; width: min(760px, 88vw); translate: -50% 0; text-align: center; opacity: 0; transition: opacity .25s; text-shadow: 0 1px 3px #000, 0 0 14px rgba(0,0,0,.7); }
@@ -530,7 +534,7 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
   .menu, .touch .menu { padding: 0; align-content: start; grid-template: max-content / minmax(0, 1fr); }
   .menu::before { display: none; }
   #view { transition: transform .65s cubic-bezier(.6,0,.3,1); }
-  body:has(.menu:not(.off)) #view { transform: translateY(-21vh); } /* the street, and not the sun visor, in what the poster leaves free */
+  body:has(.menu:not(.off)) :is(#view, #still) { transform: translateY(-21vh); } /* the street, and not the sun visor, in what the poster leaves free */
   .menu.off { transform: translateY(100vh); }
   .panel { isolation: isolate; overflow: hidden; width: 100%; min-height: 100vh; min-height: 100dvh; padding: 50px 20px max(10px, env(safe-area-inset-bottom)); justify-content: flex-end; gap: 0; } /* the picture gets what is left */
   .about { position: relative; }
