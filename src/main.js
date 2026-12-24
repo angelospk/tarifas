@@ -25,7 +25,6 @@ import { Traffic } from './actors/traffic.js';
 import { Others } from './actors/others.js';
 import { People } from './actors/people.js';
 import { Hud, PaperMap } from './ui/hud.js';
-import { whence } from './ui/whence.js';
 import { Door } from './ui/door.js';
 import { LEAN, LEVEL, LEVELS, lower, restart } from './level.js';
 import { lighter } from './world/lean.js';
@@ -288,28 +287,18 @@ const volume = (hud.onVolume = (to) => {
 /** With thumbs there is one button for all of it: the first press shows what is on and how loud, the next ones change the station. */
 const radioButton = () => (!station?.st || sound.fixedVolume || hud.tuner ? nextStation() : tuner());
 const light = () => (tips.used('smoke'), smoke.ask() || hud.toast('Τσιγάρο, μόλις αδειάσει το χέρι σας'));
-/** Something for a friend: the receipt, while it is there, or else a card with what stands in front of the cab. */
-let shot = null; // whoever waits for the next picture
+/** The receipt, for a friend, while it is there. */
 async function send() {
-  if (!playing || door.open || hud.card || shot) return;
-  const slip = fares.slip, note = (what, more) => record.note(what, more);
-  note('send', slip ? 'receipt' : 'card');
+  const { slip } = fares;
+  if (!slip || !playing || door.open || hud.card) return;
+  record.note('send');
   if (gaze.free) setLook(false); // the mouse is needed here
-  const look = slip ? null : new Promise((ok) => (shot = ok)), kit = await import('./ui/share.js').catch((e) => (console.warn('[share]', e.message), null));
-  if (!kit) return (shot = null), hud.toast('Δεν έγινε. Δοκιμάστε ξανά σε λίγο.');
-  if (slip) return kit.receipt(hud, slip, note);
-  const at = nav.nearest(car.x, car.z, 40, (e) => e.main && e.name), [k, d] = fares.closest(car.x, car.z), h = clock.hour, two = (n) => String(Math.floor(n)).padStart(2, '0');
-  const now = new Date(), place = whence(d < 140 && k[0], at && nav.names[at.e.name][0]);
-  void kit.postcard(hud, await look, { place, date: `${now.getDate()}.${now.getMonth() + 1}.${now.getFullYear()}`, hour: `${two(h)}:${two((h % 1) * 60)}` }, note);
+  const kit = await import('./ui/share.js').catch((e) => console.warn('[share]', e.message));
+  if (!kit) return hud.toast('Δεν έγινε. Δοκιμάστε ξανά σε λίγο.');
+  if (!hud.card) return kit.receipt(hud, slip, (what, more) => record.note(what, more));
 }
 hud.onSend = () => send();
-/** What is on the screen in this very moment: later the browser may have wiped it. */
-function snap() {
-  const c = Object.assign(document.createElement('canvas'), { width: canvas.width, height: canvas.height });
-  c.getContext('2d').drawImage(canvas, 0, 0);
-  shot(c), (shot = null);
-}
-const touch = TOUCH && new Touch(root, { horn: (on) => (tips.used('horn'), sound.horn(on)), map: () => (tips.used('map'), map.toggle()), radio: () => (tips.used('radio'), radioButton()), smoke: light, photo: () => (tips.used('card'), send()) });
+const touch = TOUCH && new Touch(root, { horn: (on) => (tips.used('horn'), sound.horn(on)), map: () => (tips.used('map'), map.toggle()), radio: () => (tips.used('radio'), radioButton()), smoke: light });
 const first = (game.first = new First(game));
 const tips = (game.tips = new Tips(game, touch));
 const last = new Last(game);
@@ -602,7 +591,6 @@ function tick(dt, now) {
   if (!warm || (door.open && wasReady)) return; // nobody sees it
   renderer.info.reset();
   view.render(dt, mirror);
-  if (shot) snap();
   if (playing && Math.abs(car.v) < 0.05) view.eyes?.check(renderer, now);
 }
 await breathe();

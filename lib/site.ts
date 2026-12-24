@@ -21,4 +21,4 @@ export function shared(title: string, description: string, path: string, picture
 }
 
 /** Where a link of ours has been put, as in tarifas.cab/?via=reddit: read_log counts them by day. Another place is one more word here. */
-export const VIA = ['reddit', 'insomnia', 'facebook', 'linkedin', 'press', 'lifo', 'unboxholics', 'diaspora', 'itch', 'hn', 'producthunt', 'newsletter', 'osm', 'threejs', 'radio', 'streamer', 'school', 'card'];
+export const VIA = ['reddit', 'insomnia', 'facebook', 'linkedin', 'press', 'lifo', 'unboxholics', 'diaspora', 'itch', 'hn', 'producthunt', 'newsletter', 'osm', 'threejs', 'radio', 'streamer', 'school', 'tv'];

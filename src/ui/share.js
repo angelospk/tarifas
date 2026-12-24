@@ -1,7 +1,6 @@
-// Something to send to a friend: the receipt of a ride, as a link with a picture of its own (app/(text)/r), or a card with what stands in front of the cab. Only downloaded when somebody asks for one.
+// The receipt of a ride, to send to a friend: a link with a picture of its own (app/(text)/r). Only downloaded when somebody asks for one.
 import { TOUCH } from './touch.js';
 import { el, esc } from './bits.js';
-import { cardOf } from './card.js';
 
 const LOOKS = `
 .send { position: absolute; inset: 0; z-index: 8; display: grid; place-items: center; padding: 20px; background: rgba(10,12,18,.72); pointer-events: auto; cursor: pointer; animation: show .2s; }
@@ -74,11 +73,6 @@ function lay(hud, { head, says, alt, shape, todo }, note) {
 }
 
 const copy = (text) => navigator.clipboard?.writeText(text).then(() => true, () => false) ?? Promise.resolve(false);
-function save(blob, name) {
-  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: name });
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 60e3);
-}
 const sends = (file) => TOUCH && !!navigator.canShare?.({ files: [file] });
 const get = (url) => fetch(url).then((r) => (r.ok ? r.blob() : Promise.reject(new Error('HTTP ' + r.status))));
 
@@ -94,20 +88,20 @@ async function address(ride, line) {
 /** slip: { ride, line }. note(what, more) writes it down. */
 export async function receipt(hud, { ride, line }, note) {
   const text = 'Η απόδειξη από την τελευταία μου κούρσα.', name = 'tarifas-apodeixi.png';
-  let link, wide, tall;
+  let link, tall;
   const copied = async () => ((await copy(link)) ? 'Αντιγράφηκε' : (prompt('Ο σύνδεσμος:', link), ''));
+  const post = (at, what) => async () => void open(`${at}?${new URLSearchParams(what())}`, '_blank', 'noopener');
   const story = async () => void (await navigator.share({ files: [tall] }));
   const card = lay(hud, {
     head: 'Στείλτε την απόδειξη', says: 'Όποιος έχει τον σύνδεσμο βλέπει αυτή την εικόνα και τίποτε άλλο.', alt: 'Η απόδειξη της κούρσας', shape: '1200 / 630',
     todo: TOUCH
       ? [[navigator.share ? 'Στείλτε την' : 'Αντιγραφή συνδέσμου', () => (navigator.share ? navigator.share({ text, url: link }).then(() => '') : copied()), navigator.share ? 'share' : 'link'], ...(sends(new File([], name, { type: 'image/png' })) ? [['Εικόνα για story', story, 'story']] : [])]
-      : [['Αντιγραφή συνδέσμου', copied, 'link'], ['Ανάρτηση στο X', async () => void open(`https://x.com/intent/post?${new URLSearchParams({ text, url: link })}`, '_blank', 'noopener'), 'x'], ['Κατεβάστε την εικόνα', async () => (save(wide, name), 'Κατέβηκε'), 'picture']],
+      : [['Αντιγραφή συνδέσμου', copied, 'link'], ['Στο Facebook', post('https://www.facebook.com/sharer/sharer.php', () => ({ u: link })), 'facebook'], ['Στο X', post('https://x.com/intent/post', () => ({ text, url: link })), 'x']],
   }, note);
   try {
     const code = await address(ride, line);
     link = `${location.origin}/r/${code}`;
-    wide = await get(`/r/${code}/picture`);
-    const src = URL.createObjectURL(wide);
+    const src = URL.createObjectURL(await get(`/r/${code}/picture`));
     card.onClose = () => URL.revokeObjectURL(src);
     await card.show(src);
     if (TOUCH && navigator.share) tall = new File([await get(`/r/${code}/picture?tall`)], name, { type: 'image/png' }); // before anybody asks: afterwards it would be too late for the phone, which wants it in the same moment as the tap
@@ -116,22 +110,4 @@ export async function receipt(hud, { ride, line }, note) {
     console.warn('[share]', e.message);
     card.fail('Ο εκτυπωτής μάσησε το χαρτί. Δοκιμάστε στην επόμενη κούρσα.');
   }
-}
-
-/** street: the picture, on a canvas. at: { place, date, hour } for what is written on it. */
-export async function postcard(hud, street, at, note) {
-  const name = 'tarifas-karta.jpg', c = await cardOf(street, at), blob = (type) => new Promise((ok) => c.toBlob(ok, type, 0.9));
-  let file;
-  const text = `Χαιρετίσματα από ${at.place}. https://www.tarifas.cab`;
-  const keep = ['Κατεβάστε την', async () => (save(file, name), 'Κατέβηκε'), 'picture'];
-  const card = lay(hud, {
-    head: 'Κάρτα από την Αθήνα', says: TOUCH ? 'Στείλτε την σε όποιον δεν πιστεύει ότι δουλεύετε.' : 'Για όποιον δεν πιστεύει ότι δουλεύετε. Με επικόλληση μπαίνει σε μήνυμα ή ανάρτηση.', alt: `Κάρτα: χαιρετίσματα από ${at.place}`, shape: `${c.width} / ${c.height}`,
-    todo: sends(new File([], name, { type: 'image/jpeg' })) ? [['Στείλτε την', async () => void (await navigator.share({ files: [file], text })), 'share']]
-      : [...(!TOUCH && globalThis.ClipboardItem && navigator.clipboard?.write ? [['Αντιγραφή εικόνας', () => navigator.clipboard.write([new ClipboardItem({ 'image/png': blob('image/png') })]).then(() => 'Αντιγράφηκε'), 'copy']] : []), keep],
-  }, note);
-  file = new File([await blob('image/jpeg')], name, { type: 'image/jpeg' });
-  const src = URL.createObjectURL(file);
-  card.onClose = () => URL.revokeObjectURL(src);
-  await card.show(src);
-  card.ready();
 }
