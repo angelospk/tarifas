@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { Build, buildMaterial, Frame, GRANITE, IRON, MARBLE, PIT, PLAIN, SHEET, STEEL, STONE, TILES, TREADS, Works } from './build.js';
 import { CLOSE, MIDDLE } from './rings.js';
 import { load } from '../files.js';
-import { fit } from './photo.js';
+import { fit, spent } from './photo.js';
 import { SMALL } from '../level.js';
 import { drawOpen } from './open.js';
 import { layRailway } from './rails.js';
@@ -63,7 +63,7 @@ function sheet(stations) {
   });
   // where the trains of line 1 go
   ['ΠΕΙΡΑΙΑΣ', 'ΚΗΦΙΣΙΑ'].forEach((to, k) => { g.fillStyle = '#0b0a08', g.fillRect(832, 64 + k * 48, 192, 48), (g.fillStyle = '#ffb02e'), write(to, 928, 64 + k * 48 + 35, 31, 176), cells.set(to, [832, 64 + k * 48, 192, 48]); });
-  const t = new THREE.CanvasTexture(fit(c));
+  const t = spent(new THREE.CanvasTexture(fit(c)));
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
   /** Corners of a cell, for a face whose corners run bottom left, bottom right, top right, top left. */
