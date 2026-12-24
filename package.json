@@ -23,9 +23,11 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.24.0",
+    "@mediabunny/aac-encoder": "^1.66.8",
     "@modelcontextprotocol/server": "^2.6.0",
     "drizzle-orm": "^0.45.4",
     "earcut": "^3.2.5",
+    "mediabunny": "^1.66.8",
     "mpg123-decoder": "^1.0.3",
     "next": "16.5.3",
     "postgres": "^4.3.0",

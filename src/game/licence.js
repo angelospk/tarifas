@@ -276,7 +276,7 @@ export class Licence {
     if (sound.tuned !== this.dial) this.line.say({ t: 'dial', on: (this.dial = !this.dial) }); // the car's radio: who has it on, and not at nothing, hears the adverts
     if (now - this.said < EVERY) return;
     this.said = now;
-    const turn = Math.abs(car.steer) > 0.2 && Math.abs(car.v) < 9 ? Math.sign(car.steer) : 0;
+    const turn = this.g.flash.side || (Math.abs(car.steer) > 0.2 && Math.abs(car.v) < 9 ? Math.sign(car.steer) : 0); // who does not touch the stalk still shows where they turn
     this.line.say([+car.x.toFixed(2), +car.z.toFixed(2), +car.h.toFixed(3), +car.v.toFixed(2), (fares.ride && FLAG.ride) | (car.braking && FLAG.brake) | (turn < 0 && FLAG.left) | (turn > 0 && FLAG.right) | (this.horn && FLAG.horn), Math.round(clock.frame), ...(Math.abs(car.gaze - car.h) > 0.3 ? [+car.gaze.toFixed(2)] : [])]);
     this.horn = false;
   }

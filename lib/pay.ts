@@ -21,6 +21,8 @@ const LOOKS: Stripe.Checkout.SessionCreateParams.BrandingSettings = {
   display_name: `${NAME} · ${SITE.replace(/^https?:\/\/(www\.)?/, '')}`, icon: { type: 'url', url: `${SITE}/icons/icon-512.png` },
   background_color: '#fffdf4', button_color: '#1b1a17', border_style: 'rectangular', // as on the page they come from, src/ui/sale.js
 };
+/** On a page of ours there is no place for the picture, and Stripe refuses all of it because of that one. */
+const { icon: _, ...INSIDE } = LOOKS;
 
 const stripe = () => new Stripe(key('STRIPE_SECRET_KEY'), { timeout: 10_000, maxNetworkRetries: 1 });
 /** Without both keys nothing says that one can pay. The second one checks what Stripe tells us by itself: without it whoever closes the page too soon would have paid for nothing. */
@@ -60,7 +62,7 @@ export async function checkout(player: string, { hours, cents, fine }: Pass, her
     console.warn('[pay] not like this:', e.message.split('\n')[0]);
     return make(rest);
   });
-  const { id, url, client_secret: secret } = await make([...(open ? [ours] : []), away].flatMap((w) => [{ ...w, branding_settings: LOOKS }, w]));
+  const { id, url, client_secret: secret } = await make([...(open ? [{ ...ours, branding_settings: INSIDE }, ours] : []), { ...away, branding_settings: LOOKS }, away]);
   return open && secret ? { id, secret, key: open } : { url: url! };
 }
 

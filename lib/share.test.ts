@@ -42,6 +42,6 @@ test('what a driver has had deleted is gone for whoever has the address as well'
 });
 test('where somebody came from is one word out of a few', () => {
   const of = (from?: unknown, app?: unknown, fb?: unknown) => source({ from, app, fb });
-  assert.deepEqual([of('l.facebook.com'), of('', 'FBAN'), of('', undefined, true), of('l.instagram.com', undefined, true), of('t.co', '; wv)'), of('www.google.gr'), of('old.reddit.com'), of('', 'musical_ly')], ['facebook', 'facebook', 'facebook', 'instagram', 'x', 'google', 'reddit', 'tiktok']);
-  assert.deepEqual([of(), of(''), of('localhost:5180'), of('evil-facebook.com'), of({ a: 1 }), of('news.ycombinator.com')], ['none', 'none', 'none', 'other', 'other', 'other']);
+  assert.deepEqual([of('l.facebook.com'), of('', 'FBAN'), of('', undefined, true), of('l.instagram.com', undefined, true), of('t.co', '; wv)'), of('www.google.gr'), of('old.reddit.com'), of('', 'musical_ly'), of('www.twitch.tv'), of('kick.com'), of('youtu.be'), of('com.discord')], ['facebook', 'facebook', 'facebook', 'instagram', 'x', 'google', 'reddit', 'tiktok', 'twitch', 'kick', 'youtube', 'discord']);
+  assert.deepEqual([of(), of(''), of('localhost:5180'), of('evil-facebook.com'), of('sidekick.com'), of({ a: 1 }), of('news.ycombinator.com')], ['none', 'none', 'none', 'other', 'other', 'other', 'other']);
 });
