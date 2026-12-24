@@ -1,5 +1,8 @@
 // Small things worth knowing, one at a time and only while nothing else is going on.
 // Whatever the driver already uses is never explained, and nothing is said more than twice.
+import { euros } from '../ui/pay.js';
+import { DEAF } from '../ui/where.js';
+
 // el: with a keyboard, touch: with thumbs (without a line there is no tip for them), when: only if it is of use now
 const TIPS = [
   { id: 'sideways', touch: 'Με το κινητό στο πλάι βλέπετε περισσότερο δρόμο', when: () => innerHeight > innerWidth }, // an iPhone does not turn the page by itself
@@ -18,6 +21,9 @@ const TIPS = [
 const KEYS = { KeyN: 'radio', ShiftLeft: 'hand', ShiftRight: 'hand', KeyQ: 'glance', KeyE: 'glance', KeyR: 'address', KeyM: 'map', KeyH: 'horn' };
 const FIRST = 40, EVERY = 80, TIMES = 2, STORE = 'tarifas-tips';
 const PUSHED = 1.4, BACK = 3; // seconds of gas that lead nowhere before we say how to back out, and how many times we say it
+
+/** What it costs to be heard by the passengers, for a driver without a pass. Null for everybody else, and where the menu has nothing for sale. */
+export const charge = ({ plain, can }) => (plain && can.passes && !DEAF ? euros(can.passes[0].cents) : null);
 
 export class Tips {
   constructor(game, touch) {
@@ -69,6 +75,17 @@ export class Tips {
       }
     }
     return true;
+  }
+  /** The talk key, pressed without a pass: nothing happens, and with a passenger in the cab a line says why. */
+  unheard(talk) {
+    const { fares, hud, record } = this.g, price = charge(talk);
+    record.use('talk without a pass');
+    if (!price || !fares.ride || this.told.has('pass') || this.seen.pass >= TIMES) return;
+    this.told.add('pass');
+    this.seen.pass = (this.seen.pass || 0) + 1;
+    this.save();
+    record.note('pass', { at: 'key' });
+    hud.tip('Space', `Για να σας ακούσει ο πελάτης θέλει πάσο, από ${price}, στην αρχική σελίδα`);
   }
   save() {
     try {
