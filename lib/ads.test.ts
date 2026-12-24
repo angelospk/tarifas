@@ -55,12 +55,13 @@ test('an uploaded one has an address that changes with the picture', async () =>
 });
 test('there is room for so many at once, and a new one waits, switched off', async () => {
   for (let i = 12; i < MOST; i++) assert.partialDeepStrictEqual(await hangUp({ name: 'n' + i, picture: jpeg(W, H, [i, ...rest]) }), { on: true });
-  assert.partialDeepStrictEqual(await hangUp({ name: 'μία ακόμα', picture: jpeg(W, H, [99, ...rest]) }), { on: false });
-  const last = (await adverts()).at(-1)!;
+  const more = await hangUp({ name: 'μία ακόμα', picture: jpeg(W, H, [99, ...rest]) });
+  assert.partialDeepStrictEqual(more, { on: false });
+  const last = (await adverts()).find((a) => 'id' in more && a.id === more.id)!; // not simply the last one: two that came in the same millisecond stand in any order
   assert.match((await light(last.id, true))!, /Βγάλτε πρώτα μία/);
   await light('metro', false);
   assert.equal(await light(last.id, true), null);
-  assert.deepEqual([(await showing()).on.length, (await showing()).on.at(-1)], [MOST, last.hash]);
+  assert.deepEqual([(await showing()).on.length, (await showing()).on.includes(last.hash!)], [MOST, true]);
 });
 test('percentages of the shelters: all at once, never more than all of them', async () => {
   const [mine] = (await adverts()).filter((a) => a.hash && a.on), give = (o: Record<string, number | null>) => divide(new Map(Object.entries(o)));
