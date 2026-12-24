@@ -45,6 +45,7 @@ export function cut(g, p, halts) {
       speed: col((e) => e.speed), main: col((e) => e.main), lanes: col((e) => e.lanes), walk: col((e, r) => r[10] ?? 15), park: col((e, r) => r[11] || 0), own: col((e, r) => r[13] || 0),
       bends: col((e, r) => r[9].length / 2 - 2), p: raw.flatMap((r) => r[9].slice(2, -2).map((v, k) => v - r[9][k])),
       has: sides.map(([a, b]) => (a ? 1 : 0) + (b ? 2 : 0)), sides: sides.flat(2).filter((v) => v !== null),
+      up: list.flatMap((e, k) => (e.up ? [[k, ...e.up.map((v) => Math.round(v * 100))]] : [])),
       stops: list.flatMap((e, k) => Object.entries(e.stop || {}).map(([dir, o]) => [k, +dir, mm(o.s), o.cl, o.ph])),
       open: col((e) => bits(e, (k) => flow.open.has(k))),
       far: flow.far.map((far) => { const all = list.flatMap((e, k) => [e.i, -1 - e.i].flatMap((key, back) => (far.get(key) ? [[k, back, Math.ceil(far.get(key))]] : []))); return [toSteps(all.map((r) => r[0])), all.map((r) => r[1]), all.map((r) => r[2])]; }),
@@ -64,7 +65,7 @@ export function cut(g, p, halts) {
     index[kind] = [...all].map(([k, l]) => [k, put(files, `${kind}/${k}`, pack(l))]);
   }
   // [name, number, x, z, street, x and z of the door], those in through streets first: beginners are not sent into the side streets
-  const doors = by(p.addresses, (a) => square('doors', a[2] / 10, a[3] / 10));
+  const doors = by(nav.places.addresses, (a) => square('doors', a[2] / 10, a[3] / 10));
   index.doors = [...doors].map(([k, l]) => {
     const [big, small] = [true, false].map((v) => l.filter((a) => nav.edges[a[4]].cls < 4 === v)), all = [...big, ...small], names = numbers(all.map((a) => a[0]));
     const mark = put(files, `doors/${k}`, { names: named(names), big: big.length, name: all.map((a) => names.indexOf(a[0])), no: all.map((a) => a[1]), x: toSteps(all.map((a) => a[2])), z: toSteps(all.map((a) => a[3])), e: toSteps(all.map((a) => a[4])), px: all.map((a) => a[5] - a[2]), pz: all.map((a) => a[6] - a[3]) });

@@ -119,11 +119,11 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
       shader.uniforms.uLampAt = lamplight.at;
       shader.uniforms.uLampOn = U.night;
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\n' + (NEW ? '#define PHOTO\n' + AMBIENT_GLSL : '') + LAMP_GLSL + LAST + (contact && !moves ? CONTACT_GLSL : '') + (round ? ROUND_GLSL : ''))
+        .replace('#include <common>', '#include <common>\n' + (NEW ? '#define PHOTO\n' : '') + LAMP_GLSL + (NEW ? AMBIENT_GLSL : '') + LAST + (contact && !moves ? CONTACT_GLSL : '') + (round ? ROUND_GLSL : ''))
         // the grain in soft shadows changes from picture to picture, and is gone once they are put together
         .replace('#include <shadowmap_pars_fragment>', THREE.ShaderChunk.shadowmap_pars_fragment.replaceAll('interleavedGradientNoise( gl_FragCoord.xy )', 'interleavedGradientNoise( gl_FragCoord.xy + uTurn )') + RINGS)
         .replace('#include <opaque_fragment>', `
-          if (uLampOn > .01) outgoingLight += diffuseColor.rgb * fLampK * lampLight(cameraPosition - (vec4(vViewPosition, 0.) * viewMatrix).xyz, normalize((vec4(normal, 0.) * viewMatrix).xyz));
+          if (uLampOn > .01) outgoingLight += diffuseColor.rgb * fLampK${NEW ? ' * (1. - aBore)' : ''} * lampLight(cameraPosition - (vec4(vViewPosition, 0.) * viewMatrix).xyz, normalize((vec4(normal, 0.) * viewMatrix).xyz));
           #include <opaque_fragment>`);
       if (round) Object.assign(shader.uniforms, roundU);
       if (contact && !moves) {
@@ -832,15 +832,18 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
           }
           if (vLayer == 1 || vLayer == 2 || vLayer == 8) fRough = mix(fRough, 1., .45); // dry stone does not flash in low sun
         #endif
-        fWater = 0.;
-        if (uWet > .001 && vLayer != 6) {
+        fWater = 0.; float wet = uWet;
+        #ifdef PHOTO
+          if (vLayer == 0 && vTurn > .7) wet = 0.; // under a roof, see spans.js
+        #endif
+        if (wet > .001 && vLayer != 6) {
           bool hard = vLayer < 3 || vLayer > 7;
-          float pud = hard ? smoothstep(.70 - .115 * uWet, .73 - .075 * uWet, a.r * .55 + b.r * .45 + (m.a - .5) * .1 DIP) : 0.;
-          pud *= uWet;
-          fWater = hard ? max(uWet * .55, pud) : uWet * .15;
-          diffuseColor.rgb *= 1. - ((vLayer == 0 ? .5 : hard ? .6 : .35) + (hard ? .16 * uNight : 0.)) * uWet; // at night the light goes on along the street and not back to us
-          nn *= 1. - .6 * uWet; // water fills the roughest of it
-          fRough = mix(fRough, vLayer == 0 ? .42 : .46, uWet * (hard ? 1. : .4));
+          float pud = hard ? smoothstep(.70 - .115 * wet, .73 - .075 * wet, a.r * .55 + b.r * .45 + (m.a - .5) * .1 DIP) : 0.;
+          pud *= wet;
+          fWater = hard ? max(wet * .55, pud) : wet * .15;
+          diffuseColor.rgb *= 1. - ((vLayer == 0 ? .5 : hard ? .6 : .35) + (hard ? .16 * uNight : 0.)) * wet; // at night the light goes on along the street and not back to us
+          nn *= 1. - .6 * wet; // water fills the roughest of it
+          fRough = mix(fRough, vLayer == 0 ? .42 : .46, wet * (hard ? 1. : .4));
           fRough = mix(fRough, .035, pud);
           nn *= 1. - .92 * pud;
           if (uRain > .01) {

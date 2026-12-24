@@ -94,20 +94,20 @@ export class Road {
       return ((2 * u - 3) * u * u + 1) * q + (((u - 2) * u + 1) * u) * m + (3 - 2 * u) * u * u * r + (u - 1) * u * u * n;
     };
     const line = (k) => b[k] + (c[k] - b[k]) * u, pose = { x: curve((p) => p.x), z: curve((p) => p.z), h: curve((p) => turned(p.h, b.h)), gear: b.gear, braking: b.braking, time: line('time') };
-    for (const k of ['v', 'steer', 'accel', 'lateral', 'travel', 'rpm']) pose[k] = line(k);
+    for (const k of ['v', 'steer', 'accel', 'lateral', 'travel', 'rpm', 'deck']) pose[k] = line(k);
     return { ...pose, cars: this.cars(b, c, u) };
   }
   /** Copies: the real ones drive on. One that is only there at one of the two moments stays where it is until then. */
   cars(b, c, u) {
-    const seen = (this.seen ??= new Map()), next = (c.where ??= new Map(c.cars.map((o, i) => [o, i * 6])));
+    const seen = (this.seen ??= new Map()), next = (c.where ??= new Map(c.cars.map((o, i) => [o, i * 7])));
     return b.cars.map((o, i) => {
-      const B = b.moves.subarray(i * 6, i * 6 + 6), k = next.get(o), C = k === undefined ? B : c.moves.subarray(k, k + 6), to = (n) => B[n] + (C[n] - B[n]) * u;
+      const B = b.moves.subarray(i * 7, i * 7 + 7), k = next.get(o), C = k === undefined ? B : c.moves.subarray(k, k + 7), to = (n) => B[n] + (C[n] - B[n]) * u;
       if (!seen.has(o)) seen.set(o, { ...o, body: undefined, licence: 0, ghost: false, busy: false });
       const far = Math.hypot(C[0] - B[0], C[1] - B[1]) > 6; // somebody else took its place while the cab stood
       const car = seen.get(o);
       if (far) Object.assign(car, { x: B[0], z: B[1], h: B[2], v: 0 });
       else Object.assign(car, { x: to(0), z: to(1), h: B[2] + (turned(C[2], B[2]) - B[2]) * u, v: to(3) });
-      return Object.assign(car, { brake: B[4], blink: B[5] });
+      return Object.assign(car, { brake: B[4], blink: B[5], deck: B[6] });
     });
   }
 }

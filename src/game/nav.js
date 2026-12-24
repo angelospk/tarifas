@@ -4,12 +4,15 @@ import { load } from '../files.js';
 import { amend } from './doors.js';
 import { atOnce, inSteps } from '../breathe.js';
 import { Checks } from './check.js';
+import { Decks, liftAt, onLevel } from './decks.js';
+import { LIFTS, STREETS } from './lifts.js';
 import { ROUND, Shut } from './shut.js';
 import { alone, closed, lay } from './tram.js';
 
 export const ZEBRA = 26; // metres: shorter streets have none painted at the lights
 // metres from the edge of the junction, or from the middle of a crossing, to the front of the first car that waits
 const BACK = { zebra: 6.4, plain: 2.9, cross: 5.2 };
+const EVEN = 0.05, LEAST = 10; // metres: a street so little above the ground is on it, and how long a pavement has to be
 
 /** The box round a stretch between two points of a street. */
 const span = (p, q) => [Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[0], q[0]), Math.max(p[1], q[1])];
@@ -38,7 +41,7 @@ export class Nav {
   begin({ edges, nodes, named, tram, boundary, famous }) {
     this.names = [];
     (this.nodes = Array(nodes).fill(null)), (this.edges = Array(edges).fill(null)); // null: not here
-    this.hash = new Hash(40, OF);
+    this.hash = new Hash(40, OF), (this.decks = new Decks(this));
     this.halts = new Map();
     this.open = new Set(), (this.far = [new Map(), new Map()]); // see flow.js
     this.grown = 0; // goes up whenever a piece comes or goes
@@ -65,11 +68,12 @@ export class Nav {
     this.names = g.names;
     this.churches = p?.churches || []; // [x, z, how far the walls reach, name]
     this.nodes = g.nodes.map(([x, z, cl, axis]) => ({ x: x / 10, z: z / 10, cl: cl || 0, axis: axis || 0, out: [], hw: 0 }));
-    this.hash = new Hash(40, OF);
+    this.hash = new Hash(40, OF), (this.decks = new Decks(this));
     this.edges = [];
+    const lifts = new Map(g.lifts || (g.edges.length === STREETS ? LIFTS : [])); // which run over or under others: see `street`
     for (const [i, t] of g.edges.entries()) {
       if (i % 200 === 199) yield;
-      const e = this.link(this.street(i, t));
+      const e = this.link(this.street(i, t, lifts.get(i)));
       if (e.cls < 6) for (const n of [e.a, e.b]) (this.nodes[n].deg = (this.nodes[n].deg || 0) + 1), (this.nodes[n].hw = Math.max(this.nodes[n].hw, e.hw));
     }
     yield;
@@ -87,8 +91,8 @@ export class Nav {
     for (let k = 0; k < flat.length; k += 2) this.boundary.push([flat[k] / 10, flat[k + 1] / 10]);
   }
 
-  /** A street, from what graph.json says about it. */
-  street(i, [a, b, cls, name, one, hw, speed, main, lanes, flat, walk, park, sides, own = 0]) {
+  /** A street, from what graph.json says about it. up: if it runs over another one or under it, cm above the ground at so many places evenly from one end to the other. Nobody walks there. */
+  street(i, [a, b, cls, name, one, hw, speed, main, lanes, flat, walk, park, sides, own = 0], up) {
     const pts = [], cum = [0];
     for (let k = 0; k < flat.length; k += 2) {
       pts.push([flat[k] / 10, flat[k + 1] / 10]);
@@ -96,6 +100,7 @@ export class Nav {
       if (n > 1) cum.push(cum[n - 2] + Math.hypot(pts[n - 1][0] - pts[n - 2][0], pts[n - 1][1] - pts[n - 2][1]));
     }
     const e = { i, a, b, cls, name, one, hw: hw / 10, speed, main, lanes, pts, cum, walk: (walk ?? 15) / 10, kerbside: (park || 0) / 10, sides: sides ? [0, 4].map((k) => (sides[k + 1] ? sides.slice(k, k + 4).map((v) => v / 10) : null)) : [null, null], bus: own & 3, wire: own >> 2, len: cum[cum.length - 1] };
+    if (up) (e.up = up.map((v) => v / 100)), (e.sides = e.sides.map((s) => s && this.level(e, s)));
     this.lanesOf(e);
     return e;
   }
@@ -107,6 +112,7 @@ export class Nav {
     if (!e.one) into(B.out, { e, dir: -1, to: a }, OF);
     else if (e.contra !== null) into((B.buses ??= []), { e, dir: -1, to: a }, OF);
     for (const N of new Set([A, B])) into((N.all ??= []), e, OWN), this.stale(N);
+    if (e.up) this.decks.add(e);
     return (this.edges[e.i] = e);
   }
   /** And takes it out again. A junction without streets goes too. */
@@ -118,6 +124,7 @@ export class Nav {
       (N.out = left(N.out)), (N.buses = left(N.buses)), (N.all = N.all.filter((o) => o !== e)), this.stale(N);
       if (!N.all.length) this.nodes[n] = null;
     }
+    if (e.up) this.decks.remove(e);
     this.edges[e.i] = null;
   }
   /** What others have worked out about a junction, and about where one can go on from the streets that lead there, no longer holds. */
@@ -237,6 +244,22 @@ export class Nav {
       if (d < bd) (bd = d), (hit = { e, d, s: e.cum[k - 1] + (e.cum[k] - e.cum[k - 1]) * t, x: a[0] + dx * t, z: a[1] + dz * t });
     }
     return hit;
+  }
+
+  /** The longest part of a pavement where the street is still on the ground, if that is worth a walk. */
+  level(e, [from, to, ...wide]) {
+    let best = null, a = null;
+    for (let s = from; s <= to; s += 1) {
+      const flat = Math.abs(liftAt(e, s)) < EVEN;
+      if (flat) a ??= s;
+      if (a !== null && (!flat || s + 1 > to)) { if (s - a > Math.max(LEAST, best ? best[1] - best[0] : 0)) best = [a, flat ? to : s - 1]; a = null; }
+    }
+    return best && [...best, ...wide];
+  }
+  /** The nearest street to somebody, and not one that runs over or under theirs. */
+  under(who, R, ok) {
+    const { x, z, deck } = who;
+    return this.nearest(x, z, R, deck || this.decks?.near(x, z) ? (e) => onLevel(e, x, z, deck) && (!ok || ok(e)) : ok);
   }
 
   offRoad(x, z) {

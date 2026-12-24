@@ -16,7 +16,7 @@ export class Trail {
       else this.steer(c);
   }
   follow(car) {
-    const { nav, taken } = this, hit = nav.nearest(car.x, car.z, 9, (e) => e.main && e.cls < 6);
+    const { nav, taken } = this, hit = nav.under(car, 9, (e) => e.main && e.cls < 6);
     if (!hit) return;
     const { e, s } = hit, [, , dx, dz] = nav.at(e, s, 1), dot = dx * Math.cos(car.h) + dz * Math.sin(car.h), last = taken.at(-1);
     if (Math.abs(dot) < 0.85 || (s < 5 || s > e.len - 5) && e.len > 14) return; // inside a junction any street may be the nearest
@@ -31,7 +31,7 @@ export class Trail {
   tail(car, back = 62) {
     const { nav, flow, taken: t } = this, last = t.at(-1);
     if (!last) return null;
-    const hit = nav.nearest(car.x, car.z, 12, (e) => e === last.e);
+    const hit = nav.under(car, 12, (e) => e === last.e);
     if (!hit) return null;
     let need = back - (last.dir > 0 ? hit.s : last.e.len - hit.s);
     for (let k = t.length - 1; k >= 0; k--) {

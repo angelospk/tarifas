@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { PHASE_PRODUCTION_BUILD } from 'next/constants';
 
-const FOLDERS = ['map', 'pieces', 'photo', 'voices'], PACKED = ['map', 'pieces'];
+const FOLDERS = ['map', 'levels', 'pieces', 'photo', 'voices'], PACKED = ['map', 'levels', 'pieces']; // these as tools/pack.mjs has compressed them, where it has been
 /** Changes whenever anything in one of the big folders of public/ does. */
 function version(folder: string) {
   const hash = createHash('sha1'), dir = `${import.meta.dirname}/public/${folder}`;
@@ -12,7 +12,7 @@ function version(folder: string) {
   return hash.digest('hex').slice(0, 10);
 }
 
-/** What a browser has to ask for to get the map as tools/pack.mjs has compressed it: the version of today, and in Brotli. Nothing where it has not been, as at home. */
+/** What a browser has to ask for to get the map like that: the version of today, and in Brotli. Nothing at home. */
 function packed(versions: Record<string, string>) {
   return PACKED.filter((f) => existsSync(`${import.meta.dirname}/public/packed/${f}`)).map((f) => ({ source: `/${f}/:file*`, has: [{ type: 'query' as const, key: 'v', value: versions[f] }, { type: 'header' as const, key: 'accept-encoding', value: '.*\\bbr\\b.*' }] }));
 }

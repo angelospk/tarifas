@@ -181,7 +181,7 @@ await got(Promise.all([city.init(), streets]));
 next('city');
 shaders();
 nav.tell(clock.moment);
-if (NEW) ambient.init(renderer, city.grid, sky);
+if (NEW) ambient.init(renderer, city.grid, sky), (ambient.roofed = (x, z) => city.roofed(x, z));
 const vehicles = new Vehicles(mats);
 await inSteps(vehicles.build());
 city.parked = (...a) => vehicles.parked(...a);
@@ -657,7 +657,7 @@ function look(dt, now, car, gaze) {
     camera.updateMatrixWorld();
   }
   cabin.scene.visible = !(DEBUG && window.dbg?.eye);
-  gleam.update(camera, [traffic.seenNow ?? traffic.cars, traffic.others], signals);
+  gleam.update(camera, [traffic.seenNow ?? traffic.cars, traffic.others], signals, car.roofed);
   view.rearCam.position.copy(REAR).applyQuaternion(car.quat).add(car.pos);
   view.rearCam.quaternion.copy(car.quat).multiply(back);
   view.rearCabCam.position.copy(REAR);
@@ -666,13 +666,13 @@ function look(dt, now, car, gaze) {
   if (now - sunAt > 90) (sunAt = now), (sunlit = car.checkSun(mats.csm.lightDirection.clone().negate()));
   const lights = U.night.value > 0.2 || weather.rain > 0.1;
   cabin.update(dt, {
-    wheelAngle: car.steer * 5.2 * (1 + Math.abs(car.v) * 0.05), accel: car.accel, lateral: car.lateral, rain: weather.rain, quat: car.quat,
+    wheelAngle: car.steer * 5.2 * (1 + Math.abs(car.v) * 0.05), accel: car.accel, lateral: car.lateral, rain: weather.felt, quat: car.quat,
     sunlit, flash: flash.lit && !film ? flash.side : 0, travel: car.travel, speed: Math.abs(car.v), onWipe: () => playing && !film && sound.wipe(),
   }, sky);
   if (now - dialAt > 50) {
     dialAt = now;
     if (playing && !film && Math.abs(car.v) > 1) {
-      const on = nav.nearest(car.x, car.z, 14, (e) => e.main && e.name);
+      const on = nav.under(car, 14, (e) => e.main && e.name);
       if (on) hud.street(nav.names[on.e.name]);
     }
     const h = Math.floor(clock.hour), m = Math.floor((clock.hour % 1) * 60);
@@ -681,7 +681,7 @@ function look(dt, now, car, gaze) {
   const c = Math.cos(car.h), s = Math.sin(car.h);
   beam.intensity = lights ? 15 * Math.max(U.night.value, 0.1) : 0;
   beam.position.set(car.x + c * 0.4, car.y + 0.85, car.z + s * 0.4);
-  beam.target.position.set(car.x + c * 20, car.y - 0.4 + (city.H(car.x + c * 20, car.z + s * 20) - city.H(car.x, car.z)), car.z + s * 20);
+  beam.target.position.set(car.x + c * 20, car.y - 0.4 + (car.road(car.x + c * 20, car.z + s * 20) - car.road(car.x, car.z)), car.z + s * 20);
 }
 function sunlight() {
   mats.csm.update();
@@ -756,7 +756,7 @@ function tick(dt, now) {
   better.update(dt, hud.mn?.shown === 'fine');
   smoke.update(dt, playing); // smoking: after the cabin, before the sounds
   cross.update(dt, playing);
-  sound.update(car, input.gas, weather.rain, weather.wet);
+  sound.update(car, input.gas, weather.felt, weather.wet);
 
   street.update(dt, playing);
   sunlight();
@@ -777,7 +777,7 @@ next('street');
 
 if (DEBUG) {
   // Debug handle for testing from the console.
-  window.dbg = { set, took, better, shop, others, trams, metro, licence, door, first, follow, last, was, smoke, record, tips, THREE, renderer, scene, camera, view, city, nav, car, traffic, people, weather, gleam, sky, cabin, fares, clock, input, keys, stats, U, tick, frame, paints: [TAXI, paintOf(40), paintOf(3)], gaze, sound, map, landmarks, street, start: enter };
+  window.dbg = { set, took, better, shop, others, trams, metro, licence, door, first, follow, last, was, smoke, record, tips, THREE, renderer, scene, camera, view, city, nav, car, traffic, people, weather, gleam, sky, cabin, fares, clock, input, keys, stats, U, tick, frame, paints: [TAXI, paintOf(40), paintOf(3)], gaze, sound, map, landmarks, pieces, street, start: enter };
 }
 
 shaders();

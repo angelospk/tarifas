@@ -15,6 +15,7 @@ import { breathe } from '../breathe.js';
 import { fit } from './photo.js';
 import { Far } from './far.js';
 import { mirrored } from './round.js';
+import { buildMaterial } from './build.js';
 
 /** Who builds the pieces. They are asked for as soon as the page runs, before the files: only the browser can fetch them, and where a connection falls silent it goes on waiting
     for half a minute, while files.js takes another one. */
@@ -124,6 +125,11 @@ export class City {
     else this.ready.push(m);
   }
 
+  /** Is there a street below the ground at this place, with a roof over it? */
+  roofed(x, z) {
+    const u = x - X0, v = z - Z0, c = this.chunks.get(Math.floor(u / CHUNK) + '_' + Math.floor(v / CHUNK));
+    return !!c?.roof?.[Math.floor(v % CHUNK) * CHUNK + Math.floor(u % CHUNK)];
+  }
   normal(x, z, out) {
     const e = CELL / 2, H = this.H;
     return out.set(H(x - e, z) - H(x + e, z), CELL, H(x, z - e) - H(x, z + e)).normalize();
@@ -364,6 +370,23 @@ export class City {
       if (NEW) g.setAttribute('turn', attr(r.surf.turn, 1, true)), ambient.put(i, j, r.rast);
       g.setIndex(attr(r.surf.idx, 1));
       mirrored(mk(g, this.m.ground, false));
+      if (r.decks) {
+        const { built, rails, dark } = r.decks;
+        g = new THREE.BufferGeometry();
+        g.setAttribute('position', attr(built.pos, 3));
+        g.setAttribute('normal', attr(built.nrm, 4, true));
+        g.setAttribute('color', attr(built.col, 4, true));
+        g.setAttribute('info', attr(built.info, 4));
+        g.setIndex(attr(built.idx, 1));
+        mirrored(casts(mk(g, (this.m.built ??= buildMaterial(this.m, null)), true), CLOSE | MIDDLE | WIDE));
+        c.rails = new Hash(12);
+        for (let q = 0; q < rails.length; q += 6) {
+          const [ax, az, bx, bz, from, to] = rails.subarray(q, q + 6);
+          c.rails.insert(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz), [ax, az, bx, bz, to, from]);
+        }
+        if (dark.length) c.roof = new Uint8Array(CHUNK * CHUNK);
+        for (let q = 0; q < dark.length; q += 3) c.roof[dark[q + 1] * CHUNK + dark[q]] = 1;
+      }
       if (r.marks.idx.length) {
         g = new THREE.BufferGeometry();
         g.setAttribute('position', attr(r.marks.pos, 3));

@@ -12,6 +12,7 @@ import { hot } from './season.js';
 import { Talk } from './talk.js';
 import { Tape } from './tape.js';
 import { PARTING, PAYING, worth } from './tales.js';
+import { raised } from './decks.js';
 import { FINE, PASSED, WRONG, Way, bare, bareEn, metres } from './way.js';
 import { dressed, quarter } from '../world/quarters.js';
 
@@ -239,7 +240,7 @@ export class Fares {
     for (let k = 0; k < 10; k++) {
       const a = ahead ? car.h + (Math.random() - 0.5) * 0.7 : Math.random() * 6.283, d = min + Math.random() * (max - min);
       const hit = nav.nearest(car.x + Math.cos(a) * d, car.z + Math.sin(a) * d, 60, (e) => e.main && e.cls <= 4 && e.name && e.len > 24 && !nav.shut.off(e, SOON));
-      if (!hit) continue;
+      if (!hit || raised(hit.e, hit.x, hit.z)) continue; // nobody waits in a tunnel or on a bridge
       const e = hit.e, s = Math.min(Math.max(hit.s, 9), e.len - 9);
       let sgn = Math.random() < 0.5 ? 1 : -1;
       if (e.one) sgn = 1;
@@ -303,7 +304,7 @@ export class Fares {
     const open = (i) => (nav.edges[i] ? !nav.shut.off(nav.edges[i], LATER) : far);
     const ok = (x, z, i, more = 1) => {
       const d = Math.hypot(x / 10 - car.x, z / 10 - car.z);
-      return d > span[0] && d < span[1] * more && open(i);
+      return d > span[0] && d < span[1] * more && open(i) && !raised(nav.edges[i], x / 10, z / 10);
     };
     const mk = (x, z, i, el, en, radius, ask, px, pz) => {
       const e = nav.edges[i], hit = nav.nearest(x / 10, z / 10, 25, (q) => q === e);
@@ -314,7 +315,7 @@ export class Fares {
       const all = P.famous.filter((f) => !SIGHTS.includes(f[1])), l = this.seldom(all.filter((f) => ok(f[2], f[3], f[4])), all.filter((f) => ok(f[2], f[3], f[4], 1.6)), (f) => f[1]);
       if (!l.length) {
         // nothing that well known within reach: the nearest one that is a ride at all
-        const from = (f) => Math.hypot(f[2] / 10 - car.x, f[3] / 10 - car.z), next = all.filter((f) => from(f) > span[0] && open(f[4]) && f[1] !== this.lately.at(-1)).sort((a, b) => from(a) - from(b))[0];
+        const from = (f) => Math.hypot(f[2] / 10 - car.x, f[3] / 10 - car.z), next = all.filter((f) => from(f) > span[0] && open(f[4]) && f[1] !== this.lately.at(-1) && !raised(nav.edges[f[4]], f[2] / 10, f[3] / 10)).sort((a, b) => from(a) - from(b))[0];
         if (r || !next) return null;
         l.push(next);
       }
@@ -490,7 +491,7 @@ export class Fares {
   whereabouts() {
     const { car, first, map, nav } = this.g;
     if (first.on) return map.start(car);
-    const [k, d] = this.closest(car.x, car.z), at = nav.nearest(car.x, car.z, 40, (e) => e.main && e.name), st = at && nav.names[at.e.name][0];
+    const [k, d] = this.closest(car.x, car.z), at = nav.under(car, 40, (e) => e.main && e.name), st = at && nav.names[at.e.name][0];
     const known = d < 900 || !st;
     map.begin({ x: car.x, z: car.z, h: car.h }, ['Είστε', known ? `${d < 150 ? '' : 'κοντά '}${k[0]}` : `στην οδό ${bare(st)}`, known && st ? `στην οδό ${bare(st)}` : '']);
   }
@@ -702,7 +703,7 @@ export class Fares {
     const { car, nav, traffic, street } = this.g, c = Math.cos(car.h), s = Math.sin(car.h);
     if (street?.police?.holds) return true;
     if ([...traffic.cars, ...traffic.cabs].some((o) => { const x = o.x - car.x, z = o.z - car.z, u = x * c + z * s; return u > 2 && u < 10 + (o.len || 4.4) / 2 && Math.abs(z * c - x * s) < 2.4; })) return true;
-    const h = this.ways.here(car.x, car.z, car.h);
+    const h = this.ways.here(car);
     if (!h) return false;
     const [, , dx, dz] = nav.at(h.e, h.s, 1), dir = dx * c + dz * s >= 0 ? 1 : -1, left = dir > 0 ? h.e.len - h.s : h.s;
     return left < 45 && nav.signal(h.e, dir, traffic.time) > 0;

@@ -23,7 +23,7 @@ const SQUARES = [[568, -335], [-1191, -208], [-795, -139], [720, 1109], [1885, -
 /** The streets with such things over them. */
 export const dressed = (nav) => {
   const names = new Map(STREETS.map((s) => [s[0], s]));
-  return nav.edges.filter((e) => { const s = e && names.get(nav.names[e.name]?.[0]); return s && e.main && e.len >= 22 && Math.hypot(e.pts[0][0] - s[1], e.pts[0][1] - s[2]) <= s[3]; });
+  return nav.edges.filter((e) => { const s = e && names.get(nav.names[e.name]?.[0]); return s && e.main && !e.up && e.len >= 22 && Math.hypot(e.pts[0][0] - s[1], e.pts[0][1] - s[2]) <= s[3]; });
 };
 
 export class Xmas {

@@ -1,7 +1,8 @@
 // The other cars: in the city they are the same for everybody and the city says where they are, in the menu and without a connection they are our own.
 import * as THREE from 'three';
 import { BLACK, BOTH, COACH, Flow, HALF, LENS, LORRY, MOTO, POLICE, REFUSE, spun, TROLLEY, VAN } from '../game/flow.js';
-import { LIT } from '../game/wire.js';
+import { fromBits } from '../game/decks.js';
+import { DECK, LIT } from '../game/wire.js';
 import { Hazards } from './hazard.js';
 import { POLES, says } from './heavy.js';
 import { pack, SPRUNG, STIFF, sway } from './sway.js';
@@ -50,6 +51,7 @@ export class Traffic extends Flow {
     for (const { id, x, z, h, v, lit } of moved) {
       const c = this.byId.get(id), last = c?.track.at(-1), place = { t: now, x, z, h, v };
       if (!c) continue;
+      c.level = fromBits(lit >> DECK);
       c.brake = lit & LIT.brake ? 1 : 0;
       c.blink = (lit & LIT.left && lit & LIT.right) ? BOTH : lit & LIT.left ? -1 : lit & LIT.right ? 1 : 0;
       if (lit & LIT.horn && !c.horn) this.onHonk?.(c);
@@ -69,6 +71,7 @@ export class Traffic extends Flow {
     for (const c of this.cars) {
       const h = c.h;
       settle(c, where(c.track, at), dt);
+      c.deck = this.nav.decks ? this.nav.decks.follow(c, c.level) : 0;
       c.spin -= spun(c, c.v * dt);
       // motorcycles tip into the bend, as far as speed and curve ask for
       if (c.kind === MOTO && dt > 0) c.roll += (Math.max(-0.42, Math.min(0.42, Math.atan((c.v * turn(c.h - h)) / dt / 9.8))) - c.roll) * Math.min(1, dt * 4);
@@ -92,8 +95,8 @@ export class Traffic extends Flow {
     if (keep) for (const c of cars) this.adopt(c);
   }
   /** Finds the lane a car is in. */
-  adopt({ kind, look, x, z, h, v, blink }) {
-    const { nav } = this, hit = nav.nearest(x, z, 12, (e) => e.main && e.cls < 6);
+  adopt({ kind, look, x, z, h, v, blink, deck }) {
+    const { nav } = this, hit = nav.under({ x, z, deck }, 12, (e) => e.main && e.cls < 6);
     if (!hit) return;
     const { e, s } = hit, [cx, cz, dx, dz] = nav.at(e, s, 1), dir = dx * Math.cos(h) + dz * Math.sin(h) > 0 ? 1 : -1, all = dir > 0 || !e.one ? (dir > 0 ? e.fwd : e.bwd) : e.contra === null ? [] : [e.contra], off = dir * ((z - cz) * dx - (x - cx) * dz);
     if (!all.length) return;
@@ -132,6 +135,7 @@ export class Traffic extends Flow {
       this.step(dt, drivers, wet);
     }
     const lit = night > 0.25 || wet > 0.4 ? 1 : 0;
+    for (const o of others) o.deck = this.nav.decks ? this.nav.decks.follow(o) : 0;
     for (const list of [this.cars, others]) for (const c of list) (c.lights = lit), (c.paint ||= paint(c));
     this.draw(dt);
   }
@@ -181,6 +185,9 @@ export class Traffic extends Flow {
     return (c.poles = (c.poles ?? c.swing) + (c.swing - (c.poles ?? c.swing)) * 0.06);
   }
 
+  /** How high the road is at x, z for c. */
+  road(c, x, z) { return this.city.H(x, z) + (this.nav.decks?.at(x, z, c.deck) || 0); }
+
   draw(dt = 0) {
     const all = (this.lists ??= [...new Set(this.pools.flatMap((p) => (p.list ? [...p.list, ...(p.box || [])] : [])))]);
     for (const p of all) p.n = 0;
@@ -192,9 +199,9 @@ export class Traffic extends Flow {
       this.city.normal(c.x, c.z, _u);
       let y = this.city.H(c.x, c.z);
       _f.set(cs, 0, sn);
-      if (c.len > 5) {
+      if (c.len > 5 || this.nav.decks?.near(c.x, c.z)) {
         // a long one stands on its axles, and not on the ground under its middle
-        const l = c.len * 0.28, a = this.city.H(c.x + cs * l, c.z + sn * l), b = this.city.H(c.x - cs * l, c.z - sn * l);
+        const l = c.len * 0.28, a = this.road(c, c.x + cs * l, c.z + sn * l), b = this.road(c, c.x - cs * l, c.z - sn * l);
         (_f.y = (a - b) / (2 * l)), (y = (a + b) / 2);
         _r.set(-sn, -(-sn * _u.x + cs * _u.z) / _u.y, cs).normalize();
         _f.normalize();

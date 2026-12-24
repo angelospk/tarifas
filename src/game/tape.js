@@ -124,8 +124,8 @@ export class Tape {
     if ((this.wait -= dt) > 0) return;
     this.wait = STEP;
     const near = cars.filter((c) => Math.abs(c.x - car.x) < SEEN && Math.abs(c.z - car.z) < SEEN);
-    const { x, z, h, v, steer, accel, lateral, travel, gear, rpm, braking } = car;
-    this.road.push({ t: this.at, time, x, z, h, v, steer, accel, lateral, travel, gear, rpm, braking: !!braking, cars: near, moves: Float32Array.from(near.flatMap((c) => [c.x, c.z, c.h, c.v, c.brake || 0, c.blink || 0])) });
+    const { x, z, h, v, steer, accel, lateral, travel, gear, rpm, braking, deck = 0 } = car;
+    this.road.push({ t: this.at, time, x, z, h, v, steer, accel, lateral, travel, gear, rpm, deck, braking: !!braking, cars: near, moves: Float32Array.from(near.flatMap((c) => [c.x, c.z, c.h, c.v, c.brake || 0, c.blink || 0, c.deck || 0])) });
     if (this.road.length > (1.3 * ROAD) / STEP) this.road = this.road.filter((p) => p.t > this.at - ROAD);
   }
 }

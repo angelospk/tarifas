@@ -24,16 +24,17 @@ const sums = (l) => { let n = 0; return l.map((v) => (n += v)); };
 /** The names that a file brings, each under its number. */
 const names = (nav, [numbers, el, en]) => sums(numbers).map((n, k) => ((nav.names[n] ??= [el[k], en[k]]), n));
 
-/** The streets of a file, one at a time, as they stand in graph.json: [number, what street() of nav.js takes]. For the columns see `pack` in tools/pieces.mjs. */
+/** The streets of a file, one at a time, as they stand in graph.json: what street() of nav.js takes, its number first. For the columns see `pack` in tools/pieces.mjs. */
 export function* rows(nav, t) {
   const at = sums(t.n), X = sums(t.x), Z = sums(t.z), own = sums(t.i), called = names(nav, t.names);
+  const ups = new Map(t.up.map(([k, ...cm]) => [k, cm]));
   let p = 0, q = 0;
   for (const [k, i] of own.entries()) {
     const a = t.a[k], b = a + t.b[k], flat = [X[a], Z[a]], sides = t.has[k] ? [0, 0, 0, 0, 0, 0, 0, 0] : 0;
     for (let n = t.bends[k]; n--; ) flat.push(flat.at(-2) + t.p[p++], flat.at(-1) + t.p[p++]);
     flat.push(X[b], Z[b]);
     for (const m of [0, 1]) if (t.has[k] & (1 << m)) for (let n = 0; n < 4; n++) sides[m * 4 + n] = t.sides[q++];
-    yield [i, [at[a], at[b], t.cls[k], called[t.name[k]], t.one[k], t.hw[k], t.speed[k], t.main[k], t.lanes[k], flat, t.walk[k], t.park[k], sides, t.own[k]]];
+    yield [i, [at[a], at[b], t.cls[k], called[t.name[k]], t.one[k], t.hw[k], t.speed[k], t.main[k], t.lanes[k], flat, t.walk[k], t.park[k], sides, t.own[k]], ups.get(k)];
   }
 }
 /** Puts them into the network, with all that Nav and Flow would have worked out about them from the whole map. all: the streets, to be taken out again. */
@@ -44,8 +45,8 @@ function* enter(nav, t, all) {
   sums(t.n).forEach((n, k) => (nav.nodes[n] ??= N[k]));
   for (const [k, dir, s, cl, ph] of t.stops) (stops.get(own[k]) ?? stops.set(own[k], {}).get(own[k]))[dir] = { s, cl, ph };
   yield;
-  for (const [i, row] of rows(nav, t)) {
-    const e = nav.street(i, row);
+  for (const [i, ...row] of rows(nav, t)) {
+    const e = nav.street(i, ...row);
     if (stops.has(i)) e.stop = stops.get(i);
     all.push(nav.link(e));
     yield;

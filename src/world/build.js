@@ -6,7 +6,7 @@ import { casts } from './rings.js';
 import { mirrored } from './round.js';
 
 // Surfaces. PIT is added for what lies in the stairwell: it is dark by day, and lit from the station at night.
-export const PLAIN = 0, MARBLE = 1, TILES = 2, GRANITE = 3, STEEL = 4, SHEET = 5, IRON = 6, TREADS = 7, STONE = 8, CLAY = 9, GRASS = 10, PIT = 20;
+export const PLAIN = 0, MARBLE = 1, TILES = 2, GRANITE = 3, STEEL = 4, SHEET = 5, IRON = 6, TREADS = 7, STONE = 8, CLAY = 9, GRASS = 10, PIT = 20, ALWAYS = 10;
 const linear = new Uint8Array(256).map((_, i) => Math.round(255 * new THREE.Color().setRGB(i / 255, 0, 0, THREE.SRGBColorSpace).r));
 
 export class Build {
@@ -14,7 +14,7 @@ export class Build {
     this.p = [], this.n = [], this.c = [], this.w = [];
   }
   get size() { return this.p.length / 9; }
-  /** One corner. w: metres along and up the surface (or the place in the sheet), which surface, and its light: how deep in the pit, or how much it glows. */
+  /** One corner. w: metres along and up the surface (or the place in the sheet), which surface, and its light: how deep in the pit, or how much it glows at night; ALWAYS and more: by day as well. */
   vert(q, n, col, u, v, kind, light) {
     this.p.push(q[0], q[1], q[2]);
     this.n.push(n[0] * 127, n[1] * 127, n[2] * 127, 0);
@@ -133,7 +133,7 @@ export function buildMaterial(mats, sheet, moves) {
           diffuseColor.rgb *= (.8 + .3 * fract(sin(dot(floor(g), vec2(12.9, 78.2))) * 43758.5)) * (1. - .24 * (1. - far) * (1. - smoothstep(.006, .016 + px.x, min(near.x, near.y)))) * (.86 + .24 * texture2D(tNoise, q * .35).r); rough = .85;
         }
         float deep = max(vI.w, 0.) * pit;
-        ownLight = pit > .5 ? diffuseColor.rgb * vec3(1., .9, .7) * smoothstep(.1, 3.2, deep) * (uNight * .85 + .03) : diffuseColor.rgb * vI.w * (uNight * 1.25 + .02);
+        ownLight = pit > .5 ? diffuseColor.rgb * vec3(1., .9, .7) * smoothstep(.1, 3.2, deep) * (uNight * .85 + .03) : vI.w > ${ALWAYS - 0.5} ? diffuseColor.rgb * (vI.w - ${ALWAYS}.) : diffuseColor.rgb * vI.w * (uNight * 1.25 + .02);
         diffuseColor.rgb *= mix(1., .035, smoothstep(.2, 4.2, deep)); // the sun does not get far down
         diffuseColor.rgb *= 1. - .25 * uWet * (1. - pit);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(rough, .2, uWet * .6 * (1. - pit));')

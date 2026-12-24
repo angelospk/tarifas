@@ -3,6 +3,8 @@
 // No picture in here, that is src/world/tram.js.
 //   the whole trip: up from the edge of the map to Syntagma, a rest there, and back down on the other track
 
+import { liftAt, ROOM } from './decks.js';
+
 export const EVERY = 240; // seconds from one tram to the next
 export const PARTS = [7.2, 5.6, 6.4, 5.6, 7.2]; // metres: five parts, joined so that they bend
 export const LONG = PARTS.reduce((a, b) => a + b);
@@ -407,6 +409,7 @@ export function lay(data, nav) {
   const { nodes, edges } = nav, gates = [...data.gates], wait = (e, dir, s, cl) => nav.stops.push(((e.stop ??= {})[dir] = { e, dir, s, node: dir > 0 ? e.b : e.a, m: 0, zebra: false, way: [[e, dir]], cl, ph: 0 }));
   // [street, line, from, to, and the same for the street]: every spot where the track runs over a street, all in dm
   data.over.forEach(([i, l, s0, s1, e0, e1], k) => {
+    if (Math.abs(liftAt(edges[i], (e0 + e1) / 20)) > ROOM) return; // the street goes under the tracks, or over them
     const e = edges[i], own = new Set(); // the lights that wait for a tram at this spot
     for (const dir of e.one ? [1] : [1, -1]) {
       const here = dir > 0 ? e0 / 10 : e.len - e1 / 10, n = dir > 0 ? e.a : e.b, from = nodes[n], to = nodes[dir > 0 ? e.b : e.a], s = Math.min(here - 2.6, to.deg > 2 ? e.len - to.hw - 2.9 : 1e9), room = s > (from.deg > 2 ? Math.min(from.hw + 1.4, e.len * 0.36) : 0) + 1, stop = e.stop?.[dir];
