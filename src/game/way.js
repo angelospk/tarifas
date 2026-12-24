@@ -29,6 +29,32 @@ export function metres(d) {
   const k = Math.min(10, Math.round(d / 1000));
   return [KM[k], k === 1 ? 'one kilometre' : k + ' kilometres'];
 }
+const about = ([el, en]) => [`γύρω στα ${{ 'ένα χιλιόμετρο': 'χίλια μέτρα', 'ενάμισι χιλιόμετρο': 'χίλια πεντακόσια μέτρα' }[el] ?? el}`, `about ${en}`];
+
+// ---------------------------------------------------------------- phrases
+const SIDES = [['δεξιά', 'right'], ['αριστερά', 'left']];
+/** What to do, by kind of turn: to the right, to the left. */
+const ACTS = {
+  turn: SIDES.map(([el, en]) => [el, 'turn ' + en]), slant: SIDES.map(([el, en]) => ['λοξά ' + el, 'slightly ' + en]), sharp: SIDES.map(([el, en]) => ['κλειστή στροφή ' + el, 'sharp ' + en]), keep: SIDES.map(([el, en]) => ['κρατήστε ' + el, 'keep ' + en]),
+  over: Array(2).fill(['απέναντι', 'straight across']), back: Array(2).fill(['κάντε αναστροφή', 'make a U-turn']),
+};
+const HERE = ['Εδώ', 'Here'], LIGHT = ['Εδώ στο φανάρι', 'Here at the lights'];
+const nth = { light: (n) => [`Στο ${NTH[n][0]} φανάρι`, `At the ${NTH[n][1]} set of lights`], lane: (n) => [`Στο ${NTH[n][0]} στενό`, `At the ${NTH[n][1]} side street`], street: (n) => [`Στον ${NTH[n][0]} δρόμο`, `At the ${NTH[n][1]} street`] };
+const RIGHT = ['Θα το δείτε στα δεξιά σας.', 'You will see it on your right.'], LEFT = ['Θα το δείτε στα αριστερά σας.', 'You will see it on your left.'];
+const ON = ['Μετά όλο ευθεία.', 'Then straight on.'], END = ['Μετά όλο ευθεία, και φτάσαμε.', 'Then straight on, and we are there.'];
+export const PASSED = ['Δεν πειράζει, την περάσαμε.', 'Never mind, we missed it.'], WRONG = ['Όχι, από αλλού πάμε.', 'No, it is another way.'], FINE = ['Ναι, καλά πάμε.', 'Yes, this is right.'];
+/** The pieces that directions are put together from. The server has each of them recorded, once (lib/prompts.ts), and Sound.clips finds them in a sentence. Not the streets: there are too many, so their names are only read.
+    With a comma the voice stays up, as it should where the sentence goes on. */
+export const PIECES = (() => {
+  const near = Object.keys(M).map(Number), far = [1000, 1500, ...KM.slice(2).map((_, i) => (i + 2) * 1000)], count = [1, 2, 3, 4], acts = Object.values(ACTS).flat();
+  const on = (l) => l.map(([el, en]) => [el + ',', en + ',']), full = (l) => l.map(([el, en]) => [cap(el) + '.', cap(en) + '.']);
+  const all = [
+    ...on([HERE, LIGHT, ...count.map(nth.light), ...count.slice(0, 3).flatMap((n) => [nth.lane(n), nth.street(n)]), ...near.map(metres).map(([el, en]) => ['Σε ' + el, 'In ' + en])]),
+    ...on([['Μετά', 'Then'], ['Μετά στο φανάρι', 'Then at the lights'], ['Και αμέσως μετά', 'And right after that'], ['Και αμέσως', 'Then at once'], ['Όλο ευθεία', 'Straight on'], ['Έχουμε ακόμα', 'We still have']]),
+    ...full([...acts, ...[...near, ...far].map(metres), ...[...near.filter((n) => n > 500), ...far].map(metres).map(about), ['από εδώ', 'from here']]), RIGHT, LEFT, ON, END, PASSED, WRONG, FINE,
+  ];
+  return [...new Map(all.map((l) => [l[0], l])).values()];
+})();
 
 // ---------------------------------------------------------------- the way
 export class Way {
@@ -235,18 +261,17 @@ export class Way {
   // ---- in words, as [Greek, English]
   /** «δεξιά στη Σταδίου» */
   act(t) {
-    const r = t.side > 0, el = r ? 'δεξιά' : 'αριστερά', en = r ? 'right' : 'left';
-    const [a, b] = { turn: [el, en], slant: ['λοξά ' + el, 'slightly ' + en], sharp: ['κλειστή στροφή ' + el, 'sharp ' + en], keep: ['κρατήστε ' + el, 'keep ' + en], over: ['απέναντι', 'straight across'], back: ['κάντε αναστροφή', 'make a U-turn'] }[t.kind];
+    const [a, b] = ACTS[t.kind][t.side > 0 ? 0 : 1];
     if (t.street) return [`${a} σ${an(t.street[0])}`, `${b} onto ${t.street[1]}`];
     if (t.stay) return [`${a}, συνεχίζει η ${t.stay[0]}`, `${b}, staying on ${t.stay[1]}`];
     return [a, b];
   }
   /** «Στο δεύτερο φανάρι, σε διακόσια μέτρα,» at: metres from here. */
   place(t, at) {
-    const far = metres(at), add = at > 140 ? [`, σε ${far[0]},`, `, in ${far[1]},`] : ['', ''];
-    if (at < 32) return t.light ? ['Εδώ στο φανάρι', 'Here at the lights'] : ['Εδώ', 'Right here'];
-    if (t.light && t.lights < 5) return [`Στο ${NTH[t.lights][0]} φανάρι${add[0]}`, `At the ${NTH[t.lights][1]} set of lights${add[1]}`];
-    if (t.nth && t.nth < 4 && at < 320 && (t.kind === 'turn' || t.kind === 'sharp')) return t.cls > 3 ? [`Στο ${NTH[t.nth][0]} στενό${add[0]}`, `At the ${NTH[t.nth][1]} side street${add[1]}`] : [`Στον ${NTH[t.nth][0]} δρόμο${add[0]}`, `At the ${NTH[t.nth][1]} street${add[1]}`];
+    const far = metres(at), add = at > 140 ? [`, σε ${far[0]},`, `, in ${far[1]},`] : ['', ''], and = ([el, en]) => [el + add[0], en + add[1]];
+    if (at < 32) return t.light ? LIGHT : HERE;
+    if (t.light && t.lights < 5) return and(nth.light(t.lights));
+    if (t.nth && t.nth < 4 && at < 320 && (t.kind === 'turn' || t.kind === 'sharp')) return and((t.cls > 3 ? nth.lane : nth.street)(t.nth));
     return [`Σε ${far[0]}`, `In ${far[1]}`];
   }
   by(t) {
@@ -257,7 +282,7 @@ export class Way {
     return [`${p[0]} ${a[0]}${n[0]}.`, `${p[1]} ${a[1]}${n[1]}.`];
   }
   there(w) {
-    return w.side > 0 ? ['Θα το δείτε στα δεξιά σας.', 'You will see it on your right.'] : ['Θα το δείτε στα αριστερά σας.', 'You will see it on your left.'];
+    return w.side > 0 ? RIGHT : LEFT;
   }
   /** What to do from here on: the next turn with care, the one after it in short. */
   now(w) {
@@ -265,13 +290,13 @@ export class Way {
     if (w.back) out.push(['Πρέπει να γυρίσουμε. Κάντε αναστροφή όπου μπορείτε.', 'We have to go back. Turn around when you can.']);
     if (!t) return w.dist < 140 && !w.back ? [['Κοντά είμαστε, σιγά σιγά.', "We're close, go slowly."], this.there(w)] : [...out, [`Όλο ευθεία, ${metres(w.dist)[0]}.`, `Straight on, ${metres(w.dist)[1]}.`], this.there(w)];
     if (t.at > 550) {
-      const f = metres(t.at), on = w.on && both(w.on), a = this.act(t), n = this.by(t), l = t.light ? [' στο φανάρι', ' at the lights'] : ['', ''];
-      out.push([`Όλο ευθεία${on ? ` σ${an(on[0])}` : ''}, γύρω στα ${f[0].replace(/^(ένα|ενάμισι) χιλιόμετρο$/, (m) => ({ 'ένα χιλιόμετρο': 'χίλια μέτρα', 'ενάμισι χιλιόμετρο': 'χίλια πεντακόσια μέτρα' })[m])}.`, `Straight on${on ? ` along ${on[1]}` : ''}, about ${f[1]}.`]);
+      const f = about(metres(t.at)), on = w.on && both(w.on), a = this.act(t), n = this.by(t), l = t.light ? [' στο φανάρι', ' at the lights'] : ['', ''];
+      out.push([`Όλο ευθεία${on ? ` σ${an(on[0])}` : ''}, ${f[0]}.`, `Straight on${on ? ` along ${on[1]}` : ''}, ${f[1]}.`]);
       out.push([`Μετά${l[0]} ${a[0]}${n[0]}.`, `Then${l[1]} ${a[1]}${n[1]}.`]);
     } else if (w.back) out.push([`Μετά ${this.act(t)[0]}.`, `Then ${this.act(t)[1]}.`]);
     else out.push(this.line(t, t.at));
-    if (u) out.push(u.gap < 90 ? [`Και αμέσως μετά ${this.act(u)[0]}.`, `And right after that ${this.act(u)[1]}.`] : u.gap < 950 ? this.after(u) : ['Μετά όλο ευθεία.', 'Then straight on.']);
-    else out.push(w.dist - t.at < 260 ? this.there(w) : ['Μετά όλο ευθεία, και φτάσαμε.', 'Then straight on, and we are there.']);
+    if (u) out.push(u.gap < 90 ? [`Και αμέσως μετά ${this.act(u)[0]}.`, `And right after that ${this.act(u)[1]}.`] : u.gap < 950 ? this.after(u) : ON);
+    else out.push(w.dist - t.at < 260 ? this.there(w) : END);
     return out;
   }
   after(u) {
@@ -281,7 +306,7 @@ export class Way {
   /** Said just before the turn. */
   remind(w) {
     const [t, u] = w.turns, a = this.act(t), quick = u && u.gap < 60 ? this.act({ ...u, street: null, stay: null }) : null;
-    return [`Εδώ ${a[0]}${quick ? `, και αμέσως ${quick[0]}` : ''}.`, `${cap(a[1])} here${quick ? `, then at once ${quick[1]}` : ''}.`];
+    return [`Εδώ ${a[0]}${quick ? `, και αμέσως ${quick[0]}` : ''}.`, `${t.street || t.stay ? `Here ${a[1]}` : `${cap(a[1])} here`}${quick ? `, then at once ${quick[1]}` : ''}.`];
   }
   /** The streets that do most of the work. */
   roads(w) {

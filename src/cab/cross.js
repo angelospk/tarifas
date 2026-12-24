@@ -1,23 +1,12 @@
 // The driver crosses themself whenever the cab passes a church, as many in Athens do: forehead, belly, right shoulder, left shoulder. It is only for the eye.
 import { joints, PIVOT } from './fingers.js';
 import { V } from './kit.js';
+import { CROSS_LINES } from './lines.js';
 import { frame, Loose } from './loose.js';
 
 const NEAR = 22; // metres from its walls: the churches of this street, not of the one behind
 const FORGET = 170; // and from there on it counts as another time
 const TIMES = 3;
-
-/** What passengers say about it. */
-export const CROSS_LINES = [
-  { el: 'Βοήθειά μας.', en: 'Amen to that.' },
-  { el: 'Εγώ τον σταυρό μου τον κάνω όταν βλέπω το ταξίμετρο.', en: 'I only cross myself when I see the meter.' },
-  { el: 'Τρεις φορές; Τόσο άσχημα πάμε;', en: 'Three times? Are we doing that badly?', when: (g) => g.cabin.crosser.times === 3 },
-  { el: 'Αν ήταν για την οδήγηση, κάντε άλλον έναν και για μένα.', en: 'If that was about the driving, do one more for me.', when: ({ fares }) => fares.ride.hits > 0 },
-  { el: 'Η γιαγιά μου σταυροκοπιόταν και στα περίπτερα. Δεν έβλεπε καλά.', en: 'My grandmother crossed herself at the kiosks too. Bad eyes.' },
-  { el: 'Με το ένα χέρι σταυρός, με το άλλο τιμόνι. Τέχνη.', en: 'One hand to pray, one hand to steer. That takes skill.' },
-  { el: 'Ωραία. Τώρα κρατήστε και το τιμόνι.', en: 'Lovely. Now hold the wheel as well.' },
-  { el: 'Κι εγώ τον έκανα. Από μέσα μου, μη με δείτε.', en: 'I did one too. On the inside.' },
-];
 
 export class Cross extends Loose {
   /** twin: the fingers of the left hand. */

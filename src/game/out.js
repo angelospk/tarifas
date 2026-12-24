@@ -17,13 +17,20 @@ const ORDER = /^(κατεβα|κατεβειτε|κατεβαινε|κατεβα
 const OUTSIDE = /^((αντε|ελα|εμπροσ|ουστ|τωρα|μπροσ) )*εξω( (τωρα|αμεσωσ|ρε|γρηγορα|παρακαλω|φιλε|κυριε|κυρια μου|απο (το|τ) (ταξι|αμαξι|αυτοκινητο)( μου)?))*$/;
 const TOLD = /(^| )(μην?|δεν|οταν|αν|που|ποτε|πωσ|γιατι|πριν|αφου|μολισ)( |$)|(^| )(του|τησ|τουσ|μου|τον|την) (λεω|ειπα|ειπε|λεει|ελεγα|φωναζω|φωναξα)|(^| )(λεει|ειπε|ειπαν|λενε)( |$)/;
 const ENGLISH = /^((ok|okay|now|please|hey|just|right|alright|sir|madam) )*(get|hop|step) (out|off)( |$)|^out( of my (cab|taxi|car))?$|out of my (cab|taxi|car)$|this is (your|the) stop|you can get (out|off)/;
+const THEM = /\b(don't|do not|never|he|she|they|told|said)\b/;
 const HERE = /^(ωραια |οκ |λοιπον |ε |να )*(φτασαμε|ηρθαμε|εδω ειμαστε)( |$)|^(ok |okay |so |well )*(we're here|we are here|here we are|we have arrived|we've arrived)( |$)/;
 
 /** Whether this is an order to get out, and nothing else. here: the destination is close, so that «φτάσαμε» is one too. */
 export function sends(text, here = false) {
   const t = plain(text), words = t.split(' ');
-  if (!t || words.length > 8 || /[;?]\s*$/.test(text)) return false;
+  if (!t) return false;
+  // several sentences: one of them is the order, and none of them says that it is about somebody else
+  if (words.length > 8) {
+    const each = text.split(/(?<=[.!;?…])\s+/);
+    return each.length > 1 && ((here && sends(each.at(-1), true)) || (!TOLD.test(t) && !THEM.test(t) && each.some((s) => plain(s).split(' ').length < 9 && sends(s))));
+  }
+  if (/[;?]\s*$/.test(text)) return false;
   if (here && HERE.test(t)) return true;
-  if (ENGLISH.test(t)) return !/\b(don't|do not|never|he|she|they|told|said)\b/.test(t);
+  if (ENGLISH.test(t)) return !THEM.test(t);
   return !TOLD.test(t) && (OUTSIDE.test(t) || words.some((w) => ORDER.test(w)));
 }
