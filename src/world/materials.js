@@ -4,6 +4,7 @@ import { CSM } from 'three/examples/jsm/csm/CSM.js';
 import { LampLight, LAMP_GLSL } from './lamplight.js';
 import { noises, facadeTextures, surfaceTextures, propTextures, leafTexture, noiseTexture, SURF_SCALE } from './textures.js';
 import { NEW } from '../look.js';
+import { layer } from './grounds.js';
 import { loadPhotos, photographed, streetSheet, leafPhotos, GROUND_SIZE, WALL_SIZE } from './photo.js';
 import { LEVEL, LEVELS, SMALL } from '../level.js';
 import { ambient, AMBIENT_GLSL } from './ambient.js';
@@ -877,7 +878,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
       .replace('#include <common>', '#include <common>\nprecision highp sampler2DArray;\n#ifdef PHOTO\nuniform sampler2DArray tWall; uniform float uWall[15];\n#endif\nuniform sampler2DArray tProp, tAds; uniform sampler2D tNoise; uniform float uNight; flat varying int vLayer, vAd; varying vec3 vTint; varying vec2 vB; varying vec3 vWP;')
       .replace('#include <map_fragment>', `
         vec4 t = vLayer == 12 ? texture(tAds, vec3(vB, float(vAd))) : texture(tProp, vec3(vB, float(vLayer)));
-        if (vLayer == 15) t.a = min(1., t.a * 1.7); // aerials are thin, and from the street they would be lost
+        if (vLayer == 15 || vLayer == ${layer(-1, !SMALL)}) t.a = min(1., t.a * 1.7); // aerials and railings are thin, and from the street they would be lost
         diffuseColor = vec4(t.rgb * vTint * (.82 + .3 * texture2D(tNoise, vec2(vWP.x + vWP.z, vWP.y) * .07).r), t.a);
         #ifdef PHOTO
           if (vLayer == 0) {

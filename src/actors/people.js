@@ -329,6 +329,11 @@ export class People {
     this.walkers.push(p);
   }
 
+  /** Somebody who knows where to: along these points, and gone at the last one, which is a door. road: over how many of them the way leads across the road. */
+  send(p, way, road = 0) {
+    this.walkers.push(Object.assign(p, { mode: 'way', way, road, v: 1.05, lane: 0.5, shy: 0, dodge: 0, brolly: true, held: 0, slow: 1 }));
+  }
+
   // ---------------------------------------------------------------- the way on at a corner
   enter(p, e, sgn, s, dir, crossNow) {
     Object.assign(p, { e, sgn, s, dir, mode: 'walk', wait: 0, ax: 0, az: 0, slow: p.slow ?? 1 });
@@ -500,6 +505,15 @@ export class People {
         if (most > 0.9) (p.ax *= 0.9 / most), (p.az *= 0.9 / most);
         (tx += p.ax), (tz += p.az);
       }
+      if (p.mode === 'way') {
+        if (Math.hypot(p.way[0][0] - p.x, p.way[0][1] - p.z) < 0.6) p.way.shift(), p.road--;
+        if (!p.way.length) { W.splice(i, 1); continue; }
+        [tx, tz] = p.way[0];
+        // over the road, unless a car stands there or a tram comes nearer
+        const l = Math.hypot(tx - p.x, tz - p.z), rail = Math.min(99, ...(this.trams?.solid || []).map((c) => Math.hypot(c.x - p.x, c.z - p.z) - c.len / 2)), comes = rail < 20 && p.rail - rail > 2 * dt;
+        p.rail = rail;
+        if (p.road > 0 && p.held < 25 && (comes || this.blocked(p.x + ((tx - p.x) / l) * 0.8, p.z + ((tz - p.z) / l) * 0.8))) (p.held += dt), (going = 0);
+      }
       if (p.mode === 'walk') {
         p.s += v * dt * p.dir;
         if ((p.stop - p.s) * p.dir <= 0) {
@@ -546,7 +560,7 @@ export class People {
         if (l > 2.5 && p.mode === 'walk') p.s -= v * dt * p.dir; // jumped aside: let them catch up
       }
       walk(p, dt);
-      p.on = p.mode === 'cross' && !!p.link.cross;
+      p.on = p.mode === 'cross' ? !!p.link.cross : p.mode === 'way' && p.road > 0;
       p.umbrella = p.brolly && rain > 0.12;
     }
     let n = 0, m = 0;

@@ -1,6 +1,7 @@
 // The street network: lookups, lane positions and routes.
 import { Hash, rnd } from '../../tools/geo.mjs';
 import { load } from '../files.js';
+import { amend } from './doors.js';
 import { atOnce, inSteps } from '../breathe.js';
 import { ROUND, Shut } from './shut.js';
 import { alone, closed, lay } from './tram.js';
@@ -65,7 +66,7 @@ export class Nav {
     yield;
     this.trams = this.halts = null;
     lay(g.tram, this);
-    this.places = p;
+    this.places = amend(this, p);
     this.boundary = [];
     for (let k = 0; k < g.boundary.length; k += 2) this.boundary.push([g.boundary[k] / 10, g.boundary[k + 1] / 10]);
     return this;

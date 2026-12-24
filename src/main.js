@@ -139,7 +139,7 @@ await breathe();
 const metro = await got(addMetro(scene, city, mats, nav));
 city.lods.push(metro);
 await breathe();
-const trams = new Trams(scene, city, mats, nav);
+const trams = (people.trams = new Trams(scene, city, mats, nav));
 const signals = new Signals(scene, city, mats);
 await breathe();
 const weather = new Weather(scene, city, nav, clock);
