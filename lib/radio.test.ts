@@ -5,7 +5,7 @@ import BOOK from '../public/voices/voices.json';
 
 // a database of its own, in memory
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '' });
-const { db } = await import('./db'), { players } = await import('../db/schema'), { address, aired, daily, drop, keep, KEPT, length, radioAdverts, recording, spots, turnOn, wasHeard, wasOpened, wentOut } = await import('./radio');
+const { db } = await import('./db'), { players } = await import('../db/schema'), { address, aired, daily, drop, keep, KEPT, lastBreak, length, radioAdverts, recording, spots, turnOn, wasHeard, wasOpened, wentOut } = await import('./radio');
 
 before(async () => {
   const { migrate } = await import('drizzle-orm/pglite/migrator');
@@ -27,9 +27,8 @@ test('the same for real ones, as they come from the voice service', () => {
   for (const i of [0, 1, 2]) if (secs[i]) near(length(readFileSync(`public/voices/${who}/${set}${i}.mp3`)), secs[i], 0.12);
 });
 test('what is wrong with one is said, and a good one waits switched off', async () => {
-  const good = { name: 'Κουλούρια', every: 15, sound: mp3(8) };
+  const good = { name: 'Κουλούρια', sound: mp3(8) };
   assert.match((await keep({ ...good, name: '' }))!, /όνομα/);
-  for (const every of [0, 2, 2000, 7.5, NaN]) assert.match((await keep({ ...good, every }))!, /λεπτά/);
   assert.match((await keep({ ...good, sound: undefined }))!, /αρχείο/);
   assert.match((await keep({ ...good, sound: Buffer.from('OggS'.repeat(200)) }))!, /MP3/);
   assert.match((await keep({ ...good, sound: mp3(75) }))!, /60 δευτερόλεπτα/);
@@ -37,7 +36,7 @@ test('what is wrong with one is said, and a good one waits switched off', async 
   assert.equal(await keep(good), null);
   const [a] = await radioAdverts();
   near(a.secs, 8);
-  assert.deepEqual([a.name, a.on, a.every, a.times, a.heard, a.people, a.last, a.gain], ['Κουλούρια', false, 15, 0, 0, 0, null, 1]);
+  assert.deepEqual([a.name, a.on, a.times, a.heard, a.people, a.last, a.gain], ['Κουλούρια', false, 0, 0, 0, null, 1]);
   assert.deepEqual(await recording(a.hash), good.sound);
   assert.equal(await recording('0'.repeat(24)), undefined);
 });
@@ -45,28 +44,29 @@ test('a link is taken as people type it, and one that does not open is said to b
   for (const [typed, full] of [['', ''], ['althyna.com', 'https://althyna.com'], ['HTTP://a.gr/x?y=1#z', 'HTTP://a.gr/x?y=1#z'], ['ταρίφας.gr/δωρεάν', 'https://ταρίφας.gr/δωρεάν']]) assert.equal(address(typed!), full);
   for (const no of ['althyna', 'δύο λέξεις.gr', 'javascript:alert(1)', 'mailto:a@b.gr', 'https://', 'a..', '.gr', 'https://me:pw@a.gr']) assert.equal(address(no), null, no);
   const [{ id, name }] = await radioAdverts();
-  assert.match((await keep({ id, name, every: 15, link: 'althyna' }))!, /σύνδεσμος/);
-  assert.equal(await keep({ id, name, every: 15, link: 'althyna.com' }), null);
+  assert.match((await keep({ id, name, link: 'althyna' }))!, /σύνδεσμος/);
+  assert.equal(await keep({ id, name, link: 'althyna.com' }), null);
   assert.deepEqual([(await radioAdverts())[0].link, (await spots())[0].link, (await spots())[0].name], ['https://althyna.com', 'https://althyna.com', name]);
-  assert.equal(await keep({ id, name, every: 15 }), null);
+  assert.equal(await keep({ id, name }), null);
   assert.equal((await radioAdverts())[0].link, '');
 });
 test('it is changed with or without another recording, and its address goes with the recording', async () => {
   const [{ id, hash }] = await radioAdverts();
-  assert.equal(await keep({ id, name: 'Κουλούρια Θεσσαλονίκης', every: 20 }), null);
+  assert.equal(await keep({ id, name: 'Κουλούρια Θεσσαλονίκης' }), null);
   await turnOn(id, true);
   let [a] = await radioAdverts();
-  assert.deepEqual([a.name, a.every, a.on, a.hash], ['Κουλούρια Θεσσαλονίκης', 20, true, hash]);
-  assert.equal(await keep({ id, name: a.name, every: 20, sound: mp3(5, 1), gain: 99 }), null);
+  assert.deepEqual([a.name, a.on, a.hash], ['Κουλούρια Θεσσαλονίκης', true, hash]);
+  assert.equal(await keep({ id, name: a.name, sound: mp3(5, 1), gain: 99 }), null);
   [a] = await radioAdverts();
   assert.notEqual(a.hash, hash);
   assert.deepEqual([a.on, a.gain], [true, 8]); // a page can send any number
-  assert.match((await keep({ id: 'nobody', name: 'Άλλη', every: 20 }))!, /πια/);
+  assert.match((await keep({ id: 'nobody', name: 'Άλλη' }))!, /πια/);
 });
 test('everybody who heard it to the end counts once each time, and the city server reads when it last went out', async () => {
   const d = await db(), [a, b, stranger] = ['a', 'b', 'c'].map((c) => `${c.repeat(8)}-0000-4000-8000-000000000000`), [{ id }] = await radioAdverts(), at = Date.now() - 100_000;
   await d.insert(players).values([{ id: a }, { id: b }]);
   assert.equal((await spots())[0].last, 0);
+  assert.equal(await lastBreak(), 0);
   await wentOut({ id, at, byHand: false, radios: 5 }), await wentOut({ id, at: at + 60_000, byHand: true, radios: 3 });
   await wasHeard(at, a), await wasHeard(at, a), await wasHeard(at, b), await wasHeard(at, stranger), await wasHeard(at + 60_000, a);
   await wasOpened(at, a), await wasOpened(at, a), await wasOpened(at, stranger), await wasOpened(at + 60_000, a), await wasOpened(at + 60_000, b);
@@ -76,14 +76,15 @@ test('everybody who heard it to the end counts once each time, and the city serv
   assert.deepEqual((await daily()).reduce((n, x) => [n[0] + x.times, n[1] + x.heard, n[2] + x.opened], [0, 0, 0]), [2, 3, 4]);
   for (let i = 0; i < 25; i++) await wasOpened(at, b);
   assert.equal((await radioAdverts())[0].opened, 24); // twenty and no more
+  near((await lastBreak() - at) / 1000, 5, 0.1); // five seconds long, and the one after it was by hand
   const [s] = await spots();
-  assert.deepEqual([s.id, s.on, s.every, s.last], [id, true, 20, at + 60_000]);
+  assert.deepEqual([s.id, s.on, s.last], [id, true, at + 60_000]);
   await assert.rejects(wasHeard(at + 1, a)); // nothing went out then
 });
 test('with an advert goes everything that was counted for it, and there is an end to how many fit', async () => {
   const [{ id }] = await radioAdverts();
   await drop(id);
   assert.deepEqual([await radioAdverts(), await aired(), await daily(), await spots()], [[], [], [], []]);
-  for (let i = 0; i < KEPT; i++) assert.equal(await keep({ name: `${i}`, every: 15, sound: mp3(1.2) }), null);
-  assert.match((await keep({ name: 'μία ακόμα', every: 15, sound: mp3(1.2) }))!, /Χωράνε/);
+  for (let i = 0; i < KEPT; i++) assert.equal(await keep({ name: `${i}`, sound: mp3(1.2) }), null);
+  assert.match((await keep({ name: 'μία ακόμα', sound: mp3(1.2) }))!, /Χωράνε/);
 });

@@ -17,7 +17,7 @@ import { voiced } from '@/lib/prompts';
 import { drop as dropAd, keep, turnOn } from '@/lib/radio';
 import { MOST, settle, settled } from '@/lib/settings';
 import { MOMENTS } from '@/src/game/moments.js';
-import { LIMIT as HEAVY } from '@/src/game/onair.js';
+import { EVERY, LIMIT as HEAVY } from '@/src/game/onair.js';
 import { LIMIT, MOST as PANELS } from '@/src/world/posters.js';
 
 export type Told = { ok?: string; error?: string } | null;
@@ -215,7 +215,7 @@ export async function unhang(f: FormData) {
 export async function radioAd(_: Told, f: FormData): Promise<Told> {
   await requireAdmin();
   const file = f.get('sound'), sent = file instanceof File && file.size > 0 ? file : null, was = text(f, 'id', 20);
-  const error = await keep({ id: was || undefined, name: text(f, 'name', 60), link: text(f, 'link', 300), every: +text(f, 'every', 9), gain: +text(f, 'gain', 24), sound: sent ? Buffer.from(await sent.slice(0, HEAVY + 1).arrayBuffer()) : undefined });
+  const error = await keep({ id: was || undefined, name: text(f, 'name', 60), link: text(f, 'link', 300), gain: +text(f, 'gain', 24), sound: sent ? Buffer.from(await sent.slice(0, HEAVY + 1).arrayBuffer()) : undefined });
   revalidatePath('/admin/radio');
   return error ? { error } : { ok: was ? 'Αποθηκεύτηκε.' : 'Ανέβηκε, και είναι σβηστή. Ακούστε την και ανάψτε την.' };
 }
@@ -229,6 +229,15 @@ export async function dropRadio(f: FormData) {
   await requireAdmin();
   await dropAd(text(f, 'id', 20));
   revalidatePath('/admin/radio');
+}
+/** Minutes of music between two breaks. */
+export async function breaks(_: Told, f: FormData): Promise<Told> {
+  await requireAdmin();
+  const n = +text(f, 'breaks', 9);
+  if (!(Number.isInteger(n) && n >= EVERY[0] && n <= EVERY[1])) return { error: `Γράψτε έναν αριθμό από ${EVERY[0]} ως ${EVERY[1]}.` };
+  await settle({ breaks: n });
+  revalidatePath('/admin/radio');
+  return { ok: 'Αποθηκεύτηκε.' };
 }
 /** By hand: on every radio that is on, whatever the clock says. */
 export async function broadcastAd(_: Told, f: FormData): Promise<Told> {

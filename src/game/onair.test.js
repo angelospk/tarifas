@@ -43,6 +43,29 @@ test('its name and link are on the screen for as long as it plays, if it has a l
   s.run(17_500), assert.deepEqual(s.whose.slice(2), [null, false]);
   assert.deepEqual([link, 'HTTP://a.gr/b/', 'https://a.gr/#x'].map(brief), ['althyna.com', 'a.gr/b', 'a.gr']);
 });
+test('a break: one after the other, the station stays away until the last is over, and each counts for itself', async () => {
+  const s = set(), from = s.now(), link = 'https://b.gr', then = [{ ...AD, at: 778, in: 16_500, name: 'B', link }, { ...AD, at: 779, in: 27_000 }];
+  await s.air.hear({ ...AD, then });
+  assert.deepEqual(s.clips.map((c) => c.wait), [6, 16.5, 27]);
+  await s.air.hear(then[0]); // a new city, in the middle of it
+  assert.equal(s.clips.length, 3);
+  s.run(18_000), s.air.opened();
+  s.run(21_000, (t) => (s.sound.clear = t < from + 27_000 || t > from + 32_000)); // somebody talks over the last one
+  const away = s.levels.filter(([, low]) => low === 1);
+  assert.deepEqual([away[0][0] - from, away.at(-1)[0] - from, away.length], [6000, 37_000, 621]); // not a moment of the station in between
+  assert.deepEqual(s.said, [{ t: 'heard', at: 777 }, { t: 'opened', at: 778 }, { t: 'heard', at: 778 }]);
+  assert.deepEqual(s.whose, [null, { name: 'B', link }, null, false]);
+  assert.deepEqual([s.sound.low, s.air.soon, s.clips.every((c) => c.off)], [0, false, true]);
+});
+test('one of a break that cannot be fetched is left out, and the station is back meanwhile', async () => {
+  let n = 0;
+  const s = set({ load: async () => (++n === 2 ? Promise.reject(new Error('404')) : new ArrayBuffer(1)) }), from = s.now();
+  await s.air.hear({ ...AD, then: [{ ...AD, at: 778, in: 16_500 }, { ...AD, at: 779, in: 27_000 }] });
+  s.run(40_000);
+  const low = (ms) => s.levels.find(([t]) => t === from + ms)[1];
+  assert.deepEqual([low(10_000), low(20_000), low(30_000)], [1, 0, 1]);
+  assert.deepEqual(s.said.map((m) => m.at), [777, 779]);
+});
 test('who turns it on in the middle, or whose line is slow, hears the rest with the others, and it does not count', async () => {
   const s = set();
   await s.air.hear({ ...AD, in: -3000 });

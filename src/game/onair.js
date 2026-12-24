@@ -1,6 +1,6 @@
-// An advert on the car's radio. The city server says which one and when, the same moment for everybody who has theirs on (server/adverts.ts):
-// within a second the station goes down, the advert plays, and the station comes back.
-export const LIMIT = 2_000_000, LONGEST = 60, EVERY = [3, 1440]; // of a recording, bytes and seconds; how often, minutes. For /admin and lib/radio.ts
+// Adverts on the car's radio. The city server says which ones and when, the same moment for everybody who has theirs on (server/adverts.ts):
+// within a second the station goes down, they play one after the other, and the station comes back.
+export const LIMIT = 2_000_000, LONGEST = 60, EVERY = [3, 1440]; // of a recording, bytes and seconds; minutes of music between two breaks. For /admin, lib/radio.ts and lib/settings.ts
 export const FADE = 1000; // milliseconds, down and up
 const WHOLE = 0.8; // so much of it has to be as loud as the station was, or it does not count: the driver may be talking, or somebody else over it
 const STEP = 50;
@@ -20,7 +20,9 @@ export const down = (t, from, to) => Math.min(1, Math.max(0, Math.min((t - from)
 export const brief = (link) => link.replace(/^https?:\/\/(www\.)?/i, '').replace(/[?#].*$/, '').replace(/\/$/, '');
 
 export class OnAir {
-  at = null; // the one we have been told of, by its first word on the city's clock
+  list = []; // one break: every advert that we have been told of and that is not over, in their order
+  timer = null;
+  playing = null; // the one of them that is on
   /** say: to the city; show(on, whose): on the radio's display, and its name and link, if it has one, on the screen. */
   constructor(sound, { say, show, note, now = () => performance.now(), load = (hash) => fetch('/onair/' + hash).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status)))) }) {
     Object.assign(this, { sound, say, show, note, now, load });
@@ -30,59 +32,69 @@ export class OnAir {
   }
   /** One is on or about to be: a passenger waits with whatever they were going to bring up. */
   get soon() {
-    return this.at !== null;
+    return this.list.length > 0;
   }
-  async hear({ at, in: ms, hash, secs, gain, name, link }) {
-    if (at === this.at) return; // the line was cut, or there is a new city, and it tells us again
-    const { sound } = this, start = this.now() + ms;
+  /** The first one, and those that come after it. at: its first word on the city's clock, and what we call it by. */
+  async hear({ then = [], ...first }) {
+    const { sound } = this, t = this.now(), all = [first, ...then];
+    if (all.some((m) => this.list.some((p) => p.at === m.at))) return; // the line was cut, or there is a new city, and it tells us again
     this.stop();
-    this.at = at;
-    this.whose = link ? { name, link } : null;
-    let clip;
-    try {
-      clip = await sound.ctx.decodeAudioData(await this.load(hash));
-    } catch (e) {
-      this.note('fault', { where: 'onair', why: e.message });
+    const list = (this.list = all.map(({ at, in: ms, hash, secs, gain, name, link }) => ({ at, hash, gain, start: t + ms, to: t + ms + secs * 1000, whose: link ? { name, link } : null })));
+    for (const p of [...list]) { // one after the other: what comes first is needed first
+      let clip;
+      try {
+        clip = await sound.ctx.decodeAudioData(await this.load(p.hash));
+      } catch (e) {
+        this.note('fault', { where: 'onair', why: e.message });
+      }
+      if (this.list !== list) return;
+      const t = this.now();
+      if (!clip || t > p.to - 2 * FADE) {
+        list.splice(list.indexOf(p), 1);
+        continue;
+      }
+      // who comes late, or turns the radio on in the middle, hears the rest together with everybody else
+      p.from = Math.max(p.start, t + FADE);
+      p.whole = p.from < p.start + 300;
+      p.clear = 0;
+      p.clip = sound.advert(clip, p.gain, (p.from - t) / 1000, (p.from - p.start) / 1000);
+      if (!this.timer) (this.then = t), (this.timer = setInterval(() => this.step(), STEP)); // not with the pictures: those stop when nobody looks at the page
     }
-    const t = this.now(), end = start + secs * 1000;
-    if (this.at !== at) return;
-    if (!clip || t > end - 2 * FADE) return (this.at = null);
-    // who comes late, or turns the radio on in the middle, hears the rest together with everybody else
-    this.from = Math.max(start, t + FADE);
-    this.to = end;
-    this.whole = this.from < start + 300;
-    this.clear = 0;
-    this.then = t;
-    this.clip = sound.advert(clip, gain, (this.from - t) / 1000, (this.from - start) / 1000);
-    this.timer = setInterval(() => this.step(), STEP); // not with the pictures: those stop when nobody looks at the page
+    if (!list.length) this.stop();
   }
   step() {
-    const { sound } = this, t = this.now(), was = sound.low;
+    const { sound, list } = this, t = this.now(), was = sound.low, ready = list.filter((p) => p.clip);
     if (!(sound.dialAt >= 0)) return this.stop(); // they have turned it off
-    if (t > this.from && t <= this.to && sound.clear) this.clear += t - Math.max(this.then, this.from);
-    this.then = t;
-    sound.low = down(t, this.from, this.to);
-    if (sound.low !== was) sound.mix();
-    if (!was !== !sound.low) this.show(sound.low > 0, this.whose);
-    if (t > this.to && this.whole !== null) {
-      const share = this.clear / (this.to - this.from);
-      if (this.whole && share >= WHOLE) this.say({ t: 'heard', at: this.at });
-      this.note('advert', { whole: this.whole, share: +share.toFixed(2) });
-      this.whole = null;
+    sound.low = 0;
+    for (const [i, p] of ready.entries()) {
+      const next = ready[i + 1]?.from;
+      p.end = next < p.to + 2 * FADE ? next : p.to; // the station does not come back for the moment between two
+      sound.low = Math.max(sound.low, down(t, p.from, p.end));
+      if (t > p.from && t <= p.to && sound.clear) p.clear += t - Math.max(this.then, p.from);
+      if (t > p.to && !p.done) {
+        const share = p.clear / (p.to - p.from);
+        if (p.whole && share >= WHOLE) this.say({ t: 'heard', at: p.at });
+        this.note('advert', { whole: p.whole, share: +share.toFixed(2) });
+        p.done = true;
+      }
     }
-    if (t > this.to + FADE) this.stop();
+    this.then = t;
+    if (sound.low !== was) sound.mix();
+    const playing = sound.low ? ready.filter((p) => t >= p.from).at(-1) || ready[0] : null;
+    if (playing !== this.playing) (this.playing = playing), this.show(!!playing, playing?.whose);
+    for (const p of ready) if (t > p.end + FADE) p.clip.stop(), list.splice(list.indexOf(p), 1);
+    if (!list.length) this.stop();
   }
   /** They have opened its link: that is counted, for /admin/radio. */
   opened() {
-    if (this.at) this.say({ t: 'opened', at: this.at });
+    if (this.playing) this.say({ t: 'opened', at: this.playing.at });
   }
   stop() {
     clearInterval(this.timer);
-    this.clip?.stop();
-    this.clip = this.at = null;
-    if (!this.sound.low) return;
-    this.sound.low = 0;
-    this.sound.mix();
-    this.show(false);
+    for (const p of this.list) p.clip?.stop();
+    this.timer = null;
+    this.list = [];
+    if (this.sound.low) (this.sound.low = 0), this.sound.mix();
+    if (this.playing) (this.playing = null), this.show(false);
   }
 }

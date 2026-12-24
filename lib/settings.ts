@@ -2,6 +2,7 @@
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { settings } from '../db/schema';
+import { EVERY } from '../src/game/onair.js';
 import { db, rows } from './db';
 
 export const FREE = 20; // who can play for nothing at the same time, until an admin says otherwise
@@ -13,6 +14,7 @@ export const Settings = z.object({
   talk: z.boolean().catch(false), // whether everybody talks to the passengers. If not, only those with a pass, a friend's link or keys of their own do: the others drive for nothing, and cost nothing
   fine: z.boolean().catch(true), // whether the finer pass is for sale (src/game/fine.js). Whoever has one keeps it
   radio: z.number().catch(0), // when it was switched on, or 0: everybody is asked again after each time
+  breaks: z.number().int().min(EVERY[0]).max(EVERY[1]).catch(15), // minutes of music between two breaks on the cars' radios (server/adverts.ts)
   quiet: z.record(z.string(), z.number()).catch({}), // players an admin has taken off the air, and until when
 });
 export type Settings = z.infer<typeof Settings>;

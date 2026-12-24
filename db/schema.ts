@@ -196,7 +196,7 @@ export const radioAds = pgTable('radio_ads', {
   name: text().notNull(),
   link: text().notNull().default(''), // with one, the drivers see it and the name while the advert plays
   on: boolean('playing').notNull().default(false),
-  every: integer().notNull(), // minutes
+  every: integer().notNull().default(15), // minutes. Read by nobody since there is one number for all of them (breaks in lib/settings.ts): it can go once the version that reads it is not kept any more
   secs: real().notNull(),
   gain: real().notNull().default(1), // makes it as loud as the others
   hash: text().notNull(), // of the recording: its address changes with it

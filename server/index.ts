@@ -4,7 +4,7 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { PLAYER, closed, seal, signed } from '../lib/guard';
 import { FRESH, type OnAir, WEB, stamp } from '../lib/city';
 import { key, secret } from '../lib/keys';
-import { spots, wasHeard, wasOpened, wentOut } from '../lib/radio';
+import { lastBreak, spots, wasHeard, wasOpened, wentOut } from '../lib/radio';
 import { settled } from '../lib/settings';
 import { Adverts } from './adverts';
 import { type Bought, City, type Saved, type ToPlayer } from './city';
@@ -65,7 +65,7 @@ const adverts = new Adverts({
   opened: (at, id) => void wasOpened(at, id).catch((e) => console.warn('[city] advert:', e.message)),
 });
 /** What /admin has set up. Without a database there are none: at home the only one is open in the web. */
-const plan = async () => void (key('DATABASE_URL') && adverts.plan(await spots()));
+const plan = async (every = adverts.every) => void (key('DATABASE_URL') && adverts.plan(...(await Promise.all([spots(), lastBreak()])), every));
 
 // ---- from one city to the next. deploy/up.sh starts the new one next to the old one, sends the pages there from now on (Caddy), and tells it to begin.
 type Handed = { v: number; city: Saved; traffic: ReturnType<Streets['save']> };
@@ -285,7 +285,7 @@ if (key('DATABASE_URL')) {
   const look = () => (last = last.then(async () => {
     const of = await books(new Map([...city.people.values()].flatMap((p) => (p.paid ? [[p.id, p.paid] as const] : [])))), back = await returned(), now = await settled(), shut = (await closed(null, null)) === 'all';
     if (!closing) city.books(back, of), city.change(now, shut); // who has handed over changes nothing any more
-    await plan();
+    await plan(now.breaks);
   }).catch((e) => console.warn('[city] settings:', (e as Error).message)));
   const { default: postgres } = await import('postgres');
   await look();

@@ -92,7 +92,7 @@ type Io = {
 };
 
 /** Who talks to the passengers is nothing to the city. */
-type Rules = Omit<Settings, 'talk' | 'fine'>;
+type Rules = Omit<Settings, 'talk' | 'fine' | 'breaks'>;
 
 export class City {
   people = new Map<string, Person>();

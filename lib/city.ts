@@ -33,8 +33,8 @@ export async function putOut(id: string) {
   const r = await ask('/city/out', { method: 'POST', body: JSON.stringify({ id }) });
   if (!r.ok) throw new Error(`city: ${r.status}`);
 }
-/** The cars' radios (server/adverts.ts): how many are on, which advert is on air, and which one comes next. */
-export type OnAir = { radios: number; air: { id: string; last: number; secs: number } | null; next: { id: string; at: number } | null };
+/** The cars' radios (server/adverts.ts): how many are on, which advert is on air, and when the next break is. */
+export type OnAir = { radios: number; air: { id: string; last: number; secs: number } | null; next: { at: number } | null };
 export async function onAir(): Promise<OnAir | null> {
   try {
     const r = await ask('/city/radio');

@@ -1,0 +1,1 @@
+ALTER TABLE "radio_ads" ALTER COLUMN "every" SET DEFAULT 15;

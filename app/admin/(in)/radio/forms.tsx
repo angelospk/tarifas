@@ -1,7 +1,7 @@
 'use client';
 import { startTransition, useActionState, useEffect, useRef, useState } from 'react';
 import { EVERY, gainOf, LIMIT, LONGEST } from '@/src/game/onair.js';
-import { broadcastAd, radioAd, switchRadio, type Told } from '../../actions';
+import { breaks, broadcastAd, radioAd, switchRadio, type Told } from '../../actions';
 
 const Says = ({ told }: { told: Told }) => <p className={'note' + (told?.error ? ' bad' : '')} role="status">{told?.error || told?.ok}</p>;
 
@@ -61,8 +61,19 @@ export function Switch({ id, name, on }: { id: string; name: string; on: boolean
   );
 }
 
+/** How often there is a break, for all of them together. */
+export function Breaks({ now }: { now: number }) {
+  const [told, act, busy] = useActionState(breaks, null);
+  return (
+    <form className="form" action={act}>
+      <label>Λεπτά ανάμεσα στα διαλείμματα <span>Ένας αριθμός για όλες, από {EVERY[0]} ως {EVERY[1]}. Μετράει από το τέλος του ενός ως την αρχή του επόμενου.</span><input name="breaks" type="number" min={EVERY[0]} max={EVERY[1]} step={1} inputMode="numeric" required defaultValue={now} key={now} style={{ maxWidth: 110 }} /></label>
+      <button className="go" disabled={busy}>Αποθήκευση</button>
+      <Says told={told} />
+    </form>
+  );
+}
 /** A new advert, or other settings and another recording for one that is there. */
-export function Upload({ ad }: { ad?: { id: string; name: string; link: string; every: number } }) {
+export function Upload({ ad }: { ad?: { id: string; name: string; link: string } }) {
   const [clip, set] = useState<AudioBuffer | null>(null), [bad, setBad] = useState(''), latest = useRef(0), form = useRef<HTMLFormElement>(null);
   const [told, act, busy] = useActionState(async (was: Told, f: FormData) => {
     const r = await radioAd(was, f).catch((): Told => ({ error: 'Δεν έφτασε στον διακομιστή. Δοκιμάστε ξανά.' }));
@@ -88,10 +99,7 @@ export function Upload({ ad }: { ad?: { id: string; name: string; link: string; 
       <input type="hidden" name="gain" value={gain} />
       <label>{ad ? 'Άλλη ηχογράφηση' : 'Ηχογράφηση'} <span>MP3, ως {LONGEST} δευτερόλεπτα. Η ένταση διορθώνεται μόνη της, για να ακούγεται όσο ο σταθμός.</span><input name="sound" type="file" accept=".mp3,audio/mpeg" required={!ad} onChange={(e) => pick(e.target.files?.[0])} /></label>
       {clip && <p className="made"><Listen clip={clip} gain={gain} /><span className="soft small">{clip.duration.toLocaleString('el', { maximumFractionDigits: 1 })} δευτερόλεπτα</span></p>}
-      <div className="row">
-        <label style={{ flex: '3 1 200px' }}>Όνομα <span>Με σύνδεσμο, το βλέπουν και οι οδηγοί.</span><input name="name" defaultValue={ad?.name} maxLength={60} required /></label>
-        <label>Κάθε πόσα λεπτά<input name="every" type="number" min={EVERY[0]} max={EVERY[1]} step={1} inputMode="numeric" defaultValue={ad?.every ?? 15} required /></label>
-      </div>
+      <label>Όνομα <span>Με σύνδεσμο, το βλέπουν και οι οδηγοί.</span><input name="name" defaultValue={ad?.name} maxLength={60} required /></label>
       <label>Σύνδεσμος <span>Προαιρετικός. Όσο παίζει η διαφήμιση, μια μικρή γραμμή δείχνει το όνομα και τον σύνδεσμο. Με το πλήκτρο O, ή με ένα άγγιγμα, ανοίγει σε νέα καρτέλα.</span><input name="link" inputMode="url" autoCapitalize="off" spellCheck={false} placeholder="althyna.com" defaultValue={ad?.link} maxLength={300} /></label>
       <button className="go" disabled={busy || !!bad}>{busy ? 'Ανεβαίνει…' : ad ? 'Αποθηκεύστε' : 'Ανεβάστε την'}</button>
       <Says told={bad ? { error: bad } : told} />

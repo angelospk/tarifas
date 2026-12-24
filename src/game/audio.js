@@ -57,6 +57,7 @@ class Leveller {
 export class Sound {
   cast = {}; // for each voice, what there is of it: words to { url, secs }
   low = 0; // how far the station is turned down for an advert, 0 to 1
+  spots = new Set(); // those of one break, each with its own volume
   report() {} // (what, more): something for the record
   start() {
     if (this.ctx) return this.ctx.resume();
@@ -262,12 +263,13 @@ export class Sound {
   /** An advert (onair.js). gain: makes it as loud as the others; wait: seconds until it starts; skip: seconds of it that are over by then. */
   advert(clip, gain, wait, skip) {
     const A = this.ctx, s = A.createBufferSource(), even = new GainNode(A, { gain }), cap = new DynamicsCompressorNode(A, { threshold: -3, knee: 0, ratio: 20, attack: 0.001, release: 0.08 });
-    const out = (this.spot = new GainNode(A, { gain: 0 }));
+    const out = new GainNode(A, { gain: 0 });
+    this.spots.add(out);
     s.buffer = clip;
     s.connect(even).connect(cap).connect(out).connect(A.destination); // like the stations, which do not go through ours either
     this.mix();
     s.start(A.currentTime + wait, skip);
-    return { stop: () => (s.stop(), out.disconnect(), this.spot === out && (this.spot = null)) };
+    return { stop: () => (s.stop(), out.disconnect(), this.spots.delete(out)) };
   }
   /** The driver talks: nobody else does, the radio is off and the street is turned down, or the microphone hears them too. */
   listen(on) {
@@ -293,7 +295,7 @@ export class Sound {
     this.said.gain.setTargetAtTime(aired ? SAID * 0.25 : SAID, t, 0.08);
     if (this.live) (this.live.volume = this.level()), (this.live.muted = this.silent);
     this.radioIn?.gain.setTargetAtTime((listening ? 0 : speaking || aired ? 0.12 : 0.3) * (1 - this.low), t, 0.05);
-    this.spot?.gain.setTargetAtTime(this.fixedVolume ? (this.listening ? 0 : this.loud / 0.38) : this.loud, t, 0.05); // where stations are always at full volume, so is this
+    for (const s of this.spots) s.gain.setTargetAtTime(this.fixedVolume ? (this.listening ? 0 : this.loud / 0.38) : this.loud, t, 0.05); // where stations are always at full volume, so is this
   }
 
   // ---- the cassette: plucked strings improvising in Hijaz over a 9/8 zeibekiko
