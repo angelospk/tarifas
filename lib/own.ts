@@ -3,9 +3,9 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
 import type { cookies } from 'next/headers';
 import { z } from 'zod';
+import { speaks } from './dry';
 import { cookie } from './guard';
 import { key, secret } from './keys';
-import { late } from './talk/answer';
 import { DRY, services } from './talk/services';
 
 export const Keys = z.object({ anthropic: z.string().trim().regex(/^sk-ant-[\w-]{20,300}$/), eleven: z.string().trim().regex(/^[\w-]{20,200}$/) });
@@ -47,18 +47,7 @@ function reason({ message }: Error): Wrong['why'] {
 /** Uses each key once, for next to nothing, because an account without credits looks fine until it is asked for something. */
 export async function wrong(k: Keys): Promise<Wrong | null> {
   const S = mine(k);
-  const speaks = async () => {
-    await S.ear();
-    const v = S.voice('anna', false);
-    let heard = false;
-    v.onaudio = () => (heard = true);
-    await v.write('Ναι.');
-    await v.end();
-    await Promise.race([v.over, late(8000)]);
-    v.close();
-    if (!heard) throw new Error(v.error || 'silence');
-  };
-  const [think, speak] = await Promise.allSettled([S.hello(), speaks()]);
+  const [think, speak] = await Promise.allSettled([S.hello(), speaks(S, 'Ναι.')]);
   if (think.status === 'rejected') return { error: 'anthropic', why: reason(think.reason) };
   if (speak.status === 'rejected') return { error: 'eleven', why: reason(speak.reason) };
   return null;

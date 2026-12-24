@@ -16,7 +16,10 @@ const known = (c: Credits): c is Known => c.at !== undefined;
 /** Asks ElevenLabs. The key needs the permission to read the user. */
 export async function ask(now = Date.now()): Promise<Known> {
   const r = await fetch('https://api.elevenlabs.io/v1/user/subscription', { headers: { 'xi-api-key': key('ELEVENLABS_API_KEY') }, signal: AbortSignal.timeout(10_000) });
-  if (!r.ok) throw new Error(`ElevenLabs ${r.status} ${(await r.text()).slice(0, 200)}`);
+  if (!r.ok) {
+    const text = await r.text(), says = (() => { try { return JSON.parse(text).detail?.message; } catch {} })();
+    throw new Error(`ElevenLabs ${r.status} ${says || text.slice(0, 200)}`);
+  }
   const v = await r.json();
   return { at: now, used: v.character_count, of: v.character_limit, more: v.max_credit_limit_extension ?? 0, until: (v.next_character_count_reset_unix ?? 0) * 1000 };
 }
