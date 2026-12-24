@@ -197,6 +197,46 @@ function maximos(S, [b]) {
   F.box(m - 0.04, m + 0.04, 5.56, 5.64, 0, 10.5, 0xd8d8d4);
 }
 
+/** The Zappeion, Theophil Hansen 1888: eight Corinthian columns before a round court, long low wings with a band of windows, a gabled hall at either end. */
+function zappeion(S, [b]) {
+  const R = b.rings[0], F = S.face(R[4], R[21], mid(R)), L = F.L, m = L / 2, wall = 0xf2bd52, top = 11.7, eave = 6.7, out90 = out(F);
+  S.flood = 0.55;
+  // everything behind the front: half a ring round the court, under tiles
+  const back = R.slice(10, 18), holes = b.rings.slice(1);
+  S.prism(back, 0, 7.4, wall, { pat: [NEO, 4.2, 7], from: 0.4, holes, roof: TILES }), S.prism(grow(back, 0.35), 7.2, 7.6, WHITE, { holes, roof: TILES });
+  S.prism(circle(...F.at(m, -39.5), 18, 40), 7, 11.4, wall, { holes: [circle(...F.at(m, -39.5), 16.6, 40)], roof: TILES });
+  // the middle: smooth walls up to a parapet, corners like piers
+  const core = F.quad(0, L, -19, 0);
+  S.prism(grow(core, 0.12), 0, 1, MARBLE), S.prism(core, 1, top, wall, { roof: 0xb4aca0 }), S.prism(grow(core, 0.55), top - 0.55, top, WHITE, { roof: 0xb4aca0 }), S.prism(grow(core, -0.2), top, top + 1.1, wall, { roof: 0xb4aca0 }), S.prism(grow(core, 0), top + 1.1, top + 1.32, WHITE, { roof: 0xb4aca0 });
+  for (const [a, z] of [[0.15, 1.35], [L - 1.35, L - 0.15]]) F.box(a, z, -0.4, 0.16, 1, top - 0.5, wall);
+  F.box(0, L, -0.3, 0.1, top - 1.5, top - 1.2, WHITE);
+  // the way in: a tall door between two windows, behind the columns
+  F.box(m - 9, m + 9, -0.1, 0.05, 1, 2.1, MARBLE);
+  for (const [u, w, y0, y1, door] of [[m, 3.4, 1, 6.6, true], [m - 5.4, 1.6, 2.6, 6.2], [m + 5.4, 1.6, 2.6, 6.2]]) light(F, u, w, y0 + 0.05, y1, { v: 0.05, frame: WHITE, glass: 0x39434a, flat: true, rim: 0.34, bars: [0.85, 1.4], lit: door ? 0.9 : 0.5 });
+  portico(F, m - 9.2, m + 9.2, 8, { v: 5.2, r: 0.5, y0: 1, y1: 9.5, gable: 2.9, steps: 5, inner: wall, back: 0 });
+  F.sign('ΖΑΠΠΕΙΟΝ', m, 5.8, 10.15, 0.72, 0x4a4438, { serif: 1 });
+  // what stands on the gable, and the flag over it
+  for (const [u, y, h] of [[m, 13.6, 1.5], [m - 9.4, 11, 0.9], [m + 9.4, 11, 0.9]]) F.box(u - 0.35, u + 0.35, 5.2, 5.8, y, y + h, MARBLE), F.box(u - 0.6, u + 0.6, 5.35, 5.65, y, y + h * 0.55, MARBLE);
+  flag(F, m, 3, 14, 'gr', 5);
+  for (const s of [-1, 1]) {
+    const u = (v) => (s < 0 ? -v : L + v), span = (a, z) => [Math.min(u(a), u(z)), Math.max(u(a), u(z))], [w0, w1] = span(0, 24.3), [p0, p1] = span(24.3, 37.4);
+    // the wing: blind below, then one white band of windows under the eaves
+    const w = F.quad(w0, w1, -14, -0.7);
+    S.prism(F.quad(w0, w1, -41, -13), 0, 6.4, wall, { roof: TILES });
+    F.box(w0, w1, -14, -0.58, 0, 0.9, MARBLE), S.prism(w, 0.9, eave, wall), F.box(w0, w1, -1, -0.55, 3.3, 3.6, WHITE), F.box(w0, w1, -1, -0.6, 3.6, 5.9, WHITE, { pat: [OFFICE, 1.52, 2.3], from: 3.6, lit: 0.35 }), F.box(w0, w1, -14.4, -0.2, eave - 0.55, eave, WHITE);
+    S.prism(F.quad(w0, w1, -14.8, 0.1), eave, eave + 2.1, TILES, { shape: 1, rh: 2, dir: out90 });
+    // the hall at its end
+    const q = F.quad(p0, p1, -41.4, 0), c = (p0 + p1) / 2, high = 10.1;
+    S.prism(grow(q, 0.12), 0, 0.9, MARBLE), S.prism(q, 0.9, high, wall), S.prism(grow(q, 0.3), high - 0.6, high, WHITE);
+    for (const [a, z] of [[p0 + 0.1, p0 + 1.3], [p1 - 1.3, p1 - 0.1]]) F.box(a, z, -0.4, 0.14, 0.9, high - 0.6, wall);
+    S.prism(F.quad(p0 - 0.6, p1 + 0.6, -42, 0.3), high, high + 2.4, TILES, { shape: 1, rh: 2.2, dir: across(F) }), F.pediment(p0 - 0.6, p1 + 0.6, -0.4, 0.55, high, 2.5, WHITE, wall);
+    F.box(c - 3.1, c + 3.1, -0.1, 0.1, 3, 3.3, WHITE), F.box(c - 2.9, c + 2.9, -0.1, 0.08, 3.3, 7.3, WHITE), F.box(c - 3.2, c + 3.2, -0.1, 0.22, 7.3, 7.65, WHITE);
+    for (const k of [-1, 0, 1]) light(F, c + k * 1.85, 1.25, 3.5, 7, { v: 0.08, frame: null, glass: 0x39434a, flat: true, bars: [0.62, 1.2] });
+    const E = S.around(q).find((f) => f.L > 30 && (f.n[0] * F.d[0] + f.n[1] * F.d[1]) * s > 0.9);
+    for (let k = 0; k < 9; k++) light(E, E.L * ((k + 0.5) / 9), 1.3, 3.2, 6.6, { frame: WHITE, glass: 0x39434a, flat: true, rim: 0.25, bars: [0.65, 1.2] });
+  }
+}
+
 // ---------------------------------------------------------------- Syngrou
 /** EMST, the national museum of contemporary art, in what was left of the FIX brewery of Takis Zenetos, 1957-61: long white bands towards Syngrou, a wall of stone towards Kallirrois. */
 function emst(S, [b]) {
@@ -547,6 +587,7 @@ export const MORE = [
   ['Πολυτεχνείο', [-280, -1370], ['r335110', 'w23212071', 'w23212076'], polytechnic, 500],
   ['Προεδρικό Μέγαρο', [528, 318], ['w32296707'], presidential, 1000],
   ['Μέγαρο Μαξίμου', [517, 224], ['w220868025'], maximos, 700],
+  ['Ζάππειον Μέγαρο', [164, 452], ['r9919585'], zappeion, 1500],
   ['ΕΜΣΤ', [-834, 1382], ['w241550163'], emst, 1200],
   ['Στέγη Ιδρύματος Ωνάση', [-1367, 1947], ['w233898764'], stegi, 1500],
   ['Εθνική Ασφαλιστική', [-1308, 1913], ['w179378416'], insurance, 1500],

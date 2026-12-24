@@ -40,6 +40,8 @@ export const WATCH = [
   ['guest', -8.4, -3.2, 0.1, 'phone', 'hold'], ['guest', -8.7, 3.6, -0.15, 'phone', 'hold'], ['guest', -9.2, 2.7, -0.1], ['guest', -8.8, -5.4, 0.3, 'phone', 'hold'], ['guest', -9.5, -6.2, 0.4], ['guest', -10.4, 5.4, -0.2, 'zoom', 'hold'], ['guest', -11.2, -2.4, 0], ['guest', -12.1, 3.1, 0, 'phone', 'hold'],
 ].map(([who, u, v, h, ...more]) => [who, ...place(TOMB, u, v), h + TOMB.yaw, ...more]);
 export const VISIT = [8.5, 21.5]; // hours of the visitors
+/** And who is at the main gate of the garden, before the balustrade, to see the palms; it closes at sunset. */
+export const PALMS = [['guest', 72.3, 166.4, 0.15], ['guest', 71.4, 167.2, 0.2, 'phone', 'hold'], ['guest', 70.9, 173.8, 0.05, 'zoom', 'hold'], ['guest', 63.4, 162.4, 0.9], ['guest', 64.1, 163.3, -2.3], ['guest', 78.6, 180.9, -0.9, 'phone', 'hold']];
 
 // ---------------------------------------------------------------- the clock of the guard
 const HOUR = 50_000;
