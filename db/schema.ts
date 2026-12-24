@@ -178,6 +178,15 @@ export const crowd = pgTable('crowd', {
   waiting: integer().notNull(), // in the queue
 });
 
+/** How the machine was doing, minute by minute, in megabytes: the city server notes it, get_server tells it (lib/box.ts). */
+export const box = pgTable('box', {
+  at: timestamp({ withTimezone: true }).primaryKey(), // a whole minute
+  cpu: real().notNull(), // how busy all processors together were, from 0 to 1
+  memory: integer().notNull(),
+  swap: integer().notNull(),
+  disk: integer().notNull(),
+});
+
 /** Adverts in the bus shelters. The game's own are here only once somebody has switched them: they have no picture and no hash. See lib/ads.ts. */
 export const ads = pgTable('ads', {
   id: text().primaryKey(),
