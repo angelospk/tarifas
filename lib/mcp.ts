@@ -10,7 +10,7 @@ import { MOMENTS } from '../src/game/moments.js';
 import { EVERY, LIMIT as LOUD, LONGEST } from '../src/game/onair.js';
 import { MOST as PANELS, SHELTERS, spread } from '../src/world/posters.js';
 import { KEPT, adverts, light, picture, takeDown } from './ads';
-import { lately, look, meter, past, weight, worries } from './box';
+import { full, lately, look, meter, past, weight, worries } from './box';
 import { onAir, putOut, state } from './city';
 import { SPANS, allow as allowPass, drop as dropPass, everyCode, link, shown } from './codes';
 import { CLAUDE, HOME, holder, stranger, type Who } from './connect';
@@ -67,14 +67,14 @@ export const TOOLS: Record<string, Tool> = {
   // ---- reading
   get_stats: tool({
     title: 'Statistics', reads: true,
-    about: 'The numbers of the first page of the panel: players, new players, hours, rides, stories and answers in the last 7, 30 or 90 days next to the same time before; how far players get; when and how long they play; devices and countries; the 15 questions with the best stories; what today has cost; and how many were driving and waiting over the last 1, 7 or 30 days. To see who is driving right now use get_city, and for the machine get_server.',
+    about: 'The numbers of the first page of the panel: players, new players, hours, rides, stories and answers in the last 7, 30 or 90 days next to the same time before; how far players get; when and how long they play; devices and countries; the 15 questions with the best stories; what today has cost; and how many were driving and waiting over the last 1, 7 or 30 days. To see who is driving right now use get_city.',
     takes: z.strictObject({ days: z.union([z.literal(7), z.literal(30), z.literal(90)]).default(30), crowd_days: z.union([z.literal(1), z.literal(7), z.literal(30)]).default(1).describe('How far back the list of how many were in the city goes') }),
     async run({ days, crowd_days }) {
-      const [s, now, crowd, b, cpu] = await Promise.all([stats(days), live(), history(crowd_days as Range), look(), lately()]), top = s.asked.slice(0, 15), wrong = worries(b, cpu);
+      const [s, now, crowd] = await Promise.all([stats(days), live(), history(crowd_days as Range)]), top = s.asked.slice(0, 15);
       const names = new Map(top.length ? (await (await db()).select({ id: prompts.id, el: prompts.el }).from(prompts).where(inArray(prompts.id, top.map((q) => q.id)))).map((p) => [p.id, p.el]) : []);
       const all = (t: typeof s.now) => ({ players: t.players, new_players: t.fresh, shifts: t.shifts, hours: n1(t.hours), median_minutes_of_a_shift: n1(t.median), paid_rides: t.paid, answers: t.answers, average_story_of_3: n1(t.score, 2), came_back_another_day: n1(t.back, 2) });
       return {
-        ...(wrong.length && { look_at_the_server: wrong }), days, playing_now: now.n, these_days: all(s.now), the_same_time_before: all(s.before), how_far_they_get: s.steps,
+        days, playing_now: now.n, these_days: all(s.now), the_same_time_before: all(s.before), how_far_they_get: s.steps,
         by_day: { columns: ['day', 'players', 'minutes'], rows: s.daily.map((d) => [d.day, d.players, d.minutes]) }, shifts_by_hour_of_day: s.hours.map((h) => h.shifts),
         minutes_per_player: { median: n1(s.time.median), one_in_ten_over: n1(s.time.long), players: s.time.bins.map((b) => [b.at, b.n]) },
         devices: s.machines.map((m) => ({ device: m.touch ? 'phone or tablet' : 'computer', shifts: m.shifts, median_minutes: n1(m.minutes), seconds_to_load: n1(m.load), frames_per_second: m.ms ? Math.round(1000 / m.ms) : null })),
@@ -87,10 +87,10 @@ export const TOOLS: Record<string, Tool> = {
   }),
   get_city: tool({
     title: 'The city now', reads: true,
-    about: 'Who is driving right now and where, how many wait in the queue, the settings of the city, how often the waiting time that was promised came true, and the last payments. Gives the short name of each driver that silence_driver and expel_driver want.',
+    about: 'Who is driving right now and where, how many wait in the queue, the settings of the city, how often the waiting time that was promised came true, the last payments, and how full the server is (more in get_server). Gives the short name of each driver that silence_driver and expel_driver want.',
     takes: z.strictObject({}),
     async run() {
-      const [s, city, eta, sold, open] = await Promise.all([settled(), state(), guesses(), sales(), gate()]);
+      const [s, city, eta, sold, open, b, cpu] = await Promise.all([settled(), state(), guesses(), sales(), gate(), look(), lately()]), wrong = worries(b, cpu);
       return {
         settings: { free_licences: s.licences, free_licences_at_most: MOST, conversations: s.talk ? 'everyone' : 'with_code', game: open === 'open' ? 'open' : open === 'shut' ? `closed by the admin until ${OPENS}:00` : `today's free conversations are used up, more at ${OPENS}:00`, finer_pass_for_sale: s.fine, prices: [...PLAIN, DEAR].map((p) => ({ pass: p.fine ? FINER : 'plain', euros: euro(p.cents), hours: p.hours })), driver_radio: !!s.radio, minutes_between_radio_breaks: s.breaks },
         ...(city ? {
@@ -98,6 +98,7 @@ export const TOOLS: Record<string, Tool> = {
           drivers: city.drivers.map((d) => ({ driver: d.id.slice(0, 8), taxi: d.licence, since: when(d.since), at_metres_east_and_south_of_syntagma: d.at, ...brief({ with_code: d.paid, lost_connection: d.away, not_at_the_wheel: d.idle, radio_on: d.radio, silenced: d.quiet }) })),
         } : { city: CITY }),
         promised_waiting_time_was_right: `${eta.right} of ${eta.n} in 30 days`,
+        server: { ...(wrong.length && { look_at: wrong }), memory_percent: full(b.memory, b.memoryOf), swap_percent: full(b.swap, b.swapOf), disk_percent: full(b.disk, b.diskOf), processors_percent_last_15_minutes: cpu === null ? null : full(cpu, 1) },
         payments: { last_30_days: sold.n, euros: euro(sold.cents), ...(testing() && { note: 'test key, no real money' }), last: sold.last.map((p) => ({ at: when(p.at), euros: euro(p.cents), good_until: when(p.until), ...brief({ finer: p.fine, refunded: p.refunded }) })) },
       };
     },
@@ -108,7 +109,7 @@ export const TOOLS: Record<string, Tool> = {
     takes: z.strictObject({ days: z.union([z.literal(1), z.literal(7), z.literal(30)]).default(1).describe('How far back the history goes') }),
     async run({ days }) {
       const busy = meter(), [b, cpu, list, base] = await Promise.all([look(), lately(), past(days as Range), weight(), new Promise((ok) => setTimeout(ok, 1000))]), wrong = worries(b, cpu);
-      const of = (used: number, all: number) => ({ used_mb: used, of_mb: all, percent: all ? Math.round((used / all) * 100) : 0 }), percent = (v: number | null) => v === null ? null : Math.round(v * 100);
+      const of = (used: number, all: number) => ({ used_mb: used, of_mb: all, percent: full(used, all) }), percent = (v: number | null) => v === null ? null : full(v, 1);
       return {
         ...(wrong.length && { look_at: wrong }),
         memory: of(b.memory, b.memoryOf), swap: of(b.swap, b.swapOf), disk: of(b.disk, b.diskOf),
