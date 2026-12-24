@@ -33,6 +33,7 @@ export const U = {
   reach: { value: 0 }, // 1 while the last picture can tell where small things stand in the sun
   fine: { value: new THREE.Vector2(1, 0) }, // see finer()
   eyes: { value: null }, // how far the driver's eyes are open: see EYES in picture/quad.js
+  crown: { value: new THREE.Vector4(0, 0, 25, 57) }, // where the cab is, and from how many metres to how many the crown of a tree goes over into its form from afar
   turn: { value: 0 }, // grain that changes with every picture, where pictures are put together; 0 elsewhere
 };
 
@@ -61,6 +62,9 @@ float sunContact(vec3 p, vec3 n){
   return 1.;
 }
 `;
+
+/** How far a tree has gone over into its form from afar, 0 to 1: see Both in props.js. By where the cab is and not the lens, so that shadows and the mirror agree. */
+const NEARER = 'attribute vec4 aFar; uniform vec4 uCrown;\nfloat faraway() { return smoothstep(uCrown.z, uCrown.w, distance((modelMatrix * instanceMatrix[3]).xz, uCrown.xy)); }';
 
 /** Where the picture is put together from several smaller ones, every texture and drawn edge may be as fine as the whole will be. */
 function finer(shader) {
@@ -942,15 +946,16 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
   // ------------------------------------------------------------ trees
   const leaves = [0, 1, 2].map((sort) =>
     lit('leaf', new THREE.MeshStandardMaterial({ map: sprays?.[sort] ?? leafTexture(sort), alphaTest: sprays?.[sort] ? 0.33 : 0.4, side: THREE.DoubleSide, roughness: sort ? 0.82 : 0.5, vertexColors: true }), (s) => {
+      s.uniforms.uCrown = U.crown;
       s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nuniform float uTime; varying vec3 vWP; varying float vTint;')
-        .replace('#include <begin_vertex>', `#include <begin_vertex>
-          vTint = 1.;
-          #ifdef USE_INSTANCING
-            float ph = instanceMatrix[3].x * .7 + instanceMatrix[3].z * .4;
-            transformed.xz += (vec2(sin(uTime * 1.3 + ph + position.y), cos(uTime * 1.1 + ph * 1.3 + position.x)) * .012 + sin(uTime * 5. + position.x * 9. + position.z * 7. + ph) * .006) * position.y;
-            vTint = .84 + .32 * fract(sin(ph * 12.9) * 437.5);
-          #endif
+        .replace('#include <common>', `#include <common>\nuniform float uTime; varying vec3 vWP; varying float vTint; attribute vec3 aFarN; ${NEARER}`)
+        .replace('#include <color_vertex>', '#include <color_vertex>\nfloat far_ = faraway(); vColor.rgb *= mix(1., aFar.w, far_);')
+        .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal = mix(objectNormal, aFarN, far_);')
+        // each tree has a colour and a sway of its own, told from which way it is turned: that is the same in its chunk and in the pool of near ones (lod.js), where it stands is not
+        .replace('#include <begin_vertex>', `vec3 transformed = mix(position, aFar.xyz, far_), at_ = transformed;
+          float ph = instanceMatrix[0].x * 9. + instanceMatrix[0].z * 5.7;
+          transformed.xz += (vec2(sin(uTime * 1.3 + ph + at_.y), cos(uTime * 1.1 + ph * 1.3 + at_.x)) * .012 + sin(uTime * 5. + at_.x * 9. + at_.z * 7. + ph) * .006) * at_.y;
+          vTint = .84 + .32 * fract(sin(ph * 12.9) * 437.5);
           vWP = (modelMatrix * vec4(transformed, 1.)).xyz;`);
       // Foliage is lit as a rounded mass with a little sparkle from single leaves, and glows when the sun is behind it.
       s.fragmentShader = s.fragmentShader
@@ -973,6 +978,15 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .74, .46) * uNight * .01;');
     }),
   );
+  // their shadows, one for each picture of leaves: the crown is as far on its way there
+  const leafShades = leaves.map(() => {
+    const m = new THREE.MeshDepthMaterial();
+    m.onBeforeCompile = (s) => {
+      s.uniforms.uCrown = U.crown;
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + NEARER).replace('#include <begin_vertex>', 'vec3 transformed = mix(position, aFar.xyz, faraway());');
+    };
+    return m;
+  });
   const bark = lit('bark', new THREE.MeshStandardMaterial({ roughness: 0.95, vertexColors: true }), null, { relief: [BARK, 0.42, 0.55, 0.25] });
   // marble left out in the rain: grey streaks and a dark foot
   const stone = lit('stone', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), (s) => {
@@ -998,5 +1012,5 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vCloth;').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .92, vCloth);');
   }, { relief: [PEEL, 0.3, 0.06, 0.35], moves: true });
 
-  return { full: photo?.full, csm, lit, gloss, building, ground, paint, litter, prop, sign, leaves, bark, stone, metal };
+  return { full: photo?.full, csm, lit, gloss, building, ground, paint, litter, prop, sign, leaves, leafShades, bark, stone, metal };
 }

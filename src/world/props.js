@@ -7,115 +7,148 @@ function rng(seed) {
   return () => ((s = (s * 16807) % 2147483647) / 2147483647);
 }
 
-/** Foliage from leaf cards whose normals point away from the crown centre. dots: fruit as it looks from afar, each a small square on the outside. fine: near ones are round. */
-function crown(blobs, cards, size, seed, fruit = 0, ripe = [0.95, 0.27, 0.012], thick = 0.054, dots = 0, fine = true) {
-  const r = rng(seed);
-  const p = [], n = [], uv = [], col = [], idx = [];
+/** A crown in two forms at once. Every corner knows where it is when seen close by and where it goes when seen from afar: most cards shrink to
+    nothing there, and those that stay grow to fill their place. The shader moves the corners from one to the other as the cab comes closer
+    (NEARER in materials.js), so a tree never turns into another one. finish() gives both models; near, moved all the way, is far. */
+class Both {
+  p = []; n = []; uv = []; col = []; // close by
+  P = []; N = []; // from afar: place and shade, which is how much darker or lighter it is there; and normal
+  idx = []; kept = []; // triangles, and those of them that are still there from afar
+  get size() { return this.p.length / 3; }
+  corner(p, n, uv, col, P, N, shade = 1) {
+    this.p.push(...p), this.n.push(...n), this.uv.push(...uv), this.col.push(...col), this.P.push(...P, shade), this.N.push(...N);
+  }
+  faces(list, kept) {
+    this.idx.push(...list);
+    if (kept) this.kept.push(...list);
+  }
+  finish() {
+    const shape = (idx, all) => {
+      const g = new THREE.BufferGeometry();
+      for (const [name, a, k] of all) g.setAttribute(name, new THREE.Float32BufferAttribute(a, k));
+      return g.setIndex(idx);
+    };
+    const { p, n, uv, col, P, N } = this, far = [[], [], [], [], []], at = new Map();
+    const idx = this.kept.map((i) => {
+      if (!at.has(i)) {
+        at.set(i, at.size);
+        const place = P.slice(i * 4, i * 4 + 3);
+        far[0].push(...place), far[1].push(...N.slice(i * 3, i * 3 + 3)), far[2].push(uv[i * 2], uv[i * 2 + 1]), far[3].push(...col.slice(i * 3, i * 3 + 3).map((c) => c * P[i * 4 + 3])), far[4].push(...place, 1);
+      }
+      return at.get(i);
+    });
+    return {
+      near: shape(this.idx, [['position', p, 3], ['normal', n, 3], ['uv', uv, 2], ['color', col, 3], ['aFar', P, 4], ['aFarN', N, 3]]),
+      far: shape(idx, [['position', far[0], 3], ['normal', far[1], 3], ['uv', far[2], 2], ['color', far[3], 3], ['aFar', far[4], 4], ['aFarN', far[1], 3]]),
+    };
+  }
+}
+/** Which i of n are still there when only m are, evenly spread. pick: the first of them, 0 to 1 on the way to the next. */
+const stays = (i, n, m, pick) => Math.floor(((i + 1) * m) / n + pick) > Math.floor((i * m) / n + pick);
+const CARD = [[-1, -1, 0.09, 0.09], [1, -1, 0.91, 0.09], [1, 1, 0.91, 0.91], [-1, 1, 0.09, 0.91]];
+const quad = (k) => [k, k + 1, k + 2, k, k + 2, k + 3];
+
+/** Foliage from leaf cards whose normals point away from the crown centre. cards and size: close by and from afar. fruit: how many, and how many of them can still be told from afar, each a small square on the outside there.
+    fine: near ones are round.
+    pick and pull: which cards stay, and how far in the larger ones stand. Chosen for each species so that the outline is the same in both forms (props.test.js). */
+function crown(blobs, cards, size, seed, { fruit = [0, 0], ripe = [0.95, 0.27, 0.012], thick = 0.054, dot = 0.085, fine = true, pick, pull }) {
+  const r = rng(seed), out = new Both();
   const total = blobs.reduce((s, b) => s + b[3] * b[3], 0);
   const v = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), q = new THREE.Quaternion();
   let lo = 1e9, hi = -1e9;
   for (const [, y, , rad, squash = 1] of blobs) (lo = Math.min(lo, y - rad * squash)), (hi = Math.max(hi, y + rad * squash));
   for (const [cx, cy, cz, rad, squash = 1] of blobs) {
-    const count = Math.round((cards * rad * rad) / total);
+    const count = Math.round((cards[0] * rad * rad) / total), few = Math.round((cards[1] * rad * rad) / total);
+    /** Normal and shade of a corner. */
+    const lit = (x, y, z) => {
+      const nx = x - cx, ny = (y - cy) / squash + rad * 0.35, nz = z - cz, l = Math.hypot(nx, ny, nz) || 1;
+      const depth = Math.min(1, Math.hypot(x - cx, (y - cy) / squash, z - cz) / rad);
+      return [[nx / l, ny / l, nz / l], (0.34 + 0.66 * Math.min(1, Math.max(0, (y - lo) / (hi - lo)))) * (0.3 + 0.7 * depth * depth)];
+    };
     for (let i = 0; i < count; i++) {
       const u = r() * 2 - 1, t = r() * 6.283, s = Math.sqrt(1 - u * u);
       v.set(s * Math.cos(t), u, s * Math.sin(t));
       // an uneven outline: some sprays reach further out than others
       const reach = 0.86 + 0.2 * Math.sin(t * 3 + cx) * Math.cos(u * 4 + seed) + 0.08 * r();
       const d = rad * (0.5 + 0.42 * Math.sqrt(r())) * reach;
-      const c = [cx + v.x * d, cy + v.y * d * squash, cz + v.z * d];
       q.setFromEuler(new THREE.Euler(r() * 6.28, r() * 6.28, r() * 6.28));
       a.set(1, 0, 0).applyQuaternion(q);
       b.set(0, 1, 0).applyQuaternion(q);
-      const h = size * (0.75 + 0.5 * r());
-      const k = p.length / 3;
-      for (const [i1, j1] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-        const x = c[0] + (a.x * i1 + b.x * j1) * h, y = c[1] + (a.y * i1 + b.y * j1) * h, z = c[2] + (a.z * i1 + b.z * j1) * h;
-        p.push(x, y, z);
-        const nx = x - cx, ny = (y - cy) / squash + rad * 0.35, nz = z - cz, l = Math.hypot(nx, ny, nz) || 1;
-        n.push(nx / l, ny / l, nz / l);
-        const depth = Math.min(1, Math.hypot(x - cx, (y - cy) / squash, z - cz) / rad);
-        const g = (0.34 + 0.66 * Math.min(1, Math.max(0, (y - lo) / (hi - lo)))) * (0.3 + 0.7 * depth * depth);
-        col.push(g, g, g);
+      const f = 0.75 + 0.5 * r(), h = size[0] * f, stay = stays(i, count, few, pick), H = stay ? size[1] * f : 0;
+      const D = Math.max(0, d - Math.max(0, H - h) * pull); // a larger one stands further in, so that the outline stays where it is
+      const at = (d, h, i1, j1) => [cx + v.x * d + (a.x * i1 + b.x * j1) * h, cy + v.y * d * squash + (a.y * i1 + b.y * j1) * h, cz + v.z * d + (a.z * i1 + b.z * j1) * h];
+      const k = out.size;
+      for (const [i1, j1, ...uv] of CARD) {
+        const p = at(d, h, i1, j1), P = at(D, H, i1, j1), [n, g] = lit(...p), [N, G] = stay ? lit(...P) : [n, g];
+        out.corner(p, n, uv, [g, g, g], P, N, G / g);
       }
-      uv.push(0.09, 0.09, 0.91, 0.09, 0.91, 0.91, 0.09, 0.91);
-      idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
+      out.faces(quad(k), stay);
     }
     // oranges hang just inside the skin of the crown
-    for (let i = 0; i < Math.round((fruit * rad * rad) / total); i++) {
-      const u = r() * 1.5 - 0.85, t = r() * 6.283, s = Math.sqrt(Math.max(0, 1 - u * u)), k = p.length / 3, d = rad * (0.8 + 0.13 * r());
-      const o = new THREE.IcosahedronGeometry(thick, fine && thick > 0.05 ? 1 : 0), op = o.attributes.position, tone = 0.8 + 0.3 * r();
+    const many = Math.round((fruit[0] * rad * rad) / total), seen = Math.round((fruit[1] * rad * rad) / total);
+    for (let i = 0; i < many; i++) {
+      const u = r() * 1.5 - 0.85, t = r() * 6.283, s = Math.sqrt(Math.max(0, 1 - u * u)), d = rad * (0.8 + 0.13 * r()), D = rad * (0.93 + 0.12 * ((i * 0.618) % 1));
+      const o = new THREE.IcosahedronGeometry(thick, fine && thick > 0.05 ? 1 : 0), op = o.attributes.position, tone = 0.8 + 0.3 * r(), hue = ripe.map((v) => v * tone);
+      const X = s * Math.cos(t), Z = s * Math.sin(t), c = [cx + X * d, cy + u * d * squash, cz + Z * d], C = [cx + X * D, cy + u * D * squash, cz + Z * D], k = out.size;
       for (let j = 0; j < op.count; j++) {
-        p.push(cx + s * Math.cos(t) * d + op.getX(j), cy + u * d * squash + op.getY(j), cz + s * Math.sin(t) * d + op.getZ(j));
-        n.push(op.getX(j) / thick, op.getY(j) / thick, op.getZ(j) / thick);
-        uv.push(0.02, 0.98);
-        col.push(...ripe.map((v) => v * tone));
-        idx.push(k + j);
+        const n = [op.getX(j), op.getY(j), op.getZ(j)], N = n.map((x) => x / thick);
+        out.corner(c.map((x, m) => x + n[m]), N, [0.02, 0.98], hue, C, N);
+        out.faces([k + j]);
       }
-    }
-    for (let i = 0; i < Math.round((dots * rad * rad) / total); i++) {
-      const u = r() * 1.5 - 0.85, t = r() * 6.283, s = Math.sqrt(Math.max(0, 1 - u * u)), k = p.length / 3, d = rad * (1 + 0.18 * r()), tone = 0.8 + 0.3 * r();
-      const X = s * Math.cos(t), Z = s * Math.sin(t), ax = -Math.sin(t) * thick, az = Math.cos(t) * thick; // to the side; up is across that and outwards
-      for (const [f, g] of [[-1, 0], [0, -1], [1, 0], [0, 1]]) {
-        p.push(cx + X * d + ax * f - u * Math.cos(t) * thick * g, cy + u * d * squash + s * thick * g, cz + Z * d + az * f - u * Math.sin(t) * thick * g);
-        n.push(X, u, Z);
-        uv.push(0.02, 0.98);
-        col.push(...ripe.map((v) => v * tone));
-      }
-      idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
+      if (!stays(i, many, seen, 0)) continue;
+      const ax = -Math.sin(t) * dot, az = Math.cos(t) * dot, e = out.size; // to the side; up is across that and outwards
+      for (const [f, g] of [[-1, 0], [0, -1], [1, 0], [0, 1]]) out.corner(c, [X, u, Z], [0.02, 0.98], hue, [C[0] + ax * f - u * Math.cos(t) * dot * g, C[1] + s * dot * g, C[2] + az * f - u * Math.sin(t) * dot * g], [X, u, Z]);
+      out.faces(quad(e), true);
     }
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.setIndex(idx);
-  return g;
+  return out.finish();
 }
 
-/** A cypress: one dense dark flame from the ground to the tip, its sprays lying close against it. */
-function flame(high, wide, count, hw, hh, seed) {
-  const r = rng(seed), p = [], n = [], uv = [], col = [], idx = [];
-  for (let i = 0; i < count; i++) {
-    const t = (i + 0.5) / count, y = 0.35 + (high - hh - 0.35) * t ** 0.92, girth = wide * Math.min(1, 0.55 + t * 3) * (1 - t ** 2.4) ** 0.8;
-    const az = i * 2.39996 + r() * 0.5, c = Math.cos(az), s = Math.sin(az), deep = i % 4 ? 0.62 + 0.34 * r() : 0.25, roll = (r() - 0.5) * 0.7, lean = 0.1 + 0.25 * t;
-    const k = p.length / 3, w = hw * (1 - 0.55 * t * t), g = 0.4 + 0.45 * deep;
-    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-      const u = a * w * Math.cos(roll) - b * hh * Math.sin(roll), v = a * w * Math.sin(roll) + b * hh * Math.cos(roll), d = girth * deep - v * lean;
-      p.push(c * d - s * u, y + v, s * d + c * u);
-      const nx = c - s * a * 0.5, nz = s + c * a * 0.5, l = Math.hypot(nx, 0.3, nz), tone = g * (0.72 + 0.14 * b);
-      n.push(nx / l, 0.3 / l, nz / l), col.push(tone * 0.8, tone * 0.86, tone * 0.8);
+/** A cypress: one dense dark flame from the ground to the tip, its sprays lying close against it. count, hw and hh (half as wide and high as a spray): close by and from afar. */
+function flame(high, wide, count, hw, hh, seed, pick) {
+  const r = rng(seed), out = new Both();
+  for (let i = 0; i < count[0]; i++) {
+    const t = (i + 0.5) / count[0], girth = wide * Math.min(1, 0.55 + t * 3) * (1 - t ** 2.4) ** 0.8, foot = 0.35 - hh[0];
+    const az = i * 2.39996 + r() * 0.5, c = Math.cos(az), s = Math.sin(az), deep = i % 4 ? 0.62 + 0.34 * r() : 0.25, roll = (r() - 0.5) * 0.7, lean = 0.1 + 0.25 * t, g = 0.4 + 0.45 * deep, stay = stays(i, count[0], count[1], pick);
+    const at = (far, a, b) => {
+      const H = hh[far], y = foot + H + (high - H * 2 - foot) * t ** (far ? 1.04 : 0.92), w = hw[far] * (1 - 0.55 * t * t), k = far && !stay ? 0 : 1; // the lowest and the highest end where they did
+      const u = (a * w * Math.cos(roll) - b * H * Math.sin(roll)) * k, v = (a * w * Math.sin(roll) + b * H * Math.cos(roll)) * k, d = girth * (far ? Math.max(0.5, deep - 0.12) : deep) - v * lean;
+      return [c * d - s * u, y + v, s * d + c * u];
+    };
+    const k = out.size;
+    for (const [a, b, ...uv] of CARD) {
+      const nx = c - s * a * 0.5, nz = s + c * a * 0.5, l = Math.hypot(nx, 0.3, nz), tone = g * (0.72 + 0.14 * b), n = [nx / l, 0.3 / l, nz / l];
+      out.corner(at(0, a, b), n, uv, [tone * 0.8, tone * 0.86, tone * 0.8], at(1, a, b), n);
     }
-    uv.push(0.09, 0.09, 0.91, 0.09, 0.91, 0.91, 0.09, 0.91);
-    idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
+    out.faces(quad(k), stay);
   }
-  const g = new THREE.BufferGeometry();
-  for (const [name, a, k] of [['position', p, 3], ['normal', n, 3], ['uv', uv, 2], ['color', col, 3]]) g.setAttribute(name, new THREE.Float32BufferAttribute(a, k));
-  return g.setIndex(idx);
+  return out.finish();
 }
 
-/** The head of a date palm: feathers that rise from the top of the trunk and bend over, the oldest hanging down. */
+/** The head of a date palm: feathers that rise from the top of the trunk and bend over, the oldest hanging down. From afar every other one, broader and in half the steps. */
 function fronds(top, count, steps, seed) {
-  const r = rng(seed), p = [], n = [], uv = [], col = [], idx = [];
+  const r = rng(seed), out = new Both();
   for (let i = 0; i < count; i++) {
-    const old = (i + 0.5) / count, az = i * 2.39996, c = Math.cos(az), s = Math.sin(az), len = 2.5 + 0.7 * r(), v0 = 0.1 + 0.5 * r();
+    const old = (i + 0.5) / count, az = i * 2.39996, c = Math.cos(az), s = Math.sin(az), len = 2.5 + 0.7 * r(), v0 = 0.1 + 0.5 * r(), stay = i % 2 === 0, first = out.size, rows = [];
     let e = 1.35 - 1.75 * old, x = 0.12, y = top;
     for (let k = 0; k <= steps; k++) {
       const t = k / steps, wide = 0.46 * Math.sin(Math.PI * Math.min(1, 0.16 + t * 0.8)), g = (0.45 + 0.55 * t) * (1 - 0.35 * old);
       // left edge, rib, right edge: the leaflets hang a little to both sides
-      for (const [q, side] of [[-1, 0.03], [0, 0.17], [1, 0.31]]) {
-        p.push(c * x - s * wide * q, y - Math.abs(q) * wide * 0.42, s * x + c * wide * q);
-        const nx = -Math.sin(e) * c * 0.5 - s * q * 0.5, nz = -Math.sin(e) * s * 0.5 + c * q * 0.5, l = Math.hypot(nx, 0.8, nz);
-        n.push(nx / l, 0.8 / l, nz / l), uv.push(0.12 + 0.76 * t, v0 + side), col.push(g, g, g);
-      }
-      if (k < steps) for (const q of [0, 1]) { const a = p.length / 3 - 3 + q; idx.push(a, a + 1, a + 4, a, a + 4, a + 3); }
+      rows.push([[-1, 0.03], [0, 0.17], [1, 0.31]].map(([q, side]) => {
+        const nx = -Math.sin(e) * c * 0.5 - s * q * 0.5, nz = -Math.sin(e) * s * 0.5 + c * q * 0.5, l = Math.hypot(nx, 0.8, nz), at = (w) => [c * x - s * w * q, y - Math.abs(q) * w * 0.42, s * x + c * w * q];
+        return { p: at(wide), n: [nx / l, 0.8 / l, nz / l], uv: [0.12 + 0.76 * t, v0 + side], g, P: at(stay ? wide * 2 : 0) };
+      }));
       (x += (Math.cos(e) * len) / steps), (y += (Math.sin(e) * len) / steps), (e -= 1.5 / steps);
     }
+    rows.forEach((row, k) => row.forEach((o, q) => {
+      // a step that is left out from afar lies on the straight line between the two beside it
+      const half = (what) => o[what].map((_, m) => (rows[k - 1][q][what][m] + rows[k + 1][q][what][m]) / 2);
+      out.corner(o.p, o.n, o.uv, [o.g, o.g, o.g], k % 2 ? half('P') : o.P, k % 2 ? half('n') : o.n);
+    }));
+    for (let k = 0; k < steps; k++) for (const q of [0, 1]) { const a = first + k * 3 + q; out.faces([a, a + 1, a + 4, a, a + 4, a + 3]); }
+    if (stay) for (let k = 0; k < steps; k += 2) for (const q of [0, 1]) { const a = first + k * 3 + q; out.kept.push(a, a + 1, a + 7, a, a + 7, a + 6); }
   }
-  const g = new THREE.BufferGeometry();
-  for (const [name, a, k] of [['position', p, 3], ['normal', n, 3], ['uv', uv, 2], ['color', col, 3]]) g.setAttribute(name, new THREE.Float32BufferAttribute(a, k));
-  return g.setIndex(idx);
+  return out.finish();
 }
 
 function limb(x0, y0, z0, x1, y1, z1, r0, r1, colour) {
@@ -128,24 +161,21 @@ function limb(x0, y0, z0, x1, y1, z1, r0, r1, colour) {
   return g;
 }
 
-/** The head of a fan palm: stiff leaves like open hands, all round and close together. */
+/** The head of a fan palm: stiff leaves like open hands, all round and close together. From afar every other one, and broader. */
 function fan(top, count, seed) {
-  const r = rng(seed), p = [], n = [], uv = [], col = [], idx = [];
+  const r = rng(seed), out = new Both();
   for (let i = 0; i < count; i++) {
-    const t = (i + 0.5) / count, az = i * 2.39996, e = 1.25 - 2.05 * t, c = Math.cos(az), s = Math.sin(az), ce = Math.cos(e), se = Math.sin(e), k = p.length / 3, len = 1.95 + 0.6 * r(), w = 0.85 + 0.25 * r(), g = 0.42 + 0.5 * (1 - t);
-    for (const [a, b] of [[0.25, -0.35], [1, -1], [1, 1], [0.25, 0.35]]) {
-      const d = 0.2 + a * len;
-      p.push(c * ce * d - s * b * w * a, top + se * d - (a > 0.5 ? 0.16 : 0), s * ce * d + c * b * w * a);
-      n.push(c * 0.4, 0.8, s * 0.4), col.push(g, g, g * 0.92);
+    const t = (i + 0.5) / count, az = i * 2.39996, e = 1.25 - 2.05 * t, c = Math.cos(az), s = Math.sin(az), ce = Math.cos(e), se = Math.sin(e), k = out.size, len = 1.95 + 0.6 * r(), w = 0.85 + 0.25 * r(), g = 0.42 + 0.5 * (1 - t), stay = i % 2 === 1;
+    for (const [a, b, ...uv] of [[0.25, -0.35, 0.3, 0.1], [1, -1, 0.05, 0.9], [1, 1, 0.95, 0.9], [0.25, 0.35, 0.7, 0.1]]) {
+      const d = 0.2 + a * len, n = [c * 0.4, 0.8, s * 0.4], at = (w) => [c * ce * d - s * b * w * a, top + se * d - (a > 0.5 ? 0.16 : 0), s * ce * d + c * b * w * a];
+      out.corner(at(w), n, uv, [g, g, g * 0.92], at(stay ? w * 1.5 : 0), n);
     }
-    uv.push(0.3, 0.1, 0.05, 0.9, 0.95, 0.9, 0.7, 0.1), idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
+    out.faces(quad(k), stay);
   }
-  const g = new THREE.BufferGeometry();
-  for (const [name, a, k] of [['position', p, 3], ['normal', n, 3], ['uv', uv, 2], ['color', col, 3]]) g.setAttribute(name, new THREE.Float32BufferAttribute(a, k));
-  return g.setIndex(idx);
+  return out.finish();
 }
 
-/** Nine species: bitter orange, mulberry, Aleppo pine, cypress, palm, the tall planes of the avenues, the oleanders on their medians, and what old gardens have. Each has a near and a far crown. fine: see crown(). */
+/** Nine species: bitter orange, mulberry, Aleppo pine, cypress, palm, the tall planes of the avenues, the oleanders on their medians, and what old gardens have. Each has its crown in two forms, `near` and `far`, see Both. fine: see crown(). */
 export function treeKinds(fine) {
   const pine = [[0, 6.6, 0, 1.9, 0.62], [1.3, 5.7, 0.6, 1.5, 0.6], [-1.2, 5.9, -0.7, 1.5, 0.6], [0.2, 7.6, -0.2, 1.3, 0.7]];
   const mul = [[0, 4.9, 0, 2.0, 0.85], [1.2, 4.3, 0.4, 1.4], [-1.1, 4.4, 0.6, 1.4], [0.1, 4.3, -1.2, 1.4]];
@@ -156,21 +186,21 @@ export function treeKinds(fine) {
   const thick = [[0, 3.1, 0, 2.7, 1.1], [2, 2.2, 0.7, 2, 1.05], [-1.9, 2.4, -0.8, 2.1, 1.05], [0.4, 5.3, -0.4, 1.9, 0.9], [-0.6, 1.5, 1.7, 1.7, 0.9]];
   const bush = [[0, 0.62, 0, 0.62, 1.05], [0.38, 0.46, 0.2, 0.48, 1], [-0.34, 0.48, -0.22, 0.5, 1], [0.05, 1.05, 0.05, 0.42, 1]];
   return [
-    { leaf: 0, near: crown(ner, 190, 0.36, 5, 26, undefined, undefined, 0, fine), far: crown(ner, 30, 0.68, 6, 0, undefined, 0.085, 18), wood: [
+    { leaf: 0, ...crown(ner, [190, 30], [0.36, 0.65], 5, { pick: 0, pull: 0.6, fruit: [26, 18], fine }), wood: [
       limb(0, 0, 0, 0.02, 1.15, 0.01, 0.1, 0.08, 0xe9e6dc), limb(0.02, 1.15, 0.01, 0.05, 2.0, 0, 0.078, 0.066, 0x5b5040),
       limb(0.05, 1.95, 0, 0.5, 2.9, 0.32, 0.05, 0.02, 0x4e4436), limb(0.05, 1.95, 0, -0.42, 2.95, -0.3, 0.05, 0.02, 0x4e4436), limb(0.05, 1.95, 0, -0.1, 3.4, 0.22, 0.05, 0.02, 0x4e4436),
       new THREE.CylinderGeometry(0.62, 0.62, 0.07, 4).rotateY(Math.PI / 4).toNonIndexed(),
     ] },
-    { leaf: 1, near: crown(mul, 210, 0.52, 7), far: crown(mul, 34, 1.0, 8), wood: [limb(0, 0, 0, 0.1, 3.0, 0, 0.17, 0.12, 0x57493b), limb(0.1, 2.8, 0, 1.1, 4.3, 0.4, 0.09, 0.04, 0x57493b), limb(0.1, 2.8, 0, -1.0, 4.4, 0.5, 0.09, 0.04, 0x57493b)] },
-    { leaf: 2, near: crown(pine, 170, 0.6, 9), far: crown(pine, 26, 1.15, 10), wood: [limb(0, 0, 0, 0.35, 3.4, 0.1, 0.2, 0.15, 0x6a5240), limb(0.35, 3.4, 0.1, 0.1, 6.6, 0, 0.15, 0.07, 0x6a5240), limb(0.35, 3.4, 0.1, 1.3, 5.5, 0.6, 0.09, 0.04, 0x6a5240)] },
-    { leaf: 2, near: flame(9.2, 0.92, 130, 0.4, 0.62, 11), far: flame(9.2, 0.92, 24, 0.62, 1.25, 12), wood: [limb(0, 0, 0, 0, 1.2, 0, 0.13, 0.1, 0x5b4a3a)] },
-    { leaf: 2, near: fronds(6.9, 44, 6, 13), far: fronds(6.9, 22, 3, 13), wood: [limb(0, 0, 0, 0, 6.4, 0, 0.3, 0.24, 0x6b5a45), limb(0, 6.3, 0, 0, 7.05, 0, 0.36, 0.2, 0x5d4a30)] },
-    { leaf: 1, near: crown(tall, 400, 0.52, 15), far: crown(tall, 46, 1.2, 16), wood: [limb(0, 0, 0, 0.12, 4.2, 0.05, 0.24, 0.17, 0x6d6353), limb(0.12, 4.1, 0.05, 0, 7.4, 0, 0.15, 0.07, 0x6d6353), limb(0.12, 4.1, 0.05, 1.4, 6.2, 0.5, 0.11, 0.05, 0x6d6353), limb(0.12, 4.1, 0.05, -1.3, 6.4, 0.6, 0.11, 0.05, 0x6d6353), limb(0.12, 4.1, 0.05, 0.2, 6.1, -1.4, 0.1, 0.05, 0x6d6353)] },
-    { leaf: 1, near: crown(bush, 90, 0.26, 17, 34, [0.9, 0.36, 0.46], 0.032), far: crown(bush, 16, 0.5, 18) }, // its stems are never seen
+    { leaf: 1, ...crown(mul, [210, 34], [0.52, 0.95], 7, { pick: 0.3, pull: 0.8 }), wood: [limb(0, 0, 0, 0.1, 3.0, 0, 0.17, 0.12, 0x57493b), limb(0.1, 2.8, 0, 1.1, 4.3, 0.4, 0.09, 0.04, 0x57493b), limb(0.1, 2.8, 0, -1.0, 4.4, 0.5, 0.09, 0.04, 0x57493b)] },
+    { leaf: 2, ...crown(pine, [170, 26], [0.6, 0.98], 9, { pick: 0.5, pull: 0.8 }), wood: [limb(0, 0, 0, 0.35, 3.4, 0.1, 0.2, 0.15, 0x6a5240), limb(0.35, 3.4, 0.1, 0.1, 6.6, 0, 0.15, 0.07, 0x6a5240), limb(0.35, 3.4, 0.1, 1.3, 5.5, 0.6, 0.09, 0.04, 0x6a5240)] },
+    { leaf: 2, ...flame(9.2, 0.92, [130, 24], [0.4, 0.7], [0.62, 0.95], 11, 1), wood: [limb(0, 0, 0, 0, 1.2, 0, 0.13, 0.1, 0x5b4a3a)] },
+    { leaf: 2, ...fronds(6.9, 44, 6, 13), wood: [limb(0, 0, 0, 0, 6.4, 0, 0.3, 0.24, 0x6b5a45), limb(0, 6.3, 0, 0, 7.05, 0, 0.36, 0.2, 0x5d4a30)] },
+    { leaf: 1, ...crown(tall, [400, 46], [0.52, 1.14], 15, { pick: 0.5, pull: 1.2 }), wood: [limb(0, 0, 0, 0.12, 4.2, 0.05, 0.24, 0.17, 0x6d6353), limb(0.12, 4.1, 0.05, 0, 7.4, 0, 0.15, 0.07, 0x6d6353), limb(0.12, 4.1, 0.05, 1.4, 6.2, 0.5, 0.11, 0.05, 0x6d6353), limb(0.12, 4.1, 0.05, -1.3, 6.4, 0.6, 0.11, 0.05, 0x6d6353), limb(0.12, 4.1, 0.05, 0.2, 6.1, -1.4, 0.1, 0.05, 0x6d6353)] },
+    { leaf: 1, ...crown(bush, [90, 16], [0.26, 0.47], 17, { pick: 1, pull: 1, fruit: [34, 0], ripe: [0.9, 0.36, 0.46], thick: 0.032 }) }, // its stems are never seen
     // laurel, holm oak and whatever else has grown together: leaves from the ground up, for the edges of old gardens
-    { leaf: 1, near: crown(thick, 330, 0.62, 19), far: crown(thick, 40, 1.5, 20) },
+    { leaf: 1, ...crown(thick, [330, 40], [0.62, 1.58], 19, { pick: 0.7, pull: 0.8 }) },
     // the Washington palms of the National Garden, planted in 1842 and over twenty metres tall by now
-    { leaf: 2, near: fan(21, 46, 21), far: fan(21, 24, 21), wood: [limb(0, 0, 0, 0.1, 9, 0.05, 0.38, 0.23, 0x6f5f4c), limb(0.1, 9, 0.05, 0, 20.6, 0, 0.23, 0.16, 0x75644f), limb(0, 18.3, 0, 0, 20.5, 0, 0.42, 0.6, 0x8a7550)] },
+    { leaf: 2, ...fan(21, 46, 21), wood: [limb(0, 0, 0, 0.1, 9, 0.05, 0.38, 0.23, 0x6f5f4c), limb(0.1, 9, 0.05, 0, 20.6, 0, 0.23, 0.16, 0x75644f), limb(0, 18.3, 0, 0, 20.5, 0, 0.42, 0.6, 0x8a7550)] },
   ].map((t) => ({
     ...t,
     wood: t.wood && mergeGeometries(t.wood.map((g) => {
