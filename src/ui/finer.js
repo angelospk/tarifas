@@ -1,5 +1,6 @@
 // The finer of the two passes in the queue: a ticket of its own under the button for the plain one.
 // The server says what it is called, what comes with it and what it costs (src/game/fine.js). A page where it is not for sale knows nothing of it.
+import { lasts } from '../game/lasts.js';
 import { euros } from './pay.js';
 
 const CREST = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="2.2"/><path d="M2.5 10.5h7.4M14.1 10.5h7.4M12 14.4v7.4"/></svg>'; // our own: a steering wheel
@@ -17,6 +18,6 @@ export function finer(e, fine, also, busy) {
     put('.long', busy ? 'Ανοίγει η σελίδα πληρωμής…' : `${first} ${fine.more}.`);
     put('.brief', busy ? 'Ανοίγει…' : `${first} ${fine.brief}.`);
     put('em span', euros(fine.cents));
-    put('small', `${also ? '+' : ''}${fine.hours} ώρες`);
+    put('small', `${also ? '+' : ''}${lasts(fine.hours)}`);
   }
 }

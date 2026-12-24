@@ -10,4 +10,4 @@ test('until when a pass is good, in words', () => {
   assert.equal(on(27, 9, 0), 'τις 27 Δεκεμβρίου στις 9:00');
   assert.equal(till(+new Date(2027, 2, 29, 23, 0), +new Date(2027, 2, 27, 23, 0)), 'μεθαύριο στις 23:00'); // also over the night that is an hour shorter
 });
-test('prices with cents and without', () => assert.deepEqual([270, 550, 300].map(euros), ['2,70 €', '5,50 €', '3 €']));
+test('prices with cents and without', () => assert.deepEqual([270, 550, 300].map(euros), ['2,70\u00a0€', '5,50\u00a0€', '3\u00a0€']));

@@ -24,9 +24,15 @@ export function most(spans: Span[], start: number, step: number, n: number): num
 /** Milliseconds that Athens is ahead, so that columns begin on its hours. */
 const ahead = (t: number) => Date.parse(new Date(t).toLocaleString('sv', { timeZone: 'Europe/Athens' }).replace(' ', 'T') + 'Z') - Math.floor(t / 1000) * 1000;
 
+/** The columns of so many days up to now: where the first one begins, how long each is, and how many there are. */
+export function stretch(days: Range) {
+  const step = RANGES[days] * MIN, now = Date.now(), off = ahead(now), n = (days * 1440) / RANGES[days];
+  return { start: (Math.floor((now + off) / step) - n + 1) * step - off, step, n };
+}
+
 /** since: when the city began to note it. Null: not yet. */
 export async function history(days: Range): Promise<{ list: Moment[]; since: number | null }> {
-  const step = RANGES[days] * MIN, now = Date.now(), off = ahead(now), n = (days * 1440) / RANGES[days], start = (Math.floor((now + off) / step) - n + 1) * step - off, from = new Date(start).toISOString();
+  const { start, step, n } = stretch(days), from = new Date(start).toISOString();
   const [noted, driving, waited, first] = await Promise.all([
     rows<{ i: number; online: number; waiting: number }>(sql`
       select floor((extract(epoch from at) * 1000 - ${start}::float8) / ${step}::float8)::int as i, max(free + paid)::int as online, max(waiting)::int as waiting from crowd where at >= ${from}::timestamptz group by 1`),

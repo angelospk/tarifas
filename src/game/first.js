@@ -40,7 +40,7 @@ export class First {
   done(id) {
     const { fares, sound } = this.g, R = fares.ride;
     if (id === 'pick') return !!R;
-    if (id === 'way') return !!(R?.asks || R?.arrow);
+    if (id === 'way') return !!(R?.asks || (R?.arrow && !R.given));
     if (id === 'story') return R?.turns > 0 && !fares.talk.busy;
     if (id === 'radio') return sound.dialAt >= 0;
     return fares.state === 'leaving';

@@ -32,7 +32,7 @@ export const RANKS = [
 ];
 const MOST = 0.6; // of the tip, however much was asked
 const ARROW = 0.5; // of the fare, for the arrow that shows the way
-// The first ride of all is a lesson: the arrow is free, the passenger gives the first turn unasked, and a wrong way is put right early and costs no stars.
+// The first ride of all is a lesson: the arrow is free and comes by itself, the passenger gives the first turn unasked, and a wrong way is put right early and costs no stars.
 const EARLY = { stray: 200, sure: 2.5, moan: 20, lead: 3, most: 2 }; // metres, seconds off the way before a word, seconds between two, turns seen through after one, how many in all
 // Whoever likes to drive around does so in peace: a passenger says a few things, less and less often, and then looks out of the window.
 const SMALL = [17, 40, 80], MOANS = 2, MISSED = 3; // seconds before each bit of small talk, complaints about the way, turns not taken before they stop telling
@@ -550,7 +550,7 @@ export class Fares {
     R.off = 0;
     R.lead = EARLY.lead;
     this.g.record.note('astray', { left: Math.round(R.left), early: true });
-    if (!R.arrow) this.g.hud.toast(`Με ${this.g.touch ? 'το «Βέλος ως εκεί»' : 'το T'} βλέπετε προς τα πού είναι. Στην πρώτη κούρσα είναι δωρεάν.`, 6);
+    this.arrow(true);
     this.follow(R, w);
     this.guideTo(R, w, pick([['Μήπως πήρατε λάθος δρόμο;', 'Did you take a wrong turn?'], ['Μα πού πάμε; Απομακρυνόμαστε.', "Where are we going? We're getting further away."]]));
   }
@@ -646,12 +646,13 @@ export class Fares {
   price(R) {
     return R.lead || R.asks < this.level.free ? 0 : Math.max(0, Math.min(this.level.cost, MOST - R.help));
   }
-  /** The button for the lost: an arrow over the road until the cab gets there, for half the fare. The first one is free. */
-  arrow() {
+  /** The button for the lost: an arrow over the road until the cab gets there, for half the fare. On the first ride it is free, and comes by itself after a wrong turn. given: it did. */
+  arrow(given = false) {
     const R = this.ride;
     if (this.state !== 'ride' || R.arrow) return;
     R.arrow = true;
-    this.g.record.note('arrow', { t: Math.round(R.t), left: Math.round(R.left) });
+    R.given = given;
+    this.g.record.note('arrow', { ...(given && { given }), t: Math.round(R.t), left: Math.round(R.left) });
     this.g.hud.job(R.dest, false);
     this.g.hud.toast(`Το βέλος δείχνει τον προορισμό. ${R.first ? 'Στην πρώτη κούρσα είναι δωρεάν.' : 'Η κούρσα πάει μισή.'}`, 4);
   }
@@ -773,6 +774,7 @@ export class Fares {
       // another street than the one that was meant: just as good, or a small detour
       const longer = w.back || w.dist > N.left + 30;
       if (longer) this.g.record.note('missed');
+      if (longer && R.first) this.arrow(true);
       if (++R.missed > MISSED) return void ((R.lead = 0), (R.next = null)); // they go where they like, and can ask
       if (R.first) R.best = w.dist; // this is the word about it
       this.follow(R, w);

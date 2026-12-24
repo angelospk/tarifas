@@ -88,6 +88,13 @@ test('the pages that only show something', async () => {
   assert.deepEqual([st.these_days.players, st.these_days.answers, st.questions[0].question, st.in_the_city.rows.length > 10], [1, 3, 'Γιατί δεν σβήνουν τα φώτα;', true]);
   const now = await good('get_city');
   assert.deepEqual([now.waiting, now.drivers[0].driver, now.drivers[0].taxi, now.payments.euros], [2, '00000000', 7, 3]);
+  const ago = (minutes: number) => new Date(Math.floor(Date.now() / 60_000 - minutes) * 60_000), noted = (cpu: number, disk: number) => ({ cpu, memory: 1500, swap: 10, disk });
+  await (await db()).insert(s.box).values([{ at: ago(2), ...noted(0.5, 20_000) }, { at: ago(1), ...noted(0.25, 20_001) }, { at: ago(5 * 1440), ...noted(1, 9000) }]);
+  await (await db()).insert(s.crowd).values({ at: ago(2), free: 9, paid: 2, waiting: 0 });
+  const box = await good('get_server'), rows = box.history.rows as [string, number, number, number, number, number, number | null][];
+  assert.deepEqual([box.processors.busy_percent_last_15_minutes, Math.max(...rows.map((r) => r[2])), rows.at(-1)![5], Math.max(...rows.map((r) => r[6] ?? 0))], [38, 50, 20_001, 11]);
+  assert.ok(box.memory.percent > 0 && box.disk.of_mb > box.disk.used_mb && box.database.mb > 1 && box.database.biggest_tables.length === 5, JSON.stringify(box));
+  assert.equal((await good('get_server', { days: 7 })).history.rows[0][5], 9000);
   const q = await good('list_questions', { search: 'ΦΩΤΑ', listen: true });
   assert.deepEqual([q.of, q.questions[0].id, q.questions[0].answered, q.in_all.on], [1, 'lights', 3, 1]);
   const news = await good('get_news');
