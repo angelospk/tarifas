@@ -107,8 +107,11 @@ renderer.toneMapping = THREE.AgXToneMapping;
   if (/Basic Render/.test(card)) await stuck('flat', 'picture', new Error('drawn without a graphics card'));
 }
 // A shader that the card refuses leaves a hole where its things should be, or all of the picture black
+let refused = 0;
 renderer.debug.onShaderError = (gl, program, ...shaders) => {
-  if (!gl.isContextLost()) record.fault('picture', 'shader: ' + [gl.getProgramInfoLog(program), ...shaders.map((s) => gl.getShaderInfoLog(s))].map((s) => s?.replace(/\0/g, '').trim()).filter(Boolean).join(' / '));
+  if (gl.isContextLost() || ++refused > 8) return; // whoever refuses one may refuse all
+  const name = renderer.info.programs.find((p) => p.program === program)?.cacheKey.split(',').pop(); // as given to `lit`
+  record.fault('picture', 'shader: ' + [/^[\w-]+$/.test(name) && name, gl.getProgramInfoLog(program), ...shaders.map((s) => gl.getShaderInfoLog(s))].map((s) => s?.replace(/\0/g, '').trim()).filter(Boolean).join(' / '));
 };
 // The graphics card can take everything back, and what it held cannot be sent to it twice: the page starts over, and the shift goes on from the menu.
 let front = 0, began = Infinity, gone = 0; // since when the page is in sight, and the game ready; and how many times that has happened: some never stop

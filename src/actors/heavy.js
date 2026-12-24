@@ -304,6 +304,6 @@ export function heavyMaterial(mats) {
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = fR;')
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat *= fCoat;')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += fE;');
-    s.grainLess = '1. - .9 * vSurf.x';
+    s.grainLess = '1. - .9 * vSurf.x', s.grainAt = ['vLoc', 'vNor'];
   }, { relief: [PEEL, 0.3, 0.05, 0.25], moves: true });
 }
