@@ -140,6 +140,7 @@ export class Licence {
     if (m.t === 'warn') return g.hud.warn(m.secs);
     if (m.t === 'wait') {
       if (this.state === 'drive') this.stop();
+      if (!m.soon && !this.waited) g.record.note('queue', { place: m.place, of: m.of, eta: m.eta });
       (this.state = 'wait'), (this.waited ||= !m.soon), (this.last = m);
       if (g.fares.talk.can.paid && !m.soon) this.doubt();
       this.still();
@@ -208,6 +209,7 @@ export class Licence {
     this.state = 'offer';
     this.until = secs === null ? null : performance.now() + secs * 1000;
     if (!again) {
+      g.record.note('offer', { new: !read(), queued: !!this.waited });
       this.offered = licence;
       this.paid = until;
       this.paint();
