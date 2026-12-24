@@ -19,7 +19,8 @@ const LOOKS = `
 .air[data-now=theirs] .key::before { background: #16150f; }
 .air[data-now=mine] .key { background: #c8261b; }
 .air[data-now=mine] .key::before { background: #fff; }
-.air[data-now=shut] .key { opacity: .7; font-weight: 500; }
+.air[data-now=shut] .key { opacity: .7; }
+.air[data-now=shut] .key span { text-decoration: line-through; } /* in words it would lie over the brake of a small phone */
 .air .key i { position: absolute; left: 0; bottom: 0; height: 3px; width: calc(var(--left, 0) * 100%); background: #fff; }
 .air kbd { font: inherit; padding: 0 7px; border-radius: 3px; background: rgba(255,255,255,.2); }
 .touch .air { right: auto; left: 24px; bottom: 100px; }
@@ -407,7 +408,8 @@ export default class Wireless {
     // One thing at a time: somebody new first learns to drive. Whoever has closed it finds it with the X key, and with thumbs there is only this button to open it again
     e.hidden = shut ? !this.g.touch : !this.on && !this.g.fares.done;
     e.dataset.now = now;
-    this.key.querySelector('span').textContent = { mine: 'Σας ακούν όλοι', theirs: `Ταξί ${this.theirs}`, free: 'Ασύρματος', shut: 'Ανοίξτε τον ασύρματο' }[now];
+    this.key.querySelector('span').textContent = { mine: 'Σας ακούν όλοι', theirs: `Ταξί ${this.theirs}`, free: 'Ασύρματος', shut: 'Ασύρματος' }[now];
+    this.key.ariaLabel = shut ? 'Ανοίξτε τον ασύρματο' : null;
     e.querySelector('.off').hidden = this.asked || shut || now === 'mine';
     mute.hidden = now !== 'theirs';
     mute.textContent = 'Σίγαση';
