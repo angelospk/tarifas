@@ -243,6 +243,33 @@ a.plate { display: grid; place-content: center; text-decoration: none; }
 .said .d::before { content: "Ταρίφας"; font-weight: 600; color: var(--ink); }
 .facts { display: flex; flex-wrap: wrap; gap: 4px 22px; font-size: 14px; }
 .facts b { font-variant-numeric: tabular-nums; }
+/* what drivers said on the radio, a line each */
+.log { list-style: none; margin-top: 8px; font-size: 14px; line-height: 1.4; }
+.line { display: grid; grid-template-columns: auto auto 1fr auto; gap: 0 10px; align-items: baseline; padding: 3px 8px; margin-inline: -8px; border-radius: 4px; }
+.line:hover { background: var(--wash); }
+.line > div { overflow-wrap: anywhere; }
+.line .time, .line .secs { font-size: 13px; color: var(--soft); font-variant-numeric: tabular-nums; text-decoration: none; white-space: nowrap; }
+.line .time:hover { color: var(--ink); text-decoration: underline; }
+.line .plate { width: 30px; height: 20px; border-width: 1.5px; border-radius: 4px; font-size: 12.5px; }
+.line .why { display: block; font-size: 13px; }
+.line b { color: var(--bad); }
+.line mark { background: #ffe08a; color: inherit; border-radius: 2px; }
+.line.apart { margin-top: 12px; }
+.line.struck { background: #fdf0ee; }
+.line.here { background: #fff6d9; box-shadow: inset 3px 0 var(--cab); }
+.log .day { padding: 12px 0 4px; font-weight: 700; font-size: 13px; }
+.log .day.here { padding: 2px 8px; margin: 6px -8px; border-radius: 4px; background: #fff6d9; box-shadow: inset 3px 0 var(--cab); }
+#here { scroll-margin: 30vh 0; }
+#log { scroll-margin: 16px; }
+.strikes .line + .line { margin-top: 4px; }
+.strikes .act { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 13px; }
+.strikes .act button { border: 0; padding: 0; background: none; text-decoration: underline; cursor: pointer; }
+.look { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0 8px; font-size: 14px; }
+.look input, .look select { width: auto; border: 1px solid #a5a29a; border-radius: 3px; padding: 6px 9px; background: #fff; }
+.look input[type=search] { flex: 1 1 180px; max-width: 320px; min-width: 0; }
+#log .more { margin-top: 8px; font-size: 14px; }
+@media (max-width: 480px) { .line { gap: 0 8px; } .line .secs, .line .time span { display: none; } .strikes .line { grid-template-columns: auto 1fr; } .strikes .line > div { grid-column: 1 / -1; } }
+
 .search { display: flex; gap: 8px; }
 .search input { border: 1px solid #a5a29a; border-radius: 3px; padding: 6px 11px; width: min(260px, 52vw); }
 .login { min-height: 100dvh; display: grid; place-content: center; padding: 24px; }

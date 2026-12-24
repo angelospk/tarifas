@@ -4,6 +4,7 @@
 import { sql } from 'drizzle-orm';
 import { RATE, decode } from '../src/game/adpcm.js';
 import { rows } from './db';
+import { holds } from './find';
 import { settle, settled } from './settings';
 import type { Heard, Ruling } from './talk/referee';
 import type { Services } from './talk/services';
@@ -100,15 +101,38 @@ export async function prune() {
 }
 
 export type Talk = { id: string; player: string; licence: number; at: number; secs: number; text: string; strike: Kind | null; why: string; counts: boolean; trouble: string | null };
-const PAGE = 100;
+/** What an admin looks for in what was said. at: around that moment. page: further back, from the last thing said. */
+export type Look = { player?: string; text?: string; only?: 'strikes' | 'unchecked'; at?: number; page?: number };
+const PAGE = 100, AROUND = 40; // before that moment, and as many after it
 const talk = sql`t.id, t.player_id as player, t.licence, (extract(epoch from t.at) * 1000)::float8 as at, t.secs, t.strike, t.counts`, fresh = sql`t.at > now() - make_interval(hours => ${KEEP})`;
-/** For /admin/wireless. talks: of the last 48 hours, the latest first, of everybody or of one. strikes: all that count or did, without the words once those are gone. off: who may not speak now. */
-export async function wireless({ page = 0, player }: { page?: number; player?: string } = {}) {
-  const [list, bad, { quiet, radio, moderate }] = await Promise.all([
-    rows<Talk>(sql`select ${talk}, t.text, t.why, t.trouble from talks t where ${fresh} ${player ? sql`and t.player_id = ${player}` : sql``} order by t.at desc, t.id limit ${PAGE + 1} offset ${page * PAGE}`),
+
+/** What was said in the last 48 hours. The latest first, or around a moment in the order in which it was said. sooner, later: there is more on that side. of: how much there is, not known around a moment. */
+export async function transcript({ player, text = '', only, at, page = 0 }: Look = {}) {
+  const those = sql`from talks t where ${fresh} and ${holds(sql`t.text`, text)} ${player ? sql`and t.player_id = ${player}` : sql``} ${only === 'strikes' ? sql`and t.strike is not null` : only ? sql`and t.trouble is not null` : sql``}`, what = sql`${talk}, t.text, t.why, t.trouble`;
+  if (at !== undefined) {
+    const then = sql`${new Date(at).toISOString()}::timestamptz`;
+    const [past, next] = await Promise.all([rows<Talk>(sql`select ${what} ${those} and t.at <= ${then} order by t.at desc, t.id limit ${AROUND + 1}`), rows<Talk>(sql`select ${what} ${those} and t.at > ${then} order by t.at, t.id desc limit ${AROUND + 1}`)]);
+    return { talks: [...past.slice(0, AROUND).reverse(), ...next.slice(0, AROUND)], sooner: past.length > AROUND, later: next.length > AROUND, of: null };
+  }
+  const [list, [{ of }]] = await Promise.all([rows<Talk>(sql`select ${what} ${those} order by t.at desc, t.id limit ${PAGE} offset ${page * PAGE}`), rows<{ of: number }>(sql`select count(*)::int as of ${those}`)]);
+  return { talks: list, sooner: of > (page + 1) * PAGE, later: page > 0, of };
+}
+
+/** One of the drivers with strikes. at: of those that count, the first one first. since: what they have said after the first one that was no strike, as far as it is still kept. */
+export type Struck = { player: string; licence: number; at: number[]; kinds: Kind[]; since: number };
+/** For /admin/wireless. strikes: all of the last week, also those that do not count, without the words once those are gone; nth: which one of theirs it is, 0 if it does not count. off: who may not speak now. */
+export async function wireless() {
+  const [bad, after, { quiet, radio, moderate }] = await Promise.all([
     rows<Talk>(sql`select ${talk}, case when ${fresh} then t.text else '' end as text, case when ${fresh} then t.why else '' end as why, null as trouble from talks t where t.strike is not null and t.at > now() - make_interval(days => ${SPAN}) order by t.at desc limit 200`),
+    rows<{ player: string; n: number }>(sql`
+      select t.player_id as player, count(*)::int as n from talks t join (select player_id, min(at) as first from talks where strike is not null and counts and at > now() - make_interval(days => ${SPAN}) group by player_id) f
+      on f.player_id = t.player_id and t.at > f.first where t.strike is null and ${fresh} group by t.player_id`),
     settled(),
-  ]), now = Date.now();
-  const off = Object.entries(quiet).filter(([, until]) => until > now).map(([who, until]) => ({ player: who, until, licence: bad.find((t) => t.player === who)?.licence ?? null, strikes: bad.filter((t) => t.player === who && t.counts).length }));
-  return { on: !!radio && moderate, radio: !!radio, moderate, talks: list.slice(0, PAGE), further: list.length > PAGE, strikes: bad, off };
+  ]), now = Date.now(), drivers = new Map<string, Struck>(), nth = new Map<string, number>();
+  for (const t of bad.filter((t) => t.counts).reverse()) {
+    const d = drivers.get(t.player) || { player: t.player, licence: t.licence, at: [], kinds: [], since: after.find((a) => a.player === t.player)?.n || 0 };
+    d.at.push(t.at), d.kinds.push(t.strike!), (d.licence = t.licence), drivers.set(t.player, d), nth.set(t.id, d.at.length);
+  }
+  const off = Object.entries(quiet).filter(([, until]) => until > now).map(([who, until]) => ({ player: who, until, licence: bad.find((t) => t.player === who)?.licence ?? null, strikes: drivers.get(who)?.at.length || 0 }));
+  return { on: !!radio && moderate, radio: !!radio, moderate, strikes: bad.map((t) => ({ ...t, nth: nth.get(t.id) || 0 })), drivers: [...drivers.values()], off };
 }
