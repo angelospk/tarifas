@@ -16,15 +16,19 @@ const STREETS = [
   ['Καραγεώργη Σερβίας', -150, -80, 300, 'flake', 34], ['Σκουφά', 420, -560, 500, 'flake', 34], ['Τσακάλωφ', 560, -430, 400, 'star', 32], ['Πατριάρχου Ιωακείμ', 900, -330, 600, 'bell', 34], ['Κανάρη', 370, -330, 300, 'star', 34], ['Σόλωνος', 300, -560, 400, 'star', 40],
   ['Ακαδημίας', 0, -650, 900, 'flake', 46], ['Αιόλου', -600, -300, 900, 'star', 30], ['Αθηνάς', -760, -450, 700, 'star', 40], ['Πατησίων', -420, -1700, 2200, 'ship', 60], ['28ης Οκτωβρίου', -420, -1700, 2200, 'ship', 60],
   ['Φωκίωνος Νέγρη', 98, -2814, 500, 'star', 36], ['Κυψέλης', 250, -2500, 900, 'bell', 50], ['Αγίου Μελετίου', -900, -2500, 1300, 'flake', 60], ['Υμηττού', 1500, 900, 1300, 'star', 50], ['Ευφρονίου', 1500, 0, 700, 'bell', 50], ['Πανόρμου', 2400, -1700, 900, 'star', 50], ['Βεΐκου', -300, 1500, 900, 'bell', 50],
+  // the south: Piraeus, Nea Smyrni, Kallithea, Palaio Faliro, Alimos, Glyfada
+  ['Ηρώων Πολυτεχνείου', -7860, 3820, 700, 'ship', 50], ['Γρηγορίου Λαμπράκη', -7200, 3470, 900, 'star', 50], ['Σωτήρος Διός', -7500, 3910, 500, 'bell', 30],
+  ['Αγίας Φωτεινής', -1600, 3180, 300, 'star', 32], ['Δαβάκη', -2460, 3820, 300, 'bell', 40], ['Αγίου Αλεξάνδρου', -3600, 5200, 800, 'star', 48], ['Καλαμακίου', -1570, 6600, 900, 'flake', 60],
+  ['Λαζαράκη', 1270, 12730, 900, 'bell', 48], ['Κύπρου', 1500, 12550, 800, 'ship', 55],
 ];
 const ERMOU = [[-84, -20], [-625, -112]]; // for walkers, so it is not among the roads
-const WIDE = { 'Βασιλίσσης Αμαλίας': 'star', 'Βασιλίσσης Σοφίας': 'flake', 'Πανεπιστημίου': 'star', 'Σταδίου': 'bell', 'Βασιλέως Γεωργίου Αʹ': 'star', 'Όθωνος': 'star', 'Συγγρού': 'star' }; // on their lamps
-const SQUARES = [[568, -335], [-1191, -208], [-795, -139], [720, 1109], [1885, -799], [-338, -466], [-398, -1950], [-136, -2950], [280, -2806], [-610, -984], [-676, -548]];
+const WIDE = { 'Βασιλίσσης Αμαλίας': 'star', 'Βασιλίσσης Σοφίας': 'flake', 'Πανεπιστημίου': 'star', 'Σταδίου': 'bell', 'Βασιλέως Γεωργίου Αʹ': 'star', 'Όθωνος': 'star', 'Συγγρού': 'star', 'Ποσειδώνος': 'star', 'Ακτή Μιαούλη': 'ship', 'Ακτή Μουτσοπούλου': 'ship', 'Ελευθερίου Βενιζέλου': 'flake', 'Δημάρχου Άγγελου Μεταξά': 'star' }; // on their lamps
+const SQUARES = [[568, -335], [-1191, -208], [-795, -139], [720, 1109], [1885, -799], [-338, -466], [-398, -1950], [-136, -2950], [280, -2806], [-610, -984], [-676, -548],
+  [-7500, 3925], [-7455, 4035], [-1483, 3136], [-1805, 3034], [-2198, 2941], [1876, 4832], [399, 5962], [2247, 9188], [1724, 12651], [1861, 12821], [1775, 12356]];
+/** What hangs over a street, or nothing. Other towns have streets of the same name. */
+const over = (nav, e) => e.main && !e.up && e.len >= 22 && STREETS.find((s) => s[0] === nav.names[e.name]?.[0] && Math.hypot(e.pts[0][0] - s[1], e.pts[0][1] - s[2]) <= s[3]);
 /** The streets with such things over them. */
-export const dressed = (nav) => {
-  const names = new Map(STREETS.map((s) => [s[0], s]));
-  return nav.edges.filter((e) => { const s = e && names.get(nav.names[e.name]?.[0]); return s && e.main && !e.up && e.len >= 22 && Math.hypot(e.pts[0][0] - s[1], e.pts[0][1] - s[2]) <= s[3]; });
-};
+export const dressed = (nav) => nav.edges.filter((e) => e && over(nav, e));
 
 export class Xmas {
   constructor(street) {
@@ -99,10 +103,10 @@ export class Xmas {
   // ---------------------------------------------------------------- across the street
   /** Every place where something could hang. Whether there is room is seen when its houses are there. */
   plan() {
-    const { nav } = this, S = (this.sites = []), names = new Map(STREETS.map((s) => [s[0], s]));
+    const { nav } = this, S = (this.sites = []);
     const add = (x, z, dx, dz, fig, gap) => { if (!S.some((o) => Math.hypot(o.x - x, o.z - z) < gap * 0.7)) S.push({ x, z, dx, dz, fig, n: S.length, bag: null }); };
     for (const e of dressed(nav)) {
-      const s = names.get(nav.names[e.name][0]);
+      const s = over(nav, e);
       const n = Math.max(1, Math.round((e.len - 14) / s[5]));
       for (let i = 0; i < n; i++) add(...nav.at(e, 7 + ((i + 0.5) / n) * (e.len - 14)), s[4], s[5]);
     }
