@@ -9,7 +9,7 @@ globalThis.MessageChannel = class {
   port1 = {};
   port2 = { postMessage: () => setImmediate(() => this.port1.onmessage()) };
 };
-const { ahead } = await import('./warm.js');
+const { ahead } = await import('../warm.js');
 
 test('the shaders of a scene are asked for once, at the right target, and what comes later by itself', async () => {
   const scene = new THREE.Scene(), camera = new THREE.Camera(), target = {}, asked = [];
