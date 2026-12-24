@@ -5,6 +5,8 @@ import { load } from '../files.js';
 import { fit } from './photo.js';
 import { mirrored } from './round.js';
 import { STONE } from './grain.js';
+import { SMALL } from '../level.js';
+import { casts, CLOSE, MIDDLE } from './rings.js';
 import { fromSteps } from '../../tools/geo.mjs';
 import more from './more.json'; // those that came after the map: tools/more.mjs
 
@@ -374,7 +376,9 @@ export async function addLandmarks(scene, mats) {
     m.name = L.name;
     m.userData.solid = L.solid;
     m.userData.seen = L.seen;
-    m.castShadow = m.receiveShadow = true;
+    m.receiveShadow = true;
+    if (SMALL && L.seen) casts(m, CLOSE | MIDDLE); // a phone does without the shadows of small ones far away
+    else m.castShadow = true;
     m.matrixAutoUpdate = false;
     m.updateMatrix();
     scene.add(mirrored(m));
