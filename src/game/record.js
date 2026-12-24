@@ -95,17 +95,22 @@ export class Record {
     this.uses[id] = (this.uses[id] || 0) + 1;
   }
   /** A bump, once however long it scrapes. */
-  hit({ force, kind }, v) {
+  hit({ force, kind, way, was, them }, car, input) {
     const now = this.total + this.secs;
     if (force < 1.6 || now - this.hitAt < 3) return;
     this.hitAt = now;
-    this.note('hit', { kind, force: +force.toFixed(1), kmh: Math.round(Math.abs(v) * 3.6) });
+    const kmh = (v) => Math.round(Math.abs(v) * 3.6), round = (a) => Math.round((Math.atan2(Math.sin(a), Math.cos(a)) * 18) / Math.PI) * 10;
+    this.note('hit', {
+      kind, force: +force.toFixed(1), kmh: kmh(car.v),
+      ...(way && { was: kmh(was), at: round(Math.atan2(way[1], way[0]) - car.h), foot: input.brake > 0.2 ? 'brake' : input.gas > 0.2 ? 'gas' : '', wheel: Math.round(input.steer * 10) / 10 }),
+      ...(them && { them: [kmh(them.v || 0), round((them.h || 0) - car.h)] }),
+    });
   }
   /** The next report: as many of the notes as fit. */
   pack() {
     if (this.trail.length) this.note('trail', this.trail.splice(0));
     if (Object.keys(this.uses).length) this.note('used', this.uses), (this.uses = {});
-    if (this.secs > 5) this.note('speed', { ms: Math.round(this.stats.ms * 10) / 10, slow: this.slow, scale: Math.round(this.stats.scale * 100) / 100, ...(this.stats.every > 1 && { every: this.stats.every }) }), (this.slow = 0);
+    if (this.secs > 5) this.note('speed', { ms: Math.round(this.stats.ms * 10) / 10, slow: this.slow, scale: Math.round(this.stats.scale * 100) / 100, page: [this.stats.page, this.stats.draw, this.stats.calls, this.stats.triangles].map(Math.round), ...(this.stats.every > 1 && { every: this.stats.every }) }), (this.slow = 0);
     let size = 0, n = 0;
     while (n < Math.min(this.log.length, BATCH) && size < LETTERS) size += JSON.stringify(this.log[n++]).length;
     return n ? { visit: this.visit, items: this.log.splice(0, n) } : undefined;

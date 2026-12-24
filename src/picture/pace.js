@@ -42,6 +42,7 @@ export class Pace {
     // good ones before the next step up, how large it is, where the last one came from, what share of the pictures was late there, and where the way down began
     Object.assign(this, { wait: 6, step: 1.16, tried: 0, before: 0, from: null });
     Object.assign(this, { calm: 3, trial: 0, miss: 0 }); // the same for every picture the screen could show, instead of every second
+    Object.assign(this, { last: [], least: q.least || 0.67 }); // up to eight judgements at this scale, and how far down it may go
     Object.assign(this, { tired: -4, heavy: 0 }); // slow ones in a row: for a phone, see cools(), and for less in the picture. The first seconds are slow for other reasons
   }
 
@@ -75,11 +76,14 @@ export class Pace {
       this.screen = Math.min(beat, this.slowest);
     }
     if (this.q.slow) this.cools(mean);
-    // ten seconds of this, with all that was tried meanwhile, and the next visit is too far away: people leave. After that twice as long, to see what it did
-    this.heavy = mean > (this.q.slow ? 40 : 45) ? this.heavy + 1 : Math.min(0, this.heavy);
-    if (this.heavy === 15) this.on.thin?.(), (this.heavy = -15);
+    // ten seconds more of this than of anything better, with all that was tried meanwhile, and the next visit is too far away: people leave. After that
+    // twice as long, to see what it did. An even 30 a second is 33 ms, and one that now makes it and now misses it is at 40 or so and never slow for long
+    this.heavy += mean > 38 ? 1 : this.heavy > 0 ? -1 : 0;
+    // and half the width and height is better than ten pictures a second, see coarser()
+    if (this.heavy === 15) this.on.thin?.(), (this.heavy = -15), (this.least = Math.min(this.least, 0.5));
     if (this.check) this.recheck(mean);
     if (this.rest-- > 0) return;
+    if (this.last.push(mean) > 8) this.last.shift();
     // twenty seconds more of this than of anything better: next time with less in it
     this.hard = Math.max(0, this.hard + (mean > (this.q.slow ? 50 : 40) ? 1 : -1));
     if (this.hard === 30) this.on.lower();
@@ -136,7 +140,7 @@ export class Pace {
     return this.choice ? beat : Math.max(beat, scale > 0.8 ? 14.5 : 18.6);
   }
   rescale(scale) {
-    Object.assign(this, { scale, good: 0, bad: 0, rest: 1 });
+    Object.assign(this, { scale, good: 0, bad: 0, rest: 1, last: [] });
     this.on.rescale();
   }
   coarser(mean) {
@@ -150,17 +154,22 @@ export class Pace {
       this.tried = 0;
       return this.rescale(back);
     }
-    if (!this.from) this.from = { scale: this.scale, mean };
-    else if (!this.sure && this.scale < this.from.scale * 0.85 && mean > this.from.mean * 0.95) {
-      // it is not the picture that holds things up, or so it seems
-      this.check = { scale: this.scale, mean, sum: 0, n: 0 };
-      this.rescale(this.from.scale);
-      this.from = null;
-      this.rest = 90;
-      this.slowest = 40;
-      return;
+    const usual = this.last.reduce((a, b) => a + b, 0) / this.last.length; // one alone says little: from one street to the next it can be half or double
+    if (!this.from) this.from = { scale: this.scale, mean: usual };
+    else if (!this.sure && !this.from.judged && this.scale < this.from.scale * 0.85 && this.last.length === 8) {
+      this.from.judged = true;
+      if (usual > this.from.mean * 0.95) {
+        // it is not the picture that holds things up, or so it seems
+        this.check = { scale: this.scale, mean: usual, sum: 0, n: 0 };
+        this.rescale(this.from.scale);
+        this.from = null;
+        this.rest = 90;
+        this.slowest = 40;
+        return;
+      }
     }
-    const least = this.scale > 0.8 ? 0.8 : this.q.least || 0.67, step = Math.min(0.95, Math.max(0.8, Math.sqrt(this.goal(this.scale) / mean)));
+    // less than two thirds only where that is still far too slow
+    const goal = this.goal(this.scale), least = this.scale > 0.8 ? 0.8 : mean > goal * 1.4 ? this.least : this.q.least || 0.67, step = Math.min(0.95, Math.max(0.8, Math.sqrt(goal / mean)));
     const next = Math.max(least, this.scale * step);
     if (next < this.scale - 0.01) this.rescale(next);
   }

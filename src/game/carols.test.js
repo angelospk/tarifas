@@ -2,16 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { beware, COIN, lasts, may, mouth, SAY, SONGS, sung } from './carols.js';
 
-test('a song takes ten to fifteen seconds and stays where children can sing it', () => {
+const plain = (t) => t.normalize('NFD').replace(/[^\p{L}]/gu, '').toLowerCase();
+test('a song is short, does not break off, and stays where children can sing it', () => {
   for (const [name, s] of Object.entries(SONGS)) {
     const l = sung(s);
-    assert.ok(lasts(s) > 10 && lasts(s) < 15, name + ' ' + lasts(s));
+    assert.ok(lasts(s) > 6 && lasts(s) < 7.5, name + ' ' + lasts(s));
     for (const { s: word, d, f } of l) assert.ok(d > 0.15 && f.every(([, hz]) => hz > 250 && hz < 700), word);
     for (let i = 1; i < l.length; i++) assert.ok(l[i].t >= l[i - 1].t + l[i - 1].d - 1e-9, name + ': ' + l[i].s);
-    // the second line of the words begins with a syllable, and it is the right one
-    const at = l.find((n) => Math.abs(n.t - s.words[1][0] * s.quaver) < 1e-6);
-    assert.ok(at, name + ': no syllable where the second line begins');
-    assert.equal(at.s[0].toLowerCase(), s.words[1][1][0].toLowerCase(), name);
+    // the last note is held, and it is the end of the words
+    assert.ok(l.at(-1).d > 0.4 && plain(s.words.at(-1)[1]).endsWith(plain(l.at(-1).s)), name + ': breaks off');
   }
 });
 
