@@ -67,3 +67,25 @@ export async function met(days: number): Promise<Met[]> {
     return [{ what, players, times, wait, since, how: mine.flatMap((r) => (r.how === null ? [] : [{ how: r.how, ...few(r) }])), days: mine.flatMap((r) => (r.day === null ? [] : [{ day: r.day, ...few(r) }])) }];
   });
 }
+
+/** Who speaks on the wireless. people: different ones, times: how often somebody pressed the key, minutes: of the five-minute stretches in which two or more spoke, so that somebody was answered. since: when the first of all was noted. again: how many of `people` spoke on more than one day. */
+export type Talk = { since: number | null; people: number; heard: number; again: number; days: { day: string; people: number; times: number; minutes: number }[]; hours: { at: number; people: number; times: number }[] };
+/** The last days, today included, and the last 24 hours one by one. A report brings what was said in the half minute before it, so the times are that exact. */
+export async function talk(days: number): Promise<Talk> {
+  const said = sql`select e.how, e.at, e.at at time zone 'Europe/Athens' as t, s.who from events e join lateral (select player_id as who from sessions where visit = e.visit limit 1) s on true where e.what = 'air'`, start = sql`((${today} - ${days - 1}::int)::timestamp at time zone 'Europe/Athens')`;
+  const [byDay, hours, [all], [first]] = await Promise.all([
+    rows<Talk['days'][number]>(sql`
+      with e as (${said} and e.how = 'spoke' and e.at >= ${start}), five as (select t::date as d, floor(extract(epoch from t) / 300) as n from e group by 1, 2 having count(distinct who) > 1)
+      select to_char(d, 'YYYY-MM-DD') as day, count(distinct who)::int as people, count(who)::int as times, (select count(*) * 5 from five where five.d = g.d::date)::int as minutes
+      from generate_series(${today} - ${days - 1}::int, ${today}, interval '1 day') g(d) left join e on e.t::date = g.d::date group by g.d order by g.d`),
+    rows<Talk['hours'][number]>(sql`
+      with e as (${said} and e.how = 'spoke' and e.at > now() - interval '25 hours')
+      select (extract(epoch from h) * 1000)::float8 as at, count(distinct who)::int as people, count(who)::int as times
+      from generate_series(date_trunc('hour', now()) - interval '23 hours', date_trunc('hour', now()), interval '1 hour') h left join e on date_trunc('hour', e.at) = h group by h order by h`),
+    rows<{ people: number; heard: number; again: number }>(sql`
+      with e as (${said} and e.at >= ${start}), p as (select who, bool_or(how = 'heard') as heard, count(distinct t::date) filter (where how = 'spoke') as days from e group by who)
+      select count(*) filter (where days > 0)::int as people, count(*) filter (where heard)::int as heard, count(*) filter (where days > 1)::int as again from p`),
+    rows<{ since: number | null }>(sql`select (extract(epoch from min(at)) * 1000)::float8 as since from events where what = 'air'`),
+  ]);
+  return { ...first, ...all, days: byDay, hours };
+}

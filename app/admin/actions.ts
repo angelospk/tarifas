@@ -59,13 +59,12 @@ export async function turn(f: FormData) {
   if (to === 'on' || to === 'off') await turnQuestion(text(f, 'id'), to === 'on');
   after(() => voiced());
   revalidatePath('/admin/questions');
-  revalidatePath('/admin/news');
 }
 export async function headlines(_: Told, _f: FormData): Promise<Told> {
   await requireAdmin();
   const told = await readNews();
   after(() => voiced());
-  revalidatePath('/admin/news');
+  revalidatePath('/admin/questions');
   return told;
 }
 export async function drop(f: FormData) {
@@ -128,7 +127,7 @@ export async function expel(f: FormData) {
 export async function finer(f: FormData) {
   await requireAdmin();
   await changeCity({ fine: text(f, 'to') === 'on' });
-  revalidatePath('/admin/city');
+  revalidatePath('/admin/money');
 }
 export async function wireless(f: FormData) {
   await requireAdmin();

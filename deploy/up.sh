@@ -111,7 +111,11 @@ tested() {
     how=$(curl -fsS -m 10 "https://api.github.com/repos/christosporios/tarifas/commits/$(git rev-parse HEAD)/check-runs?check_name=passed" 2> /dev/null || true)
     case ${how//[[:space:]]/} in
       *'"conclusion":"success"'*) return 0 ;;
-      *'"conclusion":"failure"'*) say "its tests failed, see https://github.com/christosporios/tarifas/actions"; return 1 ;;
+      *'"conclusion":"failure"'*)
+        say "its tests failed, see https://github.com/christosporios/tarifas/actions"
+        rm -f "$SRV/tried" # `follow` comes back to it, in case they are run again there: what is built stays built, so that costs next to nothing
+        sleep "${PAUSE:-120}"
+        return 1 ;;
     esac
     sleep "${PAUSE:-20}"
   done

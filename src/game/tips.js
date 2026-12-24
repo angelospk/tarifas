@@ -1,23 +1,18 @@
 // Small things worth knowing, one at a time and only while nothing else is going on.
-// Whatever the driver already uses is never explained, and nothing is said more than twice.
+// Only what one would not find out alone, or miss: a button that is in sight needs no line, and every key is in the list under «?».
+// Whatever the driver already uses is never explained, and nothing is said twice.
 
 // el: with a keyboard, touch: with thumbs (without a line there is no tip for them), when: only if it is of use now
 const TIPS = [
   { id: 'sideways', touch: 'Με το κινητό στο πλάι βλέπετε περισσότερο δρόμο', when: () => innerHeight > innerWidth }, // an iPhone does not turn the page by itself
-  { id: 'radio', key: 'N', el: 'Ραδιόφωνο, παίζει ζωντανά', touch: 'Πάνω δεξιά έχει ραδιόφωνο, παίζει ζωντανά' },
-  { id: 'volume', key: '+ −', el: 'Πιο δυνατά ή πιο σιγά, μόνο το ραδιόφωνο', touch: 'Το κουμπί του ραδιοφώνου δείχνει και την ένταση. Αλλάζει μόνο το ραδιόφωνο', when: (g) => g.sound.tuned && !g.sound.fixedVolume },
-  { id: 'hand', key: 'Shift', el: 'Χειρόφρενο: μαζί με το τιμόνι, ντριφτάρει', when: (g) => Math.abs(g.car.v) > 5 },
-  { id: 'glance', key: 'Q E', el: 'Ματιά στο πλάι πριν στρίψετε' },
-  { id: 'address', key: 'R', el: 'Ξεχάσατε πού πάτε; Ακούστε το ξανά', touch: 'Ξεχάσατε πού πάτε; Πατήστε το χαρτάκι', when: (g) => g.fares.ride?.t > 25 },
-  { id: 'true', el: 'Ό,τι πείτε στον πελάτη, μπορεί να το δείτε στον δρόμο', touch: 'Ό,τι πείτε στον πελάτη, μπορεί να το δείτε στον δρόμο', when: (g) => g.fares.ride && g.fares.talk.on },
-  { id: 'map', key: 'M', el: 'Χάρτης. Δείχνει την αφετηρία και τον προορισμό, όχι εσάς', touch: 'Πάνω δεξιά έχει χάρτη. Δείχνει την αφετηρία και τον προορισμό, όχι εσάς' },
   { id: 'look', key: 'Κλικ', el: 'Κοιτάτε γύρω με το ποντίκι', touch: 'Σύρετε το δάχτυλο για να κοιτάξετε γύρω' },
-  { id: 'rain', el: 'Στη βροχή δίνουν καλύτερο τιπ, αλλά ο δρόμος γλιστράει', touch: 'Στη βροχή δίνουν καλύτερο τιπ, αλλά ο δρόμος γλιστράει', when: (g) => g.weather.rain > 0.25 },
-  { id: 'smoke', key: 'F', el: 'Τσιγάρο. Με το ίδιο το πετάτε', touch: 'Πάνω δεξιά έχει και τσιγάρο. Με το ίδιο κουμπί το πετάτε' },
-  { id: 'horn', key: 'H', el: 'Κόρνα, για όποιον δεν ξεκινάει στο πράσινο', touch: 'Πάνω δεξιά έχει και κόρνα' },
+  { id: 'address', key: 'R', el: 'Ακούτε ξανά πού πάτε', touch: 'Πατήστε το χαρτάκι για να ακούσετε ξανά πού πάτε', when: (g) => g.fares.ride?.t > 25 },
+  { id: 'radio', key: 'N', el: 'Ραδιόφωνο' },
+  { id: 'map', key: 'M', el: 'Χάρτης' },
 ];
-const KEYS = { KeyN: 'radio', ShiftLeft: 'hand', ShiftRight: 'hand', KeyQ: 'glance', KeyE: 'glance', KeyR: 'address', KeyM: 'map', KeyH: 'horn' };
-const FIRST = 40, EVERY = 80, TIMES = 2, STORE = 'tarifas-tips';
+const KEYS = { KeyN: 'radio', ShiftLeft: 'hand', ShiftRight: 'hand', KeyQ: 'glance', KeyE: 'glance', KeyR: 'address', KeyM: 'map', KeyH: 'horn' }; // also those without a tip: the log counts them
+const COUNTED = [...new Set([...Object.values(KEYS), ...TIPS.map((t) => t.id), 'volume', 'smoke'])];
+const FIRST = 40, EVERY = 80, STORE = 'tarifas-tips';
 const PRESSED = 9; // seconds that the way to a pass stands there
 const PUSHED = 1.4, BACK = 3; // seconds of gas that lead nowhere before we say how to back out, and how many times we say it
 const PUSHES = 8, HELP = 25, JAM = 75, ROOM = 4; // seconds of such gas in one place, and seconds since the first of it, before somebody helps. Behind other cars it may just be a red light. Metres: as far as that is one place
@@ -39,16 +34,16 @@ export class Tips {
   /** The driver did this, by key or otherwise: no need to explain it. */
   used(what) {
     const id = KEYS[what] || what;
-    if (!TIPS.some((t) => t.id === id)) return;
+    if (!COUNTED.includes(id)) return;
     this.g.record.use(id);
-    if (this.seen[id] >= TIMES) return;
-    this.seen[id] = TIMES;
+    if (this.seen[id]) return;
+    this.seen[id] = 1;
     this.save();
   }
   update(dt) {
     const { fares, first, hud } = this.g;
     if (first.on || (this.wait -= dt) > 0 || hud.busy || fares.talk.busy || fares.hush > 0 || fares.queue.length || fares.state === 'paying' || fares.state === 'leaving') return;
-    const tip = this.list.find((t) => !this.told.has(t.id) && !(this.seen[t.id] >= TIMES) && (!t.when || t.when(this.g)));
+    const tip = this.list.find((t) => !this.told.has(t.id) && !this.seen[t.id] && (!t.when || t.when(this.g)));
     if (!tip) return (this.wait = 5);
     this.told.add(tip.id);
     this.g.record.note('tip', tip.id);

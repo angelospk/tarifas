@@ -1,5 +1,5 @@
 // What people are talking about today. Every three hours Claude reads the headlines of Greek news sites and writes what passengers would bring up.
-// Nobody reads these lines before they reach a player, so they may say no more than the headlines do: see SYSTEM. /admin/news shows each one next to its headlines, and can take it out.
+// Nobody reads these lines before they reach a player, so they may say no more than the headlines do: see SYSTEM. /admin/questions shows each one next to its headlines, and can take it out.
 import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { randomBytes } from 'node:crypto';

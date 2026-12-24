@@ -24,7 +24,7 @@ export default async function Page({ searchParams }: PageProps<'/admin/stories'>
       </div>
       {about && <p>Μόνο όσες απάντησαν στο «{about}» <Link href={to({ prompt: '' })}>Δείξτε όλες</Link></p>}
       {!list.length && <p className="soft">{q || prompt ? 'Δεν βρέθηκε καμία.' : 'Καμία ακόμα. Κάθε κουβέντα με πελάτη θα εμφανίζεται εδώ, λέξη προς λέξη.'}</p>}
-      <div>
+      {list.length > 0 && <section>
         {list.map(({ r, top, more, lines, paid }) => (
           <details key={r.id} className="ride">
             <summary>
@@ -49,7 +49,7 @@ export default async function Page({ searchParams }: PageProps<'/admin/stories'>
             </div>
           </details>
         ))}
-      </div>
+      </section>}
       {(page > 0 || further) && <nav className="pick">{page > 0 && <Link href={to({ page: page > 1 ? String(page - 1) : '' })}>Προηγούμενες</Link>}{further && <Link href={to({ page: String(page + 1) })}>Επόμενες</Link>}</nav>}
     </>
   );

@@ -45,7 +45,7 @@ export default async function Page() {
   return (
     <>
       <div className="head">
-        <h1>Ραδιόφωνο</h1>
+        <h1>Διαφημίσεις στο ραδιόφωνο</h1>
         <p className={now?.radios ? 'live' : 'live none'} role="status">{!now ? 'Ο διακομιστής της πόλης δεν απαντάει' : now.radios === 1 ? '1 ταξί έχει ανοιχτό το ραδιόφωνο' : `${now.radios || 'Κανένα'} ταξί ${now.radios ? 'έχουν' : 'δεν έχει'} ανοιχτό το ραδιόφωνο`}</p>
       </div>
       <section>
@@ -53,8 +53,7 @@ export default async function Page() {
         {now && all.length > 0 && <p style={{ marginTop: 10 }}><b>{status(now, name)}</b>{on.length > 0 && ` Έχει ${on.length === 1 ? '1 διαφήμιση' : `${on.length} διαφημίσεις`} και κρατάει περίπου ${secs} δευτερόλεπτα.`}</p>}
         {all.length > 0 && <ul className="list" style={{ marginTop: 18 }}>{all.map((a) => <Item key={a.id} a={a} />)}</ul>}
       </section>
-      <Breaks now={breaks} />
-      {all.length < KEPT && <Upload />}
+      <div className="forms">{all.length < KEPT && <Upload />}<Breaks now={breaks} /></div>
       {last.length > 0 && (
         <div className="two">
           <section>

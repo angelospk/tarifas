@@ -4,6 +4,7 @@ import { LIGHT, SMALL } from '../level.js';
 import { housePictures } from './pictures.js';
 import { cold, press } from './kiosk.js';
 import { groundPictures } from './grounds.js';
+import { quarterPictures } from './quarter-pictures.js';
 import { breathe } from '../breathe.js';
 import { spent } from './photo.js';
 
@@ -850,6 +851,7 @@ export async function propTextures() {
     // 15 and on: for the houses, see houses.js
     ...housePictures(mid, !SMALL),
     ...groundPictures(lattice(61)),
+    ...quarterPictures(lattice(29)),
   ];
   const S = N * N * 4;
   const data = new Uint8Array(make.length * S);
