@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { apart, Decks, fromBits, liftAt, onLevel } from '../src/game/decks.js';
 import { BUS, Flow, LENS } from '../src/game/flow.js';
 import { FROM, LINES } from '../src/game/lines.js';
-import { DECK, LIT, pack, unpack } from '../src/game/wire.js';
+import { DECK, LIT, pack, REACH, unpack } from '../src/game/wire.js';
 import { type Driver, Streets, streets } from './traffic';
 
 const nav = streets();
@@ -52,6 +52,26 @@ test('rather fewer cars than late ones', () => {
   assert.equal(work(10, 2000), 1);
   const count = (thin: number) => { const { s } = run([driver('a', 73, 40)], 5, (s) => (s.flow.thin = thin)); return s.flow.cars.length; };
   assert.ok(count(0.4) < count(1) * 0.7);
+});
+test('with many drivers all over the city each of them hears of every car around them', () => {
+  const all = [[73, 40], [130, 60], [-610, -984], [150, 2050], [-2000, -900], [900, -2500], [73, -1500]].map(([x, z], i) => driver('abcdefg'[i], x, z)), { s, pages } = run(all, 20), cars = s.flow.cars as any[];
+  const off = (c: any, d: Driver) => Math.hypot(c.x - d.x, c.z - d.z);
+  for (const [i, d] of all.entries()) {
+    const near = cars.filter((c) => Math.max(Math.abs(c.x - d.x), Math.abs(c.z - d.z)) < REACH - 15);
+    assert.ok(near.length > 20 && near.every((c) => pages[i].cars.has(c.id)), `${d.id} does not hear of all ${near.length}`);
+  }
+  assert.ok(cars.every((c) => all.some((d) => off(c, d) < REACH)), 'a car that nobody is near');
+});
+test('street pieces nobody drives on are thrown away, but not looked for at every step', () => {
+  const { s, go } = run([driver('a', 73, 40)], 5), flow: any = s.flow, keep = new Set(flow.cars.flatMap((c: any) => c.route));
+  let looked = 0;
+  flow.many = 1;
+  const drop = flow.pieces.delete;
+  flow.pieces.delete = function (k: string) { looked++; return drop.call(this, k); };
+  go(0.1);
+  assert.ok(looked > 0 && flow.pieces.size < keep.size * 1.5 && flow.many > flow.pieces.size);
+  looked = 0, go(1);
+  assert.equal(looked, 0);
 });
 test('two who are side by side see the same cars in the same places', () => {
   const { s, pages: [a, b] } = run([driver('a', 73, 40), driver('b', 130, 60)], 30);

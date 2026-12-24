@@ -49,6 +49,7 @@ class Piece {
   }
 }
 
+const MANY = 20000; // pieces of street kept for the next car, before those that nobody drives on are thrown away
 const CELL = 80; // metres: nobody looks further than this for whoever may be in the way
 const NEAR = 380; // metres from a driver: the cars that count as theirs
 const FAR = 345; // metres: none comes into being further away
@@ -85,6 +86,20 @@ const DRAW = 10; // so much counts a lane with an alcohol test in it, whatever i
 const PATIENCE = 25; // seconds that they stay behind a cab which does not move on in the queue of an alcohol test
 const CALL = 25, OFTEN = 8; // from how many metres behind they hear a horn, and within how many seconds three honks make them go
 
+/** Who of the drivers may be NEAR a place: everybody, if there are few. With a hundred of them in all of the city most cars would be compared with 99 for nothing. */
+function beside(drivers) {
+  if (drivers.length < 6) return () => drivers;
+  const squares = new Map(), nobody = [];
+  for (const p of drivers) {
+    const i = Math.floor(p.x / NEAR), j = Math.floor(p.z / NEAR);
+    for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) {
+      const k = a * 100003 + b;
+      squares.has(k) ? squares.get(k).push(p) : squares.set(k, [p]);
+    }
+  }
+  return (x, z) => squares.get(Math.floor(x / NEAR) * 100003 + Math.floor(z / NEAR)) || nobody;
+}
+
 export class Flow {
   /** usual: how many there are around one driver at an ordinary hour. */
   constructor(nav, usual) {
@@ -102,6 +117,7 @@ export class Flow {
     this.solid = []; // what one has to go round if it stands: the cabs, and those at the kerb
     this.time = 0;
     this.pieces = new Map();
+    this.many = MANY;
     this.boxes = new Map(); // node -> cars allowed into the junction
     this.touched = [];
     this.onHonk = null;
@@ -119,6 +135,11 @@ export class Flow {
     const k = Math.floor(c.x / CELL) * 100003 + Math.floor(c.z / CELL), l = this.cells.get(k);
     if (l) l.push(c);
     else this.cells.set(k, [c]);
+  }
+  /** Calls f with every car that may be within r metres of a place, as they were noted last. */
+  eachNear(x, z, r, f) {
+    const i1 = Math.floor((x + r) / CELL), j1 = Math.floor((z + r) / CELL);
+    for (let i = Math.floor((x - r) / CELL); i <= i1; i++) for (let j = Math.floor((z - r) / CELL); j <= j1; j++) this.cells.get(i * 100003 + j)?.forEach(f);
   }
   /** The cars in the square of a place and in the eight around it. In `odd` those of them that are not in the middle of their lane, in `still` those that stand at the kerb. */
   around(x, z) {
@@ -573,7 +594,9 @@ export class Flow {
       if (p.fresh || !(p.due-- > 0)) {
         (p.has = p.long = 0), (p.due = 5);
         let fed = 0;
-        for (const c of this.cars) if ((c.x - p.x) ** 2 + (c.z - p.z) ** 2 < NEAR * NEAR) p.has++, long(c.kind) && p.long++, c.fed > 45 && fed++;
+        this.eachNear(p.x, p.z, NEAR, (c) => {
+          if ((c.x - p.x) ** 2 + (c.z - p.z) ** 2 < NEAR * NEAR) p.has++, long(c.kind) && p.long++, c.fed > 45 && fed++;
+        });
         p.jam = clamp(1.5 * (fed / Math.max(p.has, 20) - 0.12), 0, 0.45); // where many have waited for longer than one red light, fewer come after them until it moves again
       }
       for (let k = p.fresh ? Math.min(this.rush, p.want * 3) : 3; k && p.has < p.want && performance.now() < this.until; k--) if (this.spawn(p, drivers, p.fresh, hour)) p.has++;
@@ -1099,19 +1122,20 @@ export class Flow {
     this.nav.trams?.drive(this.time, this);
     const walkers = this.people ? [...this.people.walkers, ...(this.people.others || [])].filter((w) => w.on) : [];
 
+    const near = beside(drivers);
     for (let n = cars.length - 1; n >= 0; n--) {
       const c = cars[n];
       if ((beat + c.n) % 5 === 0 || c.pd === undefined) {
         // gone from sight: far behind, stuck, at the end of the road, or one too many for this hour
         let pd = 1e12, hidden = true, spare = true;
-        for (const p of drivers) {
+        for (const p of near(c.x, c.z)) {
           const d = (c.x - p.x) ** 2 + (c.z - p.z) ** 2;
           if (d < pd) pd = d;
           if (d < NEAR * NEAR) (hidden &&= !this.seen(c.x, c.z, p) && !this.awaited(c.x, c.z, p)), (spare &&= p.has > p.want + 1);
         }
         c.pd = Math.sqrt(pd);
         if (c.pd > NEAR || (hidden && (c.pd > 250 || c.stuck > 25 || c.fed > 75 || c.done || (c.pd > 120 && spare) || (this.nav.shut.on.length && c.route[c.i].lane && this.nav.shut.full(c.route[c.i].e))))) {
-          for (const p of drivers) if ((c.x - p.x) ** 2 + (c.z - p.z) ** 2 < NEAR * NEAR) p.has--;
+          for (const p of near(c.x, c.z)) if ((c.x - p.x) ** 2 + (c.z - p.z) ** 2 < NEAR * NEAR) p.has--;
           this.leave(c, true);
           c.halt = 0;
           cars[n] = cars[cars.length - 1];
@@ -1128,10 +1152,11 @@ export class Flow {
       c.beat = beat;
       this.drive(c, this.dt, wet, walkers);
     }
-    if (this.pieces.size > 20000) {
+    if (this.pieces.size > this.many) {
       const keep = new Set(cars.flatMap((c) => c.route));
       for (const [k, p] of this.pieces) if (!keep.has(p)) this.pieces.delete(k);
       for (const p of keep) p.hits?.clear();
+      this.many = Math.max(MANY, this.pieces.size * 1.5); // with a hundred drivers that many are in use, and to look through them at every step would double the work
     }
   }
   /** How far along a lane the first car waits for the police. */
