@@ -4,7 +4,7 @@ import { HOURS, NAME } from '@/src/game/fine.js';
 import { giveCodes } from '../../actions';
 
 // lib/codes.ts has the same lists and checks what comes. It cannot be imported here: it brings the database along
-const KINDS = [['friend', 'Φίλος'], ['press', 'Δημοσιογράφος'], ['gift', 'Δώρο'], ['test', 'Δοκιμή']];
+const KINDS = [['friend', 'Φίλος'], ['press', 'Δημοσιογράφος'], ['gift', 'Δώρο'], ['prize', 'Για τον πρώτο που θα τον γράψει'], ['test', 'Δοκιμή']];
 const SPANS = [['24', '24 ώρες'], ['48', '48 ώρες'], ['72', '3 μέρες'], ['168', '1 εβδομάδα'], ['720', '30 μέρες'], ['8760', '1 χρόνος']];
 
 export function Give() {
