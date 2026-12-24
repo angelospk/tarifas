@@ -14,6 +14,7 @@ const BACK = {
 /** The same for a code that somebody has typed in, or whose link they have opened. */
 const CODE = {
   over: 'Αυτός ο κωδικός δεν ισχύει πια.',
+  taken: 'Σας πρόλαβαν. Αυτόν τον κωδικό τον έχει ήδη άλλος οδηγός.',
   unknown: 'Δεν υπάρχει τέτοιος κωδικός. Δείτε τον ξανά, γράμμα γράμμα.',
   enough: WRONG.enough,
   failed: 'Δεν μπορέσαμε να δούμε τον κωδικό. Δοκιμάστε ξανά σε λίγο.',
