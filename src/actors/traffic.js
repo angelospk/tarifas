@@ -1,10 +1,10 @@
 // The other cars: in the city they are the same for everybody and the city says where they are, in the menu and without a connection they are our own.
 import * as THREE from 'three';
-import { BASE, BLACK, BOTH, COACH, Flow, HALF, LENS, LORRY, MOTO, POLICE, REFUSE, spun, TROLLEY, VAN } from '../game/flow.js';
+import { BLACK, BOTH, COACH, Flow, HALF, LENS, LORRY, MOTO, POLICE, REFUSE, spun, TROLLEY, VAN } from '../game/flow.js';
 import { LIT } from '../game/wire.js';
-import { pack } from './coat.js';
 import { Hazards } from './hazard.js';
 import { POLES, says } from './heavy.js';
+import { pack, SPRUNG, STIFF, sway } from './sway.js';
 import { delay, easing, heard, settle, turn, where } from './track.js';
 import { paintOf } from './vehicles.js';
 
@@ -17,23 +17,7 @@ const STYLE = { [TROLLEY]: 1, [COACH]: 2, [LORRY]: 3, [REFUSE]: 4 };
 const HERE = 45; // metres: whoever is as near as that is drawn even behind one's back, for their shadow and for a quick look round
 const CUT = 2.5; // seconds without news, as far as this page has been awake: from then on they drive by themselves
 const ZEBRA = 60; // metres: our walkers on a crossing, for whom the city's cars should stop
-const SPRUNG = 70; // metres: further away nobody sees what the body does on its springs, or where the front wheels point
 const STILL = 450; // milliseconds: whoever we have not heard of for so long has been standing there
-
-/** The body of a car on its springs, and where its front wheels point: all of it follows from how it moves. */
-function sway(c, dt) {
-  const v = c.v || 0, b = (c.body ??= { h: c.h, v, a: 0, dip: 0, roll: 0, down: 0, out: 0, steer: 0 }), t = Math.min(dt, 0.1);
-  if (!(t > 0)) return b;
-  const rate = Math.max(-1.5, Math.min(1.5, turn(c.h - b.h) / dt)), soft = 0.007; // radians for every metre per second and second: twice what a real one gives
-  b.a += (Math.max(-6, Math.min(6, (v - b.v) / dt)) - b.a) * Math.min(1, t * 9);
-  b.down += ((-b.a * soft - b.dip) * 70 - b.down * 8) * t;
-  b.out += ((v * rate * soft - b.roll) * 70 - b.out * 8) * t;
-  (b.dip += b.down * t), (b.roll += b.out * t);
-  if (v > 0.4) b.steer += (Math.max(-0.55, Math.min(0.55, Math.atan((BASE[c.kind] * rate) / Math.max(v, 1)))) - b.steer) * Math.min(1, t * 8); // whoever stops in a bend leaves them as they are
-  (b.h = c.h), (b.v = v);
-  return b;
-}
-const STIFF = { dip: 0, roll: 0, steer: 0 };
 
 export class Traffic extends Flow {
   /** count: how many of our own around us at an ordinary hour. most: to draw at once, besides the cabs of the other players. camera: what it does not see need not be drawn. */

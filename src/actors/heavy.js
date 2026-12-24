@@ -5,7 +5,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { PEEL } from '../world/grain.js';
 import { spent } from '../world/photo.js';
 import { curve, puff, rbox, skin, sm, soften } from '../cab/kit.js';
-import { AMBER, dress, rail, TURNS } from './coat.js';
+import { AMBER, dress, rail } from './coat.js';
+import { TURNS } from './sway.js';
 
 const DARK = [0.012, 0.013, 0.015], GREY = [0.1, 0.104, 0.11];
 // what a surface is: 0 plain, 1 the poles of a trolley, 2 what a trolley has on its roof, 3 a wheel with holes in it, 4 a lamp on the roof,

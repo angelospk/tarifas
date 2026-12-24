@@ -12,8 +12,9 @@ import { COP } from '../world/grounds.js';
 import { scooterGeometry } from '../world/props.js';
 import { curve, oval, puff, rbox, skin, sm, soften, sweep } from '../cab/kit.js';
 import { BUS, COACH, LORRY, MOTO, REFUSE, TROLLEY, VAN } from '../game/flow.js';
-import { AMBER, dress, rail, TURNS } from './coat.js';
+import { AMBER, dress, rail } from './coat.js';
 import { heavyMaterial, SHAPES as HEAVY } from './heavy.js';
+import { TURNS } from './sway.js';
 
 const DARK = [0.012, 0.013, 0.015];
 // what a surface is: 0 plain, 3 taxi sign, 4 cabin, 5 lower body, 6 mirror housing
