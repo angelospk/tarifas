@@ -7,7 +7,7 @@ import { codeForm } from './code.js';
 import { DRUMS, show } from './drums.js';
 import { euros, till } from './pay.js';
 import { Sheets } from './sheet.js';
-import { DEAF, beforehand, chrome } from './where.js';
+import { DEAF, beforehand, chrome, sentWord } from './where.js';
 
 /** Whose game it is, at the foot of it. */
 const MAIL = 'christos.porios@gmail.com', TWITTER = 'christosporios', INSTAGRAM = 'tarifas.cab';
@@ -163,7 +163,7 @@ export class Menu {
     this.hud.onAir?.(air, m);
     this.pass(paid, think);
     this.offer(can, plain);
-    this.at('.pal').textContent = paid ? '' : told || (friend && think ? (apart ? 'Έχετε κλειδί φίλου: οι πελάτες σάς απαντούν.' : 'Έχετε κλειδί φίλου: παίζετε και όταν είναι κλειστά.') : stale ? 'Το κλειδί του συνδέσμου δεν ισχύει πια.' : '');
+    this.at('.pal').textContent = paid ? '' : told || (friend && think ? (apart ? 'Έχετε κλειδί φίλου: οι πελάτες σάς απαντούν.' : 'Έχετε κλειδί φίλου: παίζετε και όταν είναι κλειστά.') : stale ? 'Το κλειδί του συνδέσμου δεν ισχύει πια.' : sentWord());
     this.at('[data-page=code]').hidden = !!paid || DEAF;
     if (DEAF) this.at('.chrome').href = chrome();
     this.at('[data-page=own]').textContent = own ? 'Τα κλειδιά σας' : 'Δικά σας κλειδιά';
