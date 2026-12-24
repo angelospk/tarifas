@@ -152,7 +152,7 @@ next('map');
 await got(Promise.all([city.init(), nav.load()]));
 next('city');
 shaders();
-nav.shut.set(clock.moment);
+nav.tell(clock.moment);
 if (NEW) ambient.init(renderer, city.grid, sky, city.H);
 const vehicles = new Vehicles(mats);
 await inSteps(vehicles.build());
@@ -214,7 +214,6 @@ hud.onAir = async (since, m) => {
   const { Ear } = await import('./game/wireless.js').catch((e) => (console.warn('[city]', e.message), {}));
   ear = Ear && m.isConnected && !m.classList.contains('off') ? new Ear(m, record, () => (ear = null)) : null;
 };
-hud.onOpen = () => fares.talk.look();
 hud.onKeys = async (keys) => {
   const wrong = await fares.talk.keys(keys);
   if (!wrong) hud.talks(fares.talk.can);
@@ -515,13 +514,13 @@ function frame(now) {
 function tick(dt, now) {
   U.time.value = now / 1000;
   if (clock.tick(dt, now)) weather.snap();
-  nav.shut.set(clock.moment);
+  nav.tell(clock.moment);
   input.hand = false;
   if (playing && !door.open) readInput(dt);
   else if (playing) (input.gas = input.steer = 0), (input.hand = true); // reads something on the black screen
   else input.gas = input.brake = input.steer = 0;
 
-  car.update(dt, input, weather.wet, [...traffic.cars, ...others.solid, ...trams.solid, ...street.closed.solid]);
+  car.update(dt, input, weather.wet, [...traffic.cars, ...others.solid, ...trams.solid, ...street.closed.solid, ...street.police.solid]);
   if (playing) for (const h of car.hits) sound.crash(h.force), record.hit(h, car.v), h.by && licence.ran(h);
   if (car.kerb) sound.kerb(car.kerb), (car.kerb = 0);
   city.update(car.x, car.z, dt, playing ? 1 : 3);

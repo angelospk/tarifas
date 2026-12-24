@@ -18,10 +18,9 @@ import { RANGES, history, type Range } from './crowd';
 import { db } from './db';
 import { HEAVY, Refused, file, fit, loudness } from './files';
 import { everyone, link as linkOf } from './friends';
-import { OPENS, gate } from './guard';
 import { live } from './live';
 import { GUIDE, counts, shifts, visits } from './log';
-import { GONE, allowFriend, breaks, change, doors, dropFriend, dropQuestion, eraseRide, everyQuestion, giveCodes, headlines, invent, license, newsroom, playNow, poster, radioAd, saveQuestion, shares, silence, stories, turnQuestion, type Told } from './panel';
+import { GONE, allowFriend, breaks, change, dropFriend, dropQuestion, eraseRide, everyQuestion, giveCodes, headlines, invent, license, newsroom, playNow, poster, radioAd, saveQuestion, shares, silence, stories, turnQuestion, type Told } from './panel';
 import { DEAR, PLAIN } from './passes';
 import { sales, sells, testing } from './pay';
 import { voiced } from './prompts';
@@ -84,7 +83,7 @@ export const TOOLS: Record<string, Tool> = {
         },
         countries: s.countries.map((c) => [c.country || 'unknown', c.players]),
         questions: top.map((q) => ({ id: q.id, question: names.get(q.id) || '(deleted)', ...did(q) })),
-        today: { answers: s.today.answers, answers_limit: s.limit, answers_of_friends: s.today.friends, answers_with_own_keys: s.today.own, claude_dollars: n1(s.today.claude, 2), voice_dollars: n1(s.today.voice, 2), dollars_per_answer: n1(s.today.each, 4) },
+        today: { answers: s.today.answers, answers_of_friends: s.today.friends, answers_with_own_keys: s.today.own, claude_dollars: n1(s.today.claude, 2), voice_dollars: n1(s.today.voice, 2), dollars_per_answer: n1(s.today.each, 4) },
         in_the_city: { minutes_per_row: RANGES[crowd_days as Range], columns: ['from', 'most driving', 'most waiting'], rows: crowd.list.map((m) => [when(m.from), m.online, m.waiting]), queue_counted_since: when(crowd.since) },
       };
     },
@@ -94,9 +93,9 @@ export const TOOLS: Record<string, Tool> = {
     about: 'Who is driving right now and where, how many wait in the queue, the settings of the city, how often the waiting time that was promised came true, the last payments, and how full the server is (more in get_server). Gives the short name of each driver that silence_driver and expel_driver want.',
     takes: z.strictObject({}),
     async run() {
-      const [s, city, eta, sold, open, b, { cpu, calm }] = await Promise.all([settled(), state(), guesses(), sales(), gate(), look(), lately()]), wrong = worries(b, cpu);
+      const [s, city, eta, sold, b, { cpu, calm }] = await Promise.all([settled(), state(), guesses(), sales(), look(), lately()]), wrong = worries(b, cpu);
       return {
-        settings: { free_licences: s.licences, free_licences_at_most: MOST, conversations: s.talk ? 'everyone' : 'with_code', game: open === 'open' ? 'open' : open === 'shut' ? `closed by the admin until ${OPENS}:00` : `today's free conversations are used up, more at ${OPENS}:00`, finer_pass_for_sale: s.fine, prices: [...PLAIN, DEAR].map((p) => ({ pass: p.fine ? FINER : 'plain', euros: euro(p.cents), hours: p.hours })), driver_radio: !!s.radio, minutes_between_radio_breaks: s.breaks },
+        settings: { free_licences: s.licences, free_licences_at_most: MOST, finer_pass_for_sale: s.fine, prices: [...PLAIN, DEAR].map((p) => ({ pass: p.fine ? FINER : 'plain', euros: euro(p.cents), hours: p.hours })), driver_radio: !!s.radio, minutes_between_radio_breaks: s.breaks },
         ...(city ? {
           waiting: city.waiting, driving: city.drivers.length,
           drivers: city.drivers.map((d) => ({ driver: d.id.slice(0, 8), taxi: d.licence, since: when(d.since), at_metres_east_and_south_of_syntagma: d.at, ...brief({ with_code: d.paid, lost_connection: d.away, not_at_the_wheel: d.idle, radio_on: d.radio, silenced: d.quiet }) })),
@@ -305,12 +304,10 @@ export const TOOLS: Record<string, Tool> = {
     },
   }),
   change_settings: tool({
-    title: 'Settings of the city', does: ['license', 'talkers', 'doors', 'finer', 'wireless', 'breaks'], ends: true, again: true,
+    title: 'Settings of the city', does: ['license', 'finer', 'wireless', 'breaks'], ends: true, again: true,
     about: `Changes one or more settings, at once and for everybody; what is left out stays as it is. get_city shows how they are now.`,
     takes: z.strictObject({
       free_licences: z.number().int().min(1).max(MOST).optional().describe('How many play for nothing at the same time. Whoever is driving already goes on'),
-      conversations: z.enum(['everyone', 'with_code']).optional().describe('Who talks to the passengers. For everyone every answer costs money'),
-      game: z.enum(['open', 'closed']).optional().describe(`Only while conversations are for everyone. closed: nobody without a code can start until ${OPENS}:00, when it opens by itself`),
       finer_pass_for_sale: z.boolean().optional().describe(`Whether players can buy ${FINER}. Those who have it keep it`),
       driver_radio: z.boolean().optional().describe('Whether drivers can talk to each other. Off cuts it for all at once'),
       minutes_between_radio_breaks: z.number().int().min(EVERY[0]).max(EVERY[1]).optional().describe('Minutes of music between two breaks with adverts'),
@@ -319,11 +316,10 @@ export const TOOLS: Record<string, Tool> = {
       const done: string[] = [], wrong: string[] = [], say = (t: Told) => void (t?.error ? wrong.push(t.error) : done.push(t?.ok || ''));
       if (!Object.keys(i).length) return { error: 'Δεν ζητήθηκε καμία αλλαγή.' };
       if (i.free_licences !== undefined) say(await license(i.free_licences));
-      if (i.conversations || i.finer_pass_for_sale !== undefined || i.driver_radio !== undefined) await change({ ...(i.conversations && { talk: i.conversations === 'everyone' }), ...(i.finer_pass_for_sale !== undefined && { fine: i.finer_pass_for_sale }), ...(i.driver_radio !== undefined && { radio: i.driver_radio }) });
-      if (i.game) say(await doors(i.game === 'open'));
+      if (i.finer_pass_for_sale !== undefined || i.driver_radio !== undefined) await change({ ...(i.finer_pass_for_sale !== undefined && { fine: i.finer_pass_for_sale }), ...(i.driver_radio !== undefined && { radio: i.driver_radio }) });
       if (i.minutes_between_radio_breaks !== undefined) say(await breaks(i.minutes_between_radio_breaks));
       const s = await settled();
-      return { ...(wrong.length ? { error: wrong.join(' ') } : { ok: done.filter((d, n) => d && done.indexOf(d) === n).join(' ') || 'Αποθηκεύτηκε.' }), now: { free_licences: s.licences, conversations: s.talk ? 'everyone' : 'with_code', game: await gate(), finer_pass_for_sale: s.fine, driver_radio: !!s.radio, minutes_between_radio_breaks: s.breaks } };
+      return { ...(wrong.length ? { error: wrong.join(' ') } : { ok: done.filter((d, n) => d && done.indexOf(d) === n).join(' ') || 'Αποθηκεύτηκε.' }), now: { free_licences: s.licences, finer_pass_for_sale: s.fine, driver_radio: !!s.radio, minutes_between_radio_breaks: s.breaks } };
     },
   }),
   silence_driver: tool({
