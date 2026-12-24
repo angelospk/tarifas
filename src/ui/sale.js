@@ -21,7 +21,6 @@ const TERMS = '<a href="/oroi" target="_blank">Όροι</a>';
 /** passes: with more than one, each has a button that says how long it lasts, and pressing it is the choice. */
 const foot = (passes, more) => `<footer>${passes.length > 1 ? `<div class="pick">${passes.map((p) => `<button class="pay" data-hours="${p.hours}"><b>${lasts(p.hours)}</b><span>${euros(p.cents)}</span></button>`).join('')}</div>` : passes.map((p) => `<button class="pay" data-hours="${p.hours}"><b>Πάρτε το</b><span>${euros(p.cents)}</span><small>${lasts(p.hours)}</small></button>`).join('')}<p class="wrong" role="status"></p><p class="small">${more}</p></footer>`;
 
-const many = (n) => n.toLocaleString('el');
 
 const PAGES = {
   talk: ({ passes, fine, plain }) => `<div class="page">
@@ -39,7 +38,7 @@ const PAGES = {
       <li><b>${either(passes)}, όσο θέλετε.</b> Η άδεια μένει δική σας και αν λείψετε, και με τον κωδικό σας παίζετε και από άλλη συσκευή.</li>
     </ul>
     ${fine ? `<button class="to">Και με καλύτερο ταξί; <b>${lasts(fine.hours)}, ${euros(fine.cents)}</b></button>` : ''}</div>
-    ${foot(passes, `Μιλάτε ${passes.map((p, i) => (i ? `ως ${many(p.most)} στις ${p.hours}` : `ως ${many(p.most)} φορές στις ${lasts(p.hours)}`)).join(', ')}. Όσα λέτε στους πελάτες γράφονται σε κείμενο και τα κρατάμε. <a href="/aporrito" target="_blank">Τι κρατάμε</a> ${TERMS}`)}`,
+    ${foot(passes, `Όσα λέτε στους πελάτες γράφονται σε κείμενο και τα κρατάμε. <a href="/aporrito" target="_blank">Τι κρατάμε</a> ${TERMS}`)}`,
   fine: ({ passes, fine, paid, plain }) => `<img class="beads" src="/cab/beads.webp" alt="Χρυσό κομπολόι με μπλε φούντα" width="394" height="1718">
     <div class="page">
     <h2 aria-label="${fine.name}"><span>ΤΑΡΙ</span><span>ΦΑΣ</span><em>${fine.name.replace(/^Ταρίφας /, '')}</em></h2>
@@ -54,7 +53,7 @@ const PAGES = {
     ${paid || !passes ? '' : `<div class="too"><h3>Μαζί και όλο το απλό πάσο</h3>
       <ul>${plain ? '<li>Κουβέντα με τους πελάτες</li><li>Τιπ ως 3 φορές την κούρσα</li>' : '<li>Κουβέντες που δεν σταματούν</li>'}<li>Χωρίς ουρά, μπαίνετε αμέσως</li><li>Κωδικός για άλλη συσκευή</li></ul>
       <button class="to">Μου φτάνει αυτό</button></div>`}</div>
-    ${foot([fine], paid ? `Οι ${lasts(fine.hours)} αρχίζουν τώρα. Όσες ώρες σας μένουν από το απλό πάσο συνεχίζουν μετά. Μιλάτε ως ${many(fine.most)} φορές. ${TERMS}` : `Οι ${lasts(fine.hours)} αρχίζουν μόλις πληρώσετε. Μιλάτε ως ${many(fine.most)} φορές. ${TERMS}`)}`,
+    ${foot([fine], paid ? `Οι ${lasts(fine.hours)} αρχίζουν τώρα. Όσες ώρες σας μένουν από το απλό πάσο συνεχίζουν μετά. ${TERMS}` : `Οι ${lasts(fine.hours)} αρχίζουν μόλις πληρώσετε. ${TERMS}`)}`,
 };
 
 const LOOKS = `

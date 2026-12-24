@@ -17,7 +17,7 @@ import { RANGES, history, type Range } from './crowd';
 import { db } from './db';
 import { HEAVY, Refused, file, fit, loudness } from './files';
 import { everyone, link as linkOf } from './friends';
-import { OPENS, answers, gate } from './guard';
+import { OPENS, gate } from './guard';
 import { live } from './live';
 import { GUIDE, counts, shifts, visits } from './log';
 import { GONE, allowFriend, breaks, change, doors, dropFriend, dropQuestion, eraseRide, everyQuestion, giveCodes, headlines, invent, license, newsroom, playNow, poster, radioAd, saveQuestion, shares, silence, stories, turnQuestion, type Told } from './panel';
@@ -91,7 +91,7 @@ export const TOOLS: Record<string, Tool> = {
     async run() {
       const [s, city, eta, sold, open] = await Promise.all([settled(), state(), guesses(), sales(), gate()]);
       return {
-        settings: { free_licences: s.licences, free_licences_at_most: MOST, conversations: s.talk ? 'everyone' : 'with_code', game: open === 'open' ? 'open' : open === 'shut' ? `closed by the admin until ${OPENS}:00` : `today's free conversations are used up, more at ${OPENS}:00`, finer_pass_for_sale: s.fine, prices: [...PLAIN, DEAR].map((p) => ({ pass: p.fine ? FINER : 'plain', euros: euro(p.cents), hours: p.hours, answers: answers(p.days) })), driver_radio: !!s.radio, minutes_between_radio_breaks: s.breaks },
+        settings: { free_licences: s.licences, free_licences_at_most: MOST, conversations: s.talk ? 'everyone' : 'with_code', game: open === 'open' ? 'open' : open === 'shut' ? `closed by the admin until ${OPENS}:00` : `today's free conversations are used up, more at ${OPENS}:00`, finer_pass_for_sale: s.fine, prices: [...PLAIN, DEAR].map((p) => ({ pass: p.fine ? FINER : 'plain', euros: euro(p.cents), hours: p.hours })), driver_radio: !!s.radio, minutes_between_radio_breaks: s.breaks },
         ...(city ? {
           waiting: city.waiting, driving: city.drivers.length,
           drivers: city.drivers.map((d) => ({ driver: d.id.slice(0, 8), taxi: d.licence, since: when(d.since), at_metres_east_and_south_of_syntagma: d.at, ...brief({ with_code: d.paid, lost_connection: d.away, not_at_the_wheel: d.idle, radio_on: d.radio, silenced: d.quiet }) })),

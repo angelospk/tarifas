@@ -1,4 +1,4 @@
-// What is for sale: how long each lasts, how much talking it is good for, and what was sold before one could choose.
+// What is for sale: how long each lasts, and what was sold before one could choose.
 import assert from 'node:assert/strict';
 import { before, test } from 'node:test';
 import { sql } from 'drizzle-orm';
@@ -6,7 +6,7 @@ import type Stripe from 'stripe';
 
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '', SESSION_SECRET: 'x'.repeat(40), STRIPE_SECRET_KEY: 'sk_test_none', STRIPE_WEBHOOK_SECRET: 'whsec_none' });
 const { db } = await import('./db'), { grant } = await import('./pay'), { held } = await import('./hours'), { DEAR, PLAIN, wanted } = await import('./passes');
-const { answers, closed, limited } = await import('./guard'), { either, lasts } = await import('../src/game/lasts.js');
+const { PAYING, closed, limited } = await import('./guard'), { either, lasts } = await import('../src/game/lasts.js');
 
 before(async () => {
   const { migrate } = await import('drizzle-orm/pglite/migrator');
@@ -25,7 +25,7 @@ const say = async (id: string, m: number) => void (await (await db()).execute(sq
 const next = async (by: string) => limited('turn', by, from, { paid: await held(by) });
 
 test('8 or 48 hours of the plain one, and a week of the finer one', async () => {
-  assert.deepEqual([...PLAIN, DEAR].map((p) => [p.hours, p.cents, answers(p.days)]), [[8, 120, 150], [48, 270, 450], [168, 550, 1050]]);
+  assert.deepEqual([...PLAIN, DEAR].map((p) => [p.hours, p.cents]), [[8, 120], [48, 270], [168, 550]]);
   assert.deepEqual([either(PLAIN), lasts(DEAR.hours), lasts(24)], ['8 ή 48 ώρες', '7 μέρες', '24 ώρες']);
   for (const [more, cents, hours] of [[{ hours: '8' }, 120, 8], [{ hours: '48' }, 270, 48], [{ hours: '168', pass: 'excellence' }, 550, 168]] as const) {
     const A = player();
@@ -38,23 +38,19 @@ test('a page gets what it showed, and nothing that is not for sale', () => {
   assert.equal(wanted(false)?.cents, 270); // it was opened before one could choose
   assert.deepEqual([wanted(false, 24), wanted(false, 168), wanted(false, NaN)], [null, null, null]);
 });
-test('each ends with its own answers, and one that is bought on top goes on at once', async () => {
-  const A = player(), short = await buy(A, { hours: '8' }, 120);
-  await say(short, 149);
-  assert.deepEqual([await next(A), await next(A), await closed(A, null, await held(A))], [null, 'you', 'you']);
-  const long = await buy(A, { hours: '48' }, 270);
-  assert.deepEqual([await left(A), await closed(A, null, await held(A)), await next(A)], [56, null, null]);
-  await say(long, 450);
-  assert.equal(await next(A), 'you');
-  const B = player();
-  await say(await buy(B, { hours: '168', pass: 'excellence' }, 550), 1049);
-  assert.deepEqual([await next(B), await next(B)], [null, 'you']);
+test('all are good for as many answers, and one that is bought on top goes on at once', async () => {
+  for (const [more, cents] of [[{ hours: '8' }, 120], [{ hours: '48' }, 270], [{ hours: '168', pass: 'excellence' }, 550]] as const) {
+    const A = player();
+    await say(await buy(A, more, cents), PAYING - 1);
+    assert.deepEqual([await next(A), await next(A), await closed(A, null, await held(A))], [null, 'you', 'you']);
+    await buy(A, { hours: '8' }, 120);
+    assert.deepEqual([await closed(A, null, await held(A)), await next(A)], [null, null]);
+  }
 });
-test('what was sold before one could choose keeps its hours and its 1500 answers', async () => {
+test('what was sold before one could choose keeps its hours', async () => {
   for (const [more, cents, hours] of [[{}, 270, 24], [{ pass: 'excellence' }, 550, 48]] as const) {
-    const A = player(), id = await buy(A, more, cents);
+    const A = player();
+    await buy(A, more, cents);
     assert.equal(await left(A), hours);
-    await say(id, 1499);
-    assert.deepEqual([await next(A), await next(A)], [null, 'you']);
   }
 });

@@ -100,8 +100,8 @@ export class Licence {
     return wrong;
   }
   get sale() {
-    const { passes, fine, apart, paid } = this.g.fares.talk.can;
-    return passes && !paid ? { passes, fine, apart, busy: this.paying, wrong: this.wrong } : null;
+    const { passes, fine, apart } = this.g.fares.talk.can;
+    return passes ? { passes, fine, apart, busy: this.paying, wrong: this.wrong } : null;
   }
   late() {
     clearTimeout(this.lateT);

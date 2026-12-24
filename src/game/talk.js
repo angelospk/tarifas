@@ -56,7 +56,6 @@ const TAP = `registerProcessor('tap', class extends AudioWorkletProcessor {
 
 const ENOUGH = {
   you: 'Για σήμερα τα είπατε όλα.',
-  pass: 'Το πάσο σας δεν έχει άλλες κουβέντες.',
   all: 'Οι σημερινές κουβέντες τελείωσαν.',
   dry: 'Τα credits μας τελείωσαν.',
   own: 'Τα κλειδιά σας δεν έχουν άλλα credits.',
@@ -348,10 +347,9 @@ export class Talk {
       this.g.hud.plain(true);
       return this.g.hud.toast(ENOUGH.off, 9);
     }
-    const why = e.who === 'you' && this.can.paid && !this.can.paid.free ? 'pass' : e.who;
     this.can = {};
     this.over = true;
-    this.g.hud.toast(`${ENOUGH[why] || ENOUGH.all} Πάτε τον πελάτη και η βάρδιά σας θα σας περιμένει.`, 9);
+    this.g.hud.toast(`${ENOUGH[e.who] || ENOUGH.all} Πάτε τον πελάτη και η βάρδιά σας θα σας περιμένει.`, 9);
   }
   /** Back to the menu, which says when there are more. The shift is kept. */
   close() {

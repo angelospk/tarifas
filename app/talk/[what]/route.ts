@@ -5,7 +5,7 @@ import { after } from 'next/server';
 import { z } from 'zod';
 import { maybeDb } from '@/lib/db';
 import { friend, welcome } from '@/lib/friends';
-import { OPENS, PLAYER, answers, closed, cookie, count, crowded, dry, limited, ours, ranDry, seal, signed, wait } from '@/lib/guard';
+import { OPENS, PLAYER, closed, cookie, count, crowded, dry, limited, ours, ranDry, seal, signed, wait } from '@/lib/guard';
 import { key, secret } from '@/lib/keys';
 import { about } from '@/lib/news';
 import { Keys, drop, own, put, wrong } from '@/lib/own';
@@ -68,16 +68,15 @@ export async function GET(_: Request, { params }: RouteContext<'/talk/[what]'>) 
     const jar = await cookies(), S = own(jar), player = signed(jar.get(PLAYER)?.value, 'player'), paid = await held(player);
     const { fine, radio, talk } = await settled(), air = { ...(radio && { air: radio }), ...(!talk && { apart: true }) }; // no radio: not a word about it. apart: conversations are only for those with a pass
     const pass = paid && { until: paid.until, free: paid.free, ...(paid.fine && { fine: paid.fine, name: FINE.NAME }), ...(paid.code && { code: shown(paid.code), link: link(paid.code) }) };
-    /** What is for sale. spent: they have a pass, and have used up its conversations. Whoever has a plain pass can still have the finer one; while an admin has it closed there is not a word about it. */
-    const till = (open: boolean, spent = false) => open && sells() ? {
-      ...((!paid || spent) && { passes: PLAIN.map((p) => ({ hours: p.hours, cents: p.cents, most: answers(p.days) })) }),
-      ...(!paid && { cents: wanted(false)!.cents }), // for pages that were opened before one could choose
-      ...(fine && !paid?.fine && { fine: { cents: DEAR.cents, hours: DEAR.hours, most: answers(DEAR.days), name: FINE.NAME, more: FINE.WITH, brief: FINE.BRIEF } }),
+    /** What is for sale. Whoever has a plain pass can still have the finer one; while an admin has it closed there is not a word about it. */
+    const till = (open: boolean) => open && sells() ? {
+      ...(!paid && { passes: PLAIN, cents: wanted(false)!.cents }), // cents: for pages that were opened before one could choose
+      ...(fine && !paid?.fine && { fine: { cents: DEAR.cents, hours: DEAR.hours, name: FINE.NAME, more: FINE.WITH, brief: FINE.BRIEF } }),
     } : {};
     if (S) return json({ ...S.can(), ...air, own: true, opens: OPENS, paid: pass, ...till(true) });
     const pal = await friend(jar), full = await closed(player, pal, paid), can = HOUSE.can();
     // nobody pays for passengers who do not answer, unless it is not real money
-    const sale = till((can.think && full !== 'dry') || testing(), full === 'you');
+    const sale = till((can.think && full !== 'dry') || testing());
     if (full && paid) return json({ ...OFF, ...air, opens: OPENS, paid: pass, ...sale }); // they have paid to drive, with conversations or without
     if (full && !talk) return json({ ...OFF, ...air, opens: OPENS, paid: null, ...sale }); // they drive, and nobody expects an answer
     return json({ ...(full ? { ...OFF, full, wait: full === 'dry' ? null : await wait(pal) } : can), ...air, friend: !!pal, opens: OPENS, paid: pass, ...sale });

@@ -2,7 +2,6 @@
 // Only the server and the admin's pages read this, and the part of the cab that comes with the pass (src/cab/fine.js). The menu gets its words from the server: who can neither buy it nor has it receives none.
 export const NAME = 'Ταρίφας Excellence';
 export const CENTS = 550, HOURS = 168;
-export const DAYS = 7; // how much talking it is good for, see lib/passes.ts
 export const MORE = 'Καλύτερο και πιο γρήγορο ταξί, χρυσό κομπολόι στον καθρέφτη, και στο ταμπλό ένα πακέτο τσιγάρα που δεν ανοίγει.'; // what the other one does not have
 export const SOLD = 'Με καλύτερο και πιο γρήγορο ταξί, και χρυσό κομπολόι στον καθρέφτη.'; // the same on Stripe's page and on the receipt, where a packet of cigarettes would read as if we sold some
 export const WITH = 'με καλύτερο ταξί, χρυσό κομπολόι και τσιγάρα στο ταμπλό', BRIEF = 'με καλύτερο ταξί'; // the same on its ticket, and on a small screen

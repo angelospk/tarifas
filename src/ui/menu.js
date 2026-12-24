@@ -190,7 +190,7 @@ export class Menu {
   /** What one can buy from here, as tickets. Each grows into the page about it, which is fetched only now: whoever has nothing to buy never hears of it. */
   offer({ passes, fine, full, paid }, plain) {
     const list = DEAF ? [] : [
-      passes && { kind: 'talk', name: plain || paid ? 'Με κουβέντα' : full ? 'Παίξτε τώρα' : 'Χωρίς ουρά', says: plain || paid ? 'Τους μιλάτε, σας απαντούν.' : 'Μπαίνετε αμέσως, όσοι κι αν περιμένουν.', price: passes[0].cents, from: passes.length > 1, hours: passes.length > 1 ? '' : lasts(passes[0].hours) }, // with several lengths the page behind it says which
+      passes && { kind: 'talk', name: plain ? 'Με κουβέντα' : full ? 'Παίξτε τώρα' : 'Χωρίς ουρά', says: plain ? 'Τους μιλάτε, σας απαντούν.' : 'Μπαίνετε αμέσως, όσοι κι αν περιμένουν.', price: passes[0].cents, from: passes.length > 1, hours: passes.length > 1 ? '' : lasts(passes[0].hours) }, // with several lengths the page behind it says which
       fine && { kind: 'fine', name: fine.name.replace(/^Ταρίφας /, ''), says: `${paid ? 'Από τώρα και' : passes ? 'Τα ίδια,' : 'Κουβέντα,'} ${fine.brief}.`, price: fine.cents, hours: `${paid ? '+' : ''}${lasts(fine.hours)}` },
     ].filter(Boolean), e = this.at('.offer'), into = e.lastChild;
     e.hidden = !list.length;
