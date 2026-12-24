@@ -210,7 +210,7 @@ On 23 December 2026 `www.tarifas.cab` and `tarifas.cab` moved to the droplet. Ve
 - **The address stays www.tarifas.cab.** Money, stars and rank live in the browser, tied to the exact address, so nobody lost any. The bare name leads to www. `new.tarifas.cab` is out of use.
 - **Not moved yet: the database at Neon,** with the shifts and stories of the first days, the friends' links and the questions as they were edited there. The droplet began with its own. `SESSION_SECRET` is another one too, so a player's old cookie is not known here, and old friends' links do not open.
 - **Going back** means deleting the two A records: Vercel then answers again, with the game of the 22nd. What was played on the droplet in between would be missing there.
-- **Still to do:** a `pg_dump` every night to somewhere other than the droplet, and one restore tried. `tarifas-theta.vercel.app` still runs the old game.
+- **Still to do:** `tarifas-theta.vercel.app` still runs the old game.
 - **Deploying** is "push": every minute the droplet asks GitHub for the newest commit of the branch in `/srv/branch`, which is `main`, and puts it online (`deploy/first-boot.sh`). It reads the repository with a key of its own that cannot write. Nobody outside holds a key to the server.
 
 ## Zero downtime
@@ -235,6 +235,25 @@ On the droplet, as root:
 **A rush of new visitors** costs more than those who drive: 50 drivers take a quarter of one processor, and every first visit from a phone 9 MB. The map is therefore compressed once, when the site is built (`tools/pack.mjs`), and not again for every visitor. That took a visit from 0.6 to 0.15 seconds of a processor, and with the pieces of the city and smaller photographs (`tools/photo-small.py`) from 13 to 9 MB.
 
 **What can still interrupt somebody:** a new version of Caddy or Postgres, and a new `SITE_HOST`, restart those two. A crash is a crash: the city comes back within seconds, by tickets. A page that was opened two versions ago, within the hour, no longer finds its old files. And building takes both processors for a while. What is online goes before it (`--cpu-shares` in `deploy/up.sh`), but pages may still load a little slower. Whoever connects in the very few milliseconds in which Caddy reads its configuration again may have to try twice.
+
+## Tests
+
+`.github/workflows/tests.yml` runs all of `npm test` and a full build for every pull request, and once more for what came out of the merge. It takes about two minutes, and `passed` sums it up. Meanwhile the droplet builds the same commit, and asks GitHub how the tests went before it puts it online (`tested` in `deploy/up.sh`): one whose tests failed does not go online, and the version before goes on. If GitHub does not say anything for ten minutes it goes online without.
+
+- The next commit goes online as usual, so repair it there. When only the test was to blame: run it again on GitHub, then `rm /srv/tried && systemctl start follow`.
+- `UNTESTED=1 /srv/game/deploy/up.sh` puts a version online that fails them.
+- The repository and its logs are public: no secrets there, and nothing from the real database.
+
+## Copies of the database
+
+Every night from 5:20 on `deploy/backup.sh` sends a copy to a bucket at DigitalOcean Spaces, in another city than the droplet. It then fetches it back, puts it into an empty Postgres and counts the rows of every table: only then it counts. One that failed is tried again every hour. The last 30 stay. `get_server` says when the last good one was, and both it and `get_city` speak up when that is more than 36 hours ago.
+
+- **Without** the diary of every visit (`logs`), the recordings of the passengers (`spoken`, which are made again by themselves, for some credits at ElevenLabs) and `box`. What is left is a few MB.
+- **The key to the bucket** is in `/srv/backup/env`, which only `backup.sh` reads. Web and city know nothing of it.
+- **Back to an earlier day:** `/srv/game/deploy/backup.sh restore 2026-12-25`, or without a day for the last one. It fetches the copy, puts it next to the database, stops web and city for a few seconds and changes one for the other. What was there before is then `tarifas_before`.
+- **If the droplet is gone:** a new one with `deploy/first-boot.sh` as its user data, its key for reading the repository at GitHub, `/srv/env` and `/srv/backup/env` as they were, and the A records to the new address. Once the game is online: `backup.sh restore`. `/srv/env` is in none of the copies, because it has all the passwords. Keep it in a safe place: with another `SESSION_SECRET` nobody's cookie is known any more, and whoever has a pass has to type in the code again.
+
+Tried on 24 December 2026 with a pretend bucket and a database of 1,200 players: a copy from before the last migration came back whole, and the migration ran on top of it. So did a wrong key, a copy that lacks rows and a day that does not exist: each says so, and changes nothing.
 
 ## Order of work
 
