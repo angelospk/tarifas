@@ -43,7 +43,6 @@ jobs:
       - run: npm run build # with the types, and with the database from nothing to today
   # The same image that the droplet would build. It fetches this one instead (deploy/up.sh), because building takes both its processors for minutes, and whoever is loading the game then waits.
   image:
-    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions: { contents: read, packages: write }
@@ -56,6 +55,26 @@ jobs:
           --cache-from "$IMAGE:latest" --build-arg BUILDKIT_INLINE_CACHE=1
           --label org.opencontainers.image.source=https://github.com/christosporios/tarifas
           --build-arg SITE_URL=https://www.tarifas.cab --build-arg BUILD_SHA="${GITHUB_SHA::7}" .
+        env: { IMAGE: ghcr.io/christosporios/tarifas }
+      - name: trial
+        shell: bash
+        run: |
+          docker logout ghcr.io; docker image prune -af > /dev/null; docker builder prune -af > /dev/null
+          sed -n '/^github() {/,/^}/p;/^fetch() {/,/^}/p' deploy/up.sh > /tmp/fetch.sh
+          SITE_URL=https://www.tarifas.cab; say() { echo "say: $*"; }; . /tmp/fetch.sh
+          time fetch trial; docker images
+          docker network create t; docker run -d --name db --network t -e POSTGRES_USER=tarifas -e POSTGRES_PASSWORD=x postgres:18 2> /dev/null
+          sleep 8; E="-e DATABASE_URL=postgres://tarifas:x@db:5432/tarifas -e SESSION_SECRET=0123456789abcdef0123456789abcdef0123"
+          docker run --rm --network t $E tarifas:trial node tools/db.mjs
+          docker run -d --name web --network t -p 5180:5180 $E tarifas:trial node_modules/.bin/next start -H 0.0.0.0 -p 5180
+          docker run -d --name city --network t $E -e CITY_HOST=0.0.0.0 tarifas:trial node --import tsx server/index.ts; sleep 8
+          for f in '' live map/places.json odigos tarifes admin/login; do curl -s -o /dev/null -w "$f %{http_code}\n" "localhost:5180/$f"; done
+          docker exec city node -e "fetch('http://localhost:5181/city').then((r) => console.log('city', r.status))"
+          docker run --rm tarifas:trial id -un
+          key() { docker run --rm "$1" node -p "JSON.parse(require('fs').readFileSync('.next/prerender-manifest.json')).preview.previewModeId"; }
+          public=$(key "$IMAGE:$(git rev-parse HEAD)" 2> /dev/null); own=$(key tarifas:trial)
+          for k in "$public" "$own" ''; do curl -sI -H "x-prerender-revalidate: $k" localhost:5180/tarifes | grep -i "x-nextjs-cache"; done
+          docker logs web 2>&1 | tail -5
         env: { IMAGE: ghcr.io/christosporios/tarifas }
   passed:
     if: always()
