@@ -459,6 +459,12 @@ export class PaperMap {
         g.strokeStyle = pass ? ['#e2934a', '#eeb055', '#f5d27a', '#fffbe9', '#cfc4a8', '#d8cfb8', '#ddd5c0'][e.cls] : '#a58e63';
         g.stroke();
       }
+    // where they have driven, as far as the last passenger who paid
+    g.strokeStyle = '#c8261b';
+    g.lineWidth = Math.max(2.4, Math.min(4.5, k * 7));
+    g.beginPath();
+    for (const e of this.known.on) if (seen(e)) e.pts.forEach(([a, b], i) => (i ? g.lineTo(X(a), Z(b)) : g.moveTo(X(a), Z(b))));
+    g.stroke();
     // closed streets, as they are on a real one: red and white, with the reason
     this.turned = this.nav.shut.turn;
     for (const o of this.nav.shut.on) for (const [ink, dash, more] of [['#b3261e', [], 3], ['#fff', [7, 9], 0]]) {
@@ -570,6 +576,20 @@ export class PaperMap {
     g.textAlign = 'left';
     g.font = '500 12px "Avenir Next", "Helvetica Neue", Arial, sans-serif';
     g.fillText(`Σύρετε για να μετακινηθείτε, ${document.body.classList.contains('touch') ? 'δύο δάχτυλα' : 'ροδέλα'} για μεγέθυνση. Ο βορράς είναι πάνω. © OpenStreetMap contributors`, 16, H - 16);
+    if (this.known.on.size) {
+      const { n, of } = this.known;
+      g.font = '700 14px "Avenir Next", "Helvetica Neue", Arial, sans-serif';
+      // on a touch screen the pedals stand over the lower edge, so it is said under the button that closes the map
+      const touch = document.body.classList.contains('touch');
+      const many = n === 1 ? 'ένας δρόμος' : `${n} δρόμοι`;
+      const says = touch ? `Με κόκκινο, όσα ξέρετε: ${many}` : `Με κόκκινο, όπου έχετε οδηγήσει: ${many} από τους ${of.toLocaleString('el')}`;
+      const low = touch ? 84 : H - 37;
+      g.lineWidth = 6;
+      g.strokeStyle = '#f7f1e1';
+      g.strokeText(says, 16, low);
+      g.fillStyle = '#b3261e';
+      g.fillText(says, 16, low);
+    }
     // the map stays as it is until it is moved; the cabs on top of it do not
     const { paper } = (this.paper ??= document.createElement('canvas'), this);
     paper.width = this.c.width;
