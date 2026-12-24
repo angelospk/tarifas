@@ -5,8 +5,7 @@ import { amend } from './doors.js';
 import { atOnce, inSteps } from '../breathe.js';
 import { Checks } from './check.js';
 import { Decks, liftAt, onLevel } from './decks.js';
-import { LIFTS } from './centre.js';
-import { STREETS } from './lifts.js';
+import { LIFTS, STREETS } from './lifts.js';
 import { ROUND, Shut } from './shut.js';
 import { alone, closed, lay } from './tram.js';
 

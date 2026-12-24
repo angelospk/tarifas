@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { momentOf } from './clock.js';
 import { central } from '../../tools/geo.mjs';
-import { LIFTS } from './centre.js';
+import { LIFTS } from './lifts.js';
 import { BUS, Flow, TROLLEY } from './flow.js';
 import { FROM, LINES } from './lines.js';
 import { Nav } from './nav.js';
@@ -82,7 +82,7 @@ test('the traffic goes over the border', () => {
 });
 test('the bridges are those that are switched on', () => {
   const nav = joined(), up = nav.edges.filter((e) => e.up).map((e) => e.i);
-  assert.deepEqual(up.filter((i) => i < G.edges.length).length, new Set(LIFTS.map(([i]) => i)).size); // see centre.js
+  assert.deepEqual(up.filter((i) => i < G.edges.length).length, new Set(LIFTS.map(([i]) => i)).size);
   assert.ok(up.filter((i) => i >= G.edges.length).length > 150);
   assert.equal(centre().edges.filter((e) => e.up).length, LIFTS.length);
 });

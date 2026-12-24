@@ -8,6 +8,8 @@ RUN npm ci --no-audit --no-fund
 COPY tools/pack.mjs tools/
 COPY public/map public/map
 RUN node tools/pack.mjs
+COPY public/levels public/levels
+RUN node tools/pack.mjs levels
 COPY public/south public/south
 RUN node tools/pack.mjs south
 # and so does everything big: what has not changed the droplet does not fetch again

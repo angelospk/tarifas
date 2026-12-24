@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { PHASE_PRODUCTION_BUILD } from 'next/constants';
 
-const FOLDERS = ['map', 'south', 'pieces', 'photo', 'voices'], PACKED = ['map', 'south', 'pieces']; // these as tools/pack.mjs has compressed them, where it has been
+const FOLDERS = ['map', 'levels', 'south', 'pieces', 'photo', 'voices'], PACKED = ['map', 'levels', 'south', 'pieces']; // these as tools/pack.mjs has compressed them, where it has been
 /** Changes whenever anything in one of the big folders of public/ does. */
 function version(folder: string) {
   const hash = createHash('sha1'), dir = `${import.meta.dirname}/public/${folder}`;

@@ -8,7 +8,7 @@ import { busStops } from './stops.js';
 import { GONE } from './gone.js';
 import { KNOWN } from './known.js';
 import { build, tend, walls } from './grounds.js';
-import { PIECES } from '../game/centre.js';
+import { PIECES } from '../game/lifts.js';
 import { spans } from './spans.js';
 import { periptero } from './kiosk.js';
 import { AWNINGS, CLOTH, DISHES, EXARCHIA, KOLONAKI, local, paint, paintDishes, paintSheet, PLAKA, quarter, rack, roller, SHEETS } from './quarters.js';

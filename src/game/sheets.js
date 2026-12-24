@@ -1,6 +1,6 @@
 // The map is in two sheets: public/map is the centre, public/south everything from Piraeus to Glyfada. This makes one map of them, for the city server and for tools/pieces.mjs,
 // which cuts out of it what a page needs. The streets of the centre keep their numbers and those of the south come after them, so nothing changes for whoever only has the centre.
-import { LIFTS } from './centre.js';
+import { LIFTS } from './lifts.js';
 import { calls } from './lines.js';
 
 /** Each sheet: { graph, places, stops }, its files as they are. */

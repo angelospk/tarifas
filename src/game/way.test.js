@@ -5,13 +5,11 @@ import { test } from 'node:test';
 import { Sound } from './audio.js';
 import { key } from './cast.js';
 import { unrecorded } from './doors.js';
-import { LIFTS } from './lifts.js';
 import { Nav } from './nav.js';
 import { PIECES, Way, called } from './way.js';
 
 const read = (f) => JSON.parse(readFileSync(new URL(`../../public/${f}.json`, import.meta.url), 'utf8')), BOOK = read('voices/voices');
-// with the bridges of the centre, whether they are switched on or not (centre.js)
-const nav = new Nav().read({ ...read('map/graph'), lifts: LIFTS }, read('map/places')), ways = new Way(nav, nav.places.famous.filter((f) => !unrecorded(f[1])).map((f) => [f[0].split(',')[0], f[1], f[2] / 10, f[3] / 10]));
+const nav = new Nav().read(read('map/graph'), read('map/places')), ways = new Way(nav, nav.places.famous.filter((f) => !unrecorded(f[1])).map((f) => [f[0].split(',')[0], f[1], f[2] / 10, f[3] / 10]));
 const s = new Sound(), all = { anna: 0, sloane: 1 };
 for (const [who, i] of Object.entries(all)) {
   for (const [set, secs] of Object.entries(BOOK.secs[who])) secs.forEach((t, k) => t && s.learn(who, BOOK.lines[set][k], { url: BOOK.lines[set][k], secs: t }));

@@ -5,13 +5,11 @@ import { readFileSync } from 'node:fs';
 import { Car } from '../cab/drive.js';
 import { apart, fromBits, liftAt, onLevel, ROOM, toBits } from './decks.js';
 import { Flow } from './flow.js';
-import { LIFTS } from './lifts.js';
 import { Nav } from './nav.js';
 import { both } from './sheets.js';
 
 const read = (f) => JSON.parse(readFileSync(new URL(`../../public/${f}.json`, import.meta.url), 'utf8'));
-// with the bridges of the centre, whether they are switched on or not (centre.js)
-const sheet = (n) => ({ graph: read(`${n}/graph`), places: read(`${n}/places`), stops: read(`${n}/stops`) }), C = sheet('map'), { graph, places, stops } = both({ ...C, graph: { ...C.graph, lifts: LIFTS } }, sheet('south'));
+const sheet = (n) => ({ graph: read(`${n}/graph`), places: read(`${n}/places`), stops: read(`${n}/stops`) }), { graph, places, stops } = both(sheet('map'), sheet('south'));
 const nav = new Nav().read(graph, places).serve(stops);
 const lifted = nav.edges.filter((e) => e.up), CITY = { H: () => 0, around: () => [] };
 

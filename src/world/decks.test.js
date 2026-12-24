@@ -10,7 +10,7 @@ import { Nav } from '../game/nav.js';
 import { both } from '../game/sheets.js';
 
 const file = (f) => new URL(`../../public/${f}`, import.meta.url), read = (f) => JSON.parse(readFileSync(file(f), 'utf8'));
-const sheet = (name, more) => ({ graph: { ...read(`${name}/graph.json`), ...more }, places: read(`${name}/places.json`), stops: read(`${name}/stops.json`) }), { graph, places } = both(sheet('map', { lifts: LIFTS }), sheet('south'));
+const sheet = (name) => ({ graph: read(`${name}/graph.json`), places: read(`${name}/places.json`), stops: read(`${name}/stops.json`) }), { graph, places } = both(sheet('map'), sheet('south'));
 const nav = new Nav().read(graph, places), [inCentre, inSouth] = [['map', CENTRE], ['south', SOUTH]].map(([name, of]) => makeHeight(readHeights(file(`${name}/height.bin`).pathname), of)), Q = 1 / 50;
 const H = (x, z) => (central(x, z) ? inCentre : inSouth)(x, z), pieceOf = (x, z) => `${Math.floor((x - X0) / CHUNK)}_${Math.floor((z - Z0) / CHUNK)}`;
 
