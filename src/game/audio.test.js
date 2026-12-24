@@ -88,6 +88,8 @@ test('the cassette goes round, and on where it was stopped, however many station
     const dial = (to) => (s.dial((st) => told.push(st?.name), to), clearTimeout(s.lateT), made.at(-1));
     const first = dial(at);
     assert.deepEqual([first.loop, first.currentTime, first.src], [true, 0, STATIONS[at].url]);
+    first.onplaying(), first.onplaying?.(); // the second time it has started over, and nobody needs to hear of it
+    assert.deepEqual(told, ['ΚΑΣΕΤΑ', 'ΚΑΣΕΤΑ']); // tuning, and on
     first.currentTime = 71;
     const station = dial(0);
     assert.deepEqual([!!station.loop, station.currentTime], [false, 0]);

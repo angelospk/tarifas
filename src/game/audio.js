@@ -268,7 +268,7 @@ export class Sound {
     a.volume = this.level();
     a.muted = this.silent;
     const fail = () => a === this.live && this.dial(tell);
-    a.onplaying = () => a === this.live && (clearTimeout(this.lateT), tell(st, 'on'));
+    a.onplaying = () => a === this.live && (clearTimeout(this.lateT), a.loop && (a.onplaying = null), tell(st, 'on')); // a cassette says so again whenever it starts over
     a.onerror = fail;
     this.lateT = setTimeout(fail, 12000);
     a.play().catch((e) => e.name !== 'AbortError' && fail());
