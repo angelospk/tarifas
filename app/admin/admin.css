@@ -41,6 +41,32 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .listen button:hover { background: rgb(128 128 128 / .3); }
 .item[id] { scroll-margin: 20px 0 80px; }
 
+/* the big map: the paper of the game, and beside it what is on it */
+.big { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 20px 32px; }
+.big .paper { position: relative; height: max(420px, calc(100dvh - 210px)); background: #efe6cf; }
+.big .paper > p { position: absolute; inset: 0; display: grid; place-content: center; }
+.big .map { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+.big .map ~ * { display: none; } /* what the game has on it */
+.big .card { position: absolute; top: 12px; left: 12px; width: min(300px, calc(100% - 24px)); display: grid; gap: 10px; padding: 14px 16px 16px; background: #fff; border-radius: 4px; box-shadow: 0 2px 14px rgb(0 0 0 / .3); }
+.big .card h2 { padding-right: 40px; }
+.big .card .plain { position: absolute; top: 10px; right: 10px; padding: 3px 9px; }
+.big .go { text-decoration: none; }
+.big aside { display: grid; gap: 14px; align-content: start; max-height: max(420px, calc(100dvh - 210px)); overflow-y: auto; }
+.big aside ul { padding: 0; list-style: none; }
+.big aside h2 { margin-bottom: 4px; }
+.big aside button { width: 100%; padding: 7px 0; border: 0; border-top: 1px solid var(--rule); background: none; text-align: left; line-height: 1.35; cursor: pointer; }
+.big aside button:hover:not(:disabled) { background: var(--wash); }
+.big aside button:disabled { cursor: default; }
+.big aside small { display: block; font-size: 13px; color: var(--soft); }
+.signs li { display: flex; align-items: center; gap: 9px; font-size: 14px; line-height: 1.75; }
+.signs i { flex: none; width: 26px; height: 18px; border: 2px solid #16150f; border-radius: 5px; background: #c9c5ba; font: 800 12px/14px var(--text); text-align: center; }
+.signs .free { background: #ffc400; }
+.signs .ride { background: #16150f; color: #ffc400; }
+.signs :is(.shut, .crowd, .tram) { height: 7px; border: 0; border-radius: 4px; background: #6a2c91; }
+.signs .shut { border-radius: 0; background: repeating-linear-gradient(90deg, #b3261e 0 5px, #fff 5px 9px); box-shadow: 0 0 0 1px #b3261e; }
+.signs .tram { background: #0f6f5c; }
+@media (max-width: 860px) { .big { grid-template-columns: minmax(0, 1fr); } .big .paper { height: 68dvh; } .big aside { max-height: none; } }
+
 /* the numbers, laid out like the lines of a receipt */
 .figures { display: grid; grid-template-columns: 1fr 1fr; gap: 24px 28px; align-content: space-between; }
 .figures dt { font-size: 14px; color: var(--soft); }

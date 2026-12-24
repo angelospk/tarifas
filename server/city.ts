@@ -52,7 +52,7 @@ export type ToPlayer =
   | { t: 'ticket'; ticket: string }
   | { t: 'set'; licences: number; radio?: number } // since when. While the radio is off, not even its name goes out
   | { t: 'bump'; licence: number; way: [number, number]; force: number } // that cab has run into yours: which way you are pushed, and how fast it came, in metres a second
-  | { t: 'air'; licence: number | null } // who speaks on it, or nobody any more
+  | { t: 'air'; licence: number | null; late?: number } // who speaks on it, or nobody any more. late: the longest pause between two pieces of what they said, in milliseconds. A piece is 100 long
   | { t: 'busy' } // somebody else does
   | { t: 'quiet'; secs: number }; // three have had enough of you, or an admin
 
@@ -99,7 +99,7 @@ export class City {
   shut = false;
   shifts: number[] = []; // how long past ones were, in minutes: for the ETA
   private guessed = 0;
-  private air: { id: string; licence: number; since: number; last: number } | null = null; // who has the radio
+  private air: { id: string; licence: number; since: number; last: number; late: number } | null = null; // who has the radio
   private quiet = new Map<string, number>(); // off the air, until when
   private enough = new Map<string, Set<string>>(); // whom somebody has muted, and who
   private born: number;
@@ -363,7 +363,7 @@ export class City {
       else if (p.warned) now - p.warned > T.warning && this.out(p.id, 'idle');
       else if (now - p.touched > T.idle) (p.warned = now), this.io.send(p.id, { t: 'warn', secs: T.warning / S });
     }
-    if (this.air && (now - this.air.since > T.speech || now - this.air.last > T.hush)) this.over(this.air.id);
+    if (this.air && (now - this.air.since > T.speech || now - (this.air.last || this.air.since) > T.hush)) this.over(this.air.id);
     this.settle(true);
   }
 
@@ -383,13 +383,15 @@ export class City {
     const until = Math.max(this.quiet.get(id) || 0, this.settings.quiet[id] || 0);
     if (until > now) return this.io.send(id, { t: 'quiet', secs: Math.ceil((until - now) / S) });
     if (this.air || now - p.spoke < T.breath) return this.io.send(id, { t: 'busy' });
-    this.air = { id, licence: p.licence, since: now, last: now };
+    this.air = { id, licence: p.licence, since: now, last: 0, late: 0 };
     this.tune({ t: 'air', licence: p.licence });
   }
   /** A tenth of a second of it, for everybody who listens. */
   sound(id: string, what: Uint8Array) {
     if (this.air?.id !== id) return;
-    this.air.last = this.io.now();
+    const now = this.io.now(), { air } = this;
+    if (air.last) air.late = Math.max(air.late, now - air.last);
+    air.last = now;
     this.io.sound?.(this.listeners().filter((o) => o.id !== id).map((o) => o.id), what);
     this.io.outside?.(what);
   }
@@ -398,7 +400,7 @@ export class City {
     if (this.air?.id !== id) return;
     const p = this.people.get(id);
     if (p) p.spoke = this.io.now();
-    this.tune({ t: 'air', licence: null });
+    this.tune({ t: 'air', licence: null, ...(this.air.late && { late: this.air.late }) });
     this.air = null;
   }
   /** Does not want to hear somebody. When three do not, that one is off the air for a while. */
@@ -433,7 +435,7 @@ export class City {
   /** Who drives, for /admin. */
   get drivers(): Driver[] {
     const now = this.io.now();
-    return this.all('drive').sort((a, b) => a.licence - b.licence).map((p) => ({ id: p.id, licence: p.licence, since: p.started, at: p.at && [Math.round(p.at[0]), Math.round(p.at[1])], idle: now - p.touched > T.idle, away: !!p.lost, paid: this.vip(p), radio: p.radio, quiet: (this.settings.quiet[p.id] || 0) > now }));
+    return this.all('drive').sort((a, b) => a.licence - b.licence).map((p) => ({ id: p.id, licence: p.licence, since: p.started, at: p.at && [Math.round(p.at[0]), Math.round(p.at[1])], h: p.at?.[2] || 0, v: p.at?.[3] || 0, ride: !!((p.at?.[4] || 0) & FLAG.ride), idle: now - p.touched > T.idle, away: !!p.lost, paid: this.vip(p), radio: p.radio, quiet: (this.settings.quiet[p.id] || 0) > now }));
   }
   /** For whom there has to be traffic, and where each cab is by now. Who has a licence but no place yet is about to start. */
   wheels(): AtWheel[] {

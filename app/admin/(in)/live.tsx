@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import type { Headcount } from '@/lib/city';
 import type { Live } from '@/lib/live';
@@ -48,7 +49,7 @@ export function LiveMap({ first }: { first: Live & { city: Headcount | null } })
             <div><dt>Μπαίνουν τώρα</dt><dd>{city.offered}</dd></div>
           </dl>
         ) : <p className="note bad">Ο διακομιστής της πόλης δεν απαντάει, οπότε δεν ξέρουμε πόσοι περιμένουν.</p>}
-        <p className="soft">Πού είναι τα ταξί τους μέσα στην Αθήνα του παιχνιδιού, όχι πού βρίσκονται οι ίδιοι. Ανανεώνεται μόνο του.</p>
+        <p className="soft">Πού είναι τα ταξί τους μέσα στην Αθήνα του παιχνιδιού, όχι πού βρίσκονται οι ίδιοι. Ανανεώνεται μόνο του. <Link href="/admin/map">Μεγάλος χάρτης</Link></p>
         {left > 0 && <p>{away(left, n + left)}</p>}
         {starting > 0 && <p className="soft">{starting === 1 ? 'Ένας μόλις ξεκινάει' : `${starting} μόλις ξεκινάνε`} και δεν είναι ακόμα στον χάρτη.</p>}
       </figcaption>

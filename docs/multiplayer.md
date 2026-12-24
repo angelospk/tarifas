@@ -152,7 +152,7 @@ In Greek it is **ο ασύρματος**. «Ραδιόφωνο» is already the 
 
 - **Off by default. While off, nothing mentions it:** not the explainer, the help, the keys, or the privacy page. Its code, texts and looks are one separate file (`src/game/wireless.js`) that is not even downloaded. `CITY_RADIO=1 npm run city` has it on at home.
 - Hold `C`, or a button on a phone; `X` closes and opens it. **One speaks at a time**, for at most 15 seconds, like a real one. The server gives out the channel.
-- **Sound goes over the same WebSocket.** The microphone code already delivers 16 kHz in pieces of 100 ms. `src/game/adpcm.js` brings it down to 8 kHz and 4 bits (ADPCM): 4 KB a second for each listener, the same in every browser, and it sounds like a cab radio. No WebRTC, no extra server. Delay about 0.4 seconds.
+- **Sound goes over the same WebSocket.** The microphone code already delivers 16 kHz in pieces of 100 ms. `src/game/adpcm.js` brings it down to 8 kHz and 4 bits (ADPCM): 4 KB a second for each listener, the same in every browser, and it sounds like a cab radio. No WebRTC, no extra server. Delay about half a second. On an uneven line, the speaker's or the listener's, it grows to at most 1.3, so that nobody breaks up in the middle of a word (`Queue` in `src/game/adpcm.js`). The notes of a shift say how each one got through: `air` and `rough` in `lib/log.ts`.
 - While somebody transmits, the game's own voices are silent, as they already are when talking to a passenger.
 - **From the menu one can listen too** (`Ear` in `src/game/wireless.js`): a button, only there while the radio is on. It cannot speak, needs no microphone and takes no place in the queue: `listen` instead of `join`, at most 500 at a time (`EARS` in `server/index.ts`). Who then starts playing goes on listening in the queue. The page before the first shift and the privacy page say so. An admin hears it in the same way, on every page of `/admin` (`app/admin/(in)/listen.tsx`): who speaks, with a link to that driver on `/admin/city`, where they can be taken off the air.
 - **Three ways to be rid of it:** choose «Χωρίς ασύρματο» before starting, switch it off at any time (the server then stops sending), or mute one driver.
@@ -200,6 +200,8 @@ The waiting room is the same screen with the place, the ETA and a live map of th
 ## Admin
 
 A tab «Πόλη»: licences (1 to 50; fewer than are driving throws nobody out), how many drive and wait, and who is driving, with a button that takes the licence away. The web asks the city for that with signed requests (`lib/city.ts`), which do not get in from outside. The same way «Ραδιόφωνο» asks how many radios are on, and has an advert played at once. With the radio come its switch, off by default, and a button that takes it from one driver; with the ETA, how good it was.
+
+A tab «Χάρτης»: the paper map of the game (`src/ui/overview.js`) with every cab, its number, which way it drives, how fast and whether it has a passenger, and with the markets, the marches and the trams. Only the cabs are asked for, every two seconds while somebody looks (`/admin/cabs`): the city has them at hand, and the rest follows from its clock. A click anywhere lets an admin start a shift there, in another tab (`src/game/sent.js`). The place goes through the browser's storage and not in a link, which would soon be everybody's. For the city it is a driver like any other, with a licence or a code.
 
 One new table, `settings (key, value)`. A change reaches the city server at once through Postgres `LISTEN`.
 

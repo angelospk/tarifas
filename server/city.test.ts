@@ -472,8 +472,8 @@ test('an admin sees who drives and can take a licence away, which goes to the ne
   const c = open(2), since = c.t;
   c.drive('a', 'b');
   c.city.join('d');
-  c.wait(60), c.city.alive('b'), c.city.at('b', [812.345, -90.6, 1, 0, 0, c.t]), c.wait(121), c.city.lost('b');
-  assert.deepEqual(c.city.drivers, [{ id: 'a', licence: 1, since, at: null, idle: true, away: false, paid: false, radio: false, quiet: false }, { id: 'b', licence: 2, since, at: [812, -91], idle: false, away: true, paid: false, radio: false, quiet: false }]);
+  c.wait(60), c.city.alive('b'), c.city.at('b', [812.345, -90.6, 1, 8.3, FLAG.ride, c.t]), c.wait(121), c.city.lost('b');
+  assert.deepEqual(c.city.drivers, [{ id: 'a', licence: 1, since, at: null, h: 0, v: 0, ride: false, idle: true, away: false, paid: false, radio: false, quiet: false }, { id: 'b', licence: 2, since, at: [812, -91], h: 1, v: 8.3, ride: true, idle: false, away: true, paid: false, radio: false, quiet: false }]);
   c.city.out('a', 'admin');
   assert.deepEqual([c.last('a', 'out')?.why, c.last('d', 'offer')?.licence, c.city.drivers.length], ['admin', 1, 1]);
   c.city.out('nobody', 'admin'); // gone already
@@ -552,6 +552,12 @@ test('nobody keeps the radio: not by speaking on, by letting go without a word, 
   assert.equal(c.air('b'), null);
   c.city.talk('b'), c.city.leave('b');
   assert.equal(c.air('d'), null);
+});
+test('at the end of it the city says how uneven it came in', () => {
+  const c = radio();
+  c.city.talk('a'), c.wait(1); // the first word may take its time
+  c.city.sound('a', SOME), c.city.sound('a', SOME), c.wait(1), c.city.sound('a', SOME), c.city.over('a');
+  assert.deepEqual(c.last('b', 'air'), { t: 'air', licence: null, late: 1000 });
 });
 test('a blow is passed on to the cab that was hit, if it stands right there', () => {
   const c = open();
