@@ -459,7 +459,7 @@ export class View {
       if (!cam) continue;
       cam.aspect = w / h;
       // narrow windows get a taller lens so the mirror and pillar stay in sight
-      cam.fov = Math.min(80, Math.max(54, THREE.MathUtils.radToDeg(2 * Math.atan(0.74 / cam.aspect))));
+      cam.fov = Math.min(90, Math.max(54, THREE.MathUtils.radToDeg(2 * Math.atan(0.74 / cam.aspect))));
       cam.updateProjectionMatrix();
     }
   }

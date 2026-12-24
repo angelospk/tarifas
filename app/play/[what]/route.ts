@@ -9,6 +9,8 @@ import { Log, keep } from '@/lib/log';
 import { drop } from '@/lib/own';
 import { held } from '@/lib/hours';
 import { Beat, Board, Ride, Start, beat, board, finish, forget, start } from '@/lib/play';
+import { Code, Sent, came, share } from '@/lib/share';
+import { VIA, source } from '@/lib/site';
 
 const ok = (v: object = {}) => Response.json(v, { headers: { 'cache-control': 'no-store' } });
 
@@ -21,16 +23,25 @@ export async function POST(req: Request, { params }: RouteContext<'/play/[what]'
     const raw = await req.text(), jar = await cookies(), player = signed(jar.get(PLAYER)?.value, 'player');
     if (raw.length > 60_000) return Response.json({ error: 'too long' }, { status: 413 });
     const q = raw ? JSON.parse(raw) : {};
-    if (what === 'open') return await count({ open: 1 }), ok();
+    if (what === 'open') { // sent: the address of a receipt that a friend has sent them. via: where we have put the link ourselves
+      const sent = Code.safeParse(q.sent).data, via = VIA.find((v) => v === q.via);
+      return await count({ open: 1, [`from:${source(q)}`]: 1, ...(sent && (await came(sent)) && { 'share:came': 1 }), ...(via && { [`via:${via}`]: 1 }) }), ok();
+    }
     if (what === 'log') return await keep(Log.parse(q), req.headers), ok(); // from people who have no cookie yet
     if (what === 'start') {
       if (await crowded(req.headers)) return Response.json({ error: 'enough' }, { status: 429 });
       const s = await start(player, req.headers.get('x-vercel-ip-country'), Start.parse(q));
       jar.set(PLAYER, seal(s.player, 'player'), { ...cookie, maxAge: 365 * 86400 });
       after(sweep);
+      if (q.by) await count({ [`began:${source(q.by)}`]: 1 }).catch(() => {});
       return ok({ session: s.session });
     }
     if (!player) return Response.json({ error: 'who?' }, { status: 403 });
+    if (what === 'share') {
+      const made = await share(player, Sent.parse(q));
+      if (made?.first) await count({ 'share:made': 1 });
+      return ok({ code: made?.code || null });
+    }
     if ((what === 'board' || what === 'ride') && (await limited('ride', player, req.headers, { friend: await friend(jar), paid: await held(player) }))) return Response.json({ error: 'enough' }, { status: 429 });
     if (what === 'beat') {
       const b = Beat.parse(q);

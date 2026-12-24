@@ -5,6 +5,7 @@ import { housePictures } from './pictures.js';
 import { cold, press } from './kiosk.js';
 import { groundPictures } from './grounds.js';
 import { breathe } from '../breathe.js';
+import { spent } from './photo.js';
 
 const N = 512;
 
@@ -938,7 +939,7 @@ export function leafTexture(sort) {
   }
   g.fillStyle = '#fff';
   g.fillRect(0, 0, 44, 44);
-  const t = new THREE.CanvasTexture(g.canvas);
+  const t = spent(new THREE.CanvasTexture(g.canvas));
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
   return t;
