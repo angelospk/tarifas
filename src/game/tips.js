@@ -1,7 +1,8 @@
 // Small things worth knowing, one at a time and only while nothing else is going on.
 // Whatever the driver already uses is never explained, and nothing is said more than twice.
-// el: with a keyboard, touch: with thumbs (no line, no tip there), when: only if it is of use now
+// el: with a keyboard, touch: with thumbs (without a line there is no tip for them), when: only if it is of use now
 const TIPS = [
+  { id: 'sideways', touch: 'Με το κινητό στο πλάι βλέπετε περισσότερο δρόμο', when: () => innerHeight > innerWidth }, // an iPhone does not turn the page by itself
   { id: 'radio', key: 'N', el: 'Ραδιόφωνο, παίζει ζωντανά', touch: 'Πάνω δεξιά έχει ραδιόφωνο, παίζει ζωντανά' },
   { id: 'hand', key: 'Shift', el: 'Χειρόφρενο: μαζί με το τιμόνι, ντριφτάρει', when: (g) => Math.abs(g.car.v) > 5 },
   { id: 'glance', key: 'Q E', el: 'Ματιά στο πλάι πριν στρίψετε' },
@@ -19,7 +20,7 @@ const FIRST = 40, EVERY = 80, TIMES = 2, STORE = 'tarifas-tips';
 export class Tips {
   constructor(game, touch) {
     this.g = game;
-    this.list = touch ? TIPS.filter((t) => t.touch).map((t) => ({ id: t.id, el: t.touch, when: t.when })) : TIPS;
+    this.list = touch ? TIPS.filter((t) => t.touch).map((t) => ({ id: t.id, el: t.touch, when: t.when })) : TIPS.filter((t) => t.el);
     this.wait = FIRST;
     this.told = new Set(); // on this shift
     try {
