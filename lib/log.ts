@@ -61,12 +61,12 @@ export async function* everything(days: number): AsyncGenerator<string> {
 }
 /** What was counted, by day, without what is counted for one person. */
 export const counts = async (days: number) => (await db()).select().from(usage).where(and(sql`${usage.key} !~ '^(player|ip|login|paid|refund):'`, days ? sql`${usage.day} > ${today} - ${days}::int` : undefined)).orderBy(asc(usage.day));
-/** The oldest first. after: the id of one, to go on from there. */
-export async function* shifts(days: number, after?: string) {
+/** The oldest first. after: the id of one, to go on from there. minutes: only those that started since then. */
+export async function* shifts(days: number, after?: string, minutes?: number) {
   const d = await db(), at = sql<string>`${sessions.startedAt}::text`; // a Date would lose the microseconds and with them the place
   for (let last = after ? (await d.select({ at, id: sessions.id }).from(sessions).where(eq(sessions.id, after)))[0] : undefined; ; ) {
     const page = await d.select({ s: sessions, country: players.country, at }).from(sessions).innerJoin(players, eq(players.id, sessions.playerId))
-      .where(and(gte(sessions.startedAt, since(days)), last && sql`(${sessions.startedAt}, ${sessions.id}) > (${last.at}::timestamptz, ${last.id}::uuid)`)).orderBy(asc(sessions.startedAt), asc(sessions.id)).limit(PAGE);
+      .where(and(gte(sessions.startedAt, minutes ? sql`now() - ${minutes} * interval '1 minute'` : since(days)), last && sql`(${sessions.startedAt}, ${sessions.id}) > (${last.at}::timestamptz, ${last.id}::uuid)`)).orderBy(asc(sessions.startedAt), asc(sessions.id)).limit(PAGE);
     if (!page.length) break;
     const ids = page.map(({ s }) => s.id), seen = page.flatMap(({ s }) => s.visit || []);
     const [trips, told, notes] = await Promise.all([
