@@ -72,6 +72,14 @@ test('an empty frame is not a form', async () => {
   assert.deepEqual([v.notes, says.textContent], [['open', 'ready'], '']);
   v.sheets.left();
   await soon();
+  const early = visit({ back: 'unknown' });
+  await soon();
+  stands(early), tall();
+  assert.deepEqual(early.notes, ['open']);
+  early.e.children['.form'].offsetHeight = 760, tall();
+  assert.deepEqual(early.notes, ['open', 'ready'], 'what is in it has made it higher, and the rest of it is still loading');
+  early.sheets.left();
+  await soon();
 });
 test('nobody is told that the pass is theirs before the game knows of it', async () => {
   const v = visit({ back: 'ok', deaf: 1 });

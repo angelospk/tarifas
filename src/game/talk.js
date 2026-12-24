@@ -302,12 +302,12 @@ export class Talk {
   get price() {
     return this.plain && this.can.passes && !DEAF ? euros(this.can.passes[0].cents) : null;
   }
-  /** Without a pass: where the button to talk would be there is a way to get one, for so many seconds. Whether there is. */
-  offers(secs) {
+  /** Without a pass: where the button to talk would be there is a way to get one, for so many seconds. asked: the passenger has just brought something up. Whether there is. */
+  offers(secs, asked) {
     const { price } = this;
     if (!price || !this.f.ride) return false;
     this.chance = secs;
-    this.g.hud.offers(price);
+    this.g.hud.offers(price, asked);
     return true;
   }
   /** Somebody is telling something, or an answer is on its way. */
@@ -400,6 +400,7 @@ export class Talk {
   }
   leave() {
     this.stop();
+    this.chance = 0;
     this.mic.open(false);
     this.g.hud.thirst(null);
     this.g.hud.advice(null);
@@ -433,6 +434,7 @@ export class Talk {
   update(dt, d) {
     const R = this.f.ride, { hud } = this.g;
     if (this.chance > 0 && (this.chance -= dt) <= 0 && this.plain) hud.offers(null);
+    if (this.g.touch && !(this.chance > 0) && R?.person && this.price) hud.mic('unpaid', 'Tap'); // a phone has no key to try: without the button nobody finds out that one can talk
     if (this.quiet && this.can.think && R?.person) hud.mic('quiet', this.g.touch ? 'Tap' : 'Space');
     if (!this.on || !R?.person) return;
     hud.mic(this.state, this.g.touch ? 'Tap' : 'Space', this.loud);
@@ -490,7 +492,7 @@ export class Talk {
     if (!o) return false;
     this.g.record.note('says', o.id);
     this.f.tell([[o.el, o.en, undefined, undefined, this.can.think ? o.id : undefined]]); // a question that nobody can answer does not count as one without an answer
-    if (this.price && !this.g.first.on && this.offers(ASKED)) this.g.record.note('pass', { at: 'question' }); // it is now that one would want to say something
+    if (this.price && !this.g.first.on && this.offers(ASKED, true)) this.g.record.note('pass', { at: 'question' }); // it is now that one would want to say something
     return true;
   }
   /** The passenger brings something up. */

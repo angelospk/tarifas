@@ -88,13 +88,13 @@ export class Tips {
     record.note('freed', { by: trap.by, free });
     if (free) hud.toast(jam ? 'Ένας τροχονόμος σάς έβγαλε από το μποτιλιάρισμα' : 'Δύο περαστικοί σάς έσπρωξαν ως τον δρόμο', 5);
   }
-  /** The talk key, pressed without a pass: nobody hears them, and with a passenger in the cab it says what that takes. Many press it to brake: so it opens nothing by itself. */
+  /** The talk key or button, pressed without a pass: nobody hears them, and with a passenger in the cab it says what that takes. Many press it to brake: so it opens nothing by itself. */
   unheard(talk) {
     const { record } = this.g;
     record.use('talk without a pass');
     if (!talk.offers(PRESSED) || this.told.has('pass')) return;
     this.told.add('pass');
-    record.note('pass', { at: 'key' }); // once a shift
+    record.note('pass', { at: this.touch ? 'button' : 'key' }); // once a shift
   }
   save() {
     try {

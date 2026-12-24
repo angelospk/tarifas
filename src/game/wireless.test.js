@@ -40,3 +40,15 @@ test('how a voice got through is noted: by whoever spoke, and by whoever heard h
   Object.assign(queue, { holes: 2, silent: 0.4321, need: 0.6 }), (w.theirs = 7), w.hear({ t: 'air', licence: null });
   assert.deepEqual(notes, [['rough', { licence: 7, holes: 2, silent: 0.4, late: 600 }]]);
 });
+test('whoever has closed it can open it again, with thumbs too', () => {
+  const look = (touch, on, asked, done) => {
+    const parts = {}, part = (q) => (parts[q] ??= {}), e = { dataset: {}, querySelector: part }, w = { e, on, asked, key: { querySelector: part }, hush() {}, seat: { queued() {} }, g: { touch, fares: { done } } };
+    Object.setPrototypeOf(w, Wireless.prototype);
+    w.show();
+    return [!e.hidden, !parts['.off'].hidden, w.key.ariaLabel];
+  };
+  assert.deepEqual(look({}, false, false, 0), [true, false, 'Ανοίξτε τον ασύρματο']);
+  assert.equal(look(null, false, false, 3)[0], false); // at a keyboard it is X
+  assert.deepEqual(look({}, true, false, 0), [true, true, null]);
+  assert.deepEqual([look({}, false, true, 0)[0], look({}, false, true, 1)[0]], [false, true]); // before the first fare nothing of it is there
+});
