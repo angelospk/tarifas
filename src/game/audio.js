@@ -295,6 +295,17 @@ export class Sound {
     this.listening = on;
     this.duck(false);
   }
+  /** How loud the passenger speaks at this moment, 0 to 1, for their lips. */
+  mouth() {
+    if (!this.speaking || !this.ctx) return 0;
+    if (!this.ear) this.voice.connect((this.ear = new AnalyserNode(this.ctx, { fftSize: 512 }))), (this.wave = new Float32Array(512));
+    this.ear.getFloatTimeDomainData(this.wave);
+    let sum = 0;
+    for (const v of this.wave) sum += v * v;
+    const now = Math.sqrt(sum / 512);
+    this.loudest = Math.max(now, 0.03, (this.loudest || 0) * 0.998);
+    return now / this.loudest;
+  }
   /** While the passenger speaks the radio and the street go down. */
   duck(on) {
     this.speaking = on;

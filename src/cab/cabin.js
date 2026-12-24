@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { SMALL } from '../level.js';
 import { U } from '../world/materials.js';
+import { buildBack } from './back.js';
 import { buildBody } from './body.js';
 import { WIPE } from './glass.js';
 import { buildHands, FOREARM, WRIST } from './hands.js';
@@ -535,10 +536,10 @@ export class Cabin {
 
     yield;
     // ---------------------------------------------------------------- seats
-    this.seat(add, M, -0.13, 0.37, 0.5, true);
-    this.seat(add, M, -0.13, DZ, 0.5, false);
-    this.seat(add, M, -1.02, 0, 1.24, false);
-    for (const z of [-0.4, 0.4]) add(puff(0.045, 0.075, 0.125, 0.55, 0.5), M.seatSide, -1.47, 1.02, z);
+    this.seat(add, M, -0.13, 0.37, 0.5);
+    this.seat(add, M, -0.13, DZ, 0.5);
+    this.seat(add, M, -1.02, 0, 1.24);
+    this.nod = buildBack(this, add, M);
 
     yield;
     // ---------------------------------------------------------------- mirror, beads and glass eye
@@ -582,6 +583,9 @@ export class Cabin {
     this.sew(M);
     yield* packing([S, col, wheel, grip, ...this.hands, ...this.needles, mir, this.charm, ...this.hideRear.filter((o) => o.isGroup && o !== mir && o !== this.charm)]);
     S.traverse((m) => (m.material === M.chrome || m.material === M.thread) && (m.castShadow = false)); // too thin for a shadow anyone sees
+    // half of the dashboard's corners were worked out for the mirror, which looks the other way
+    const room = new THREE.Box3();
+    for (const m of S.children) if (m.isMesh && !this.hideRear.includes(m) && room.setFromObject(m).min.x > -0.04) this.hideRear.push(m);
     this.wipePhase = 0;
     this.lightLevel = 1;
     this.tmp = { v: V(), q: new THREE.Quaternion(), c: new THREE.Color() };
@@ -599,8 +603,8 @@ export class Cabin {
     this.scene.add(m);
   }
 
-  /** Bolstered seat: cushion, back and headrest with piped seams. */
-  seat(add, M, x, z, w, head) {
+  /** Bolstered seat: cushion and back with piped seams. */
+  seat(add, M, x, z, w) {
     const H = w / 2, bench = w > 1;
     const slab = (len, thick, bol, place) => {
       const rows = Array.from({ length: 30 }, (_, i) => {
@@ -620,9 +624,6 @@ export class Cabin {
     };
     slab(0.52, 0.15, 0.028, (u, l, d) => [x + 0.27 - l, 0.475 + d + l * -0.09, z + u]);
     slab(0.64, 0.13, 0.04, (u, l, d) => [x - 0.24 - l * 0.3 + d * 0.95, 0.5 + l * 0.95 + d * 0.3, z + u * (1 - 0.12 * (bench ? 0 : l / 0.64))]);
-    if (!head) return;
-    add(puff(0.05, 0.085, 0.135, 0.5, 0.5), M.seatSide, x - 0.45, 1.215, z).rotation.z = 0.2;
-    for (const s of [-0.06, 0.06]) add(new THREE.CylinderGeometry(0.0055, 0.0055, 0.13, 10), M.chrome, x - 0.435, 1.115, z + s).rotation.z = 0.28;
   }
 
   mirrorMaterial(side) {
@@ -1007,6 +1008,7 @@ export class Cabin {
     w.a = THREE.MathUtils.clamp(w.a + w.va * dt, -0.9, 0.9);
     w.b = THREE.MathUtils.clamp(w.b + w.vb * dt, -0.9, 0.9);
     this.charm.rotation.set(w.b, 0, w.a);
+    this.nod(dt, s);
 
     // wipers: phase in seconds of a cosine sweep
     const period = s.rain > 0.55 ? 1.15 : 1.9, want = s.rain > 0.04;
