@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { keyring } from '../lib/keys.ts';
 import { VOICE } from '../lib/talk/voices.ts';
+import { even } from '../src/game/cast.js';
 import * as T from '../src/game/tales.js';
 import { SHOUTS } from '../src/street/lines.js';
 
@@ -49,17 +50,8 @@ async function speak(j) {
 /** Silence off both ends, the same loudness as the other recordings (tools/voice-pack.py). */
 async function pack(j, file) {
   const { stdout } = await run('ffmpeg', ['-v', 'error', '-i', file, '-ac', '1', '-ar', String(rate), '-f', 'f32le', '-'], { encoding: 'buffer', maxBuffer: 1 << 28 });
-  let a = new Float32Array(stdout.buffer.slice(stdout.byteOffset, stdout.byteOffset + (stdout.length & ~3)));
-  const level = (n) => Array.from({ length: Math.floor(a.length / n) }, (_, i) => Math.sqrt(a.subarray(i * n, i * n + n).reduce((s, v) => s + v * v, 0) / n));
-  const e = level(rate / 100), top = Math.max(...e), on = e.map((v, i) => (v > Math.max(top * 0.02, 1e-4) ? i : -1)).filter((i) => i >= 0);
-  if (!on.length) throw new Error('silent');
-  a = a.slice((Math.max(0, on[0] - 4) * rate) / 100, ((on.at(-1) + 9) * rate) / 100);
-  const l = level(rate / 20), loud = l.filter((v) => v > Math.max(...l) * 0.2), rms = Math.sqrt(loud.reduce((s, v) => s + v * v, 0) / loud.length), gain = 10 ** (-17 / 20) / (rms || 1), f = Math.min(a.length >> 2, rate / 100);
-  for (let i = 0; i < a.length; i++) {
-    let v = a[i] * gain * Math.min(1, i / f, (a.length - 1 - i) / f);
-    if (Math.abs(v) > 0.7) v = Math.sign(v) * (0.7 + 0.25 * Math.tanh((Math.abs(v) - 0.7) / 0.25));
-    a[i] = v;
-  }
+  const a = even(new Float32Array(stdout.buffer.slice(stdout.byteOffset, stdout.byteOffset + (stdout.length & ~3))), rate);
+  if (!a) throw new Error('silent');
   const p = run('ffmpeg', ['-v', 'error', '-y', '-f', 'f32le', '-ar', String(rate), '-ac', '1', '-i', '-', '-map_metadata', '-1', '-b:a', '64k', `${out}${j.who}/${j.set}${j.i}.mp3`]);
   p.child.stdin.end(Buffer.from(a.buffer));
   await p;

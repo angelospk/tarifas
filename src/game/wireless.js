@@ -28,10 +28,12 @@ const LOOKS = `
 .door[data-look=choice] .sign { padding: .2em .5em .24em; border-radius: 5px; background: #d3281c; color: #fff; font-size: 34px; letter-spacing: .02em; box-shadow: 0 0 60px rgba(211,40,28,.65); }
 .door[data-look=choice] .says b { color: #ff8a7d; }
 @media (max-height: 520px) { .door[data-look=choice] .sign { font-size: 21px; } }
-.menu .ear-to { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 14px 0 0; font: 500 14.5px/1.4 var(--text); }
-.menu .ear-to button { display: flex; align-items: center; gap: 10px; padding: 11px 16px; border: 3px solid var(--ink); background: none; color: var(--ink); font: 800 15px var(--text); cursor: pointer; transition: background .15s, color .15s; }
-.menu .ear-to button::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: currentColor; opacity: .45; }
-.menu .ear-to button:hover, .menu .ear-to[data-now=on] button, .menu .ear-to[data-now=theirs] button { background: var(--ink); color: var(--cab); }
+.menu .ear-to { display: flex; align-items: center; gap: 10px; margin: 12px 0 0; font: 500 13px/1.3 var(--text); }
+.menu .ear-to button { position: relative; flex: none; display: flex; align-items: center; gap: 7px; padding: 5px 10px 6px; border: 2px solid var(--ink); background: none; color: var(--ink); font: 800 13px/1.25 var(--text); cursor: pointer; transition: background .15s, color .15s; }
+.menu .ear-to button::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; opacity: .45; }
+.menu .ear-to button::after { content: ''; position: absolute; inset: -9px; } /* small to look at, not for a thumb */
+.menu .ear-to:is([data-now=on], [data-now=theirs]) button { background: var(--ink); color: var(--cab); }
+@media (hover: hover) { .menu .ear-to button:hover { background: var(--ink); color: var(--cab); } }
 .menu .ear-to button:focus-visible { outline: 3px solid var(--red); outline-offset: 3px; }
 .menu .ear-to[data-now=on] button::before { opacity: 1; }
 .menu .ear-to[data-now=theirs] button::before { opacity: 1; background: #ff5a3c; animation: on-air .7s ease-in-out infinite alternate; }
@@ -137,7 +139,7 @@ export class Ear {
   }
   show() {
     const { e, on } = this, b = e.querySelector('button'), p = e.querySelector('p');
-    const says = !on ? this.why || 'Τι λένε μεταξύ τους οι οδηγοί, ζωντανά.' : !this.up ? 'Συνδεόμαστε…' : this.theirs ? `Μιλάει το ταξί ${this.theirs}.` : 'Τώρα δεν μιλάει κανείς.';
+    const says = !on ? this.why || 'Οι οδηγοί, ζωντανά.' : !this.up ? 'Συνδεόμαστε…' : this.theirs ? `Μιλάει το ταξί ${this.theirs}.` : 'Τώρα δεν μιλάει κανείς.';
     e.dataset.now = !on ? 'off' : this.theirs ? 'theirs' : 'on';
     b.setAttribute('aria-pressed', on);
     b.textContent = on ? 'Κλείστε τον ασύρματο' : 'Ακούστε τον ασύρματο';

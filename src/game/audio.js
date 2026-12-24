@@ -1,5 +1,6 @@
 // Engine, rain, wipers and horn are synthesised. The radio plays Athens stations live.
 import { file } from '../files.js';
+import { key, levelled } from './cast.js';
 import { Rain } from './rain.js';
 const ERT = 'https://radiostreaming.ert.gr/ert-';
 export const STATIONS = [
@@ -54,6 +55,7 @@ class Leveller {
 }
 
 export class Sound {
+  cast = {}; // for each voice, what there is of it: words to { url, secs }
   report() {} // (what, more): something for the record
   start() {
     if (this.ctx) return this.ctx.resume();
@@ -351,15 +353,16 @@ export class Sound {
     }
     if (!list) return this.report('fault', { where: 'sound', why: 'no list of recordings' }); // subtitles alone, then
     const { lines, secs } = list;
-    this.cast = {};
-    for (const [who, sets] of Object.entries(secs)) {
-      const all = (this.cast[who] = new Map());
-      for (const [set, dur] of Object.entries(sets)) dur.forEach((d, i) => d && all.set(key(lines[set][i]), { url: file(`voices/${who}/${set}${i}.mp3`), secs: d }));
-    }
+    for (const [who, sets] of Object.entries(secs)) for (const [set, dur] of Object.entries(sets)) dur.forEach((d, i) => d && this.learn(who, lines[set][i], { url: file(`voices/${who}/${set}${i}.mp3`), secs: d }));
+  }
+  /** One more recording. raw: straight from the voice service. */
+  learn(who, text, clip) {
+    const all = (this.cast[who] ??= new Map());
+    if (all.get(key(text))?.url !== clip.url) all.set(key(text), clip);
   }
   /** The recordings that make up a line. Street names are not recorded, so «Εδώ δεξιά στην Σταδίου.» is spoken as «Εδώ δεξιά». */
   clips(text, who) {
-    const all = this.cast?.[who], out = [];
+    const all = this.cast[who], out = [];
     for (let rest = key(text); all && rest; ) {
       let n = rest.length;
       while (n > 0 && !(all.has(rest.slice(0, n)) && !/^[\p{L}\d]/u.test(rest.slice(n)))) n--;
@@ -370,7 +373,7 @@ export class Sound {
     return out;
   }
   recorded(text, who) {
-    return !!this.cast?.[who]?.has(key(text));
+    return !!this.cast[who]?.has(key(text));
   }
   /** Loads recordings that will be needed at a moment's notice. */
   preload(texts, who) {
@@ -381,7 +384,7 @@ export class Sound {
     this.heard ??= new Set();
     this.heard.delete(c), this.heard.add(c);
     if (this.heard.size > 60) { const old = this.heard.values().next().value; this.heard.delete(old), (old.buf = null); }
-    const load = () => fetch(c.url).then((r) => r.arrayBuffer()).then((b) => this.ctx.decodeAudioData(b));
+    const load = () => fetch(c.url).then((r) => r.arrayBuffer()).then((b) => this.ctx.decodeAudioData(b)).then((b) => (c.raw ? levelled(this.ctx, b) : b));
     return (c.buf ??= load().catch(() => wait(500).then(load)).catch((e) => {
       this.report('fault', { where: 'sound', why: `${c.url.split('?')[0]} ${e.message}` });
       return (c.buf = null);
@@ -490,7 +493,6 @@ export class Sound {
   }
 }
 
-const key = (t) => t.toLowerCase().replace(/\.+$/, '').trim();
 /** Who speaks for a person, going by how they look: narrow shoulders, grey hair. */
 export function castFor(p) {
   p.woman = p.look.kind[0] < 0.94;

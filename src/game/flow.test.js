@@ -207,7 +207,7 @@ test('the second bus stops behind the first one, the third does not, and a car g
   }
 });
 test('in town they stop wherever they come past, leave again, and nobody waits behind them for ever', { timeout: 240_000 }, () => {
-  let made = 0, missed = 0, behind = 0;
+  let made = 0, missed = 0, behind = 0, stops = 0;
   for (const [x, z] of [[73, 40], [1160, -1387], [-114, -483]]) {
     const since = new Map(), last = new Map(), been = new Set();
     stand(x, z, 9, 260, (flow, k) => {
@@ -226,8 +226,9 @@ test('in town they stop wherever they come past, leave again, and nobody waits b
         if (P.lane && !c.halt) for (const q of flow.quays(P)) if (c.v > 2 && Math.abs(c.s - q.s) < 0.5 * c.v * 0.1 && (c.kind === TROLLEY ? q.wired : q.bus) && !(last.get(c) && Math.hypot(q.x - last.get(c).x, q.z - last.get(c).z) < 60)) missed++;
       }
     });
-    assert.ok(been.size > 3, `${been.size}`);
+    assert.ok(been.size > 2, `${been.size} stops around ${x} ${z}`), (stops += been.size); // by the second place there are only four
   }
+  assert.ok(stops > 12, `${stops} stops in all`);
   assert.ok(made > 40 && missed < made / 6 && behind > 100, `${made} stops, ${missed} passed by, somebody waited for ${behind / 10} s`);
 });
 test('no taxis drive by: every one in town is a player', () => {
@@ -240,4 +241,27 @@ test('no taxis drive by: every one in town is a player', () => {
 test('every kind has a length and a width', () => {
   assert.equal(LENS.length, HALF.length);
   assert.ok(LENS[COACH] > 10);
+});
+test('whoever drives fast along an avenue has cars ahead of them as well', { timeout: 120_000 }, () => {
+  // Kifisias northwards. A cab at 90 is through the last bit it cannot see in two seconds
+  const way = [], start = nav.nearest(2326, -1215, 400, (e) => e.main && e.cls < 2 && nav.names[e.name]?.includes('Κηφισίας'));
+  for (let { e } = start, dir = nav.at(e, 1, 1)[3] < 0 ? 1 : -1; way.length < 2500; ) {
+    for (let s = 0; s < e.len; s++) way.push([...nav.at(e, s, dir)]);
+    const [, , x, z] = nav.at(e, e.len - 0.1, dir), on = nav.nodes[dir > 0 ? e.b : e.a].out.filter((o) => o.e !== e && o.e.main).map((o) => [o, (([, , a, b]) => a * x + b * z)(nav.at(o.e, 0.1, o.dir)) + (o.e.name === e.name ? 0.5 : 0)]).sort((a, b) => b[1] - a[1])[0];
+    ({ e, dir } = on[0]);
+  }
+  const count = (v) => {
+    seed = 7;
+    const flow = new Flow(nav, USUAL), me = { x: 0, z: 0, h: 0, v: 0, fresh: true };
+    let n = 0, k = 0;
+    for (let s = 700; k < 320; k++) {
+      if (k > 80) (me.v = v), (s += v / 10);
+      const [x, z, dx, dz] = way[Math.floor(s)];
+      Object.assign(me, { x, z, h: Math.atan2(dz, dx) }), (flow.time = 1000 + k / 10), flow.fill([me], 13), flow.step(0.1, [me], 0);
+      if (k >= 220) n += flow.cars.filter((c) => { const a = c.x - x, b = c.z - z, d = Math.hypot(a, b); return d < 250 && a * dx + b * dz > d * 0.9; }).length / 100;
+    }
+    return n;
+  };
+  const still = count(0), fast = count(25);
+  assert.ok(still > 8 && fast > still * 0.5, `${still.toFixed(1)} ahead of somebody who stands, ${fast.toFixed(1)} at 90 km/h`);
 });

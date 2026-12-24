@@ -18,6 +18,11 @@ test('nobody without a pass is answered, and nothing of it is counted', async ()
   assert.deepEqual(await rows(sql`select key from usage`), []);
   assert.equal(await limited('ride', A, from, {}), null, 'their rides are written down');
   assert.equal(await wanted(), false, 'nobody would hear the news');
+  await rows(sql`insert into players (id) values (${A}) returning id`);
+  await rows(sql`insert into sessions (player_id, seen_at) values (${A}, now() - interval '4 hours') returning id`);
+  assert.equal(await wanted(), false, 'and the last ones will do for whoever comes next');
+  await rows(sql`update sessions set seen_at = now() - interval '1 hour' returning id`);
+  assert.equal(await wanted(), true, 'passengers bring them up to those who cannot answer, too');
 });
 test('the game is open to everybody, also when the day was used up or closed before', async () => {
   await shut(true);
@@ -28,7 +33,6 @@ test('the game is open to everybody, also when the day was used up or closed bef
 test("a pass, a friend's link and keys of their own go on as before", async () => {
   for (const who of [{ paid: pass }, { paid: { ...pass, id: 'p2', free: true } }, { friend: 'f1' }, { own: true }]) for (const k of KINDS) assert.equal(await limited(k, A, from, who), null, `${k} ${Object.keys(who)}`);
   assert.deepEqual([await closed(A, null, pass), await closed(A, 'f1')], [null, null]);
-  assert.equal(await wanted(), true);
 });
 test('it can be switched on for everybody, and off again', async () => {
   await settle({ talk: true });

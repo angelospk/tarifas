@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { WEAVE } from '../world/grain.js';
 import { follow } from '../picture/motion.js';
+import { pose, walk } from './gait.js';
+import { U } from '../world/materials.js';
 import { casts, CLOSE, MIDDLE } from '../world/rings.js';
 import { ZEBRA } from '../game/nav.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -126,6 +128,7 @@ function seated() {
 }
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const TOPS = [0x2a3548, 0x6e2a28, 0xdedad0, 0x37503f, 0x17181c, 0x7e8790, 0xb8a47e, 0x4e3a55, 0x9c4a35, 0x486580, 0xcfcabd, 0x5c6040, 0x22252b, 0x3a3c40, 0x8b9bb0, 0xc7b9a4];
 const LEGS = [0x1d2638, 0x1c1e22, 0x54514a, 0x35476a, 0x7d7059, 0x242424, 0x2b3a57, 0x44423e];
 const HAIR = [0x120d0a, 0x20150e, 0x32241a, 0x7f7b76, 0xb8b4ae, 0x5a3f25, 0x160f0b, 0x24190f];
@@ -140,31 +143,34 @@ export function look() {
   };
 }
 
-const shader = (s) => {
-  s.vertexShader = s.vertexShader
-    .replace('#include <common>', `#include <common>
-      attribute float slot, limb; attribute vec3 iTop, iLegs, iHair, iSkin; attribute vec4 iPose, iKind; uniform float uTime; varying vec3 vCol, vBody; varying float vSlot, vPat;
-      mat2 rot2(float a){ float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }`)
-    .replace('#include <beginnormal_vertex>', `
+const PARTS = `#include <common>
+      attribute float slot, limb; attribute vec4 iWear, iPose, iKind, iStep; attribute vec3 iFeet; uniform float uTime;
+      mat2 rot2(float a){ float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
+      vec3 dye(float f){ vec3 c = mod(floor(f / vec3(65536., 256., 1.)), 256.) / 255.; return c * c; }`;
+const POSED = `
       vec3 objectNormal = normal; vec3 q = position;
       float carry = mod(iKind.w, 4.);
       bool gone = (slot > 6.5 && slot < 7.5 && iKind.y < .5) || (slot > 7.5 && slot < 8.5 && iKind.z < .5) || (slot > 8.5 && slot < 9.5 && abs(carry - 1.) > .5) || (slot > 10.5 && (abs(carry - 2.) > .5));
-      vBody = position; vSlot = slot; vPat = iKind.w;
       if (position.y < 1.47) q.z *= iKind.x;
-      // iPose: walk phase, stride, wave, umbrella
-      float st = sin(iPose.x) * iPose.y;
+      // iStep: thigh and knee, left and right. iFeet: both ankles, and how much lower than standing the body is. See gait.js
       if (limb > .5 && limb < 2.5) {
-        float a = (limb < 1.5 ? st : -st) * (iKind.z > .5 ? .36 : .62); // shorter steps in a skirt
-        q.xy = rot2(a) * (q.xy - vec2(0., .92)) + vec2(0., .92);
-        objectNormal.xy = rot2(a) * objectNormal.xy;
-        float knee = max(0., (limb < 1.5 ? -cos(iPose.x) : cos(iPose.x))) * iPose.y * .55;
-        q.x -= knee * max(0., .5 - q.y) * .8;
+        vec2 bent = limb < 1.5 ? iStep.xy : iStep.zw;
+        float ankle = (limb < 1.5 ? iFeet.x : iFeet.y) * step(3.5, slot), knee = bent.y * smoothstep(.57, .39, position.y);
+        q.xy = rot2(ankle) * (q.xy - vec2(0., .07)) + vec2(0., .07);
+        q.xy = rot2(-knee) * (q.xy - vec2(0., .48)) + vec2(0., .48);
+        q.xy = rot2(bent.x) * (q.xy - vec2(0., .92)) + vec2(0., .92);
+        objectNormal.xy = rot2(bent.x - knee + ankle) * objectNormal.xy;
+        q.y = max(q.y, -iFeet.z); // toes bend, and do not go into the ground
+      } else if (slot > 7.5 && slot < 8.5) { // a skirt goes along with the knees
+        float far = position.x > 0. ? max(iStep.x, iStep.z) : -min(iStep.x, iStep.z);
+        q.x *= mix(1., max(1., (.42 * sin(max(far, 0.)) + .09) / .18), smoothstep(.95, .52, position.y));
       } else if (limb > 2.5 && limb < 4.5) {
+        // iPose: swing of the right arm, how far the elbows are bent, wave, umbrella
         bool right = limb > 3.5;
-        float a = (right ? st : -st) * .5;
+        float a = right ? iPose.x : -iPose.x;
         if (right && iPose.w > .5) a = 1.1;
         // the elbow bends a little more on the forward swing
-        float elbow = smoothstep(1.16, 1.06, position.y), bend = (.22 + .5 * max(0., a)) * step(iPose.w, .5) * min(1., iPose.y * 1.4);
+        float elbow = smoothstep(1.16, 1.06, position.y), bend = (iPose.y + .5 * max(0., a)) * step(iPose.w, .5);
         q.xy = mix(q.xy, rot2(bend) * (q.xy - vec2(0., 1.11)) + vec2(0., 1.11), elbow);
         q.xy = rot2(a) * (q.xy - vec2(0., 1.38)) + vec2(0., 1.38);
         objectNormal.xy = rot2(a + bend * elbow) * objectNormal.xy;
@@ -176,8 +182,13 @@ const shader = (s) => {
           q = mix(position, q, step(.01, iPose.z));
         }
       } else if (limb > 4.5 && iPose.w < .5) q = vec3(0., 1., 0.);
-      if (gone) q = vec3(0., 1., 0.);`)
-    .replace('#include <begin_vertex>', `vec3 transformed = q; transformed.y += abs(cos(iPose.x)) * iPose.y * .025;
+      if (gone) q = vec3(0., 1., 0.);`, PLACED = 'vec3 transformed = q; transformed.y += iFeet.z;';
+const shader = (s) => {
+  s.vertexShader = s.vertexShader
+    .replace('#include <common>', PARTS + ' varying vec3 vCol, vBody; varying float vSlot, vPat;')
+    .replace('#include <beginnormal_vertex>', POSED)
+    .replace('#include <begin_vertex>', `${PLACED} vBody = position; vSlot = slot; vPat = iKind.w;
+      vec3 iTop = dye(iWear.x), iLegs = dye(iWear.y), iHair = dye(iWear.z), iSkin = dye(iWear.w);
       vCol = slot < .5 ? iSkin : slot < 1.5 ? iTop : slot < 2.5 ? iLegs : slot < 3.5 ? iHair : slot < 4.5 ? vec3(.025, .022, .02) : slot < 5.5 ? mix(vec3(.02, .02, .025), iTop, .5) : slot < 7.5 ? iHair : slot < 8.5 ? iLegs * 1.1 : slot < 9.5 ? iLegs.bgr * .8 + .01 : slot < 10.5 ? vec3(.5) : vec3(.10, .055, .03);`);
   s.fragmentShader = s.fragmentShader
     .replace('#include <common>', '#include <common>\nvarying vec3 vCol, vBody; varying float vSlot, vPat;')
@@ -202,10 +213,17 @@ const shader = (s) => {
   s.grainLess = 'vSlot < .5 ? .18 : vSlot < 2.5 ? 1. : .5';
 };
 
+/** Their shadows: the same figure in the same step, without the umbrella that nobody has opened. */
+const shade = new THREE.MeshDepthMaterial();
+shade.onBeforeCompile = (s) => {
+  s.uniforms.uTime = U.time;
+  s.vertexShader = s.vertexShader.replace('#include <common>', PARTS).replace('#include <begin_vertex>', POSED + PLACED);
+};
+
 export function pool(geo, mat, max, rings = CLOSE | MIDDLE, outside = true) {
   const g = geo.clone();
   const a = {};
-  for (const [k, n] of [['iTop', 3], ['iLegs', 3], ['iHair', 3], ['iSkin', 3], ['iPose', 4], ['iKind', 4]]) {
+  for (const [k, n] of [['iWear', 4], ['iPose', 4], ['iKind', 4], ['iStep', 4], ['iFeet', 3]]) {
     a[k] = new THREE.InstancedBufferAttribute(new Float32Array(max * n), n).setUsage(THREE.DynamicDrawUsage);
     g.setAttribute(k, a[k]);
   }
@@ -213,22 +231,27 @@ export function pool(geo, mat, max, rings = CLOSE | MIDDLE, outside = true) {
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.frustumCulled = false;
   casts(mesh, rings).receiveShadow = true;
+  mesh.customDepthMaterial = shade;
   mesh.count = 0;
   if (outside) follow(mesh);
   return { mesh, a };
 }
-const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+const _g = pose({}, []), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+/** A colour in one number: a card takes no more than sixteen values for each point, and legs need some of them. */
+const dye = ({ r, g, b }) => Math.round(Math.sqrt(r) * 255) * 65536 + Math.round(Math.sqrt(g) * 255) * 256 + Math.round(Math.sqrt(b) * 255);
 export function write(pl, i, p, y) {
   _q.setFromAxisAngle(UP, -p.h);
   _m.compose(_p.set(p.x, y, p.z), _q, _s.setScalar(p.look.size));
   pl.mesh.setMatrixAt(i, _m);
   pl.mesh.before?.(i, p);
-  p.look.top.toArray(pl.a.iTop.array, i * 3);
-  p.look.legs.toArray(pl.a.iLegs.array, i * 3);
-  p.look.hair.toArray(pl.a.iHair.array, i * 3);
-  p.look.skin.toArray(pl.a.iSkin.array, i * 3);
+  const { top, legs, hair, skin } = p.look, W = pl.a.iWear.array;
+  (W[i * 4] = dye(top)), (W[i * 4 + 1] = dye(legs)), (W[i * 4 + 2] = dye(hair)), (W[i * 4 + 3] = dye(skin));
   pl.a.iKind.array.set(p.look.kind, i * 4);
-  pl.a.iPose.array.set([p.phase || 0, p.stride || 0, p.wave || 0, p.umbrella ? 1 : 0], i * 4);
+  pose(p, _g);
+  const { iStep: { array: S }, iFeet: { array: F }, iPose: { array: A } } = pl.a;
+  for (let k = 0; k < 4; k++) S[i * 4 + k] = _g[k];
+  for (let k = 0; k < 3; k++) F[i * 3 + k] = _g[4 + k];
+  (A[i * 4] = _g[7]), (A[i * 4 + 1] = _g[8]), (A[i * 4 + 2] = p.wave || 0), (A[i * 4 + 3] = p.umbrella ? 1 : 0);
 }
 export function flush(pl, n) {
   pl.mesh.count = n;
@@ -297,7 +320,7 @@ export class People {
     const hit = this.nav.nearest(px + Math.cos(a) * d, pz + Math.sin(a) * d, 40, (e) => e.cls < 5 && (this.path(e, 1) || this.path(e, -1)));
     if (!hit) return;
     const sgn = !this.path(hit.e, 1) ? -1 : !this.path(hit.e, -1) ? 1 : Math.random() < 0.5 ? 1 : -1, P = this.path(hit.e, sgn);
-    const p = { lane: Math.random(), shy: 0, h: 0, v: 1.05 + Math.random() * 0.5, phase: Math.random() * 6, stride: 1, look: look(), dodge: 0, brolly: Math.random() < 0.72, held: 0 };
+    const p = { lane: Math.random(), shy: 0, h: 0, v: 1.05 + Math.random() * 0.5, phase: Math.random() * 6, stride: 0, look: look(), dodge: 0, brolly: Math.random() < 0.72, held: 0 };
     this.enter(p, hit.e, sgn, Math.min(Math.max(hit.s, P[0]), P[1]), Math.random() < 0.5 ? 1 : -1);
     [p.x, p.z] = this.spot(p.e, p.sgn, p.s, p.lane);
     this.walkers.push(p);
@@ -305,7 +328,7 @@ export class People {
 
   // ---------------------------------------------------------------- the way on at a corner
   enter(p, e, sgn, s, dir, crossNow) {
-    Object.assign(p, { e, sgn, s, dir, mode: 'walk', wait: 0 });
+    Object.assign(p, { e, sgn, s, dir, mode: 'walk', wait: 0, ax: 0, az: 0, slow: p.slow ?? 1 });
     p.link = this.onward(p, dir, crossNow);
     p.stop = p.link ? p.link.s : this.path(e, sgn)[dir > 0 ? 1 : 0];
   }
@@ -417,6 +440,28 @@ export class People {
     return false;
   }
 
+  /** How much slower somebody goes who has another one right in front of them. */
+  behind(p, o, fx, fz) {
+    const dx = o.x - p.x, dz = o.z - p.z, f = dx * fx + dz * fz;
+    if (f > 1 || f < -0.3 || Math.abs(dz * fx - dx * fz) > 0.4 || Math.cos(o.h - p.h) < 0.5) return 1;
+    return f > 0.1 || (f > -0.1 && o.v > p.v) ? 0.45 + 0.5 * Math.max(0, f) : 1;
+  }
+  /** One picture's worth of walking towards a place. They turn first, and go where they are facing: nobody slides sideways. (fx, fz): which way the pavement runs, when the place moves along with them. */
+  go(p, dt, tx, tz, v, fx, fz) {
+    let dx = tx - p.x, dz = tz - p.z, most = Math.hypot(dx, dz), fast = v;
+    if (most > 1.5) fast *= 1.25;
+    else if (fx !== undefined) {
+      // a bit faster or slower until they are level with it, but never back, and over to its side at an angle
+      const along = dx * fx + dz * fz, ax = dx - fx * along, az = dz - fz * along, off = Math.hypot(ax, az), over = off && Math.min(off * 1.6, 0.6 * v) / off;
+      fast = v * Math.min(1.25, Math.max(0.4, 1 + along * 0.8));
+      (dx = fx * fast + ax * over), (dz = fz * fast + az * over), (fast = Math.hypot(dx, dz)), (most = 9);
+    }
+    const way = Math.atan2(dz, dx);
+    p.h += Math.min(5 * dt, Math.max(-5 * dt, wrap(way - p.h) * Math.min(1, dt * 8)));
+    const step = Math.min(most, fast * dt) * Math.max(0, Math.cos(way - p.h));
+    (p.x += Math.cos(p.h) * step), (p.z += Math.sin(p.h) * step);
+  }
+
   update(dt, player, rain) {
     const W = this.walkers;
     const want = Math.round(this.count * (1 - 0.45 * rain));
@@ -432,10 +477,10 @@ export class People {
         W.splice(i, 1);
         continue;
       }
-      const v = p.v * (rain > 0.3 && !p.brolly ? 1.9 : 1);
-      let tx, tz, going = 1;
+      const v = p.v * (rain > 0.3 && !p.brolly ? 1.9 : 1) * p.slow;
+      let tx, tz, fx, fz, going = 1, slow = 1;
       if (p.mode === 'cross') {
-        (tx = p.link.x), (tz = p.link.z);
+        (tx = p.link.x + p.ax), (tz = p.link.z + p.az);
         const l = Math.hypot(tx - p.x, tz - p.z);
         if (l < 0.3) this.enter(p, p.link.e, p.link.sgn, p.link.s2, p.link.dir, !p.link.cross && this.zebra(p.link.e, p.link.q) !== null && Math.random() < 0.6);
         else if (p.link.cross && p.held < 25 && this.blocked(p.x + ((tx - p.x) / l) * 0.8, p.z + ((tz - p.z) / l) * 0.8)) (p.held += dt), (going = 0);
@@ -446,6 +491,11 @@ export class People {
         if (p.wait > 0.5 && ((p.look2 = (p.look2 || 0) + dt) > 0.3) && ((p.look2 = 0), this.clear(p))) p.mode = 'cross';
         else if (p.wait > 75) this.enter(p, p.e, p.sgn, p.s, -p.dir); // thought better of it
         [tx, tz] = this.spot(p.e, p.sgn, p.s, p.lane);
+        // room for everybody who waits there
+        for (const o of W) if (o !== p && o.mode === 'wait') { const ax = p.x - o.x, az = p.z - o.z, l = Math.hypot(ax, az) || 1; if (l < 0.6) (p.ax += (ax / l) * dt * 0.7), (p.az += (az / l) * dt * 0.7); }
+        const most = Math.hypot(p.ax, p.az);
+        if (most > 0.9) (p.ax *= 0.9 / most), (p.az *= 0.9 / most);
+        (tx += p.ax), (tz += p.az);
       }
       if (p.mode === 'walk') {
         p.s += v * dt * p.dir;
@@ -457,7 +507,8 @@ export class People {
         let ax, az;
         [tx, tz, ax, az] = this.spot(p.e, p.sgn, p.s, p.lane);
         // step round trees, scooters, bins and one another, but never off the pavement
-        const px = -az * p.sgn, pz = ax * p.sgn, fx = ax * p.dir, fz = az * p.dir;
+        const px = -az * p.sgn, pz = ax * p.sgn;
+        (fx = ax * p.dir), (fz = az * p.dir);
         let want = 0;
         const dodge = (x, z, r) => {
           const qx = x - p.x, qz = z - p.z, f = qx * fx + qz * fz;
@@ -466,7 +517,7 @@ export class People {
           if (Math.abs(l) < need) { const w = l > 0 ? l - need : l + need; if (Math.abs(w) > Math.abs(want)) want = w; }
         };
         for (const c of this.near) for (const S of [c.solid, c.d?.spots]) if (S) for (let k = 0; k < S.length; k += 3) if (Math.abs(S[k] - p.x) < 3.2 && Math.abs(S[k + 1] - p.z) < 3.2) dodge(S[k], S[k + 1], S[k + 2]);
-        for (const o of W) if (o !== p && Math.abs(o.x - p.x) < 2.4 && Math.abs(o.z - p.z) < 2.4) dodge(o.x, o.z, 0.2);
+        for (const o of W) if (o !== p && Math.abs(o.x - p.x) < 2.4 && Math.abs(o.z - p.z) < 2.4) dodge(o.x, o.z, 0.2), (slow = Math.min(slow, this.behind(p, o, fx, fz)));
         p.shy += (Math.max(-1.2, Math.min(1.2, want)) - p.shy) * Math.min(1, dt * 3);
         [tx, tz] = this.spot(p.e, p.sgn, p.s, p.lane, p.shy);
       }
@@ -478,27 +529,20 @@ export class People {
         p.dodge = 0.9;
         p.x += -s * k * dt * 6;
         p.z += c * k * dt * 6;
+        p.h += wrap(Math.atan2(c * k, -s * k) - p.h) * Math.min(1, dt * 14);
         if (Math.abs(u) < 5 && fast > 4 && !p.scared) (p.scared = 6), this.onScare?.(p);
       }
       p.scared = Math.max(0, (p.scared || 0) - dt);
       p.dodge = Math.max(0, p.dodge - dt);
+      if (p.mode === 'cross') for (const o of W) if (o.mode === 'cross' && o !== p) slow = Math.min(slow, this.behind(p, o, Math.cos(p.h), Math.sin(p.h)));
+      p.slow += (slow - p.slow) * Math.min(1, dt * 4);
       if (!p.dodge) {
-        const ex = tx - p.x, ez = tz - p.z, l = Math.hypot(ex, ez);
-        const step = p.mode === 'cross' && !going ? 0 : Math.min(l, v * dt * (l > 1.5 ? 1.25 : 1.05));
-        if (l > 0.01 && (going || l > 0.15)) {
-          p.x += (ex / l) * step;
-          p.z += (ez / l) * step;
-          const th = Math.atan2(ez, ex);
-          p.h += Math.atan2(Math.sin(th - p.h), Math.cos(th - p.h)) * Math.min(1, dt * 6);
-        }
+        const l = Math.hypot(tx - p.x, tz - p.z);
+        if (p.mode === 'wait' && l < 0.25) p.h += wrap(Math.atan2(p.link.z - p.z, p.link.x - p.x) - p.h) * Math.min(1, dt * 3); // face the road
+        else if (going || p.mode === 'wait') this.go(p, dt, tx, tz, v, fx, fz);
         if (l > 2.5 && p.mode === 'walk') p.s -= v * dt * p.dir; // jumped aside: let them catch up
-        if (p.mode === 'wait') { // face the road
-          const th = Math.atan2(p.link.z - p.z, p.link.x - p.x);
-          p.h += Math.atan2(Math.sin(th - p.h), Math.cos(th - p.h)) * Math.min(1, dt * 3);
-        }
       }
-      p.phase += going * v * dt * 4.1;
-      p.stride += (going * (0.75 + Math.min(0.5, v * 0.18)) - p.stride) * Math.min(1, dt * 8);
+      walk(p, dt);
       p.on = p.mode === 'cross' && !!p.link.cross;
       p.umbrella = p.brolly && rain > 0.12;
     }

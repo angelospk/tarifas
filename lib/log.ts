@@ -37,9 +37,10 @@ const GUIDE = {
     board: 'passenger got in. alone: seconds without one before that', arrow: 'asked for the arrow, free on the first ride', way: 'asked the way by voice', missed: 'missed a turn the passenger had given', astray: 'passenger complained of the way. early: on the first ride, after 200 m instead of 700, with the turn to take and no stars lost',
     nobody: 'stood still without a passenger, somebody waving at so many metres', 'drove off': 'left while somebody was coming over', step: 'a step of the first shift was done, or shown for the first time',
     again: 'went on with the last shift; ride: with the same passenger',
-    asks: 'passenger brought up a question', silence: 'and got no answer', said: 'let go of the talk key. held: seconds, letters: understood, 0 is nothing; heard: ms until the words were clear; loudest: 0.02 means the microphone gave no sound',
+    asks: 'passenger brought up a question', silence: 'and got no answer', says: 'the same without conversations: nobody can answer', said: 'let go of the talk key. held: seconds, letters: understood, 0 is nothing; heard: ms until the words were clear; loudest: 0.02 means the microphone gave no sound',
     answer: 'ms until a recorded reaction, the first word, the live voice, the end. short: the recorded reaction was all of it. cut: the driver spoke over it. unheard: why its voice was not: mute (switched off with K), cut (by something else), or what the browser had done to the sound', enough: 'conversations used up for the day, for you or all',
     paid: 'the ride as it ended. stuck: seconds at lights and in queues, left: metres to go, unmarked: no verdict came', tip: 'a hint was shown', late: 'a recording took so many ms to arrive; unheard: the talk had moved on by then', unspoken: 'a line of so many letters was only shown, there is no recording of it', radio: 'station', fault: 'something broke. where stuck: nothing had loaded for 45 seconds, and at what it stood',
+    kalanta: 'children sang at the window. yes: let them; coin: euros it cost, left: drove off in the middle',
     away: 'the page was hidden, and in the middle of what', back: 'and looked at again', gone: 'closed. alone: seconds without a passenger',
   },
 };

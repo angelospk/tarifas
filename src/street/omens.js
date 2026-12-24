@@ -1,6 +1,7 @@
 // The city believes your stories. After a tale the driver told, something in the street quietly proves it.
 // Each theme has three steps, from "did I just see that?" to beyond doubt.
 import * as THREE from 'three';
+import { sink, walk } from '../actors/gait.js';
 import { U } from '../world/materials.js';
 import { SIGHTS } from './lines.js';
 
@@ -36,7 +37,7 @@ class Act {
   }
   fit(w) {
     const c = Math.cos(w.h), s = Math.sin(w.h), k = w.look.size;
-    for (const [it, u, y, v] of w.worn) this.set(it, { x: w.x + (c * u - s * v) * k, y: w.y + y * k, z: w.z + (s * u + c * v) * k, h: w.h });
+    for (const [it, u, y, v] of w.worn) this.set(it, { x: w.x + (c * u - s * v) * k, y: w.y + (y + sink(w)) * k, z: w.z + (s * u + c * v) * k, h: w.h });
   }
   turn(w, to, dt, rate = 3) {
     const d = wrap(to - w.h);
@@ -399,11 +400,12 @@ const PLAYS = {
       let s = 0, wait = 0;
       a.step = (dt, d) => {
         if (d < 62 && s < go) {
-          s += dt * 1.25, (w.phase += dt * 1.25 * 4.1), (w.stride = 0.95);
-          (w.x = p.x + p.ux * s), (w.z = p.z + p.uz * s), (w.y = places.y(w.x, w.z)), a.fit(w);
+          s += dt * 1.25;
+          (w.x = p.x + p.ux * s), (w.z = p.z + p.uz * s), (w.y = places.y(w.x, w.z));
           a.at = [w.x, w.y + 0.8, w.z];
           if ((wait -= dt) < 0) (wait = 0.42), loose(w.x - p.uz * 0.3, w.y + 0.65, w.z + p.ux * 0.3, rnd(0.5, -0.5), 0.6, rnd(0.5, -0.5));
-        } else if (d < 62) w.stride *= 0.9, a.turn(w, a.to(w), dt, 4);
+        } else if (d < 62) a.turn(w, a.to(w), dt, 4);
+        walk(w, dt), a.fit(w);
         flutter(dt);
       };
       a.ready = () => notes.length > 3;

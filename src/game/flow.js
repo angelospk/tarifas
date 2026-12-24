@@ -5,7 +5,7 @@ import { ASKED } from './tram.js';
 
 const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
 // How full the streets are over the day, as a share of the level's usual number of cars: [hour, share].
-const DAY = [[0, 0.75], [2, 0.5], [5, 0.45], [6.5, 1], [8, 1.6], [9.5, 1.5], [11.5, 1.3], [14, 1.4], [16, 1.55], [18.5, 1.6], [20.5, 1.35], [22.5, 1], [24, 0.75]];
+const DAY = [[0, 0.75], [2, 0.5], [5, 0.5], [6.5, 1.3], [8, 2.1], [9.5, 1.95], [11.5, 1.7], [14, 1.8], [16, 2], [18.5, 2.1], [20.5, 1.6], [22.5, 1], [24, 0.75]];
 const busy = (h) => {
   const k = Math.max(1, DAY.findIndex((d) => d[0] >= h)), [a, u] = DAY[k - 1], [b, v] = DAY[k];
   return u + ((v - u) * (h - a)) / (b - a);
@@ -47,6 +47,8 @@ class Piece {
 const CELL = 80; // metres: nobody looks further than this for whoever may be in the way
 const NEAR = 380; // metres from a driver: the cars that count as theirs
 const FAR = 345; // metres: none comes into being further away
+const SIGHT = 300; // metres: nobody sees a car come out of nothing beyond that
+const FAST = 6, RIM = 372, STEP = 10; // metres a second from which on the street ahead is filled before one gets there, as far as that, looked at in bits of so many metres
 const CLOSE = 160; // metres: beyond that nobody sees whether somebody moves ten times a second or five
 export const BLACK = 1001, POLICE = 1002; // looks besides the thousand ordinary ones. None of them is a taxi: every one in town is driven by a player
 // Kinds. 0 to 2 are the cars of actors/vehicles.js. TRUCK is the scrap collector's, VAN brings parcels, LORRY has a box behind the cab, REFUSE takes the rubbish away at night.
@@ -59,6 +61,7 @@ export const spun = (c, way) => way / (WHEEL[c.kind] || 0.32);
 export const USUAL = 90; // cars around one driver in the centre at an ordinary hour, on a good computer and for everybody on the city's streets
 // How many of them belong to a metre of lane, by the class of the street: most of the traffic is on the avenues.
 const CROWD = [1 / 48, 1 / 48, 1 / 60, 1 / 95, 1 / 260];
+const MORE = 1.25; // times as many as belong to them, at most, while those left behind are not gone yet
 const CENTRE = 130; // so many come together around a driver in the centre
 const BUSES = 0.07; // no more of them than this may be buses, or nobody gets through
 
@@ -428,10 +431,15 @@ export class Flow {
   // ---------------------------------------------------------------- comings and goings
   seen(x, z, p) {
     const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz);
-    if (d > 300) return false;
+    if (d > SIGHT) return false;
     if (d < 45) return true;
     const ahead = (h) => (dx * Math.cos(h) + dz * Math.sin(h)) / d > 0.35;
     return d < 70 || ahead(p.h) || (p.gaze !== undefined && ahead(p.gaze)); // also where the driver has turned to look
+  }
+  /** Is it on the way of somebody who drives fast, though they cannot see it yet? */
+  awaited(x, z, p) {
+    const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz);
+    return p.v > FAST && d < RIM + STEP && dx * Math.cos(p.h) + dz * Math.sin(p.h) > d * 0.35;
   }
   /** Is there a block of houses in between? */
   behind(x, z, p) {
@@ -453,6 +461,37 @@ export class Flow {
     }
     return (p.streets = { x: p.x, z: p.z, list, cum, sum });
   }
+  /** The lanes just beyond what somebody who drives fast can see. */
+  rim(p) {
+    const c = Math.cos(p.h), s = Math.sin(p.h), mx = p.x + c * RIM * 0.6, mz = p.z + s * RIM * 0.6, R = RIM * 0.95, list = [], cum = [], seen = new Set();
+    let sum = 0;
+    for (const { e } of this.nav.hash.query(mx - R, mz - R, mx + R, mz + R)) {
+      if (seen.has(e) || !e.main || e.cls > 4 || e.len < 12) continue;
+      seen.add(e);
+      const [ax, az] = this.nav.at(e, 0), off = Math.hypot(ax - p.x, az - p.z);
+      if (off + e.len < SIGHT || off - e.len > RIM) continue; // no part of it is there
+      for (let l = 0; l < e.len; l += STEP) {
+        const long = Math.min(STEP, e.len - l), [x, z] = this.nav.at(e, l + long / 2), dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz);
+        if (d < SIGHT || d > RIM || dx * c + dz * s < d * 0.35) continue;
+        for (const dir of e.one ? [1] : [1, -1]) list.push({ e, dir, from: dir > 0 ? l : e.len - l - long, long }), cum.push((sum += long * this.lanes(e, dir).n * CROWD[e.cls]));
+      }
+    }
+    return { list, cum, sum };
+  }
+  /** Whoever drives fast is through that strip in a second or two, and what is not there by then is missing all the way: so it gets as many as such a street has anywhere else. */
+  ahead(p, drivers, hour) {
+    if (p.rim && Math.hypot(p.x - p.rim.x, p.z - p.rim.z) < STEP * 1.5) return;
+    p.rim = { x: p.x, z: p.z };
+    const spots = this.rim(p), c = Math.cos(p.h), s = Math.sin(p.h);
+    if (!spots.sum) return;
+    let n = (p.want / Math.max(this.survey(p).sum, 1)) * spots.sum;
+    for (const o of this.cars) {
+      const dx = o.x - p.x, dz = o.z - p.z, d = dx * dx + dz * dz;
+      if (d > SIGHT * SIGHT && d < RIM * RIM && dx * c + dz * s > Math.sqrt(d) * 0.35) n--;
+    }
+    n = Math.floor(n + Math.random());
+    for (let k = n * 2; k > 0 && n > 0 && p.has < p.want * MORE; k--) if (this.spawn(p, drivers, false, hour, spots)) p.has++, n--;
+  }
   /** As many as the hour asks for, around every driver. p.fresh: they have just got here, and see nothing yet. */
   fill(drivers, hour) {
     const share = this.usual * busy(hour) * this.thin;
@@ -468,6 +507,7 @@ export class Flow {
       for (let k = p.fresh ? Math.min(this.rush, p.want * 3) : 3; k && p.has < p.want; k--) if (this.spawn(p, drivers, p.fresh, hour)) p.has++;
       p.fresh = p.fresh && this.rush < 1e9 && p.has < p.want && (p.tried = (p.tried || 0) + 1) < 4;
       if (!p.fresh) p.tried = 0;
+      if (p.v > FAST && !p.fresh) this.ahead(p, drivers, hour);
     }
   }
   /** Can any of them see a car come out of nothing there? */
@@ -490,20 +530,22 @@ export class Flow {
     const u = Math.random();
     return { kind: u < 0.45 ? 0 : u < 0.78 ? 1 : 2 };
   }
-  spawn(player, drivers, start, hour = 12) {
-    const nav = this.nav, { list, cum, sum } = this.survey(player), at = [0, 0, 0, 0];
+  /** spots: only there, see rim. */
+  spawn(player, drivers, start, hour = 12, spots = null) {
+    const nav = this.nav, { list, cum, sum } = spots || this.survey(player), at = [0, 0, 0, 0], fast = !start && player.v > FAST;
     if (!list.length) return false;
     for (let tries = 0; tries < (start ? 10 : 6); tries++) {
       // any place in the lanes around
       const r = Math.random() * sum;
       let a = 0, b = cum.length - 1;
       while (a < b) cum[(a + b) >> 1] < r ? (a = ((a + b) >> 1) + 1) : (b = (a + b) >> 1);
-      const { e, dir } = list[a];
+      const { e, dir, from = 0, long: bit = e.len } = list[a];
       if (!this.leads(e, dir) && !(dir < 0 && e.one)) continue;
-      const l = Math.random() * e.len, [x, z, ex, ez] = nav.at(e, l, dir), dx = player.x - x, dz = player.z - z, d2 = dx * dx + dz * dz;
-      if (d2 > FAR * FAR || d2 < (start ? 484 : 4900)) continue;
+      const l = from + Math.random() * bit, [x, z, ex, ez] = nav.at(e, l, dir), dx = player.x - x, dz = player.z - z, d2 = dx * dx + dz * dz;
+      if (d2 > (spots ? RIM * RIM : FAR * FAR) || d2 < (start ? 484 : 4900)) continue;
+      if (fast && dx * Math.cos(player.h) + dz * Math.sin(player.h) > 0) continue; // they are gone from there already
       // rather on its way towards the cab than leaving, and rather not where they queue already
-      if (!start && ex * dx + ez * dz < 0 && Math.random() < 0.5) continue;
+      if (!start && !spots && ex * dx + ez * dz < 0 && Math.random() < 0.5) continue;
       const o = this.kind(e, dir, hour, player), v = Math.floor(Math.random() * 1000), len = LENS[o.kind], m = this.lanes(e, dir);
       const free = long(o.kind) || o.kind === MOTO || o.look === POLICE || Math.random() < 0.1; // who may use the lane of the buses, and who does it all the same
       const k = long(o.kind) ? m.n - 1 : m.lo + Math.floor(Math.random() * ((free ? m.n - 1 : m.hi) - m.lo + 1));
@@ -966,7 +1008,7 @@ export class Flow {
         for (const p of drivers) {
           const d = (c.x - p.x) ** 2 + (c.z - p.z) ** 2;
           if (d < pd) pd = d;
-          if (d < NEAR * NEAR) (hidden &&= !this.seen(c.x, c.z, p)), (spare &&= p.has > p.want + 1);
+          if (d < NEAR * NEAR) (hidden &&= !this.seen(c.x, c.z, p) && !this.awaited(c.x, c.z, p)), (spare &&= p.has > p.want + 1);
         }
         c.pd = Math.sqrt(pd);
         if (c.pd > NEAR || (hidden && (c.pd > 250 || c.stuck > 25 || c.fed > 75 || c.done || (c.pd > 120 && spare)))) {

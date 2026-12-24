@@ -7,9 +7,8 @@ import { and, desc, eq, gt, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { prompts, type News } from '../db/schema';
 import { db, rows } from './db';
-import { count, today } from './guard';
+import { count } from './guard';
 import { key } from './keys';
-import { settled } from './settings';
 import { MODEL } from './talk/services';
 
 /** From left to right, and the state's own: what most of them write about is what people talk about. */
@@ -156,15 +155,9 @@ export async function refresh({ force = false, now = Date.now(), from = read, by
     busy = false;
   }
 }
-/** Whether anybody would hear them: everybody talks to the passengers, or somebody with a pass has done so since yesterday. */
+/** Whether anybody would hear them. Passengers bring them up to everybody who drives, so somebody has to have driven since the last ones. */
 export async function wanted() {
-  return (await settled()).talk || (await rows(sql`select 1 as yes from usage where day >= ${today} - 1 and key ~ '^(paid|friend):.*:turn$' limit 1`)).length > 0;
-}
-/** Looks every ten minutes whether it is time. Without a key for Claude there is nobody to write them. */
-export function keepUp() {
-  const look = () => void (key('ANTHROPIC_API_KEY') && wanted().then((yes) => (yes ? refresh() : null)).catch((e) => console.warn('[news]', e.message)));
-  setTimeout(look, 20_000).unref();
-  setInterval(look, 600_000).unref();
+  return (await rows(sql`select 1 as yes from sessions where seen_at > now() - ${EVERY / 1000} * interval '1 second' limit 1`)).length > 0;
 }
 
 const known = new Map<string, string>();

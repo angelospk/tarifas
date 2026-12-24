@@ -1,4 +1,4 @@
-// Three euros, and somebody is in the city at once and for 24 hours, whether it is open to everybody or not, and the passengers listen and answer, whether they do so for everybody or not. The money is Stripe's business: here is only who has paid and until when.
+// A small sum, and somebody is in the city at once and for 24 hours, whether it is open to everybody or not, and the passengers listen and answer, whether they do so for everybody or not. The money is Stripe's business: here is only who has paid and until when.
 import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
 import Stripe from 'stripe';
 import { passes } from '../db/schema';
@@ -8,7 +8,7 @@ import { seal, type Paid } from './guard';
 import { key } from './keys';
 import { SITE } from './site';
 
-export const CENTS = 300, HOURS = 24;
+export const CENTS = 270, HOURS = 24;
 const WHAT = 'tarifas-24h'; // the same account at Stripe may sell other things
 
 const stripe = () => new Stripe(key('STRIPE_SECRET_KEY'), { timeout: 10_000, maxNetworkRetries: 1 });

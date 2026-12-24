@@ -122,8 +122,8 @@ export function services(key: (name: string) => string, spent: (what: string, n:
       return m;
     },
     /** A live voice. It connects at once, while the words are still being written. */
-    voice(who: string, english: boolean) {
-      const id = VOICE[who], ws = new WebSocket(`wss://api.elevenlabs.io/v1/text-to-dialogue/stream-input?model_id=eleven_v4_turbo&output_format=pcm_${RATE}&language_code=${english ? 'en' : 'el'}`);
+    voice(who: string, english: boolean, format = `pcm_${RATE}`) {
+      const id = VOICE[who], ws = new WebSocket(`wss://api.elevenlabs.io/v1/text-to-dialogue/stream-input?model_id=eleven_v4_turbo&output_format=${format}&language_code=${english ? 'en' : 'el'}`);
       const send = (m: object) => void (ws.readyState === 1 && ws.send(JSON.stringify(m)));
       const open = new Promise<void>((ok) => {
         ws.onopen = () => (send({ voices: [id], xi_api_key: key('ELEVENLABS_API_KEY'), voice_settings: { stability: 0.45 } }), ok());

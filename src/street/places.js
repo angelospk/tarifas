@@ -369,6 +369,7 @@ export class Places {
       const ux = P[b] - P[a], uz = P[b + 2] - P[a + 2], len = Math.hypot(ux, uz);
       const nx = N[v * 4] / 127, nz = N[v * 4 + 2] / 127, h = Math.atan2(nz, nx), y = P[a + 1], t = 1.05 / len + r() * (1 - 2.1 / len), x = ox + P[a] + ux * t, z = oz + P[a + 2] + uz * t, up = y - this.city.H(x, z);
       if (up > 26 || shade.has(key(x - ox, y + 1, z - oz)) || !this.nav.nearest(x + nx * 9, z + nz * 9, 13, (e) => e.main)) continue;
+      if (i % 3 === 0) this.st.xmas?.rail(c.d, ox + (P[a] + P[b]) / 2 + nx * 0.05, y + 1.0, oz + (P[a + 2] + P[b + 2]) / 2 + nz * 0.05, h, len);
       const q = r();
       if (q < 0.45 && wash < W && up < 22) this.put(bag, 'wash' + Math.floor(r() * 3), x + nx * 0.15, y + 0.98, z + nz * 0.15, h, { far: 75 }), wash++;
       else if (q > 0.45 && q < 0.85 && dish < D && nx * 0.5 + nz * 0.87 > 0.15) {

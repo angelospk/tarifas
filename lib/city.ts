@@ -1,7 +1,8 @@
 // What the web asks of the city server (server/index.ts), for /admin. The city believes a request that is signed and a few seconds old at most.
 import { seal } from './guard';
 
-export type Driver = { id: string; licence: number; since: number; idle: boolean; away: boolean; paid: boolean; radio: boolean; quiet: boolean };
+export type Driver = { id: string; licence: number; since: number; at: Place | null; idle: boolean; away: boolean; paid: boolean; radio: boolean; quiet: boolean };
+export type Place = [x: number, z: number];
 export type State = { licences: number; offered: number; waiting: number; drivers: Driver[] };
 export const WEB = 'web to city ', FRESH = 15_000;
 const CITY = process.env.CITY_URL || 'http://localhost:5181';
@@ -32,11 +33,14 @@ export async function putOut(id: string) {
   const r = await ask('/city/out', { method: 'POST', body: JSON.stringify({ id }) });
   if (!r.ok) throw new Error(`city: ${r.status}`);
 }
-export type Headcount = { free: number; paid: number; licences: number; waiting: number; offered: number };
-/** How many are in the city right now. Null when it does not answer. */
+/** left: who has a licence and has not touched anything for three minutes, or whose line is cut. */
+export type Headcount = { free: number; paid: number; licences: number; waiting: number; offered: number; left: number; cabs: Place[]; parked: Place[] };
+export function count({ drivers, licences, waiting, offered }: State): Headcount {
+  const paid = drivers.filter((d) => d.paid).length, gone = (d: Driver) => d.idle || d.away, places = (l: Driver[]) => l.flatMap((d) => (d.at ? [d.at] : []));
+  return { free: drivers.length - paid, paid, licences, waiting, offered, left: drivers.filter(gone).length, cabs: places(drivers.filter((d) => !gone(d))), parked: places(drivers.filter(gone)) };
+}
+/** How many are in the city right now, and where their cabs are. Null when it does not answer. */
 export async function headcount(): Promise<Headcount | null> {
   const s = await state();
-  if (!s) return null;
-  const paid = s.drivers.filter((d) => d.paid).length;
-  return { free: s.drivers.length - paid, paid, licences: s.licences, waiting: s.waiting, offered: s.offered };
+  return s && count(s);
 }

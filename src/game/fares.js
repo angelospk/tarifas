@@ -1,4 +1,5 @@
 // People hail you, tell you where they are going, and you have to know the way.
+import { walk } from '../actors/gait.js';
 import { look } from '../actors/people.js';
 import { nextTalk, HERS } from './chat.js';
 import { voiceFor } from './audio.js';
@@ -28,7 +29,9 @@ export const RANKS = [
 const MOST = 0.6; // of the tip, however much was asked
 const ARROW = 0.5; // of the fare, for the arrow that shows the way
 // The first ride of all is a lesson: the arrow is free, the passenger gives the first turn unasked, and a wrong way is put right early and costs no stars.
-const EARLY = { stray: 200, sure: 2.5, moan: 20, lead: 3 }; // metres, seconds off the way before a word, seconds between two, turns seen through after one
+const EARLY = { stray: 200, sure: 2.5, moan: 20, lead: 3, most: 2 }; // metres, seconds off the way before a word, seconds between two, turns seen through after one, how many in all
+// Whoever likes to drive around does so in peace: a passenger says a few things, less and less often, and then looks out of the window.
+const SMALL = [17, 40, 80], MOANS = 2, MISSED = 3; // seconds before each bit of small talk, complaints about the way, turns not taken before they stop telling
 
 export const OUCH = [
   ['Προσέχετε, άνθρωπέ μου!', 'Watch it, man!'],
@@ -335,8 +338,7 @@ export class Fares {
         p.x += (dx / d) * Math.min(v, d);
         p.z += (dz / d) * Math.min(v, d);
         p.h = Math.atan2(dz, dx);
-        p.phase += v * 4.2;
-        p.stride = 0.9;
+        walk(p, dt);
       } else this.board(p);
     } else if (this.state === 'ride') this.riding(dt, speed);
     else if (this.state === 'paying') this.paying(dt, speed);
@@ -349,9 +351,9 @@ export class Fares {
     if (this.gone) {
       const p = this.gone;
       p.t -= dt;
-      p.phase += dt * 5.6;
       p.x += Math.cos(p.h) * 1.3 * dt;
       p.z += Math.sin(p.h) * 1.3 * dt;
+      walk(p, dt);
       p.umbrella = wetNow;
       if (p.t < 0) this.drop(p), (this.gone = null);
     }
@@ -409,7 +411,7 @@ export class Fares {
     const plan = this.ways.plan(car, dest), dist = plan ? plan.dist : Math.hypot(dest.x - car.x, dest.z - car.z) * 1.4;
     this.ride = {
       p, dest, plan, dist, left: dist, best: dist, expect: dist / this.level.pace + 35, t: 0, held: 0, km: 0, wait: 0, hits: 0, asks: 0, help: 0, lead: 0, mood: 0, tourist: this.tourist,
-      moan: 0, chat: 17 + Math.random() * 8, guide: 3, said: new Set(), travel: car.travel, wet: weather.rain > 0.1,
+      moan: 0, chat: SMALL[0] + Math.random() * 8, chats: 0, missed: 0, guide: 3, said: new Set(), travel: car.travel, wet: weather.rain > 0.1,
     };
     this.queue.length = 0;
     this.hush = 0.7;
@@ -462,7 +464,7 @@ export class Fares {
 
     R.moan -= dt;
     if (R.first) this.early(R, dt);
-    else if (R.left > R.best + this.level.stray && R.moan < 0) {
+    else if ((R.lost || 0) < MOANS && R.left > R.best + this.level.stray && R.moan < 0) {
       R.moan = 45;
       R.best = R.left;
       R.lost = (R.lost || 0) + 1;
@@ -476,9 +478,13 @@ export class Fares {
         R.hits++;
         this.cut(...pick(OUCH), true);
       }
-    if (this.hush < -1.5 && !this.asking && !this.queue.length && !this.talk.on && (R.chat -= dt) < 0) {
-      R.chat = 13 + Math.random() * 17;
-      if (d > 260) this.startTalk();
+    // the driver has nothing to say: first the passenger brings something up, after that it is only small talk
+    if (R.chats < SMALL.length && this.hush < -1.5 && !this.asking && !this.queue.length && !this.talk.on && (R.chat -= dt) < 0 && !this.turning) {
+      if (d > 260) {
+        if (R.chats || !this.talk.bring(R)) this.startTalk();
+        R.chats++;
+      }
+      R.chat = (SMALL[R.chats] || 0) + Math.random() * 15;
     }
     if ((R.guide -= dt) < 0) {
       R.guide = R.lead ? 0.4 : 1.2;
@@ -488,8 +494,9 @@ export class Fares {
   /** The same on the first ride: sooner, with the way back, and no harm done. */
   early(R, dt) {
     R.off = R.left > R.best + EARLY.stray ? (R.off || 0) + dt : 0;
-    const w = R.off > EARLY.sure && R.moan < 0 && this.way(R);
+    const w = R.off > EARLY.sure && R.moan < 0 && (R.warned || 0) < EARLY.most && this.way(R);
     if (!w) return;
+    R.warned = (R.warned || 0) + 1;
     R.moan = EARLY.moan;
     R.best = R.left;
     R.off = 0;
@@ -586,6 +593,7 @@ export class Fares {
   }
   charge(R) {
     const cost = this.price(R);
+    R.missed = 0;
     if (cost) this.g.hud.toast(`Η ερώτηση κόβει ${Math.round(cost * 100)}% από το τιπ`);
     R.help += cost;
     if (!R.lead || R.unasked) R.asks++, (R.lead = this.level.lead), (R.unasked = false); // asking again while being led does not start it over
@@ -670,6 +678,7 @@ export class Fares {
       // another street than the one that was meant: just as good, or a small detour
       const longer = w.back || w.dist > N.left + 30;
       if (longer) this.g.record.note('missed');
+      if (++R.missed > MISSED) return void ((R.lead = 0), (R.next = null)); // they go where they like, and can ask
       if (R.first) R.best = w.dist; // this is the word about it
       this.follow(R, w);
       this.guideTo(R, w, longer && ['Δεν πειράζει, την περάσαμε.', 'Never mind, we missed it.']);
@@ -733,7 +742,7 @@ export class Fares {
     sound.door();
     people.setRider(null);
     const c = Math.cos(car.h), s = Math.sin(car.h);
-    const p = Object.assign(R.p, { x: car.x - c * 0.75 - s * 1.45, z: car.z - s * 0.75 + c * 1.45, h: car.h + Math.PI / 2, wave: 0, stride: 0.85, phase: 0, t: 3 });
+    const p = Object.assign(R.p, { x: car.x - c * 0.75 - s * 1.45, z: car.z - s * 0.75 + c * 1.45, h: car.h + Math.PI / 2, wave: 0, stride: 0, phase: 0, t: 3 });
     // on to the pavement by the door, and away like anybody else
     const near = this.g.nav.nearest(p.x, p.z, 30, (e) => e.cls < 5 && (people.path(e, 1) || people.path(e, -1)));
     const [ex, ez, dx, dz] = near ? this.g.nav.at(near.e, near.s, 1) : [0, 0, 1, 0], sgn = (p.z - ez) * dx - (p.x - ex) * dz > 0 ? 1 : -1, P = near && people.path(near.e, sgn);

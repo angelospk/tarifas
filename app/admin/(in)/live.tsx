@@ -11,6 +11,11 @@ function say(n: number): string {
   return n === 1 ? 'Παίζει 1 τώρα' : `Παίζουν ${n} τώρα`;
 }
 
+function away(n: number, others: boolean): string {
+  const more = others ? ' ακόμα' : '';
+  return (n === 1 ? `Ένας${more} λείπει από το τιμόνι: έχει` : `${n}${more} λείπουν από το τιμόνι: έχουν`) + ' αφήσει το παιχνίδι ανοιχτό. Στον χάρτη είναι γκρι, και μετράνε στις άδειες.';
+}
+
 /** Who is driving now and where in the game's Athens, kept fresh while the page is being looked at. */
 export function LiveMap({ first }: { first: Live & { city: Headcount | null } }) {
   const [now, setNow] = useState(first);
@@ -27,7 +32,8 @@ export function LiveMap({ first }: { first: Live & { city: Headcount | null } })
       document.removeEventListener('visibilitychange', look);
     };
   }, []);
-  const { city } = now, n = city ? city.free + city.paid : now.n, lost = n - now.cabs.length;
+  // the city knows where every cab is. When it does not answer we go by what the shifts report
+  const { city } = now, left = city?.left || 0, n = city ? city.free + city.paid - left : now.n, cabs = city?.cabs || now.cabs, starting = n - cabs.length;
   return (
     <figure className="where">
       <figcaption>
@@ -41,10 +47,11 @@ export function LiveMap({ first }: { first: Live & { city: Headcount | null } })
           </dl>
         ) : <p className="note bad">Ο διακομιστής της πόλης δεν απαντάει, οπότε δεν ξέρουμε πόσοι περιμένουν.</p>}
         <p className="soft">Πού είναι τα ταξί τους μέσα στην Αθήνα του παιχνιδιού, όχι πού βρίσκονται οι ίδιοι. Ανανεώνεται μόνο του.</p>
-        {lost > 0 && <p className="soft">{lost === 1 ? 'Ένας δεν έχει στείλει ακόμα θέση.' : `${lost} δεν έχουν στείλει ακόμα θέση.`}</p>}
+        {left > 0 && <p>{away(left, n > 0)}</p>}
+        {starting > 0 && <p className="soft">{starting === 1 ? 'Ένας μόλις ξεκινάει' : `${starting} μόλις ξεκινάνε`} και δεν είναι ακόμα στον χάρτη.</p>}
       </figcaption>
       <div className="athens">
-        {dots(now.cabs).map((d, i) => <i key={i} style={{ left: `${d.x}%`, top: `${d.y}%` }}>{d.n > 1 && d.n}</i>)}
+        {[city?.parked || [], cabs].map((some, k) => dots(some).map((d, i) => <i key={`${k} ${i}`} className={k ? undefined : 'parked'} style={{ left: `${d.x}%`, top: `${d.y}%` }}>{d.n > 1 && d.n}</i>))}
         <small><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></small>
       </div>
     </figure>

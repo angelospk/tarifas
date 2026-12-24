@@ -1,0 +1,85 @@
+// What passengers bring up is recorded once, when it is written, in each voice that may say it, and played from then on. Nobody pays for it again, and those who cannot answer hear it too.
+// What the game came with is in public/voices (tools/talk-voices.mjs). These are the others: today's news, and what was written or changed in /admin/questions. They live in the database.
+import { createHash } from 'node:crypto';
+import { eq, inArray, sql } from 'drizzle-orm';
+import { settings, spoken } from '../db/schema';
+import BOOK from '../public/voices/voices.json';
+import { key as same, voices } from '../src/game/cast.js';
+import { db, rows } from './db';
+import { count } from './guard';
+import { key } from './keys';
+import { late } from './talk/answer';
+import { services } from './talk/services';
+import { VOICE } from './talk/voices';
+
+export type Line = { el: string; en: string; tourist: boolean; old: boolean };
+const FORMAT = 'mp3_44100_64', SECOND = 8000; // bytes
+const AGAIN = 3600e3; // what failed is not tried again, and not paid for again, any sooner
+const KEPT = 2 * 86400e3; // how long a recording stays that nobody plays any more
+
+/** The game's own files, by voice and words. */
+const shipped = new Map<string, string>();
+for (const [who, sets] of Object.entries(BOOK.secs)) for (const [set, secs] of Object.entries(sets as Record<string, number[]>)) secs.forEach((s, i) => s && shipped.set(`${who} ${same((BOOK.lines as Record<string, string[]>)[set][i])}`, `voices/${who}/${set}${i}.mp3`));
+/** Every way in which a line may be heard. file: the game has it. If not, id is the name of our recording, whether there is one or not: other words or another voice, another name. */
+const ways = (l: Line) => voices(l).map((who: string) => {
+  const text = l.tourist ? l.en : l.el, name = `${who} ${same(text)}`;
+  return { who, text, english: l.tourist, file: shipped.get(name), id: createHash('sha256').update(`${VOICE[who]} ${name}`).digest('hex').slice(0, 24) };
+});
+type Way = ReturnType<typeof ways>[number];
+
+/** What we have recorded of each of these lines: for a voice, the name of the recording and its seconds. */
+export async function recordings(lines: Line[]): Promise<Record<string, [string, number]>[]> {
+  const secs = new Map((await (await db()).select({ id: spoken.id, secs: spoken.secs }).from(spoken)).map((r) => [r.id, r.secs]));
+  return lines.map((l) => Object.fromEntries(ways(l).filter((w) => secs.has(w.id)).map((w) => [w.who, [w.id, secs.get(w.id)!]])));
+}
+/** Where to listen to them, in every voice that there is. raw: not yet as loud as the others. */
+export async function heard(lines: Line[]) {
+  const made = await recordings(lines);
+  return lines.map((l, i) => ways(l).filter((w) => w.file || made[i][w.who]).map((w) => ({ who: w.who, url: w.file ? '/' + w.file : '/spoken/' + w.id, raw: !w.file })));
+}
+export async function sound(id: string) {
+  return (await (await db()).select({ sound: spoken.sound }).from(spoken).where(eq(spoken.id, id)))[0]?.sound;
+}
+
+/** One line, as the voice service sends it. */
+async function read({ who, text, english }: Way): Promise<Buffer> {
+  const parts: Buffer[] = [], voice = services(key, (what, n) => void count({ ['used:' + what]: n }).catch(() => {})).voice(who, english, FORMAT);
+  voice.onaudio = (a) => parts.push(Buffer.from(a, 'base64'));
+  await voice.write(text);
+  await voice.end();
+  await Promise.race([voice.over, late(30_000)]);
+  voice.close();
+  if (!voice.whole || !parts.length) throw new Error(voice.error || 'cut short');
+  return Buffer.concat(parts);
+}
+const tried = new Map<string, number>();
+/** Records what is missing, one after another, and drops what nobody has played for days. lines: asked again before each one, for they may have changed.
+    For an hour after an update two servers are up. Should both record the same line, that is half a cent. */
+async function work(lines: () => Promise<Line[]>, by: typeof read | null, now: number) {
+  const d = await db();
+  for (let error = ''; ; ) {
+    const all = (await lines()).flatMap(ways).filter((w) => !w.file), had = await d.select({ id: spoken.id, at: spoken.createdAt }).from(spoken), there = new Set(had.map((r) => r.id));
+    const missing = all.filter((w) => !there.has(w.id)), next = by && missing.find((w) => !(tried.get(w.id)! > now - AGAIN));
+    if (!next) {
+      const gone = had.filter((r) => +r.at < now - KEPT && !all.some((w) => w.id === r.id)).map((r) => r.id);
+      if (gone.length) await d.delete(spoken).where(inArray(spoken.id, gone));
+      if (error || !missing.length) await d.insert(settings).values({ key: 'spoken', value: { error } }).onConflictDoUpdate({ target: settings.key, set: { value: { error }, updatedAt: sql`now()` } });
+      return;
+    }
+    tried.set(next.id, now);
+    try {
+      const sound = await by!(next);
+      await d.insert(spoken).values({ id: next.id, sound, secs: Math.round((sound.length / SECOND) * 100) / 100 }).onConflictDoNothing();
+    } catch (e) {
+      error = `${next.who}: ${(e as Error).message}`.slice(0, 300);
+      console.warn('[spoken]', error);
+    }
+  }
+}
+let last: Promise<void> = Promise.resolve();
+/** The same, once whoever came before is done. Never a reason for anything else to fail. */
+export function record(lines: () => Promise<Line[]>, { by = key('ELEVENLABS_API_KEY') ? read : null, now = Date.now() }: { by?: typeof read | null; now?: number } = {}) {
+  return (last = last.then(() => work(lines, by, now)).catch((e) => console.warn('[spoken]', (e as Error).message)));
+}
+/** What went wrong with those that are still missing, if anything did. */
+export const trouble = async () => (await rows<{ error: string | null }>(sql`select value->>'error' as error from settings where key = 'spoken'`))[0]?.error || '';

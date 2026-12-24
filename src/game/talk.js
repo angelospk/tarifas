@@ -9,6 +9,7 @@ import { ADVICE, ASK, NODS, OPENERS, OPENERS_EN, PARDON, PEOPLE, REACT, worth } 
 
 const RATE = 24000; // of the live voice, as in lib/talk/voices.ts
 const LONGEST = 45; // seconds of holding the key
+const SHY = 2, SEEN = 2; // questions left without an answer before a passenger leaves the driver in peace, until spoken to, and odd sights they remark on in one ride
 const NEWS = 1 / 3, FRESH = 600e3, KEEP = 60; // how many questions are about today's news, milliseconds until we ask for new ones, and how many we remember
 const TERMS = ['υποκλοπές', 'Predator', 'ΕΥΠ', 'ΔΕΗ', 'ταρίφας', 'μουστακαλής', 'πράκτορες', 'Κολωνάκι', 'Σύνταγμα', 'Ομόνοια', 'Συγγρού', 'Πεντέλη', 'Νταβέλης', 'Μασόνοι', 'ψεκάζουν', 'εξωγήινοι', 'Ακρόπολη', 'περίπτερο', 'κεραίες', 'Λιακόπουλος'];
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -213,10 +214,14 @@ export class Talk {
     this.ready = this.friend().then(() => this.bought()).then(() => this.look());
     ready.then((on) => on || (this.can = {})); // nobody to write it down: no conversations
   }
-  /** What passengers may bring up. If nobody answers, what the game came with. */
+  /** What passengers may bring up, and where the recordings of the new ones are. If nobody answers, what the game came with. */
   learn() {
     this.learnt = performance.now();
-    fetch('prompts').then((r) => r.json()).then((v) => { for (const k in this.openers) if (v[k]?.length) this.openers[k] = v[k]; }).catch(() => {});
+    fetch('prompts').then((r) => r.json()).then((v) => {
+      if (!v.greek?.length) return;
+      for (const k in this.openers) if (v[k]?.length || k === 'news') this.openers[k] = v[k] || [];
+      for (const k in this.openers) for (const o of this.openers[k]) for (const who in o.say) this.g.sound.learn(who, k === 'tourist' ? o.en : o.el, { url: 'spoken/' + o.say[who][0], secs: o.say[who][1], raw: true });
+    }).catch(() => {});
   }
   /** Somebody came with a friend's link: the key in it goes into a cookie, and out of the address. */
   async friend() {
@@ -418,14 +423,15 @@ export class Talk {
       R.run = 0;
       R.openAt = R.t + (this.tales.length ? 50 + ++R.shy * 40 : ++R.shy * 20); // somebody new may not have known what to do
       this.g.hud.advice(null);
-      if (this.can.speak && !R.tourist) this.muse(R);
-    } else if (R.t > R.openAt && R.still > 6 && R.shy < 3) this.open(R);
+      if (this.can.speak && !R.tourist && R.shy < SHY) this.muse(R);
+    } else if (R.t > R.openAt && R.still > 6 && R.shy < SHY) this.open(R);
   }
   /** Something odd has just shown itself in the street, and the passenger saw it too. */
   saw(R, d) {
     const s = this.g.street?.sights.at(-1), age = s && (performance.now() - s.time) / 1000;
     if (!s || s.said || age > 8 || age > R.t || d < 90 || this.f.turning) return false;
     s.said = true;
+    if ((R.seen = (R.seen || 0) + 1) > SEEN) return false;
     R.still = 0;
     R.waiting = null; // whatever was asked before can wait
     R.openAt = Math.max(R.openAt, R.t + 20);
@@ -438,21 +444,35 @@ export class Talk {
     R.still = 0;
     await this.answer(R, 'alone', { heard: 0, words: 0 });
   }
-  /** The passenger brings something up. */
-  open(R) {
+  /** What this passenger could bring up now, or undefined. can: whether it could be this one at all. */
+  choose(R, can = () => true) {
     if (performance.now() - this.learnt > FRESH) this.learn(); // for the next one
-    const c = this.f.scene(), all = this.openers[R.tourist ? 'tourist' : 'greek'], lately = this.opened.filter((id) => all.some((o) => o.id === id)).slice(-Math.max(1, Math.min(26, all.length - 2)));
-    const news = !R.tourist && Math.random() < NEWS ? this.openers.news.filter((o) => !this.opened.includes(o.id) && (!o.old || c.old)) : [], pool = news.length ? news : all, suits = (o) => MOMENTS[o.when]?.ok;
+    const c = this.f.scene(), all = this.openers[R.tourist ? 'tourist' : 'greek'].filter(can), lately = this.opened.filter((id) => all.some((o) => o.id === id)).slice(-Math.max(1, Math.min(26, all.length - 2)));
+    const news = !R.tourist && Math.random() < NEWS ? this.openers.news.filter((o) => can(o) && !this.opened.includes(o.id) && (!o.old || c.old)) : [], pool = news.length ? news : all, suits = (o) => MOMENTS[o.when]?.ok;
     // the shift always starts at the same place, next to Parliament: the first question does not go by the place
     const fits = pool.filter((o) => !lately.includes(o.id) && (this.begun || o.when !== 'parliament') && (!o.old || c.old) && (!suits(o) || suits(o)(c)));
     const now = this.begun ? fits.filter(suits) : [], o = pick(now.length && Math.random() < 0.4 ? now : fits.length ? fits : pool);
+    if (!o) return;
     this.opened = [...this.opened, o.id].slice(-KEEP);
     this.begun = true;
-    this.g.record.note('asks', o.id);
     localStorage.setItem('tarifas-opened', JSON.stringify(this.opened));
+    return o;
+  }
+  /** Nobody can answer them, or there is no microphone: they bring something up all the same. Only what is recorded: a live voice would cost money. */
+  bring(R) {
+    const o = this.choose(R, (o) => this.g.sound.recorded(R.tourist ? o.en : o.el, R.p.voice));
+    if (!o) return false;
+    this.g.record.note('says', o.id);
+    this.f.tell([[o.el, o.en, undefined, undefined, this.can.think ? o.id : undefined]]); // a question that nobody can answer does not count as one without an answer
+    return true;
+  }
+  /** The passenger brings something up. */
+  open(R) {
+    const o = this.choose(R);
+    this.g.record.note('asks', o.id);
     R.waiting = o;
     R.still = R.run = 0;
-    // a new question has no recording: a live voice reads it
+    // one that was written a minute ago has no recording yet: a live voice reads it
     const line = [o.el, o.en, o.id];
     if (this.g.sound.recorded(line[R.tourist ? 1 : 0], R.p.voice) || !this.speak([line])) this.f.tell([[o.el, o.en, undefined, undefined, o.id]]);
     if (this.tales.length < 4 && o.go) setTimeout(() => R === this.f.ride && R.waiting === o && this.g.hud.advice(this.tales.length || this.g.first.on ? null : ADVICE.start, o.go), 2200);

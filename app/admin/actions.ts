@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { and, eq, ne, sql } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
+import { after } from 'next/server';
 import { friends, prompts, rides } from '@/db/schema';
 import { KINDS, SPANS, allow as allowPass, drop as dropPass, give, shown } from '@/lib/codes';
 import { requireAdmin, signIn, signOut } from '@/lib/admin';
@@ -12,6 +13,7 @@ import { db } from '@/lib/db';
 import { count, shut } from '@/lib/guard';
 import { generate } from '@/lib/generate';
 import { refresh } from '@/lib/news';
+import { voiced } from '@/lib/prompts';
 import { MOST, settle, settled } from '@/lib/settings';
 import { MOMENTS } from '@/src/game/moments.js';
 import { LIMIT, MOST as PANELS } from '@/src/world/posters.js';
@@ -41,6 +43,7 @@ export async function add(_: Told, f: FormData): Promise<Told> {
   const q = read(f), error = missing(q);
   if (error) return { error };
   await (await db()).insert(prompts).values({ id: id(), ...q, source: 'own', status: 'on' });
+  after(() => voiced());
   revalidatePath('/admin/questions');
   return { ok: 'Μπήκε στο παιχνίδι.' };
 }
@@ -49,6 +52,7 @@ export async function change(_: Told, f: FormData): Promise<Told> {
   const q = read(f), error = missing(q);
   if (error) return { error };
   await (await db()).update(prompts).set({ ...q, updatedAt: sql`now()` }).where(eq(prompts.id, text(f, 'id')));
+  after(() => voiced());
   revalidatePath('/admin/questions');
   return { ok: 'Αποθηκεύτηκε.' };
 }
@@ -56,6 +60,7 @@ export async function turn(f: FormData) {
   await requireAdmin();
   const to = text(f, 'to');
   if (to === 'on' || to === 'off') await (await db()).update(prompts).set({ status: to, updatedAt: sql`now()` }).where(eq(prompts.id, text(f, 'id')));
+  after(() => voiced());
   revalidatePath('/admin/questions');
   revalidatePath('/admin/news');
 }
@@ -63,6 +68,7 @@ export async function turn(f: FormData) {
 export async function headlines(_: Told, _f: FormData): Promise<Told> {
   await requireAdmin();
   const s = await refresh({ force: true });
+  after(() => voiced());
   revalidatePath('/admin/news');
   return !s ? { error: 'Γράφονται ήδη. Ξαναδείτε τη σελίδα σε ένα λεπτό.' } : s.error ? { error: `Δεν βγήκαν καινούργιες, και έμειναν οι προηγούμενες. (${s.error})` } : { ok: 'Έτοιμες, και μπήκαν στο παιχνίδι.' };
 }

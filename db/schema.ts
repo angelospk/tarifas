@@ -85,6 +85,14 @@ export const prompts = pgTable('prompts', {
   updatedAt: now('updated_at'),
 });
 
+/** What passengers bring up, recorded once in each voice that may say it: today's news, and questions from /admin. What the game came with is in public/voices. See lib/spoken.ts. */
+export const spoken = pgTable('spoken', {
+  id: text().primaryKey(), // made from the voice and the words: other words, another recording
+  secs: real().notNull(),
+  sound: bytes().notNull(), // mp3
+  createdAt: now('created_at'),
+});
+
 /** Every time a driver said something, word for word as the server got it, with what it answered. */
 export const answers = pgTable('answers', {
   id: uuid().primaryKey().defaultRandom(),

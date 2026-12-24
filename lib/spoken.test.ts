@@ -1,0 +1,80 @@
+// What passengers bring up is recorded once. The voice service is played by a function.
+import assert from 'node:assert/strict';
+import { before, test } from 'node:test';
+import { OPENERS, OPENERS_EN } from '../src/game/tales.js';
+
+Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '', ELEVENLABS_API_KEY: '' });
+const { db, rows } = await import('./db'), { playing, voiced } = await import('./prompts'), { heard, sound, trouble } = await import('./spoken'), { prompts } = await import('../db/schema'), { eq, sql } = await import('drizzle-orm');
+
+const HOUR = 3600e3, start = Date.now();
+type Asked = { who: string; text: string; english: boolean };
+let asked: Asked[] = [];
+const by = async (w: Asked) => (asked.push(w), Buffer.alloc(8000 * 2)); // two seconds
+const paid = async (now = start) => (await voiced({ by, now }), asked.splice(0).map((w) => `${w.who}: ${w.text}`).sort());
+const [first, second] = OPENERS as { id: string; el: string; en: string }[], [abroad] = OPENERS_EN as { id: string; el: string; en: string }[];
+
+before(async () => {
+  const { migrate } = await import('drizzle-orm/pglite/migrator');
+  await migrate((await db()) as never, { migrationsFolder: 'db/migrations' });
+  const row = (p: { id: string; el: string; en: string }, tourist = false) => ({ id: p.id, el: p.el, en: p.en, tourist, source: 'game' as const, status: 'on' as const });
+  await (await db()).insert(prompts).values([row(first), row(second), row(abroad, true)]);
+});
+
+test('what the game came with is never recorded again', async () => {
+  assert.deepEqual(await paid(), []);
+  assert.ok([...(await playing()).greek, ...(await playing()).tourist].every((p) => !('say' in p)));
+  const [greek, english] = await heard([{ ...first, tourist: false, old: false }, { ...abroad, tourist: true, old: false }]);
+  assert.deepEqual([greek.map((v) => v.who).sort(), english.map((v) => v.who), greek.every((v) => /^\/voices\/\w+\/tel\d+\.mp3$/.test(v.url))], [['anna', 'chrysa', 'miltiadis', 'stavros'], ['sloane'], true]);
+});
+test('something new is recorded once, in each voice that may say it', async () => {
+  const d = await db();
+  await d.insert(prompts).values([
+    { id: 'n1', el: 'Ακούσατε τα νέα;', en: 'Have you heard?', source: 'news', status: 'on' },
+    { id: 'n2', el: 'Στα χρόνια μου…', en: 'In my day…', old: true, source: 'news', status: 'on' },
+  ]);
+  assert.deepEqual(await paid(), ['anna: Ακούσατε τα νέα;', 'chrysa: Ακούσατε τα νέα;', 'chrysa: Στα χρόνια μου…', 'miltiadis: Ακούσατε τα νέα;', 'miltiadis: Στα χρόνια μου…', 'stavros: Ακούσατε τα νέα;']);
+  assert.deepEqual(await paid(start + 5 * HOUR), []);
+  const [n] = (await playing()).news.filter((p) => p.id === 'n1') as unknown as { say: Record<string, [string, number]> }[];
+  assert.deepEqual([Object.keys(n.say).sort(), n.say.anna[1], (await sound(n.say.anna[0]))?.length], [['anna', 'chrysa', 'miltiadis', 'stavros'], 2, 16000]);
+  assert.equal(await sound('0'.repeat(24)), undefined);
+});
+test('other words are another recording, and what waits for its turn or was taken out is none', async () => {
+  const d = await db();
+  await d.update(prompts).set({ el: 'Κάτι άλλο;' }).where(eq(prompts.id, first.id));
+  await d.update(prompts).set({ en: 'Something else?' }).where(eq(prompts.id, abroad.id));
+  await d.insert(prompts).values([{ id: 'q1', el: 'Πρόχειρη;', en: '', source: 'ai', status: 'draft' }, { id: 'q2', el: 'Σβηστή;', en: '', source: 'own', status: 'off' }]);
+  assert.deepEqual(await paid(), ['anna: Κάτι άλλο;', 'chrysa: Κάτι άλλο;', 'miltiadis: Κάτι άλλο;', 'sloane: Something else?', 'stavros: Κάτι άλλο;']);
+  // changed back: the game has it
+  await d.update(prompts).set({ el: first.el }).where(eq(prompts.id, first.id));
+  assert.deepEqual(await paid(), []);
+});
+test('one that fails holds up no other, and is not tried again at once', async () => {
+  const d = await db(), broken = async (w: Asked) => { if (w.who === 'anna') throw (asked.push(w), new Error('quota')); return by(w); };
+  await d.update(prompts).set({ el: 'Τρίτη φορά;' }).where(eq(prompts.id, first.id));
+  const now = start + 10 * HOUR;
+  await voiced({ by: broken, now });
+  assert.deepEqual([asked.splice(0).length, await trouble()], [4, 'anna: quota']);
+  await voiced({ by: broken, now: now + HOUR / 2 });
+  assert.deepEqual([asked.splice(0).length, await trouble()], [0, 'anna: quota']);
+  assert.deepEqual([await paid(now + 2 * HOUR), await trouble()], [['anna: Τρίτη φορά;'], '']);
+});
+test('two who come at the same moment do not pay twice', async () => {
+  await (await db()).update(prompts).set({ el: 'Μαζί;' }).where(eq(prompts.id, first.id));
+  const slow = async (w: Asked) => (await new Promise((ok) => setTimeout(ok, 5)), by(w)), now = start + 20 * HOUR;
+  await Promise.all([voiced({ by: slow, now }), voiced({ by: slow, now })]);
+  assert.equal(asked.splice(0).length, 4);
+});
+test('what nobody says any more goes after two days', async () => {
+  const all = async () => (await rows<{ n: number }>(sql`select count(*)::int as n from spoken`))[0].n, before = await all();
+  assert.ok(before > 15);
+  await paid(start + 40 * HOUR);
+  assert.equal(await all(), before);
+  await (await db()).execute(sql`update prompts set created_at = now() - interval '3 days' where source = 'news'`); // no news any more
+  await paid(start + 50 * HOUR);
+  assert.equal(await all(), 4 + 1); // the one that was changed, and the tourist's
+});
+test('without a key for the voices nothing is tried', async () => {
+  await (await db()).update(prompts).set({ el: 'Χωρίς κλειδί;' }).where(eq(prompts.id, first.id));
+  await voiced();
+  assert.equal(Object.keys((await playing()).greek.find((p) => p.id === first.id)!).includes('say'), false);
+});

@@ -35,6 +35,8 @@ function wrongKey({ error, why }) {
   return `Το κλειδί ${name} δεν δουλεύει. Δείτε αν το αντιγράψατε ολόκληρο${error === 'eleven' ? ' και αν επιτρέπει Text to Speech και Speech to Text' : ''}.`;
 }
 
+const LOADS = (was) => (was ? 'Φορτώνει' : 'Φορτώνει η Αθήνα'); // next to the button for a new game there is less room
+
 export class Hud {
   constructor(root) {
     this.root = root;
@@ -134,7 +136,7 @@ export class Hud {
     else if (friend && think) pal = apart ? 'Έχετε κλειδί φίλου: οι πελάτες σάς ακούν και απαντούν.' : 'Έχετε κλειδί φίλου: παίζετε και όταν είναι κλειστά.';
     else if (stale) pal = 'Το κλειδί του συνδέσμου δεν ισχύει πια.';
     m.querySelector('.pal').textContent = pal;
-    m.querySelector('.own summary').textContent = own ? 'Παίζετε με δικά σας κλειδιά' : plain ? 'Κουβέντα με δικά σας κλειδιά' : full ? 'Παίξτε τώρα, με δικά σας κλειδιά' : 'Παίξτε με δικά σας κλειδιά';
+    m.querySelector('.own summary').textContent = own ? 'Παίζετε με δικά σας κλειδιά' : full ? 'Παίξτε τώρα, με δικά σας κλειδιά' : 'Δικά σας κλειδιά';
     if (full) this.shut(m, full, opens, wait);
   }
   /** Closed: why, until when, and a clock that counts down to it. wait: in seconds, by the server's clock, or null if nobody knows. */
@@ -271,6 +273,12 @@ export class Hud {
     if (!name) return;
     this.plate.innerHTML = `<b>${esc(name[0])}</b>`;
   }
+  /** The year turns: the last ten seconds one after the other, 0 for the wish, null for nothing. */
+  turn(n) {
+    this.tn ??= this.root.appendChild(el('div', 'turn'));
+    if (n !== null) (this.tn.textContent = n || 'Καλή χρονιά!'), this.tn.classList.toggle('wish', !n);
+    this.tn.classList.toggle('on', n !== null);
+  }
   toast(text, secs = 2.6) {
     this.to ??= this.root.appendChild(el('div', 'toast'));
     this.to.textContent = text;
@@ -349,8 +357,7 @@ export class Hud {
     const mean = stars.length ? stars.reduce((a, b) => a + b, 0) / stars.length : 5, { ride } = spot || {};
     const where = spot?.street ? `${spot.street}.` : '';
     const rider = ride ? ` Μέσα περιμένει ${ride.p.woman ? 'μια πελάτισσα' : 'ένας πελάτης'} για ${bare(ride.dest.el)}.` : '';
-    return `<div class="old"><b>Η βάρδια σας</b>
-      <p><strong>${euro(money)}</strong><span>★ ${mean.toFixed(1).replace('.', ',')}</span><span>${esc(rank)}</span></p>
+    return `<div class="old"><p><b>Η βάρδια σας</b><strong>${euro(money)}</strong><span>★ ${mean.toFixed(1).replace('.', ',')}</span><span>${esc(rank)}</span></p>
       ${where || rider ? `<p>${esc((where + rider).trim())}</p>` : ''}
       <p class="wipe">Ξεκινάτε από την αρχή. Η παλιά βάρδια σβήνεται μόλις πατήσετε το κουμπί.</p></div>`;
   }
@@ -359,20 +366,21 @@ export class Hud {
     const m = el('div', 'menu', `
       <div class="panel">
         <div class="about"><h1 aria-label="Ταρίφας"><span>ΤΑΡΙ</span><span>ΦΑΣ</span></h1>
-        <p class="lead">Οδηγείτε ταξί στην αληθινή Αθήνα, χωρίς GPS. <span class="with-talk">Οι πελάτες διψάνε για τη γνώση σας: όσο πιο τρελή η ιστορία, τόσο μεγαλύτερο το τιπ.</span><span class="no-talk">Ο πελάτης λέει πού πάει, τον δρόμο τον βρίσκετε εσείς. Τα άλλα ταξί τα οδηγούν παίκτες.</span></p>
+        <p class="lead">Οδηγείτε ταξί στην αληθινή Αθήνα, χωρίς GPS. <span class="with-talk">Οι πελάτες διψάνε για τη γνώση σας: όσο πιο τρελή η ιστορία, τόσο μεγαλύτερο το τιπ.</span><span class="no-talk">Τα άλλα ταξί τα οδηγούν παίκτες.</span></p>
         <ul class="tales with-talk"><li><q>Δεν ξέρω, δεν ασχολούμαι.</q><b>×0</b></li><li><q>Χθες ένας μουστακαλής μού έπιασε το μπούτι!</q><b>×3</b></li></ul></div>
         <div class="set">
         <p class="pal" role="status"></p>
-        <div class="stub" hidden><span>Ο κωδικός σας</span><b></b><button>Αντιγραφή</button><p>Με αυτόν παίζετε και από άλλη συσκευή, μία κάθε φορά.</p></div>
+        <div class="stub" hidden><span>Κωδικός για άλλη συσκευή</span><b></b><button>Αντιγραφή</button></div>
         <section class="shutter"><div role="status"><h2></h2><p></p></div><div class="clock" role="timer">${DRUMS}</div>
           <div class="now"><button class="pay">Παίξτε τώρα, με <span class="price"></span></button><p>Μπαίνετε αμέσως και παίζετε όσο θέλετε, για 24 ώρες. <a href="/oroi" target="_blank">Όροι</a></p><p class="wrong" role="status"></p></div></section>
         ${was ? this.old(was) : ''}
         ${DEAF ? `<a class="go with-talk" href="${esc(CHROME)}">Άνοιγμα στον Chrome</a>` : ''}
-        <button class="go start" disabled>Φορτώνει η Αθήνα…</button>${was ? '<button class="other" disabled></button>' : ''}
+        <div class="begin"><button class="go start" disabled>${LOADS(was)}…</button>${was ? '<button class="other" disabled></button>' : ''}</div>
         <button class="other dumb" hidden disabled>Οδηγήστε χωρίς κουβέντα</button>
         <p class="need" role="status"></p>
         <p class="nokeys">Η κουβέντα είναι κλειστή προς το παρόν. Μπορείτε όμως να οδηγήσετε.</p>
-        <section class="offer"><button class="pay ticket"><span><b>Οδηγήστε με κουβέντα</b><i>Οι πελάτες σάς ακούν και απαντούν. Τρελή ιστορία, μεγάλο τιπ. Για 24 ώρες, χωρίς ουρά. Θέλει μικρόφωνο.</i></span><em class="price"></em></button><p class="wrong" role="status"></p></section>
+        <section class="offer"><button class="pay ticket"><span><b>Οδηγήστε με κουβέντα</b><i>Μιλάτε στο μικρόφωνο και οι πελάτες απαντούν. Όσο πιο τρελή η ιστορία, τόσο μεγαλύτερο το τιπ.</i></span><em><span class="price"></span><small>24 ώρες</small><small>χωρίς ουρά</small></em>
+          <span class="tells"><span><q>Δεν ξέρω, δεν ασχολούμαι.</q><strong><span>τιπ </span>×0</strong></span><span><q>Ένας μουστακαλής μού έπιασε το μπούτι!</q><strong><span>τιπ </span>×3</strong></span></span></button><p class="wrong" role="status"></p></section>
         <div class="more"><details class="how"><summary>Πώς παίζεται</summary>
           <p>Κάποιος σηκώνει το χέρι στο πεζοδρόμιο; Σταματήστε κοντά του και θα μπει.</p>
           <p class="with-talk"><span class="for-keys">Κρατήστε το <kbd>Space</kbd></span><span class="for-touch">Πατήστε «Μιλήστε»</span> και πείτε του μια ιστορία.</p>
@@ -381,7 +389,7 @@ export class Hud {
         <details class="fast with-talk"><summary>Χωρίς ουρά, με <span class="price"></span></summary>
           <p>Μπαίνετε αμέσως, όσοι κι αν περιμένουν, και παίζετε για 24 ώρες. Η άδεια μένει δική σας και αν λείψετε, και οι κουβέντες σας δεν σταματούν όταν τελειώνουν οι δωρεάν της ημέρας. <a href="/oroi" target="_blank">Όροι</a></p>
           <button class="pay">Πληρωμή <span class="price"></span></button><p class="wrong" role="status"></p></details>
-        <details class="own"><summary>Παίξτε με δικά σας κλειδιά</summary><form method="post" action="/talk/keys">
+        <details class="own"><summary>Δικά σας κλειδιά</summary><form method="post" action="/talk/keys">
           <div class="enter"><p>Θέλει λογαριασμό με credits στην Anthropic και στην ElevenLabs. Πληρώνετε εκεί όσα λέτε: γύρω στο 1,5 σεντ η απάντηση, συν τη φωνή.</p>
           <label for="k-anthropic">Κλειδί Anthropic</label> <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">Πού το βρίσκω</a>
           <input id="k-anthropic" name="anthropic" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…" required>
@@ -391,7 +399,7 @@ export class Hud {
           <button type="button" class="drop">Βγάλτε τα κλειδιά μου</button>
           <p role="status"></p>
           <p class="small">Μένουν κρυπτογραφημένα στον browser σας για 30 μέρες. Εμείς δεν τα κρατάμε.</p></form></details></div>
-        <p class="kept"><span class="with-talk">Όσα λέτε στους πελάτες γράφονται σε κείμενο και τα κρατάμε. </span><a href="/aporrito" target="_blank">Τι ακριβώς κρατάμε</a> <a class="no-talk" href="/oroi" target="_blank">Όροι πληρωμής</a></p>
+        <p class="kept"><span class="with-talk">Όσα λέτε στους πελάτες γράφονται σε κείμενο και τα κρατάμε. </span><a href="/aporrito" target="_blank">Τι κρατάμε</a> <a class="no-talk" href="/oroi" target="_blank">Όροι</a></p>
         <p class="me"><a href="mailto:${MAIL}">${MAIL}</a> <a href="https://x.com/${TWITTER}" target="_blank" rel="me noopener">Twitter</a></p></div>
       </div>
       <figure class="others" hidden><figcaption></figcaption><div class="athens"></div></figure>`);
@@ -405,7 +413,7 @@ export class Hud {
     const choose = () => {
       m.classList.toggle('again', again);
       go = again ? 'Συνέχεια' : free ? 'Οδηγήστε δωρεάν' : 'Ξεκινήστε τη βάρδια';
-      if (other) other.textContent = again ? 'Νέο παιχνίδι' : 'Πίσω στην παλιά βάρδια';
+      if (other) other.textContent = again ? 'Νέο παιχνίδι' : 'Παλιά βάρδια';
     };
     choose();
     /** Whether they will talk decides what the button promises, and whether there is a word about the microphone. */
@@ -458,7 +466,7 @@ export class Hud {
     };
     this.progress = (p) => {
       if (!b.disabled) return;
-      b.textContent = `Φορτώνει η Αθήνα… ${Math.round(p * 100)}%`;
+      b.textContent = `${LOADS(was)}… ${Math.round(p * 100)}%`;
       b.style.setProperty('--done', `${Math.round(p * 100)}%`);
     };
   }
@@ -483,7 +491,7 @@ export class Hud {
   slow(on) {
     const b = this.root.querySelector('.menu .start');
     if (!on || !b) return void this.held?.remove();
-    b.after((this.held ??= el('p', 'held', 'Κάτι κρατάει τη φόρτωση. Αν δεν προχωρήσει, κλείστε VPN και ad blocker για αυτή τη σελίδα ή δοκιμάστε από άλλο δίκτυο, και ξαναφορτώστε την.')));
+    b.parentElement.after((this.held ??= el('p', 'held', 'Κάτι κρατάει τη φόρτωση. Αν δεν προχωρήσει, κλείστε VPN και ad blocker για αυτή τη σελίδα ή δοκιμάστε από άλλο δίκτυο, και ξαναφορτώστε την.')));
   }
   /** Who else is driving, as long as the menu is there. The server keeps it to itself while they are only one or two. */
   async others(m) {
