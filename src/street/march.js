@@ -42,8 +42,8 @@ function gear() {
   k.tube([0.43, 1.3, 0.17], [0.4, 1.42, 0.18], 0.0035, 0.0035, 0xd23a2e, {}, 4);
   return k.done();
 }
-/** A white cap and a belt across the chest: the traffic police. */
-const cap = () => new Kit().tube([-0.01, 1.7, 0], [-0.015, 1.775, 0], 0.1, 0.125, 0xf2f2ee, { rough: 0.6 }, 16).tube([-0.012, 1.695, 0], [-0.01, 1.72, 0], 0.104, 0.104, 0x1a2338, {}, 16).at(0.09, 1.69, 0, 0, -0.22).slab(0.1, 0.012, 0.15, 0, 0, 0, 0.04, 0x101216, { rough: 0.2 }).at().done();
+/** A cap with a peak: white for the traffic police. */
+export const cap = (colour = 0xf2f2ee) => new Kit().tube([-0.01, 1.7, 0], [-0.015, 1.775, 0], 0.1, 0.125, colour, { rough: 0.6 }, 16).tube([-0.012, 1.695, 0], [-0.01, 1.72, 0], 0.104, 0.104, 0x1a2338, {}, 16).at(0.09, 1.69, 0, 0, -0.22).slab(0.1, 0.012, 0.15, 0, 0, 0, 0.04, 0x101216, { rough: 0.2 }).at().done();
 
 export function marchModels() {
   const all = { drum: drum(), hailer: loudhailer(), gear: gear(), cap: cap() };

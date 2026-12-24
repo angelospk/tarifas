@@ -1,0 +1,363 @@
+// Irodou Attikou with the two mansions and the barracks, and the National Garden behind its fence: what the map does not know about them.
+// The workers lay it over the pieces of the map as they come in, so nobody has to load the map again. Nothing here needs a material, a shader
+// or a draw call of its own: it goes into the props, the trees and the ground of the piece it stands in. All places in world metres.
+import { CHUNK, rnd, X0, Z0 } from '../../tools/geo.mjs';
+import { PICTURES } from './houses.js';
+
+const Q = 1 / 50, KERB = 0.14, hyp = Math.hypot;
+const PLAIN = 0, BARS = 1, GLOBE = 14;
+const PIC = { spears: -1, hedge: -2, ashlar: -3 }; // ours: `layer` says which they are in the end
+/** They come after those of houses.js, and weak machines have fewer of these. */
+export const layer = (p, fine) => (p < 0 ? (fine ? PICTURES.scaffold : PICTURES.advert) - p : p);
+const GROUND = 8, GRASS = 3, FOREST = 4, WALK = 1, PED = 2, LAYERS = ['asphalt', 'walk', 'ped', 'grass', 'forest', 'pitch', 'water', 'rock', 'ground'];
+const ORANGE = 0, MULBERRY = 1, PINE = 2, CYPRESS = 3, PALM = 4, PLANE = 5, BUSH = 6, THICKET = 7, TALL = 8;
+
+/** Three pictures for the props: railings with spearheads, a clipped hedge, and courses of dressed stone. */
+export const groundPictures = (r) => [
+  (g) => {
+    g.fillStyle = '#fff';
+    g.fillRect(0, 96, 512, 20), g.fillRect(0, 176, 512, 12), g.fillRect(0, 452, 512, 22);
+    for (let i = 0; i < 12; i++) {
+      const x = i * 42.67 + 14;
+      g.fillRect(x, 60, 13, 452);
+      g.beginPath(), g.moveTo(x + 6.5, 0), g.lineTo(x + 20, 46), g.lineTo(x + 6.5, 72), g.lineTo(x - 7, 46), g.fill();
+    }
+  },
+  (g) => {
+    g.fillStyle = '#1d2a14';
+    g.fillRect(0, 44, 512, 468);
+    for (let i = 0; i < 2600; i++) {
+      const y = 22 + 490 * r(), l = 15 + 20 * r() * (0.55 + 0.45 * (1 - y / 512));
+      g.fillStyle = `hsl(${86 + r() * 24},${32 + r() * 18}%,${l}%)`;
+      g.save(), g.translate(512 * r(), y), g.rotate(r() * 6.28), g.beginPath(), g.ellipse(0, 0, 13, 6, 0, 0, 7), g.fill(), g.restore();
+    }
+  },
+  (g) => {
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, 512, 512);
+    for (let j = 0; j < 4; j++) for (let i = -1; i < 4; i++) {
+      const x = i * 171 + (j % 2) * 85, l = 78 + r() * 18;
+      g.fillStyle = `hsl(${36 + r() * 8},${8 + r() * 8}%,${l}%)`, g.fillRect(x + 3, j * 128 + 3, 165, 122);
+      g.fillStyle = 'rgba(70,60,45,.13)';
+      for (let k = 0; k < 14; k++) g.fillRect(x + 4 + r() * 150, j * 128 + 4 + r() * 112, 4 + r() * 12, 2 + r() * 5);
+    }
+    g.fillStyle = 'rgba(40,34,26,.5)';
+    for (let j = 0; j < 4; j++) g.fillRect(0, j * 128 - 2, 512, 4);
+  },
+];
+
+// ---------------------------------------------------------------- what stands where
+/** base: a wall under the railings; rail: how high they are above it; post [half its width, height, how many metres apart]; hedge [height, depth]; step: the wall goes down the slope in steps. */
+const KINDS = {
+  garden: { base: 0.8, wall: PIC.ashlar, stone: 0xcdc4ae, rail: 1.65, bars: BARS, iron: 0x1f3d2c, post: [0.3, 2.95, 12], hedge: null },
+  palace: { base: 0.5, wall: PLAIN, stone: 0xd9d4c6, rail: 1.45, bars: PIC.spears, iron: 0x15181a, post: [0.36, 2.5, 26], hedge: [1.15, 0.7] },
+  maximos: { base: 0.55, wall: PIC.ashlar, stone: 0xdccdb2, rail: 1.5, bars: PIC.spears, iron: 0x15181a, post: null, hedge: [1.75, 1.1], step: true },
+  barracks: { base: 1.5, wall: PLAIN, stone: 0xe3d3a8, rail: 1.1, bars: PIC.spears, iron: 0x1d2a3a, post: [0.28, 2.8, 9], hedge: null },
+  front: { base: 0.7, wall: PLAIN, stone: 0xe6e2d8, rail: 0, post: null, hedge: [1.25, 0.8] }, // before the blocks of flats
+};
+/** [kind, line; what is fenced in lies to the right of it] */
+const FENCES = [
+  // the barracks of the Presidential Guard: the corner cut out of the garden
+  ['barracks', 431, -11.6, 493.4, -2.6, 495.6, -0.4, 495.2, 3], ['barracks', 493.9, 12, 492.4, 24], ['barracks', 486.6, 61.6, 485.8, 64], ['barracks', 483.4, 79.4, 484, 87],
+  // the garden along the street; its two gates here have been shut since 2017
+  ['garden', 484, 87, 480, 111, 477.6, 127.6], ['garden', 477, 131.6, 450.8, 330.8], ['garden', 450, 337.6, 439, 417, 436, 420],
+  // Maximos: round the corner from Vasileos Georgiou, and from gate to gate
+  ['maximos', 533, 249.7, 485.6, 243.6, 484, 242.6, 484, 240.8], ['maximos', 484.7, 233.8, 488, 205.4], ['maximos', 489.8, 198.2, 499, 199.5],
+  // the Presidential Mansion
+  ['palace', 479.8, 260.8, 481, 260.4, 558, 270.2], ['palace', 468.3, 338.6, 478.7, 268], ['palace', 529, 499.2, 451.6, 489.9, 449.9, 487, 467.3, 346.4],
+  // the flats have gardens in front
+  ['front', 502.6, 87, 506.3, 61.5], ['front', 497.6, 121, 501.8, 92], ['front', 507, 132.6, 497.6, 131.4, 496.3, 128.5, 496.6, 126], ['front', 495, 153, 496.2, 144, 497.4, 142.9, 505.6, 143.8],
+  ['front', 492.9, 168, 494.3, 158], ['front', 490.9, 182, 492.2, 173], ['front', 489.2, 194.5, 490.3, 187],
+];
+/** Gates: [kind, one hinge, the other, how far the two leaves stand open]. Shut or open, no cab gets in: bollards. */
+const GATES = [
+  ['barracks', 495, 4.6, 494.1, 10.4, 1.25, 1.25], ['garden', 477.55, 127.9, 477.05, 131.3, 0, 0], ['garden', 450.7, 331.2, 450.05, 337.2, 0, 0],
+  ['maximos', 489.5, 198.6, 488.1, 204.9, 0, 1.2], ['maximos', 484.75, 234.2, 484.05, 240.4, 0, 0],
+  ['palace', 479.7, 261.3, 478.8, 267.5, 1.2, 1.2], ['palace', 468.2, 339.1, 467.4, 345.9, 0, 0],
+];
+/** Ground laid anew: [with what, instead of what, corners of a convex piece]. */
+const LAID = [
+  // both pavements of Irodou Attikou reach from the kerb to the fences
+  [WALK, [GROUND, FOREST, GRASS, PED], 506, -14, 497, 50, 492.4, 24, 495.6, -0.4], [WALK, [GROUND], 498, 50, 489, 118, 485.8, 64, 492.4, 24],
+  [WALK, [GROUND, FOREST, GRASS], 492, 90, 486.7, 137, 477, 131.6, 484, 80], [WALK, [GROUND, FOREST, GRASS, PED], 486.7, 134, 459.4, 337, 450, 337.6, 477, 131.6], [WALK, [GROUND, FOREST, GRASS], 459.4, 335, 449, 420, 439, 418, 450, 336],
+  [WALK, [GROUND, PED], 505, -5, 514, -2, 507, 50, 498, 50], [WALK, [GROUND, PED], 497, 54, 507, 57, 497.6, 131, 487, 134], [WALK, [GROUND, PED, GRASS], 487, 139, 497, 142.4, 489.8, 199, 480, 195],
+  [WALK, [GROUND, PED], 480, 197, 489.3, 197, 484.4, 242, 474, 240], [WALK, [GROUND, PED], 472, 252, 480.6, 252, 479, 268, 470, 268], [WALK, [GROUND, PED, GRASS], 471, 262, 479, 262, 467.8, 346, 459, 344], [WALK, [GROUND, PED, GRASS], 460, 340, 468, 340, 449.6, 487, 440, 490],
+  // lawns behind the hedges
+  [GRASS, [GROUND, PED], 498, 200, 535, 206, 533, 250, 484, 243], [GRASS, [GROUND, PED], 488, 205, 498, 206, 496, 238, 484.6, 236], [GRASS, [GROUND, PED], 480, 260.5, 560, 270.5, 560, 300, 479, 268],
+  [GRASS, [GROUND], 507, 60, 519, 61, 508, 134, 497, 131.6], [GRASS, [GROUND], 497, 143, 507, 144, 500, 200, 489.8, 198], [WALK, [GRASS], 500, 87, 516, 89, 515.5, 92.4, 499, 91.6], [WALK, [GRASS], 496, 121, 511, 123, 510.5, 126.6, 495, 125.8],
+  [WALK, [GRASS], 493, 153, 506, 154.6, 505.6, 158.6, 492.6, 157.8], [WALK, [GRASS], 491, 168, 504, 169.6, 503.6, 173.4, 490.6, 172.8], [WALK, [GRASS], 489.6, 182, 502.4, 183.6, 502, 187, 489, 186.8], [WALK, [GRASS], 512, 66, 520, 67, 516, 92.5, 509, 91.6], [WALK, [GRASS], 509.6, 101, 514, 101.6, 511, 126, 506.4, 125.4],
+  [WALK, [GRASS], 503, 146, 508, 146.6, 500.5, 199, 496.6, 198.4], [GRASS, [GROUND, PED], 479, 266, 512, 275, 512, 335, 468, 340],
+];
+/** Nobody leaves a scooter, a skip or a bollard here, and the trees and lamps on the pavements are ours: corners of a convex piece. */
+const CLEAR = [[488, -12, 512, -12, 509, 50, 486, 50], [483, 45, 508, 45, 498, 136, 474, 134], [475, 130, 498, 137, 490, 252, 456, 250], [457, 245, 483, 248, 470, 350, 440, 345], [440, 335, 471, 335, 453, 492, 428, 490]];
+/** Trees in a row: [sort, size, how far apart, line]. */
+const ROWS = [
+  [ORANGE, 1.35, 8.5, 497, 14, 494, 44], [ORANGE, 1.35, 8.5, 492.2, 58, 483, 124], [ORANGE, 1.3, 8.2, 480.8, 142, 469.4, 240], [ORANGE, 1.35, 8.2, 466, 262, 456.9, 328], [ORANGE, 1.35, 8.5, 455.4, 344, 445.6, 420],
+  [ORANGE, 1.35, 8.5, 507.2, 8, 502.8, 42], [ORANGE, 1.35, 8.5, 500.2, 62, 491, 126], [ORANGE, 1.35, 8.2, 489.5, 146, 484.5, 188], [ORANGE, 1.4, 8.8, 481.5, 207, 478.9, 230], [ORANGE, 1.35, 8.2, 473.1, 274, 464.9, 332], [ORANGE, 1.35, 8.5, 462.6, 352, 446.6, 476],
+];
+/** Single ones: sort, size, x, z. */
+const TREES = [
+  // Maximos: an olive, a fir and a palm in the garden
+  [MULBERRY, 0.75, 492, 209], [CYPRESS, 1.25, 500, 203.6], [CYPRESS, 1.1, 504, 204.6], [TALL, 0.62, 506, 244], [PLANE, 1.05, 494, 243.8 + 1.8], [BUSH, 1.5, 499, 240.5], [BUSH, 1.2, 490.4, 214], [BUSH, 1.2, 488.6, 228], [MULBERRY, 0.7, 489.4, 226],
+  [PLANE, 1, 516, 245.5], [CYPRESS, 0.9, 525, 247],
+  // round the barracks
+  [PINE, 1.2, 478, 4], [CYPRESS, 1.1, 489.6, 1], [PALM, 1.15, 485, 10], [PINE, 1.1, 446, 12], [CYPRESS, 1.15, 432.5, 16], [PLANE, 1.05, 466, 46], [PINE, 1.1, 452, 48], [CYPRESS, 1.1, 481, 18],
+];
+/** Where an old garden stands behind its railings, one does not look through: the line of the fence, the garden to the right of it. */
+const EDGES = [[484, 87, 480, 111, 477.6, 127.6], [477, 131.6, 450.8, 330.8], [450, 337.6, 439, 417, 436, 420]];
+/** Row by row away from the fence: how deep, how far apart, which sorts, how large. */
+const BELT = [
+  [1.5, 2.3, [BUSH], 1, 1.9], [4.6, 5, [THICKET], 0.72, 1.1], [10, 7.5, [THICKET], 1, 1.5],
+  [7, 8, [PLANE, PINE, CYPRESS, PLANE, MULBERRY, PINE, PALM], 1.35, 1.9], [15, 10, [PLANE, PINE, PLANE, CYPRESS, PINE], 1.4, 2.1], [22, 11, [THICKET, PLANE, THICKET, PINE], 1.2, 1.8],
+];
+/** What lies further in than that nobody sees from the street: weak machines do without its trees. */
+const DEEP = [462, 90, 452, 132, 426, 322, 330, 305, 345, 60];
+/** Lamp posts of green iron with two lanterns; every other one lights the street. */
+export const LANTERNS = [[499.2, 0.3], [494.5, 33], [488.4, 86], [484.2, 118], [478.6, 164], [472.8, 208], [463.9, 276], [459.3, 309], [453, 364.4], [448.5, 397.4], [506.6, 12], [503.6, 35], [499.4, 65], [494.3, 100], [488.1, 155], [484.6, 181], [482, 203.5], [477.9, 233.6], [471.2, 294.6], [467, 315], [460.8, 364], [456, 403], [451.4, 440]];
+/** Boxes: the sentries' own, white with a blue roof and an awning, and the plain ones of the police. [sort, x, z, heading of the front] */
+const LEFT = Math.PI + 0.14; // out of the gates on the east side, on to the street
+export const BOXES = [['sentry', 495.9, 2.6, 0.12], ['sentry', 494.6, 12.6, 0.12], ['sentry', 477.6, 270, LEFT], ['sentry', 479.2, 258, LEFT], ['police', 487, 195.6, LEFT], ['police', 482.8, 243.2, LEFT], ['police', 466.2, 337, LEFT], ['police', 470.6, 226, 0.14], ['police', 503.4, 47, LEFT]];
+
+/** The police leave a car round the corner of Maximos, half on the pavement. */
+export const COP = 32760; // in place of the number that says which make and colour a parked car is
+const COPS = [[500.5, 251, 0.124]];
+
+/** Houses the map has as blocks of flats with shops: [sort, height, colour]; the barracks and the café are low, under tiles. The rest keep their floors but have no shops: there are none in this street. */
+const HOUSES = {
+  '19_26': { 31804: [1, 7.4, 0xeadfb9], 31808: [1, 7.4, 0xeadfb9] },
+  '19_27': { 31804: [1, 7.4, 0xeadfb9], 31808: [1, 7.4, 0xeadfb9], 31806: [1, 7.6, 0xeadfb9], 31810: [1, 8.6, 0xefe6c8], 31807: [1, 7.6, 0xeadfb9], 15742: [1, 4.4], 15308: [1, 3.6], 15740: [1, 3.4], 10226: [1, 4.2] },
+};
+const QUIET = { 29801: 0xefe9dc, 29805: 0xf3f1ea, 29799: 0xefebe2, 29788: 0xf4f2ec, 29782: 0xe9e2d2, 29811: 0xf1ede4, 8771: 0xf5f4f0, 8772: 0xeee8da, 8770: 0xf3f1ea, 8775: 0xf6f5f1, 8778: 0xefe4c8, 8767: 0xefe9dc };
+/** Their front doors, under a slab of marble: x, z, which way they look. */
+const HALLS = [[511.4, 19, 3.24], [508.7, 41, 3.24], [516.6, 71.7, 3.24], [511, 108, 3.24], [505, 152.6, 3.24], [503.3, 166, 3.24], [501.7, 177.6, 3.24], [499.9, 191, 3.24]];
+
+// ---------------------------------------------------------------- the pieces
+const inside = (p, x, z) => { // of a convex piece given by its corners, either way round
+  let side = 0;
+  for (let i = 0, n = p.length; i < n; i += 2) { const s = (p[(i + 2) % n] - p[i]) * (z - p[i + 1]) - (p[(i + 3) % n] - p[i + 1]) * (x - p[i]); if (s * side < 0) return false; side ||= s; }
+  return true;
+};
+const bound = (p) => p.reduce((b, v, i) => ((b[i % 2] = Math.min(b[i % 2], v)), (b[2 + (i % 2)] = Math.max(b[2 + (i % 2)], v)), b), [1e9, 1e9, -1e9, -1e9]);
+const meets = ([x0, z0, x1, z1], ox, oz, m = 0) => x1 > ox - m && x0 < ox + CHUNK + m && z1 > oz - m && z0 < oz + CHUNK + m;
+const here = (x, z, ox, oz) => x >= ox && x < ox + CHUNK && z >= oz && z < oz + CHUNK;
+/** Places along a line, step metres apart: calls back with x, z and the way the line goes there. */
+export function along(line, step, f) {
+  for (let i = 0; i + 3 < line.length; i += 2) {
+    const [ax, az, bx, bz] = line.slice(i, i + 4), l = hyp(bx - ax, bz - az), n = Math.max(1, Math.round(l / step));
+    for (let k = i ? 1 : 0; k <= n; k++) f(ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n, (bx - ax) / l, (bz - az) / l);
+  }
+}
+
+/** Cuts a convex piece out of the ground and lays something else there. */
+function lay(c, ox, oz, to, from, poly) {
+  const flip = poly.reduce((s, v, i, p) => (i % 2 ? s : s + v * p[(i + 3) % p.length] - p[(i + 2) % p.length] * p[i + 1]), 0) < 0, R = [];
+  for (let i = 0; i < poly.length; i += 2) R.push([(poly[i] - ox) / Q, (poly[i + 1] - oz) / Q]);
+  if (flip) R.reverse();
+  const b = bound(R.flat()), add = [];
+  for (const l of from) {
+    const P = c.s[LAYERS[l] + 'P'], I = c.s[LAYERS[l] + 'I'];
+    if (!P) continue;
+    const apart = (k) => { const x = P[I[k] * 2], y = P[I[k] * 2 + 1], X = P[I[k + 1] * 2], Y = P[I[k + 1] * 2 + 1], u = P[I[k + 2] * 2], v = P[I[k + 2] * 2 + 1]; return Math.max(x, X, u) <= b[0] || Math.min(x, X, u) >= b[2] || Math.max(y, Y, v) <= b[1] || Math.min(y, Y, v) >= b[3]; };
+    let any = false;
+    for (let k = 0; k < I.length && !any; k += 3) any = !apart(k);
+    if (!any) continue;
+    const left = [], stay = [];
+    for (let k = 0; k < I.length; k += 3) {
+      if (apart(k)) { stay.push(I[k], I[k + 1], I[k + 2]); continue; }
+      let rest = [0, 1, 2].map((e) => [P[I[k + e] * 2], P[I[k + e] * 2 + 1]]);
+      const outside = [];
+      for (let i = 0; i < R.length && rest.length > 2; i++) {
+        const A = R[i], B = R[(i + 1) % R.length], d = (p) => (B[0] - A[0]) * (p[1] - A[1]) - (B[1] - A[1]) * (p[0] - A[0]), inn = [], out = [];
+        for (let e = 0; e < rest.length; e++) {
+          const p = rest[e], q = rest[(e + 1) % rest.length], dp = d(p), dq = d(q);
+          dp >= 0 && inn.push(p), dp <= 0 && out.push(p); // on the line: it belongs to both
+          if (dp * dq < 0) { const m = [p[0] + ((q[0] - p[0]) * dp) / (dp - dq), p[1] + ((q[1] - p[1]) * dp) / (dp - dq)]; inn.push(m), out.push(m); }
+        }
+        if (out.length > 2) outside.push(out);
+        rest = inn;
+      }
+      if (rest.length < 3) { stay.push(I[k], I[k + 1], I[k + 2]); continue; } // it lies next to the piece after all
+      for (const o of outside) for (let e = 2; e < o.length; e++) left.push([o[0], o[e - 1], o[e]]);
+      for (let e = 2; e < rest.length; e++) add.push([rest[0], rest[e - 1], rest[e]]);
+    }
+    put(c, LAYERS[l], left, stay);
+  }
+  if (add.length) put(c, LAYERS[to], add);
+}
+/** More triangles for one sort of ground; stay: those of the old ones that are still there, if not all. */
+function put(c, name, tris, stay = c.s[name + 'I'] || []) {
+  const had = c.s[name + 'P'] || [], first = had.length / 2, at = new Map(), P = [], I = [];
+  for (const t of tris) {
+    const v = t.map(([x, z]) => { const X = Math.round(x), Z = Math.round(z), k = X * 65536 + Z; let i = at.get(k); if (i === undefined) at.set(k, (i = first + P.length / 2)), P.push(X, Z); return i; });
+    if (v[0] !== v[1] && v[1] !== v[2] && v[0] !== v[2]) I.push(...v);
+  }
+  const p = new Float32Array(had.length + P.length), i = new Uint32Array(stay.length + I.length);
+  p.set(had), p.set(P, had.length), i.set(stay), i.set(I, stay.length);
+  (c.s[name + 'P'] = p), (c.s[name + 'I'] = i);
+}
+
+/** Is a place free to plant: no path, water, street or house within m metres? */
+function open(c, ox, oz) {
+  const T = [], B = c.s.bld || [];
+  for (const l of ['ped', 'walk', 'water', 'asphalt', 'pitch']) {
+    const P = c.s[l + 'P'], I = c.s[l + 'I'];
+    if (P) for (let k = 0; k < I.length; k += 3) T.push([P[I[k] * 2], P[I[k] * 2 + 1], P[I[k + 1] * 2], P[I[k + 1] * 2 + 1], P[I[k + 2] * 2], P[I[k + 2] * 2 + 1]]);
+  }
+  for (let p = 0; p < B.length; ) { let n = B[p + 5]; for (p += 6; n--; ) { const m = B[p++], r = []; for (let e = 0; e < m; e++, p += 3) r.push(B[p], B[p + 1]); T.push(bound(r).flatMap((v, k, b) => (k === 0 ? [b[0], b[1], b[2], b[1]] : k === 1 ? [b[2], b[3], b[0], b[3]] : []))); } }
+  const boxes = T.map(bound), W = 500, by = new Map(), few = []; // squares of ten metres, and what touches each of them
+  boxes.forEach((b, k) => { for (let i = Math.floor(b[0] / W); i <= b[2] / W; i++) for (let j = Math.floor(b[1] / W); j <= b[3] / W; j++) { const n = i * 100 + j; by.has(n) ? by.get(n).push(k) : by.set(n, [k]); } });
+  return (x, z, m) => {
+    const u = (x - ox) / Q, v = (z - oz) / Q, r = m / Q;
+    few.length = 0;
+    for (const i of new Set([Math.floor((u - r) / W), Math.floor((u + r) / W)])) for (const j of new Set([Math.floor((v - r) / W), Math.floor((v + r) / W)])) few.push(...(by.get(i * 100 + j) || []));
+    return !few.some((k) => { const b = boxes[k], t = T[k]; return u > b[0] - r && u < b[2] + r && v > b[1] - r && v < b[3] + r && [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].some(([p, q]) => inside(t, u + p, v + q)); });
+  };
+}
+
+/** Changes a piece of the map as it comes in. i, j: which one. */
+export function tend(c, i, j, fine) {
+  const ox = X0 + i * CHUNK, oz = Z0 + j * CHUNK, k = i + '_' + j;
+  if (ox + CHUNK < BOX[0] || ox > BOX[2] || oz + CHUNK < BOX[1] || oz > BOX[3]) return;
+  if (HOUSES[k]) c.known = [...Object.entries(HOUSES[k]).map(([n, w]) => [Number(n), ...w]), ...(c.known || [])];
+  c.quiet = QUIET;
+  for (const [to, from, ...poly] of LAID) if (meets(bound(poly), ox, oz)) lay(c, ox, oz, to, from, poly);
+  const clear = CLEAR.filter((p) => meets(bound(p), ox, oz)), free = (x, z) => !clear.some((p) => inside(p, x, z));
+  const keep = (S, n, f) => { if (!S) return S; const out = []; for (let q = 0; q < S.length; q += n) if (f(ox + S[q] * Q, oz + S[q + 1] * Q, q)) for (let e = 0; e < n; e++) out.push(S[q + e]); return S.constructor.from(out); };
+  c.s.stuff = keep(c.s.stuff, 4, free), c.s.trees = keep(c.s.trees, 4, free), c.s.lamps = keep(c.s.lamps, 4, free);
+  c.shops = c.shops.filter(([x, z]) => free(ox + x * Q, oz + z * Q));
+  if (!fine) c.s.trees = keep(c.s.trees, 4, (x, z) => !inside(DEEP, x, z));
+  const more = [], plant = (kind, size, x, z) => { if (here(x, z, ox, oz)) more.push(Math.round((x - ox) / Q), Math.round((z - oz) / Q), kind, Math.round(size * 100)); };
+  for (const [kind, size, step, ...line] of ROWS) if (meets(bound(line), ox, oz)) along(line, fine ? step : step * 1.35, (x, z) => plant(kind, size * (0.88 + 0.24 * rnd(x * 10, z * 10, 4)), x, z));
+  for (const [kind, size, x, z] of TREES) plant(kind, size, x, z);
+  const edges = EDGES.filter((l) => meets(bound(l), ox, oz, 30));
+  if (edges.length) {
+    const free = open(c, ox, oz);
+    BELT.forEach(([deep, step, sorts, a, b], n) => {
+      if (!fine && !n) return; // what one sees through the railings only when standing before them
+      for (const line of edges) along(line, fine ? step : step * 1.3, (x, z, dx, dz) => {
+        const u = rnd(x * 9, z * 9, n), v = rnd(x * 9, z * 9, n + 20), w = rnd(x * 9, z * 9, n + 40), o = deep + (v - 0.5) * deep * 0.5, px = x - dz * o + dx * (u - 0.5) * step * 0.7, pz = z + dx * o + dz * (u - 0.5) * step * 0.7;
+        if (here(px, pz, ox, oz) && free(px, pz, n ? 1.7 : 0.8)) plant(sorts[Math.floor(w * sorts.length)], a + (b - a) * v, px, pz);
+      });
+    });
+  }
+  const cars = COPS.filter(([x, z]) => here(x, z, ox, oz)).flatMap(([x, z, h]) => [Math.round((x - ox) / Q), Math.round((z - oz) / Q), Math.round(h * 1000), COP]);
+  if (cars.length) c.s.cars = Int32Array.from([...(c.s.cars || []), ...cars]);
+  if (more.length) c.s.trees = Int16Array.from([...(c.s.trees || []), ...more]);
+}
+const BOX = bound([...FENCES.flatMap((f) => f.slice(1)), ...LAID.flatMap((l) => l.slice(2)), ...CLEAR.flat()]);
+
+/** What stops a cab: [ax, az, bx, bz] of every fence and gate in this piece. */
+export function walls(i, j) {
+  const ox = X0 + i * CHUNK, oz = Z0 + j * CHUNK, out = [];
+  if (!meets(BOX, ox, oz)) return out;
+  for (const [, ...line] of [...FENCES, ...GATES.map((g) => g.slice(0, 5))]) for (let q = 0; q + 3 < line.length; q += 2) {
+    const [ax, az, bx, bz] = line.slice(q, q + 4), n = Math.ceil(hyp(bx - ax, bz - az) / 20), at = (k) => [ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n];
+    for (let k = 0; k < n; k++) { const a = at(k), b = at(k + 1); if (here((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, ox, oz)) out.push([...a, ...b]); }
+  }
+  return out;
+}
+
+/** Everything that is built: P collects it (Props in chunk.worker.js), ground(x, z) is how high the pavement is there, fine: a machine with room for more. Returns [lamps, round things in the way]. */
+export function build(P, i, j, H, fine) {
+  const ox = X0 + i * CHUNK, oz = Z0 + j * CHUNK, glows = [], spots = [];
+  if (!meets(BOX, ox, oz, 20)) return { glows, spots };
+  const ground = (x, z) => H(x, z) + KERB;
+  /** A long box along a line: between two offsets to its right, and two heights above the ground at each end. */
+  const slab = (a, b, o0, o1, y0, y1, pic, col, u, v, top = true, ya = a[2], yb = b[2]) => {
+    const l = hyp(b[0] - a[0], b[1] - a[1]) || 1, dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l, n = [dz, 0, -dx], at = (p, o, y) => [p[0] - dz * o - ox, y, p[1] + dx * o - oz];
+    pic = layer(pic, fine);
+    P.quad(at(b, o0, yb + y0), at(a, o0, ya + y0), at(a, o0, ya + y1), at(b, o0, yb + y1), n, pic, col, u, v);
+    if (o1 === o0) return;
+    if (fine) P.quad(at(a, o1, ya + y0), at(b, o1, yb + y0), at(b, o1, yb + y1), at(a, o1, ya + y1), [-n[0], 0, -n[2]], pic, col, u, v);
+    if (top) P.quad(at(b, o0, yb + y1), at(a, o0, ya + y1), at(a, o1, ya + y1), at(b, o1, yb + y1), [0, 1, 0], pic, col, u, Math.min(1, v));
+  };
+  const post = (x, z, d, [half, high], stone, globe) => {
+    const y = ground(x, z), r = [d[0], d[1]], n = [-d[1], d[0]], o = (h) => [x - ox, y + h, z - oz];
+    P.box(o(-0.3), r, n, half, half, high + 0.1, PLAIN, stone), P.box(o(high - 0.2), r, n, half + 0.09, half + 0.09, 0.16, PLAIN, stone);
+    if (fine) P.box(o(0), r, n, half + 0.06, half + 0.06, 0.32, PLAIN, stone), P.box(o(high - 0.04), r, n, half * 0.8, half * 0.8, 0.1, PLAIN, stone);
+    if (globe) P.box(o(high), r, n, 0.07, 0.07, 0.24, PLAIN, 0x15181a), ball(x, y + high + 0.42, z, 0.2);
+  };
+  const ball = (x, y, z, R, pic = GLOBE) => {
+    const n = fine ? 8 : 5;
+    pic = layer(pic, fine);
+    for (const [h0, r0, h1, r1] of [[-0.95, 0.35, -0.2, 0.98], [-0.2, 0.98, 0.55, 0.82], [0.55, 0.82, 1, 0.05]]) for (let k = 0; k < n; k++) {
+      const a = (k / n) * 6.2832, b = ((k + 1) / n) * 6.2832, p = (t, r, h) => [x - ox + Math.cos(t) * r * R, y + h * R, z - oz + Math.sin(t) * r * R];
+      P.quad(p(b, r0, h0), p(a, r0, h0), p(a, r1, h1), p(b, r1, h1), [Math.cos(a), h0 + 0.3, Math.sin(a)], pic, 0xffffff);
+    }
+  };
+
+  for (const [name, ...line] of FENCES) {
+    if (!meets(bound(line), ox, oz, 4)) continue;
+    const K = KINDS[name];
+    for (let q = 0; q + 3 < line.length; q += 2) {
+      const [ax, az, bx, bz] = line.slice(q, q + 4), l = hyp(bx - ax, bz - az), n = Math.max(1, Math.round(l / (K.step ? 5.5 : fine ? 3.2 : 5))), d = [(bx - ax) / l, (bz - az) / l], at = (t) => { const x = ax + (bx - ax) * t, z = az + (bz - az) * t; return [x, z, ground(x, z)]; };
+      for (let k = 0; k < n; k++) {
+        const a = at(k / n), b = at((k + 1) / n), m = at((k + 0.5) / n), w = l / n;
+        if (!here(m[0], m[1], ox, oz)) continue;
+        const y = K.step ? Math.max(a[2], b[2]) : 0, [ya, yb] = K.step ? [y, y] : [a[2], b[2]];
+        slab(a, b, -0.16, 0.16, K.step ? -1 : -0.3, K.base, K.wall, K.stone, w / 1.6, K.step ? (K.base + 1) / 1.3 : K.wall ? (K.base + 0.3) / 1.3 : 1, false, ya, yb);
+        slab(a, b, -0.22, 0.22, K.base, K.base + 0.1, PLAIN, 0xe9e4d8, w / 2, 0.1, true, ya, yb);
+        if (K.rail) slab(a, b, 0, 0, K.base + 0.12, K.base + 0.12 + K.rail, K.bars, K.iron, w / 1.55, 1, false, ya, yb);
+        if (K.hedge) slab(a, b, 0.32, 0.32 + K.hedge[1], 0, K.base + K.hedge[0], PIC.hedge, 0xffffff, w / 1.5, 1, true, ya, yb);
+        if (K.post && k % Math.max(1, Math.round(K.post[2] / w)) === 0 && (k || q)) post(a[0], a[1], d, K.post, K.stone);
+      }
+      if (!K.post) continue;
+      if (q === 0 && here(ax, az, ox, oz)) post(ax, az, d, K.post, K.stone);
+      if (q + 4 === line.length && here(bx, bz, ox, oz)) post(bx, bz, d, K.post, K.stone);
+    }
+  }
+  for (const [name, ax, az, bx, bz, ...open] of GATES) {
+    if (!here((ax + bx) / 2, (az + bz) / 2, ox, oz)) continue;
+    const K = KINDS[name], l = hyp(bx - ax, bz - az), d = [(bx - ax) / l, (bz - az) / l], high = Math.max(2.5, K.base + K.rail + 0.15);
+    for (const [x, z] of [[ax, az], [bx, bz]]) post(x, z, d, [0.4, high + 0.5], K.stone, name === 'palace'), name === 'palace' && glows.push(x - ox, ground(x, z) - KERB, z - oz, 4.2, 4.6, 3.3, 1.9);
+    [[ax, az, 1, open[0]], [bx, bz, -1, open[1]]].forEach(([x, z, s, t]) => {
+      const c = Math.cos(t), n = Math.sin(t), w = l / 2 - 0.45, ux = d[0] * s * c - d[1] * n, uz = d[1] * s * c + d[0] * n, x0 = x + d[0] * s * 0.42, z0 = z + d[1] * s * 0.42, a = [x0, z0, ground(x0, z0)], b = [x0 + ux * w, z0 + uz * w, a[2]];
+      slab(a, b, 0, 0, 0.08, high, PIC.spears, K.iron, w / 1.3, 1), slab(a, b, 0, 0, 0.1, 0.75, PLAIN, K.iron, 1, 1);
+      if (t) spots.push(x0 + (b[0] - x0) / 2, z0 + (b[1] - z0) / 2, 0.5);
+    });
+  }
+  // the pits of the trees in the pavement: earth, with a rim of marble
+  for (const [, , step, ...line] of ROWS) if (meets(bound(line), ox, oz)) along(line, fine ? step : step * 1.35, (x, z, dx, dz) => {
+    if (!here(x, z, ox, oz)) return;
+    for (const [half, up, col] of [[0.62, 0.008, 0xd8d2c4], [0.5, 0.014, 0x4b3d2d]]) {
+      const at = (u, v) => { const px = x + dx * u - dz * v, pz = z + dz * u + dx * v; return [px - ox, ground(px, pz) + up, pz - oz]; };
+      P.quad(at(-half, -half), at(half, -half), at(half, half), at(-half, half), [0, 1, 0], PLAIN, col);
+    }
+  });
+  for (const [x, z] of LANTERNS) if (here(x, z, ox, oz)) {
+    const y = ground(x, z), r = [0.99, 0.14], n = [-0.14, 0.99], o = (u, h) => [x - ox + n[0] * u, y + h, z - oz + n[1] * u], green = 0x14302a;
+    P.box(o(0, 0), r, n, 0.2, 0.2, 0.5, PLAIN, green), P.box(o(0, 0.5), r, n, 0.12, 0.12, 0.35, PLAIN, green), P.box(o(0, 0.85), r, n, 0.055, 0.055, 2.75, PLAIN, green), P.box(o(0, 3.32), r, n, 0.035, 0.62, 0.06, PLAIN, green);
+    for (const u of [-0.58, 0.58]) P.box(o(u, 3.38), r, n, 0.1, 0.1, 0.05, PLAIN, green), P.box(o(u, 3.43), r, n, 0.14, 0.14, 0.36, GLOBE, 0xffffff), P.box(o(u, 3.79), r, n, 0.19, 0.19, 0.06, PLAIN, green), P.box(o(u, 3.85), r, n, 0.1, 0.1, 0.09, PLAIN, green);
+    glows.push(x - ox, y - KERB, z - oz, 5.6, 5.4, 3.7, 2), spots.push(x, z, 0.2);
+  }
+  for (const [x, z, h] of HALLS) if (here(x, z, ox, oz)) {
+    const f = [Math.cos(h), Math.sin(h)], r = [-f[1], f[0]], y = ground(x, z), at = (u, v, w) => [x - ox + f[0] * u + r[0] * v, y + w, z - oz + f[1] * u + r[1] * v], marble = 0xeeebe4;
+    P.box(at(0.7, 0, 2.85), r, f, 2.3, 0.95, 0.2, PLAIN, marble), P.box(at(0.6, 0, -0.4), r, f, 2.1, 0.9, 0.52, PLAIN, marble);
+    for (const v of [-1.75, 1.75]) P.box(at(0.1, v, 0), r, f, 0.35, 0.14, 2.9, PLAIN, marble), P.box(at(1.1, v, 0.1), r, f, 0.24, 0.24, 0.5, PLAIN, 0x4a463f), ball(x + f[0] * 1.1 + r[0] * v, y + 0.95, z + f[1] * 1.1 + r[1] * v, 0.36, PIC.hedge);
+    P.quad(at(0.14, 1.4, 0.1), at(0.14, -1.4, 0.1), at(0.14, -1.4, 2.8), at(0.14, 1.4, 2.8), [f[0], 0, f[1]], 8, 0x6f7d80);
+    for (const v of [-1.4, -0.5, 0.5, 1.4]) P.box(at(0.17, v, 0.1), r, f, 0.045, 0.03, 2.75, PLAIN, 0x7a5c33);
+    glows.push(x - ox + f[0], y - KERB, z - oz + f[1], 2.6, 2.6, 1.9, 1.1);
+  }
+  for (const [kind, x, z, h] of BOXES) if (here(x, z, ox, oz)) (kind === 'sentry' ? sentry : police)(P, x - ox, ground(x, z), z - oz, h, fine), spots.push(x, z, 0.85);
+  return { glows, spots };
+}
+
+/** The box of an evzone: white boards, a gabled roof in blue, an awning in blue and white over the place where he stands. Its middle at (x, z), h: where its front looks. */
+export function sentry(P, x, y, z, h, fine) {
+  const f = [Math.cos(h), Math.sin(h)], r = [-f[1], f[0]], at = (u, v, w) => [x + f[0] * u + r[0] * v, y + w, z + f[1] * u + r[1] * v], blue = 0x2f6fae, white = 0xeeede8;
+  P.box(at(0.25, 0, -0.1), r, f, 0.95, 1.15, 0.2, PLAIN, blue), P.box(at(0.25, 0, 0.1), r, f, 0.9, 1.1, 0.015, PLAIN, 0xc9a79b);
+  P.box(at(-0.2, 0, 0.1), r, f, 0.55, 0.55, 2.1, PLAIN, white, PLAIN, white);
+  P.quad(at(0.36, 0.36, 0.14), at(0.36, -0.36, 0.14), at(0.36, -0.36, 2.02), at(0.36, 0.36, 2.02), [f[0], 0, f[1]], PLAIN, 0x2a3440);
+  for (const s of [-1, 1]) {
+    P.quad(at(0.5, 0.72 * s, 2.02), at(-0.88, 0.72 * s, 2.02), at(-0.88, 0, 2.72), at(0.5, 0, 2.72), [r[0] * s * 0.7, 0.7, r[1] * s * 0.7], PLAIN, blue);
+    P.quad(at(-0.05, 0.56 * s, 1.25), at(-0.4, 0.56 * s, 1.25), at(-0.4, 0.56 * s, 1.85), at(-0.05, 0.56 * s, 1.85), [r[0] * s, 0, r[1] * s], PLAIN, 0x33424f);
+  }
+  for (const [u, s] of [[0.36, 1], [-0.76, -1]]) P.quad(at(u, -0.55, 2.18), at(u, 0.55, 2.18), at(u, 0, 2.7), at(u, 0, 2.7), [f[0] * s, 0, f[1] * s], PLAIN, white);
+  const n = fine ? 9 : 5;
+  for (let k = 0; k < n; k++) { const a = -0.72 + (1.44 * k) / n, b = -0.72 + (1.44 * (k + 1)) / n, c = k % 2 ? white : blue; P.quad(at(1.25, a, 2), at(1.25, b, 2), at(0.36, b, 2.32), at(0.36, a, 2.32), [f[0] * 0.3, 0.9, f[1] * 0.3], PLAIN, c), P.quad(at(1.25, a, 1.82), at(1.25, b, 1.82), at(1.25, b, 2), at(1.25, a, 2), [f[0], 0, f[1]], PLAIN, c); }
+}
+function police(P, x, y, z, h, fine) {
+  const f = [Math.cos(h), Math.sin(h)], r = [-f[1], f[0]], at = (u, v, w) => [x + f[0] * u + r[0] * v, y + w, z + f[1] * u + r[1] * v], white = 0xe6e6e0;
+  P.box(at(0, 0, 0), r, f, 0.7, 0.7, 2.25, PLAIN, white), P.box(at(0, 0, 2.25), r, f, 0.8, 0.8, 0.12, PLAIN, 0xcfcfc8), P.box(at(0, 0, 0), r, f, 0.72, 0.72, 0.1, PLAIN, 0x8d8f8c);
+  for (const [n, s] of [[f, r], [[-f[0], -f[1]], r], [r, f], [[-r[0], -r[1]], f]].slice(0, fine ? 4 : 3)) { const q = (v, w) => [x + n[0] * 0.715 + s[0] * v, y + w, z + n[1] * 0.715 + s[1] * v]; P.quad(q(-0.45, 1.05), q(0.45, 1.05), q(0.45, 1.9), q(-0.45, 1.9), [n[0], 0, n[1]], PLAIN, 0x43535c); }
+}

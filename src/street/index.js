@@ -17,6 +17,7 @@ import { Xmas } from './xmas.js';
 import { Kalanta } from './kalanta.js';
 import { Fireworks } from './fireworks.js';
 import { fir } from './fir.js';
+import { guardModels, Guards } from './guards.js';
 export { STREET_LINES } from './lines.js';
 
 const SHARE = { high: 1, medium: 0.75, low: 0.45, phone: 0.4, light: 0.25, least: 0.2 };
@@ -30,7 +31,7 @@ export class Street {
     this.k = SHARE[quality] ?? 1;
     this.today();
     this.t = this.frame = 0;
-    this.things = new Things(g.scene, streetMaterial(g.mats, printSheet()), { ...models(g.city.lamp.head), fir: fir() }, Math.round(1100 * this.k), g.vehicles.blobMat, g.city);
+    this.things = new Things(g.scene, streetMaterial(g.mats, printSheet()), { ...models(g.city.lamp.head), fir: fir(), ...guardModels() }, Math.round(1100 * this.k), g.vehicles.blobMat, g.city);
     this.puffs = new Puffs(g.scene, g.sky, 150);
     this.folk = new Folk(g.scene, g.people, this.k);
     this.pigeons = new Pigeons(g.scene, g.mats, g.city, this.k);
@@ -42,6 +43,7 @@ export class Street {
     this.places.stage = new Stage(g, this.places);
     this.omens = new Omens(this, this.places.stage, this.wheels, new Trails(g.scene, g.sky));
     this.closed = new Closed(this, quality);
+    this.guards = new Guards(this);
     /** What the driver and the passenger have just seen, newest last: { el, en, theme, at: { x, z, time } }. */
     this.sights = [];
   }
@@ -72,6 +74,7 @@ export class Street {
     this.omens.update(dt, playing);
     this.omens.trails.update(dt);
     this.closed.update(playing);
+    this.guards.update();
     this.pigeons.update(dt, car, !!sound.h, this.t, 150);
     this.dusk.update(dt, car, sky, clock.hour, city.H.bind(city), this.month);
     if (this.frame % 2) this.folk.update(this.t, car.x, car.z, 1);

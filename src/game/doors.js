@@ -7,6 +7,9 @@
     wait: where along it people look for a cab, in metres, in the lane that runs past the Zappeion. [name, x, z, metres around, wait] */
 const OPEN = ['Βασιλίσσης Όλγας', 60, 640, 420, [175, 345]];
 
+/** Drives behind gates that are not opened for a cab: nobody is led through them or set down there. A place on each. */
+const GUARDED = [[496, 222], [513, 309]];
+
 /** [to, name, street, x and z where the cab stops, x and z of the door, how many metres off will do, the way from the kerb to the door on foot] */
 export const DOORS = [
   // in front of the fountain; on foot past it, up the steps and over the road before the portico
@@ -15,13 +18,14 @@ export const DOORS = [
   ['στον Εθνικό Κήπο', 'the National Garden', 'Βασιλίσσης Αμαλίας', 53, 168, 66, 169, 45, [[62, 168], [72, 170], [96, 174], [116, 177]]],
   // both have a drive that comes in at one gate and goes out at the other
   ['στο Μαξίμου', 'the Maximos Mansion', 'Ηρώδου Αττικού', 476, 224, 502, 225, 40, [[480, 226], [479, 236], [486.5, 236], [492.5, 231.5], [496, 222], [501, 222]]],
-  ['στο Προεδρικό Μέγαρο', 'the Presidential Mansion', 'Ηρώδου Αττικού', 467, 285, 512, 307, 40, [[471.5, 285], [473.8, 266], [480, 265.5], [492, 270.5], [503.5, 278.5], [511, 289], [512.5, 306]]],
+  ['στο Προεδρικό Μέγαρο', 'the Presidential Mansion', 'Ηρώδου Αττικού', 467, 285, 512, 307, 40, [[474, 285.5], [476, 267], [480, 265.5], [492, 270.5], [503.5, 278.5], [511, 289], [512.5, 306]]],
 ];
 
 /** nav has its streets, p is places.json. Returns the places as they are now. */
 export function amend(nav, p) {
   const [name, x, z, R, wait] = OPEN, is = (e, n) => nav.names[e.name]?.[0] === n;
   for (const e of nav.edges) if (e.cls === 5 && is(e, name) && Math.hypot(e.pts[0][0] - x, e.pts[0][1] - z) < R) (e.main = 1), e.pts[0][0] > e.pts.at(-1)[0] && (e.wait = wait);
+  for (const [x, z] of GUARDED) { const hit = nav.nearest(x, z, 12, (e) => e.cls === 6); if (hit) hit.e.main = 0; }
   if (!p?.famous) return p;
   const famous = p.famous.filter((f) => !DOORS.some((d) => d[1] === f[1])), dm = (v) => Math.round(v * 10);
   for (const [to, en, street, x, z, px, pz, off, walk] of DOORS) {

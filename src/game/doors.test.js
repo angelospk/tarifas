@@ -11,14 +11,16 @@ const nav = new Nav().read(raw, places), ways = new Way(nav, nav.places.famous.m
 const row = (en) => nav.places.famous.find((f) => f[1] === en), end = (f) => { const e = nav.edges[f[4]], [x, z, px, pz] = [f[2], f[3], f[5], f[6]].map((v) => v / 10); return { x, z, px, pz, e, s: nav.nearest(x, z, 5, (q) => q === e).s, en: f[1] }; };
 const cab = (x, z, ok = (e) => e.main && e.cls < 4) => { const h = nav.nearest(x, z, 200, ok), [cx, cz, dx, dz] = nav.at(h.e, h.s, 1); return { x: cx, z: cz, h: Math.atan2(dz, dx) }; };
 
-test('the streets keep their numbers and all they had, only Vasilissis Olgas is open to cabs as well', () => {
+test('the streets keep their numbers and all they had, only Vasilissis Olgas is open to cabs as well and the drives of the two mansions are not', () => {
   assert.equal(nav.edges.length, raw.edges.length);
-  const opened = nav.edges.filter((e, i) => {
+  const changed = nav.edges.filter((e, i) => {
     const [a, b, cls, name, one, hw, speed] = raw.edges[i];
     assert.deepEqual([e.i, e.a, e.b, e.cls, e.name, e.one, e.hw, e.speed], [i, a, b, cls, name, one, hw / 10, speed]);
     return e.main !== raw.edges[i][7];
   });
+  const opened = changed.filter((e) => e.main), shut = changed.filter((e) => !e.main);
   assert.deepEqual([...new Set(opened.map(street))], ['Βασιλίσσης Όλγας']);
+  assert.ok(shut.length === 2 && shut.every((e) => e.cls === 6 && e.pts.some(([x, z]) => x > 490 && x < 520 && z > 200 && z < 330)), 'the drives of the two mansions, behind their gates');
   assert.ok(opened.length === 4 && opened.every((e) => e.main && e.cls === 5 && e.speed <= 20));
   assert.deepEqual(places, read('places')); // and what was read is left alone
 });

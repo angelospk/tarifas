@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { LIGHT, SMALL } from '../level.js';
 import { housePictures } from './pictures.js';
+import { groundPictures } from './grounds.js';
 
 const N = 512;
 
@@ -880,6 +881,7 @@ export function propTextures() {
     },
     // 15 and on: for the houses, see houses.js
     ...housePictures(mid, !SMALL),
+    ...groundPictures(lattice(61)),
   ];
   const S = N * N * 4;
   const data = new Uint8Array(make.length * S);

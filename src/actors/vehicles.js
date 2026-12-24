@@ -6,6 +6,7 @@ import { follow } from '../picture/motion.js';
 import { casts, CLOSE, MIDDLE } from '../world/rings.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Lod } from '../world/lod.js';
+import { COP } from '../world/grounds.js';
 import { scooterGeometry } from '../world/props.js';
 import { curve, oval, puff, rbox, skin, sm, soften, sweep } from '../cab/kit.js';
 import { BUS, COACH, LORRY, MOTO, REFUSE, TROLLEY, VAN } from '../game/flow.js';
@@ -137,6 +138,7 @@ function body(S, level) {
 
 const PAINTS = [0xf2f2ef, 0xe9e9e6, 0xdfe0df, 0xb9bcbf, 0x9da2a6, 0x7c8287, 0x55595e, 0x2b2d30, 0x17181a, 0x1c2c4c, 0x27507e, 0x7a1b1e, 0xa92a26, 0x8d8064, 0x37473c, 0xc9c1ae].map((h) => new THREE.Color(h));
 export const TAXI = new THREE.Color(0xeaa800);
+const WHITE = new THREE.Color(0xf0f0ec);
 export const paintOf = (v) => PAINTS[Math.floor(((v * 7919) % 1000) / 1000 * PAINTS.length)];
 export const KINDS = ['sedan', 'hatch', 'van'];
 
@@ -349,7 +351,7 @@ export class Vehicles {
       if (!v.length) return;
       const g = this.far[k].clone();
       const paint = new Float32Array(v.length * 3), state = new Float32Array(v.length * 4);
-      v.forEach((q, i) => paintOf(q).toArray(paint, i * 3));
+      v.forEach((q, i) => (q === COP ? ((state[i * 4 + 3] = 1 + 32 * 127), WHITE) : paintOf(q)).toArray(paint, i * 3)); // 127: see FORCE in traffic.js
       g.setAttribute('iPaint', new THREE.InstancedBufferAttribute(paint, 3));
       g.setAttribute('iState', new THREE.InstancedBufferAttribute(state, 4));
       for (const [geo, mat] of [[g, this.material[k]], [this.blobGeo, this.blobMat]]) {

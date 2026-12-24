@@ -128,7 +128,24 @@ function limb(x0, y0, z0, x1, y1, z1, r0, r1, colour) {
   return g;
 }
 
-/** Seven species: bitter orange, mulberry, Aleppo pine, cypress, palm, the tall planes of the avenues, and the oleanders on their medians. Each has a near and a far crown. fine: see crown(). */
+/** The head of a fan palm: stiff leaves like open hands, all round and close together. */
+function fan(top, count, seed) {
+  const r = rng(seed), p = [], n = [], uv = [], col = [], idx = [];
+  for (let i = 0; i < count; i++) {
+    const t = (i + 0.5) / count, az = i * 2.39996, e = 1.25 - 2.05 * t, c = Math.cos(az), s = Math.sin(az), ce = Math.cos(e), se = Math.sin(e), k = p.length / 3, len = 1.7 + 0.5 * r(), w = 0.85 + 0.25 * r(), g = 0.42 + 0.5 * (1 - t);
+    for (const [a, b] of [[0.25, -0.35], [1, -1], [1, 1], [0.25, 0.35]]) {
+      const d = 0.2 + a * len;
+      p.push(c * ce * d - s * b * w * a, top + se * d - (a > 0.5 ? 0.16 : 0), s * ce * d + c * b * w * a);
+      n.push(c * 0.4, 0.8, s * 0.4), col.push(g, g, g * 0.92);
+    }
+    uv.push(0.3, 0.1, 0.05, 0.9, 0.95, 0.9, 0.7, 0.1), idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
+  }
+  const g = new THREE.BufferGeometry();
+  for (const [name, a, k] of [['position', p, 3], ['normal', n, 3], ['uv', uv, 2], ['color', col, 3]]) g.setAttribute(name, new THREE.Float32BufferAttribute(a, k));
+  return g.setIndex(idx);
+}
+
+/** Nine species: bitter orange, mulberry, Aleppo pine, cypress, palm, the tall planes of the avenues, the oleanders on their medians, and what old gardens have. Each has a near and a far crown. fine: see crown(). */
 export function treeKinds(fine) {
   const pine = [[0, 6.6, 0, 1.9, 0.62], [1.3, 5.7, 0.6, 1.5, 0.6], [-1.2, 5.9, -0.7, 1.5, 0.6], [0.2, 7.6, -0.2, 1.3, 0.7]];
   const mul = [[0, 4.9, 0, 2.0, 0.85], [1.2, 4.3, 0.4, 1.4], [-1.1, 4.4, 0.6, 1.4], [0.1, 4.3, -1.2, 1.4]];
@@ -136,6 +153,7 @@ export function treeKinds(fine) {
   const ner = [[0, 3.25, 0, 1.12, 0.95], [0.42, 2.95, 0.3, 0.86, 0.9], [-0.4, 3.0, -0.28, 0.88, 0.9], [-0.12, 3.75, 0.2, 0.78, 0.85]];
   // plane: a high, broad head that shades half the street, clear of the buses below
   const tall = [[0, 7.0, 0, 2.2, 0.85], [1.5, 6.3, 0.5, 1.6, 0.85], [-1.4, 6.5, 0.7, 1.6, 0.85], [0.2, 6.2, -1.5, 1.55, 0.85], [-0.2, 8.4, 0.1, 1.6, 0.85]];
+  const thick = [[0, 3.1, 0, 2.7, 1.1], [2, 2.2, 0.7, 2, 1.05], [-1.9, 2.4, -0.8, 2.1, 1.05], [0.4, 5.3, -0.4, 1.9, 0.9], [-0.6, 1.5, 1.7, 1.7, 0.9]];
   const bush = [[0, 0.62, 0, 0.62, 1.05], [0.38, 0.46, 0.2, 0.48, 1], [-0.34, 0.48, -0.22, 0.5, 1], [0.05, 1.05, 0.05, 0.42, 1]];
   return [
     { leaf: 0, near: crown(ner, 190, 0.36, 5, 26, undefined, undefined, 0, fine), far: crown(ner, 30, 0.68, 6, 0, undefined, 0.085, 18), wood: [
@@ -149,6 +167,10 @@ export function treeKinds(fine) {
     { leaf: 2, near: fronds(6.9, 44, 6, 13), far: fronds(6.9, 22, 3, 13), wood: [limb(0, 0, 0, 0, 6.4, 0, 0.3, 0.24, 0x6b5a45), limb(0, 6.3, 0, 0, 7.05, 0, 0.36, 0.2, 0x5d4a30)] },
     { leaf: 1, near: crown(tall, 400, 0.52, 15), far: crown(tall, 46, 1.2, 16), wood: [limb(0, 0, 0, 0.12, 4.2, 0.05, 0.24, 0.17, 0x6d6353), limb(0.12, 4.1, 0.05, 0, 7.4, 0, 0.15, 0.07, 0x6d6353), limb(0.12, 4.1, 0.05, 1.4, 6.2, 0.5, 0.11, 0.05, 0x6d6353), limb(0.12, 4.1, 0.05, -1.3, 6.4, 0.6, 0.11, 0.05, 0x6d6353), limb(0.12, 4.1, 0.05, 0.2, 6.1, -1.4, 0.1, 0.05, 0x6d6353)] },
     { leaf: 1, near: crown(bush, 90, 0.26, 17, 34, [0.9, 0.36, 0.46], 0.032), far: crown(bush, 16, 0.5, 18) }, // its stems are never seen
+    // laurel, holm oak and whatever else has grown together: leaves from the ground up, for the edges of old gardens
+    { leaf: 1, near: crown(thick, 330, 0.62, 19), far: crown(thick, 40, 1.5, 20) },
+    // the Washington palms of the National Garden, planted in 1842 and over twenty metres tall by now
+    { leaf: 2, near: fan(21, 46, 21), far: fan(21, 24, 21), wood: [limb(0, 0, 0, 0.1, 9, 0.05, 0.46, 0.3, 0x6f5f4c), limb(0.1, 9, 0.05, 0, 20.6, 0, 0.3, 0.2, 0x75644f), limb(0, 17.6, 0, 0, 20.4, 0, 0.75, 0.55, 0x8a7550)] },
   ].map((t) => ({
     ...t,
     wood: t.wood && mergeGeometries(t.wood.map((g) => {

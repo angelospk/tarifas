@@ -181,7 +181,7 @@ function presidential(S, [b]) {
 }
 /** Maximos Mansion next door, 1912-24: one high floor over a cellar, a porch of four Ionic columns, a balustrade against the sky. */
 function maximos(S, [b]) {
-  const R = b.rings[0], c = mid(R), F = S.face(R[13], R[4], c), w = 0xf3e6dc, A = 1.7, top = 7.3, a = Math.min(...[R[1], R[2]].map((p) => (p[0] - F.a[0]) * F.d[0] + (p[1] - F.a[1]) * F.d[1])), m = a + 4.61;
+  const R = b.rings[0], c = mid(R), F = S.face(R[13], R[4], c), w = 0xe6c9bb, A = 1.7, top = 7.3, a = Math.min(...[R[1], R[2]].map((p) => (p[0] - F.a[0]) * F.d[0] + (p[1] - F.a[1]) * F.d[1])), m = a + 4.61;
   S.flood = 0.55;
   S.prism(grow(R, 0.15), 0, A, 0xe3dccf), S.prism(R.filter((_, k) => k !== 1 && k !== 2), A, top, w, { pat: [NEO, 4.4, 5.6], from: A }); // corners 1 and 2 are those of the porch
   crown(S, R, top + 0.6, { out: 0.8, col: 0xf6efe6, flood: 0.55, post: 3.6 });
@@ -192,7 +192,9 @@ function maximos(S, [b]) {
   portico(F, m - 4.6, m + 4.6, 4, { v: 2.2, r: 0.36, y0: A, y1: top - 0.6, gable: 0, steps: 7, col: 0xf6efe6 });
   F.S.prism(F.quad(m - 4.8, m + 4.8, -0.2, 2.8), top + 0.7, top + 1.75, 0xf6efe6, { pat: [ARCHES, 0.42, 1.05], from: top + 0.7, lit: 0, holes: [F.quad(m - 4.4, m + 4.4, -0.1, 2.4)] });
   S.block(F.quad(m - 5.2, m + 5.2, 0, 4.6));
-  for (const [u, land] of [[m - 8.5, 'gr'], [m - 10.2, 'eu']]) flag(F, u, 0.7, 0.2, land, 10);
+  // three poles in front of the porch, the middle one bare
+  for (const [u, land] of [[m + 1.8, 'gr'], [m - 1.8, 'eu']]) flag(F, u, 5.6, 0, land, 10.5);
+  F.box(m - 0.04, m + 0.04, 5.56, 5.64, 0, 10.5, 0xd8d8d4);
 }
 
 // ---------------------------------------------------------------- Syngrou

@@ -6,6 +6,7 @@ import { bayOf, trade, lookOf, pick, paintBoard, paintBlade, paintCross, paintPl
 import { busStops } from './stops.js';
 import { GONE } from './gone.js';
 import { KNOWN } from './known.js';
+import { build, tend, walls } from './grounds.js';
 import { PICTURES, within, beside, forsaken, works, flats, lived, rooftop, sideWalls, scaffold, recess, church } from './houses.js';
 
 const KERB = 0.14;
@@ -19,6 +20,7 @@ async function load(i, j) {
   if (files.has(k)) return files.get(k);
   const c = await fetched(`map/c/${k}.bin`, 'arrayBuffer', unpack);
   (c.gone = GONE[k]), (c.known = KNOWN[k]);
+  tend(c, i, j, FINE);
   files.set(k, c);
   if (files.size > 120) files.delete(files.keys().next().value);
   return c;
@@ -176,7 +178,12 @@ function* readBuildings(c) {
     }
     // what the map's tags say it is, where the map took it for flats
     const w = c.known?.find(([seed]) => seed === b.seed);
-    if (w) (b.style = w[1]), (b.kept = true), w[2] && ((b.height = w[2]), (b.levels = Math.max(1, Math.round((w[2] - 1) / 3.1))));
+    if (w) (b.style = w[1]), (b.kept = true), w[2] && ((b.height = w[2]), (b.levels = Math.max(1, Math.round((w[2] - 1) / 3.1)))), (b.paint = w[3]);
+    if (c.quiet?.[b.seed]) {
+      // flats down to the ground: a number that the shader and signs.js draw without shops, and a door of their own (grounds.js)
+      (b.paint = c.quiet[b.seed]), (b.shops = []), (b.quiet = true), b.rings.forEach((r) => r.forEach((q) => (q[3] = 0)));
+      while (((b.seed & 255) * 37) % 100 < 80) b.seed++;
+    }
     // a famous building stands here by now (more.json): of the house on the map only the walls that stop a car are left
     const g = c.gone?.find(([seed]) => seed === b.seed);
     if (g) (b.style = 6), (b.height = g[1]);
@@ -200,7 +207,7 @@ function layout(b, ox, oz) {
   b.fh = b.levels > 1 ? (b.height - b.gf) / (b.levels - 1) : 0;
   b.top = b.y + b.height;
   b.parapet = b.style === 1 ? 0.25 : b.style === 3 ? 0.4 : b.style === 7 ? 1.15 : b.style === 4 ? 0.25 : 0.95;
-  b.tint = b.style === 4 ? PARISH[Math.floor(rnd(b.seed, 45) * PARISH.length)] : TINTS[tintIndex(b.seed, b.style)];
+  b.tint = b.paint ?? (b.style === 4 ? PARISH[Math.floor(rnd(b.seed, 45) * PARISH.length)] : TINTS[tintIndex(b.seed, b.style)]);
   terraces(b);
 }
 
@@ -274,7 +281,7 @@ function wallPlan(b, w, len, up = false) {
   } else if (b.style === 2 && flag === 1 && r < 0.35 && n > 1) b1 = n;
   else if (b.style === 1 && flag === 1 && n >= 3 && b.levels > 1) (b0 = n >> 1), (b1 = b0 + 1);
   // the bay with the front door, counted from one
-  const door = NEW && b.style === 0 && flag === 1 && b.levels > 1 ? 1 + Math.floor(rnd(b.seed, 52) * n) : 0;
+  const door = NEW && b.style === 0 && flag === 1 && b.levels > 1 && !b.quiet ? 1 + Math.floor(rnd(b.seed, 52) * n) : 0;
   return { flag, n, b0, b1, door };
 }
 
@@ -476,6 +483,7 @@ function buildings(c, ox, oz) {
 
 /** The walls of cemeteries, plastered, under a marble coping. Their gates are drawn with the other ironwork in detail(). */
 function fences(c, ox, oz, tri, idx, p, col) {
+  for (const [ax, az, bx, bz] of walls((ox - X0) / CHUNK, (oz - Z0) / CHUNK)) col.push(ax, az, bx, bz, Math.max(H(ax, az), H(bx, bz)) + 2);
   const F = c.s.fences || NONE, none = { flag: 0, n: 1, b0: 0, b1: 0, door: 0 };
   for (let k = 0; k < F.length; k += 6) {
     const [ax, az, bx, bz] = [F[k], F[k + 1], F[k + 2], F[k + 3]].map((v) => v * Q), h = F[k + 4] / 10, l = Math.hypot(bx - ax, bz - az) || 1, dx = (bx - ax) / l, dz = (bz - az) / l, ya = H(ox + ax, oz + az) + KERB, yb = H(ox + bx, oz + bz) + KERB;
@@ -510,12 +518,12 @@ function base(c, i, j) {
   const T = c.s.trees || NONE;
   // the map has more mulberries than Athens: in two of three corners of the town they are bitter oranges, which take up less room
   for (let k = 0; k < T.length; k += 4) if (T[k + 2] === 1 && rnd(Math.floor((ox + T[k] * Q) / 70), Math.floor((oz + T[k + 1] * Q) / 70), 9) < 0.66) T[k + 2] = 0;
-  const byKind = [[], [], [], [], [], [], []];
+  const byKind = Array.from({ length: 9 }, () => []);
   const solid = [];
   for (let k = 0; k < T.length; k += 4) {
     const x = T[k] * Q, z = T[k + 1] * Q;
     byKind[T[k + 2]].push([x, H(ox + x, oz + z) + KERB - 0.05, z, T[k + 3] / 100, k]);
-    if (T[k + 2] < 6) solid.push(ox + x, oz + z, 0.22); // a bush gives way
+    if (T[k + 2] < 6 || T[k + 2] === 8) solid.push(ox + x, oz + z, 0.22); // a bush gives way
   }
   const trees = byKind.map((list) => {
     const m = new Float32Array(list.length * 16);
@@ -1260,6 +1268,8 @@ function detail(c, i, j) {
     const [px, pz] = s.at((s.u0 + s.u1) / 2, 1.4);
     glows.push(px, H(ox + px, oz + pz) + KERB, pz, Math.min(3.4, 1.8 + (s.u1 - s.u0) / 5), ...(t < 0.3 ? [2.1, 1.55, 0.95] : [1.5, 1.7, 1.8]));
   }
+  const own = build(P, i, j, H, FINE);
+  glows.push(...own.glows), spots.push(...own.spots);
   const WR = c.s.wires || NONE, wires = new Float32Array(WR.length);
   for (let k = 0; k < WR.length; k += 3) {
     wires[k] = WR[k] * Q;
