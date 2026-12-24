@@ -186,6 +186,10 @@ export class City {
       else if (p.state === 'drive' && !p.lost && (now.until !== was.until || now.fine !== was.fine)) this.io.send(id, { t: 'back', licence: p.licence, at: p.at }); // the page asks what it has now
     }
   }
+  /** Passengers answer again, and those with a pass who drive do not know it yet: their pages ask what they have now. */
+  anew() {
+    for (const [id, p] of this.people) if (this.vip(p) && p.state === 'drive' && !p.lost) this.io.send(id, { t: 'back', licence: p.licence, at: p.at });
+  }
   get counts() {
     return { licences: this.settings.licences, driving: this.all('drive').length, offered: this.all('offer').length, waiting: this.all('wait').filter(this.near).length };
   }

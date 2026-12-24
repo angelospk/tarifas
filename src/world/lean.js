@@ -33,13 +33,13 @@ export function once(g) {
 const size = (g) => (g.index ?? g.attributes.position).count / 3;
 const plain = (g) => !g.groups.length && g.drawRange.count === Infinity && Object.values(g.attributes).every((a) => a.array && !a.isInterleavedBufferAttribute && (a.isInstancedBufferAttribute || a.usage === THREE.StaticDrawUsage));
 
-/** All that is in there, each model by itself. Nothing moves by more than `error` metres. */
+/** All that is in there, each model by itself. Nothing moves by more than `error` metres: what is smaller than that would be gone, unless it says that it is `whole`. */
 export async function lighter(root, error) {
-  const all = new Set();
-  root.traverse((o) => o.isMesh && !o.material.isShaderMaterial && size(o.geometry) > 300 && plain(o.geometry) && all.add(o.geometry));
+  const all = new Set(), shape = (g) => g.userData.shape ?? g; // of a thing with two sides (`lined` in cab/kit.js) one is enough
+  root.traverse((o) => o.isMesh && !o.material.isShaderMaterial && !o.geometry.userData.whole && size(shape(o.geometry)) > 300 && plain(o.geometry) && all.add(o.geometry));
   await Promise.all([...all].map(async (g) => {
-    const index = (await ask(g, [error]))?.out[0];
-    if (index?.length) g.setIndex(attr(index, g));
+    const index = (await ask(shape(g), [error]))?.out[0];
+    if (index?.length) g.setIndex(attr(g.userData.both?.(index) ?? index, g));
   }));
 }
 

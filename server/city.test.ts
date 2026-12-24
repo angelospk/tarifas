@@ -218,6 +218,14 @@ test('whoever has paid is never put out for being away', () => {
   c.city.join('p', undefined, paid);
   assert.equal(c.last('p', 'back')?.licence, 21);
 });
+test('when passengers answer again, those with a pass who drive hear of it, and nobody else', () => {
+  const c = open(2);
+  c.drive('a');
+  for (const id of ['p', 'q']) c.city.join(id, undefined, { until: c.t + DAY, which: id }), c.city.take(id);
+  c.city.lost('q');
+  c.city.anew();
+  assert.deepEqual([c.last('p', 'back')?.licence, c.last('q', 'back'), c.last('a', 'back')], [21, undefined, undefined]);
+});
 test('after the 24 hours they drive on, in one of the free places', () => {
   const c = open(1);
   c.city.join('p', undefined, { until: c.t + 60_000, which: 'x' }), c.city.take('p');

@@ -51,7 +51,8 @@ test('rather fewer cars than late ones', () => {
   assert.ok(less < 1 && less > 0.6 && least > 0.3 && least < 0.4, `${less}, ${least}`); // little by little, and never none
   assert.equal(work(10, 2000), 1);
   const count = (thin: number) => { const { s } = run([driver('a', 73, 40)], 5, (s) => (s.flow.thin = thin)); return s.flow.cars.length; };
-  assert.ok(count(0.4) < count(1) * 0.7);
+  const all = (thin: number) => [1, 2, 3, 4, 5].reduce((n) => n + count(thin), 0); // one street alone has from 106 to 133 cars, by chance: too few for the line below 1 time in 36
+  assert.ok(all(0.4) < all(1) * 0.7);
 });
 test('with many drivers all over the city each of them hears of every car around them', () => {
   const all = [[73, 40], [130, 60], [-610, -984], [150, 2050], [-2000, -900], [900, -2500], [73, -1500]].map(([x, z], i) => driver('abcdefg'[i], x, z)), { s, pages } = run(all, 20), cars = s.flow.cars as any[];

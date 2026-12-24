@@ -6,7 +6,7 @@ import { buildBack } from './back.js';
 import { buildBody } from './body.js';
 import { WIPE } from './glass.js';
 import { buildHands, FOREARM, WRIST } from './hands.js';
-import { BARE, curve, felt, frame, hide, lerp, oval, panel, puff, rbox, skin, sm, stuff, sweep, textured, tube, V, weave } from './kit.js';
+import { BARE, curve, felt, frame, hide, lerp, oval, pane, panel, puff, rbox, sheer, skin, sm, sown, stuff, sweep, textured, tube, V, weave } from './kit.js';
 import { packing } from './pack.js';
 import { paintMaterial } from './paint.js';
 
@@ -101,11 +101,11 @@ export class Cabin {
       lower: std({ color: 0x4b4842, roughness: 0.7 }, { size: 0.045, amount: 0.3 }),
       plastic: std({ color: 0x242527, roughness: 0.5 }, { tex: T.felt, size: 0.02, amount: 0.1 }),
       rubber: std({ color: 0x141414, roughness: 0.85 }, { tex: T.felt, size: 0.03, amount: 0.12 }),
-      void: stuff({ color: 0x050505, roughness: 1, side: THREE.DoubleSide }),
+      void: sheer({ color: 0x050505, roughness: 1 }),
       gloss: phys({ color: 0x08090a, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.05 }, { smudge: 0.18 }),
       satin: std({ color: 0x9a9da0, roughness: 0.34, metalness: 0.92 }, { tex: T.felt, size: 0.012, amount: 0.05, smudge: 0.1 }),
       chrome: phys({ color: 0xd4d7da, roughness: 0.12, metalness: 1 }, { smudge: 0.08 }),
-      wood: phys({ color: 0x43301f, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.08 }, { smudge: 0.1 }),
+      wood: phys({ color: 0x43301f, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.08 }, { smudge: 0, figure: 1 }),
       leather: std({ color: 0x232222, roughness: 0.56 }, { size: 0.034, amount: 0.42, smudge: 0.4 }),
       pillar: std({ color: 0x9c988f, roughness: 0.95 }, { tex: T.felt, size: 0.03, amount: 0.3 }),
       roof: std({ color: 0xaea89d, roughness: 1 }, { tex: T.felt, size: 0.03, amount: 0.34 }),
@@ -119,20 +119,10 @@ export class Cabin {
       jeans: std({ color: 0x262e3b, roughness: 0.98 }, { tex: T.weave, size: 0.03, amount: 0.6 }),
       paint: paintMaterial(view, this.camera),
       cowl: std({ color: 0x1b1c1e, roughness: 0.72 }, { tex: T.felt, size: 0.03, amount: 0.2 }),
-      grille: stuff({ map: slats(), roughness: 0.75, side: THREE.DoubleSide }),
+      grille: sheer({ map: slats(), roughness: 0.75 }),
       wiper: std({ color: 0x0c0c0d, roughness: 0.5 }, { tex: T.felt, size: 0.03, amount: 0.06 }),
       glassSeal: std({ color: 0x101011, roughness: 0.8 }, { tex: T.felt, size: 0.03, amount: 0.1 }),
     });
-    // wood figure for the trim band
-    M.wood.onBeforeCompile = (s) => {
-      s.uniforms.tNoise = U.noise;
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOP = position;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tNoise; varying vec3 vOP;')
-        .replace('#include <color_fragment>', `
-          float w = texture2D(tNoise, vec2(vOP.z * .55, vOP.y * 2.6)).r, k = texture2D(tNoise, vec2(vOP.z * 1.3 + .3, vOP.y * 9.)).g;
-          float ring = .5 + .5 * sin((vOP.y * 420. + w * 46.) + k * 5.);
-          diffuseColor.rgb *= mix(vec3(.42, .36, .32), vec3(1.7, 1.45, 1.2), ring * .7 + k * .35) * (.8 + .5 * w);`);
-    };
     const add = (geo, mat, x = 0, y = 0, z = 0, parent = S) => {
       const m = new THREE.Mesh(geo, mat);
       m.position.set(x, y, z);
@@ -268,7 +258,7 @@ export class Cabin {
     this.infoMat = this.dialMat.clone();
     this.infoMat.map = this.infoMat.emissiveMap = this.info.t;
     add(panel((172 / 1536) * 0.336, (268 / 640) * 0.14, (12 / 1536) * 0.336), this.infoMat, 0, (-10 / 640) * 0.14, 0.0004, cl).castShadow = false;
-    const needleMat = stuff({ side: THREE.DoubleSide, color: 0xd22a10, roughness: 0.4, emissive: 0xff3a12, emissiveIntensity: 0.5 });
+    const needleMat = sheer({ color: 0xd22a10, roughness: 0.4, emissive: 0xff3a12, emissiveIntensity: 0.5 });
     this.needleMat = needleMat;
     this.needles = [-0.0875, 0.0875].map((x) => {
       const bez = add(new THREE.TorusGeometry(0.0615, 0.0026, 10, 72), M.chrome, x, 0, 0.004, cl);
@@ -295,7 +285,7 @@ export class Cabin {
       m.userData.loose = true;
       return m;
     });
-    const lens = add(panel(0.36, 0.158, 0.045), stuff({ color: 0x000000, transparent: true, opacity: 0.06, roughness: 0.04, specularIntensity: 1 }), 0, -0.004, 0.019, cl);
+    const lens = add(panel(0.36, 0.158, 0.045), pane({ color: 0x000000, opacity: 0.06, roughness: 0.04, specularIntensity: 1 }), 0, -0.004, 0.019, cl);
     lens.castShadow = lens.receiveShadow = false;
     lens.rotation.x = 0.16;
 
@@ -324,15 +314,13 @@ export class Cabin {
       s.quaternion.setFromUnitVectors(V(0, 0, 1), V(-Math.sin(a), Math.cos(a), 0));
     }
     // baseball stitching round the inside of the rim
-    const st = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.00055, 0.0042, 1, 5), M.thread, 2 * 230);
-    const q0 = new THREE.Quaternion(), mm = new THREE.Matrix4();
+    const q0 = new THREE.Quaternion(), stitches = [];
     for (let i = 0; i < 230; i++) for (const s of [0, 1]) {
       const a = (i / 230) * Math.PI * 2, r = RIM - 0.0163;
       q0.setFromEuler(new THREE.Euler(s ? 0.95 : -0.95, 0, a, 'ZYX')).multiply(new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), 0));
-      mm.compose(V(Math.cos(a) * r, Math.sin(a) * r, s ? 0.0016 : -0.0016), q0, V(1, 1, 1));
-      st.setMatrixAt(i * 2 + s, mm);
+      stitches.push(new THREE.Matrix4().compose(V(Math.cos(a) * r, Math.sin(a) * r, s ? 0.0016 : -0.0016), q0, V(1, 1, 1)));
     }
-    wheel.add(st);
+    wheel.add(new THREE.Mesh(sown(new THREE.CapsuleGeometry(0.00055, 0.0042, 1, 5), stitches), M.thread));
     // spokes: a broad pair at the sides and a split one below
     const spoke = (a, w0, w1, r0 = 0.055, r1 = RIM - 0.008) => skin(Array.from({ length: 22 }, (_, i) => {
       const t = i / 21, r = lerp(r0, r1, t), w = lerp(w0, w1, sm(0, 1, t)) + 0.012 * sm(0.75, 1, t), dip = Math.sin(t * Math.PI) * 0.007;
@@ -500,7 +488,7 @@ export class Cabin {
     freddo.g.fillStyle = gr;
     freddo.g.fillRect(0, 0, 8, 256);
     add(new THREE.CylinderGeometry(0.0375, 0.027, 0.11, 40), stuff({ map: freddo.t, roughness: 0.18, clearcoat: 1 }), 0, 0.06, 0, cup);
-    const clear = stuff({ color: 0xffffff, transparent: true, opacity: 0.2, roughness: 0.08, clearcoat: 1, side: THREE.DoubleSide });
+    const clear = pane({ color: 0xffffff, opacity: 0.2, roughness: 0.08, clearcoat: 1, side: THREE.DoubleSide });
     add(new THREE.SphereGeometry(0.0385, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.72, 1), clear, 0, 0.116, 0, cup).castShadow = false;
     add(new THREE.TorusGeometry(0.0392, 0.0018, 8, 40).rotateX(Math.PI / 2), clear, 0, 0.116, 0, cup).castShadow = false;
     add(new THREE.CylinderGeometry(0.003, 0.003, 0.17, 12), M.rubber, 0.004, 0.125, 0.006, cup).rotation.z = -0.1;
@@ -528,7 +516,7 @@ export class Cabin {
     const card = canvas(512, 330);
     this.paintCard(card.g);
     const cd = facing(0.553, 0.873, 0.36, 0.5, 0.12);
-    add(panel(0.074, 0.0477, 0.003), stuff({ map: card.t, roughness: 0.4, clearcoat: 0.9, side: THREE.DoubleSide }), 0, 0.02, 0.012, cd);
+    add(panel(0.074, 0.0477, 0.003), sheer({ map: card.t, roughness: 0.4, clearcoat: 0.9 }), 0, 0.02, 0.012, cd);
 
     // a notice for the passengers, faded by many summers, right where the driver holds his cigarette
     const ban = canvas(768, 256);
@@ -608,8 +596,7 @@ export class Cabin {
     for (let i = 0; i < n; i++) (this.thread ??= []).push(new THREE.Matrix4().compose(c.getPointAt((i + 0.5) / n), q.setFromUnitVectors(up, c.getTangentAt((i + 0.5) / n)), V(1, 1, 1)));
   }
   sew(M) {
-    const m = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.0007, 0.00425, 1, 5), M.thread, this.thread.length);
-    this.thread.forEach((q, i) => m.setMatrixAt(i, q));
+    const m = new THREE.Mesh(sown(new THREE.CapsuleGeometry(0.0007, 0.00425, 1, 5), this.thread), M.thread);
     m.receiveShadow = true;
     this.scene.add(m);
   }

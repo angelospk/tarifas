@@ -1,23 +1,26 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { type Box, look, meter, swapped, worries } from './box';
+import { type Box, look, meter, pulse, swapped, worries } from './box';
 
 const fine: Box = { memory: 1500, memoryOf: 3900, swap: 100, swapOf: 4096, disk: 20_000, diskOf: 78_000, processors: 2, hours: 30 }, now = Date.now(), copy = { at: now - 20 * 3600e3, mb: 5, trouble: '' };
+const calm = { cpu: 0.2, busy: 0.2, late: 80 };
 
 test('swap in megabytes, and none where nobody says anything about it', () => {
   assert.deepEqual(swapped('MemTotal:        4015000 kB\nSwapCached:        900 kB\nSwapTotal:       4194304 kB\nSwapFree:        4091904 kB\n'), [100, 4096]);
   assert.deepEqual(swapped(''), [0, 0]);
 });
 test('it only speaks up when something runs short', () => {
-  assert.deepEqual(worries(fine, 0.2, copy), []);
-  assert.deepEqual(worries({ ...fine, swap: 0, swapOf: 0 }, null, copy), []);
-  assert.match(worries({ ...fine, memory: 3500 }, 0.2, copy).join(), /^memory is 90% full$/);
-  assert.match(worries({ ...fine, swap: 3000 }, 0.2, copy).join(), /^73% of the swap/);
-  assert.match(worries({ ...fine, disk: 70_000 }, 0.2, copy).join(), /^the disk is 90% full$/);
-  assert.match(worries(fine, 0.8, copy).join(), /^the processors were 80% busy/);
-  assert.match(worries(fine, 0.2, {}).join(), /^there is no copy of the database outside this machine$/);
-  assert.match(worries(fine, 0.2, { ...copy, at: now - 40 * 3600e3, trouble: 'it went wrong' }).join(), /^the last copy .* is 40 hours old: it went wrong$/);
-  assert.deepEqual(worries(fine, 0.2, { ...copy, trouble: 'it went wrong' }), [], 'it is tried again every hour');
+  assert.deepEqual(worries(fine, calm, copy), []);
+  assert.deepEqual(worries({ ...fine, swap: 0, swapOf: 0 }, { cpu: null, busy: null, late: null }, copy), []);
+  assert.match(worries({ ...fine, memory: 3500 }, calm, copy).join(), /^memory is 90% full$/);
+  assert.match(worries({ ...fine, swap: 3000 }, calm, copy).join(), /^73% of the swap/);
+  assert.match(worries({ ...fine, disk: 70_000 }, calm, copy).join(), /^the disk is 90% full$/);
+  assert.match(worries(fine, { ...calm, cpu: 0.8 }, copy).join(), /^the processors were 80% busy/);
+  assert.match(worries(fine, { ...calm, busy: 0.71 }, copy).join(), /^the city server was at work 71% of/);
+  assert.match(worries(fine, { ...calm, late: 1240 }, copy).join(), /^all other cabs and cars stood still for 1.2 s/);
+  assert.match(worries(fine, calm, {}).join(), /^there is no copy of the database outside this machine$/);
+  assert.match(worries(fine, calm, { ...copy, at: now - 40 * 3600e3, trouble: 'it went wrong' }).join(), /^the last copy .* is 40 hours old: it went wrong$/);
+  assert.deepEqual(worries(fine, calm, { ...copy, trouble: 'it went wrong' }), [], 'it is tried again every hour');
 });
 test('the machine that this runs on', async () => {
   const b = await look(), busy = meter();
@@ -25,4 +28,13 @@ test('the machine that this runs on', async () => {
   for (const until = Date.now() + 300; Date.now() < until; );
   const share = busy();
   assert.ok(share > 0 && share <= 1, `${share}`); // one of them had something to do just now
+});
+test('the slowest step of the city since it was last asked', () => {
+  let t = 5000;
+  const p = pulse(100, () => t);
+  for (const wait of [0, 100, 340, 90]) (t += wait), p.step();
+  const one = p.since();
+  assert.deepEqual([one.late, one.city! > 10, one.busy! >= 0 && one.busy! <= 1], [240, true, true]);
+  (t += 130), p.step();
+  assert.equal(p.since().late, 30);
 });

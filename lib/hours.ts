@@ -56,6 +56,9 @@ export async function lay(t: Tx, player: string | null, all: Own[], now: number,
   }
 }
 
+/** Whatever is good now is good for so many minutes more. What waits behind another one moves with it, and keeps its own hours. */
+export const longer = (t: Tx, minutes: number, now: number) => t.update(passes).set({ until: sql`${passes.until} + ${minutes}::int * interval '1 minute'` }).where(and(isNull(passes.refundedAt), gt(passes.until, new Date(now))));
+
 /** The one whose code the menu shows, «για άλλη συσκευή». It stands for everything they have: whoever types it in somewhere else has all of it there. The last that was paid for, or else the last. */
 export const main = (all: Own[]) => all.findLast((p) => p.paid) || all.at(-1)!;
 
