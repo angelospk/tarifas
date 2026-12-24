@@ -3,6 +3,7 @@
 //   quick  Jev: which recorded reaction fits, and is a full answer due?
 //   think  Claude: the passenger's own words
 //   judge  Claude Haiku: marks for the whole conversation
+//   words, doubt, referee  ElevenLabs, Jev and Claude Haiku: what drivers say to each other on the wireless (lib/moderate.ts)
 //   voice  ElevenLabs: those words, spoken
 import type Anthropic from '@anthropic-ai/sdk';
 import { existsSync } from 'node:fs';
@@ -10,6 +11,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { MAYBE } from '../../src/game/out.js';
 import { JUDGE, MARKS, PASSENGER, WHICH, court, outAsk, quickAsk, scene, type Person, type Question, type Said } from './ask';
+import { DOUBTS, REFEREE, RULING, asked, type Heard, type Ruling } from './referee';
 import { RATE, VOICE } from './voices';
 
 export const MODEL = 'claude-opus-5-6';
@@ -53,6 +55,15 @@ export function services(key: (name: string) => string, spent: (what: string, n:
     });
     if (!r.ok) throw new Error('Jev ' + r.status + ' ' + (await r.text()).slice(0, 300));
     return (await r.json()).answers;
+  };
+  /** The small one, which answers in JSON. Agents, plots and curses can sound worse than they are, and it has nobody to pass them on to: what it declines the large one gets. */
+  const small = async <T>(system: string, content: string, schema: object, what: string): Promise<T> => {
+    const ask = { max_tokens: 4000, system, messages: [{ role: 'user' as const, content }] }, format = { type: 'json_schema' as const, schema: schema as Record<string, unknown> };
+    let r: Anthropic.Message | Anthropic.Beta.BetaMessage = await (await client()).messages.create({ ...ask, model: SMALL, output_config: { effort: 'medium', format } });
+    bill(r.usage, 'haiku');
+    if (r.stop_reason === 'refusal') bill((r = await (await client()).beta.messages.create({ ...ask, ...ONCE, output_config: { effort: 'low', format } })).usage);
+    if (r.stop_reason !== 'end_turn') throw new Error(`no ${what}: ${r.stop_reason}`);
+    return JSON.parse(r.content.map((b) => (b.type === 'text' ? b.text : '')).join('')) as T;
   };
   return {
     can: () => ({
@@ -114,16 +125,27 @@ export function services(key: (name: string) => string, spent: (what: string, n:
       }
     },
     async judge(talk: Said[], person?: Person): Promise<Verdict> {
-      const ask = { max_tokens: 4000, system: JUDGE, messages: [{ role: 'user' as const, content: court(talk, person) }] }, format = { type: 'json_schema' as const, schema: MARKS };
-      let r: Anthropic.Message | Anthropic.Beta.BetaMessage = await (await client()).messages.create({ ...ask, model: SMALL, output_config: { effort: 'medium', format } });
-      bill(r.usage, 'haiku');
-      // agents and plots can sound worse than they are, and the small one has nobody to pass them on to
-      if (r.stop_reason === 'refusal') bill((r = await (await client()).beta.messages.create({ ...ask, ...ONCE, output_config: { effort: 'low', format } })).usage);
-      if (r.stop_reason !== 'end_turn') throw new Error('no verdict: ' + r.stop_reason);
-      const m = JSON.parse(r.content.map((b) => (b.type === 'text' ? b.text : '')).join('')) as Verdict;
+      const m = await small<Verdict>(JUDGE, court(talk, person), MARKS, 'verdict');
       for (const k of ['absurd', 'real', 'taxi', 'funny'] as const) m[k] = Math.min(10, Math.max(0, m[k]));
       return m;
     },
+    /** What somebody said on the wireless. wav: all of it. Nothing, if there was only noise. */
+    async words(wav: Uint8Array<ArrayBuffer>, secs: number): Promise<string> {
+      const f = new FormData();
+      for (const [k, v] of Object.entries({ model_id: 'scribe_v3', language_code: 'el', tag_audio_events: 'false', timestamps_granularity: 'none' })) f.set(k, v);
+      f.set('file', new Blob([wav], { type: 'audio/wav' }), 'air.wav');
+      const r = await fetch('https://api.elevenlabs.io/v1/speech-to-text', { method: 'POST', body: f, signal: AbortSignal.timeout(20_000), headers: { 'xi-api-key': key('ELEVENLABS_API_KEY') } });
+      if (!r.ok) throw new Error('ElevenLabs ' + r.status + ' ' + (await r.text()).slice(0, 300));
+      spent('air-ms', secs * 1000);
+      return (await r.json()).text.replace(/\[[^\]]*\]/g, '').replace(/\s+/g, ' ').trim();
+    },
+    /** How likely each of the things that are not allowed there is, from 0 to 1. */
+    async doubt(said: string): Promise<Record<keyof typeof DOUBTS, number>> {
+      const a = await jev({ said }, DOUBTS, 3000);
+      return { attack: a.attack.noul, hate: a.hate.noul, filth: a.filth.noul };
+    },
+    /** Whether it is a strike. before: what was said just before it. */
+    referee: (said: Heard, before: Heard[]) => small<Ruling>(REFEREE, asked(said, before), RULING, 'ruling'),
     /** A live voice. It connects at once, while the words are still being written. */
     voice(who: string, english: boolean, format = `pcm_${RATE}`) {
       const id = VOICE[who], ws = new WebSocket(`wss://api.elevenlabs.io/v1/text-to-dialogue/stream-input?model_id=eleven_v4_turbo&output_format=${format}&language_code=${english ? 'en' : 'el'}`);

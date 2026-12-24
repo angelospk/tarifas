@@ -3,10 +3,11 @@
 import { Coder, Gate, Queue, RATE, Stretch, decode } from './adpcm.js';
 import { Line } from './line.js';
 
-const STORE = 'tarifas-air-2'; // { since, on }: what they chose, and which time that it was switched on this was about
+const STORE = 'tarifas-air-2'; // { since, on, checked }: what they chose, which time that it was switched on this was about, and whether they have read that what they say is checked
 const SOFT = 0.008; // seconds in which a sound comes and goes where nothing joins it: cut in the middle of a word it would click
 const LOUD = 1.35; // like the passenger, or a little more: whoever speaks here is only heard once
 const LONGEST = 15; // seconds at a time, as in server/city.ts
+const WRONG = { attack: 'επίθεση σε άλλον παίκτη', hate: 'μίσος για ανθρώπους', filth: 'χυδαιότητες' }; // what a warning can be for (lib/moderate.ts)
 const LOOKS = `
 .air { position: absolute; right: 22px; bottom: 84px; display: flex; align-items: stretch; gap: 6px; font-size: 15px; font-weight: 700; }
 .air[hidden], .air [hidden] { display: none; }
@@ -186,7 +187,7 @@ export default class Wireless {
   constructor(seat, since) {
     Object.assign(this, { seat, g: seat.g, since, on: false, asked: true });
     const was = saved();
-    if (was.since === since) (this.asked = false), (this.want = was.on);
+    if (was.since === since) (this.asked = false), (this.want = was.on), (this.told = !!was.checked);
     this.css = document.head.appendChild(Object.assign(document.createElement('style'), { textContent: LOOKS }));
     const e = (this.e = document.createElement('div'));
     e.className = 'air';
@@ -226,16 +227,25 @@ export default class Wireless {
     const how = this.g.touch ? 'κρατάτε το κουμπί του ασυρμάτου' : 'κρατάτε το C';
     return {
       sign: 'ΣΤΟΝ ΑΕΡΑ', head: 'Στον ασύρματο σας ακούνε αληθινοί άνθρωποι.',
-      says: [`Όσο ${how}, <b>η φωνή σας μεταδίδεται ζωντανά</b> σε όλους τους οδηγούς της πόλης, σε όσους περιμένουν στην ουρά και σε όποιον τον ανοίξει από την αρχική σελίδα.`, 'Μην πείτε ονόματα, τηλέφωνα ή διευθύνσεις. Δεν ηχογραφούμε, αλλά δεν ξέρουμε ποιος ακούει.', `Όποιον δεν θέλετε να ακούτε τον βάζετε σε σίγαση. Τον ασύρματο τον κλείνετε εντελώς όποτε θέλετε${this.g.touch ? '' : ', με το L'}.`],
+      says: [`Όσο ${how}, <b>η φωνή σας μεταδίδεται ζωντανά</b> σε όλους τους οδηγούς της πόλης, σε όσους περιμένουν στην ουρά και σε όποιον τον ανοίξει από την αρχική σελίδα.`, `Μην πείτε ονόματα, τηλέφωνα ή διευθύνσεις. Δεν ηχογραφούμε, αλλά δεν ξέρουμε ποιος ακούει.${this.seat.checked ? ' Όσα λέτε γράφονται σε κείμενο, τα ελέγχει AI για επιθέσεις και χυδαιότητες, και σβήνονται σε 48 ώρες.' : ''}`, `Όποιον δεν θέλετε να ακούτε τον βάζετε σε σίγαση. Τον ασύρματο τον κλείνετε εντελώς όποτε θέλετε${this.g.touch ? '' : ', με το L'}.`],
       go: 'Με ασύρματο', also: 'Χωρίς ασύρματο',
     };
   }
   choose(on) {
     this.want = on;
+    if (this.asked) this.told = this.seat.checked; // they have just read the page
     this.asked = false;
     try {
-      localStorage.setItem(STORE, JSON.stringify({ since: this.since, on }));
+      localStorage.setItem(STORE, JSON.stringify({ since: this.since, on, checked: this.told }));
     } catch {}
+  }
+  /** Whoever chose before what is said was checked reads it once, instead of speaking. */
+  warned() {
+    if (!this.seat.checked || this.told) return true;
+    this.told = true;
+    this.choose(this.on);
+    this.g.hud.toast('Όσα λέτε στον ασύρματο γράφονται πλέον σε κείμενο και τα ελέγχει AI. Σβήνονται σε 48 ώρες. Πατήστε ξανά για να μιλήσετε.', 9);
+    return false;
   }
   /** The shift begins, or goes on after the line was cut. */
   begin() {
@@ -270,7 +280,8 @@ export default class Wireless {
   hear(m) {
     const { hud } = this.g;
     if (m.t === 'busy') return this.drop(), this.click(0.12), hud.toast('Μιλάει άλλος. Περιμένετε να τελειώσει.', 2.2);
-    if (m.t === 'quiet') return this.drop(), hud.toast(`Σας έκλεισαν τον ασύρματο για ${m.secs > 5400 ? `${Math.round(m.secs / 3600)} ώρες` : m.secs > 90 ? `${Math.ceil(m.secs / 60)} λεπτά` : 'ένα λεπτό'}. Ακούτε, αλλά δεν μιλάτε.`, 7);
+    if (m.t === 'quiet') return this.drop(), hud.toast(`Σας έκλεισαν τον ασύρματο για ${m.secs > 129600 ? `${Math.round(m.secs / 86400)} μέρες` : m.secs > 5400 ? `${Math.round(m.secs / 3600)} ώρες` : m.secs > 90 ? `${Math.ceil(m.secs / 60)} λεπτά` : 'ένα λεπτό'}. Ακούτε, αλλά δεν μιλάτε.`, 7);
+    if (m.t === 'strike') return this.g.record.use('air strike'), hud.toast(m.n < m.of ? `Ασύρματος, προειδοποίηση ${m.n} από ${m.of}: ${WRONG[m.kind]}. Στην ${m.of}η δεν μιλάτε για ${m.days} μέρες.` : `Ασύρματος, ${m.of}η προειδοποίηση: ${WRONG[m.kind]}. Για ${m.days} μέρες ακούτε, αλλά δεν μιλάτε.`, 11);
     if (m.licence === null) {
       if (this.mine) this.drop(true);
       else if (this.theirs) this.click(0.18, this.left), this.heard();
@@ -335,6 +346,7 @@ export default class Wireless {
     if (this.asked) return this.seat.explain();
     if (!this.on) return this.turn(true);
     if (this.mine || this.asking || talk.state === 'listening') return;
+    if (!this.warned()) return;
     if (this.theirs || this.left) return this.hear({ t: 'busy' }); // their last words would go into this microphone
     if (!talk.mic.node) {
       try {
