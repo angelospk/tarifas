@@ -156,11 +156,13 @@ test('the cars leave before the people come, nobody goes in, and they do not pil
 test('no car comes into being in a closed street, also not in the strip that is filled ahead of somebody who drives fast', { timeout: 120_000 }, () => {
   seeded(5);
   let ahead = 0, born = 0;
+  const first = new Flow(nav, USUAL), { e } = nav.nearest(0, 0, 200, (e) => e.main && e.cls < 4);
+  first.leads(e, 1), first.reach(e, 1); // where one can drive on for ever, closed streets or not: a matter of the map, and worked out once for all 624 of them
   for (const o of all) {
     nav.shut.set((o.set + o.open) / 2);
     for (let k = 0; k < 16; k++) for (const at of [o.len * 0.2, o.len * 0.5, o.len * 0.8]) {
       // from every side towards it, so far away that it lies in that strip
-      const { x, z } = o.at(at), a = (k / 16) * Math.PI * 2, me = { x: x + Math.cos(a) * 335, z: z + Math.sin(a) * 335, h: a + Math.PI, v: 25 }, flow = new Flow(nav, USUAL);
+      const { x, z } = o.at(at), a = (k / 16) * Math.PI * 2, me = { x: x + Math.cos(a) * 335, z: z + Math.sin(a) * 335, h: a + Math.PI, v: 25 }, flow = Object.assign(new Flow(nav, USUAL), { open: first.open, far: first.far });
       flow.time = 1000, flow.rush = 1e9, flow.detour();
       const { list } = flow.rim(me);
       ahead += list.length;

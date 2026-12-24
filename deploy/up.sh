@@ -3,6 +3,7 @@
 #   deploy/up.sh        builds it, starts it, and sends everybody there once it is healthy. Until then, and if it never is, the old one goes on
 #   deploy/up.sh back   goes back to what was online before. Once more, and it is forward again
 #   deploy/up.sh tidy   stops what is not online. Comes by itself an hour after a change: until then open pages still get their files from it
+# A version whose tests fail does not go online. If it has to: UNTESTED=1 deploy/up.sh
 # How it went: http://<address>/ until the game has port 80, and always `journalctl -u follow`.
 set -Eeuo pipefail
 cd "$(dirname "$0")/.."
@@ -102,12 +103,41 @@ change() { # <version of the web> <version of the city>
   say "online: $web, city $city"
 }
 
+# The tests of this commit run at GitHub (.github/workflows/tests.yml) while it is built here, and are mostly done first. If GitHub has nothing to say for ten minutes it goes online without: better that than never
+tested() {
+  local how
+  [ -z "${UNTESTED:-}" ] || return 0
+  for _ in {1..30}; do
+    how=$(curl -fsS -m 10 "https://api.github.com/repos/christosporios/tarifas/commits/$(git rev-parse HEAD)/check-runs?check_name=passed" 2> /dev/null || true)
+    case ${how//[[:space:]]/} in
+      *'"conclusion":"success"'*) return 0 ;;
+      *'"conclusion":"failure"'*)
+        say "its tests failed, see https://github.com/christosporios/tarifas/actions"
+        rm -f "$SRV/tried" # `follow` comes back to it, in case they are run again there: what is built stays built, so that costs next to nothing
+        sleep "${PAUSE:-120}"
+        return 1 ;;
+    esac
+    sleep "${PAUSE:-20}"
+  done
+  say "nobody knows how its tests went: online without"
+}
+
+# Every night a copy of the database goes elsewhere: deploy/backup.sh
+nightly() {
+  local unit fresh=''
+  for unit in service timer; do
+    cmp -s "deploy/backup.$unit" "/etc/systemd/system/tarifas-backup.$unit" || { cp "deploy/backup.$unit" "/etc/systemd/system/tarifas-backup.$unit" && fresh=1; } || return
+  done
+  [ -z "$fresh" ] || { systemctl daemon-reload && systemctl enable tarifas-backup.timer && systemctl restart tarifas-backup.timer; }
+}
+
 deploy() {
   local web city stripe made hook
   web=$(git rev-parse --short=7 HEAD)
   say "building $web"
   docker ps -q | xargs -r docker update --cpu-shares 10240 > /dev/null || true # who plays comes first: building takes what the processors have left
   docker build -q -f deploy/Dockerfile --build-arg SITE_URL="$SITE_URL" --build-arg BUILD_SHA="$web" -t "tarifas:$web" .
+  tested
   # Payments: with a new key, or a new address, Stripe is told where to send word of them, and gives us the secret for it. If that fails the game goes online without.
   stripe=$(sed -n 's/^STRIPE_SECRET_KEY=//p' "$SRV/env")
   made=$(printf '%s %s' "$stripe" "$SITE_URL" | sha256sum | cut -c1-16)
@@ -130,6 +160,7 @@ deploy() {
   dc up -d --wait db
   WEB=$web dc run --rm --no-deps -T web-green node tools/db.mjs
   change "$web" "$city"
+  nightly || say "no copy of the database at night: its timer could not be set"
 
   # Old versions. What still has a container stays, and that is always the one online and the one before; and what `back` leads to
   docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '^tarifas(-city)?:' | grep -vxF "$(docker ps -aq | xargs docker inspect -f '{{.Config.Image}}'
