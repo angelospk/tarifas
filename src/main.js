@@ -67,7 +67,8 @@ let stage = 'pictures'; // what the start is waiting for ...
 const took = { ...(MBPS < 1e6 && { mbps: +MBPS.toFixed(1) }) }; // ... and how many ms each of them has taken
 let since = performance.now();
 const next = (to) => ((took[stage] = Math.round(performance.now() - since)), (since = performance.now()), (stage = to));
-record.look = () => ({ stage }); // whoever leaves before there is a game: where it stood
+const silent = () => arriving.turns && { silent: arriving.turns };
+record.look = () => ({ stage, ...silent() }); // whoever leaves before there is a game: where it stood
 const hud = new Hud(root);
 const was = recall(); // the shift to go back to, if there is one
 hud.onUse = (what) => record.use(what);
@@ -216,7 +217,7 @@ const map = new PaperMap(root, nav);
 const game = { record, city, nav, car, traffic, others, people, weather, cabin, sound, hud, clock, map, touch: TOUCH };
 const known = (game.streets = map.known = new Streets(game));
 const fares = (game.fares = new Fares(game));
-record.look = () => ({ ...fares.now, ...(began === Infinity && { stage }) });
+record.look = () => ({ ...fares.now, ...(began === Infinity && { stage, ...silent() }) });
 const street = (game.street = new Street({ scene, camera, mats, vehicles, sky, ...game }, LEVEL));
 shaders();
 await inSteps(street.build());
@@ -601,7 +602,7 @@ function tick(dt, now) {
       const still = document.getElementById('still'); // the picture of a street has done its work
       still?.classList.add('off'), setTimeout(() => still?.remove(), 1300);
       next('drive');
-      if (!door.open) hud.ready(), record.note('ready', took);
+      if (!door.open) hud.ready(), record.note('ready', { ...took, ...silent() });
       licence.ready();
       void bringRest?.(worlds()).then(() => record.note('whole', { ms: Math.round(performance.now() - now) })), (bringRest = null);
       void nav.loadStops();

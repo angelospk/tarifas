@@ -28,6 +28,13 @@ test('a connection that goes silent counts as broken', async () => {
 test('a slow one does not, as long as something comes', async () => {
   assert.equal(await (await whole(at('slow'), {}, 150)).text(), 'xxxxxx');
 });
+test('then the other way to the server is taken, by all that comes after', async () => {
+  const { way, turns } = arriving;
+  await Promise.all([1, 2, 3].map(() => assert.rejects(whole(at('silent'), {}, 150), /silent/)));
+  assert.deepEqual([arriving.way, arriving.turns], [1 - way, turns + 1]); // three files on one connection are one that is broken
+  assert.equal(await (await whole(at('slow'), {}, 150)).text(), 'xxxxxx');
+  assert.equal(arriving.turns, turns + 1);
+});
 test('nor does one that has to wait for the others', async () => {
   const [, last] = await Promise.all([whole(at('slow'), {}, 150), whole(at('last'), {}, 150)]);
   assert.equal(await last.text(), 'here');
