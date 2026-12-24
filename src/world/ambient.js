@@ -271,10 +271,10 @@ void ambientAt(vec3 p, vec3 n){
   aL0 = c.rgb / c.a; aY = y.rgb / c.a; aOpen = y.a / c.a;
   aX = mix(aRead(u, 1.).rgb, aRead(v, 1.).rgb, f) / c.a;
   vec4 z = mix(aRead(u, 3.), aRead(v, 3.), f) / c.a; aZ = z.rgb;
-  // below the ground, where a street runs under another: no sky, but the lamps along its roof, day and night
+  // below the ground, where a street runs under another: no sky, but the lamps along its roof, day and night. At night the picture as a whole is darker, so there they count for more
   aBore = (1. - z.a) * smoothstep(-.5, -1.2, h);
   if (aBore > 0.) {
-    const vec3 L = vec3(.30, .262, .205); float sky = 1. - aBore;
+    vec3 L = vec3(.30, .262, .205) * (1. + .8 * uLampOn); float sky = 1. - aBore;
     aL0 = mix(aL0, L, aBore); aX *= sky; aY = mix(aY, L * .5, aBore); aZ *= sky; aOpen = mix(aOpen, -.2, aBore);
   }
 }

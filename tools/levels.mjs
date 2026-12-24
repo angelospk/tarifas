@@ -8,7 +8,7 @@ import ClipperLib from 'clipper-lib';
 import * as G from './geo.mjs';
 import { lift } from './bridges.mjs';
 import { CLOSED, ctDifference, ctIntersection, ctUnion, offset, op, orient, ribbons, SC, slice, toC, tree, triangles } from './clip.mjs';
-import { decksOf, DECK_WALL, onGround } from './decks.mjs';
+import { decksOf, DECK_WALL, onGround, RAIL } from './decks.mjs';
 import { readHeights } from './gentle.mjs';
 import { liftAt, onStreet } from '../src/game/decks.js';
 import { Nav } from '../src/game/nav.js';
@@ -24,9 +24,11 @@ const graph = read('public/map/graph.json'), nav = new Nav().read({ ...graph, li
 const pairs = (flat, unit) => { const p = flat.slice(); G.fromSteps(p); return Array.from({ length: p.length / 2 }, (_, k) => [p[k * 2] / unit, p[k * 2 + 1] / unit]); };
 
 // ---- how high the streets are
+const stations = read('public/map/rail.json').open.filter((o) => o.up < 0).flatMap((o) => o.mid.map((v, k, a) => [v, a[k + 1]]).filter((_, k) => k % 2 === 0));
 for (const e of nav.edges) e.tags = {};
 for (const [x, z, layer] of read('tools/levels.json')) {
   const e = nav.nearest(x / 10, z / 10, 1, (e) => { const [mx, mz] = nav.at(e, e.len / 2); return Math.hypot(mx - x / 10, mz - z / 10) < 0.2; })?.e;
+  if (e && layer < 0 && stations.some(([sx, sz]) => onStreet(e, sx, sz)[0] < e.hw)) continue; // the old line is as deep there as the street would be, and its trains can be seen
   if (e) (e.tags = { layer: String(layer) }), (e.roof = layer < 0);
   else console.log('no street any more at', x / 10, z / 10);
 }
@@ -52,6 +54,19 @@ for (const e of lifted) for (let s = 0, n = e.up.length - 1; s <= e.len; s += 2)
   if (Math.abs(liftAt(e, s)) < 0.02 && Math.abs(liftAt(e, s + e.len / n)) < 0.02 && Math.abs(liftAt(e, s - e.len / n)) < 0.02) continue;
   const [x, z] = nav.at(e, s), m = e.hw + ROUND + 1;
   for (const u of [-m, m]) for (const v of [-m, m]) pieces.add(`${Math.floor((x + u - G.X0) / G.CHUNK)}_${Math.floor((z + v - G.Z0) / G.CHUNK)}`);
+}
+
+// ---- the lamps of the bridges, on their walls
+const lamps = [];
+for (const e of lifted) if (e.cls < 5) for (let s = 14, k = 0; s < e.len; s += 28, k++) {
+  const u = liftAt(e, s), [x, z, dx, dz] = nav.at(e, s);
+  if (u < 0.8) continue;
+  for (const side of e.one || k % 2 ? [1, -1] : [-1, 1]) {
+    const by = side * (e.hw + DECK_WALL - 0.15), px = x - dz * by, pz = z + dx * by;
+    if (lifted.some((f) => { const [d, t] = onStreet(f, px, pz); return f !== e && d < f.hw + 0.8 && Math.abs(liftAt(f, t) - u) < 3; }) || lamps.some((l) => Math.hypot(l[0] - px, l[1] - pz) < 14 && Math.abs(l[3] - u) < 3)) continue;
+    lamps.push([px, pz, Math.atan2(-dx * side, dz * side), u + RAIL]);
+    break;
+  }
 }
 
 const T = { i2: Int16Array, u2: Uint16Array, u4: Uint32Array };
@@ -177,6 +192,8 @@ function patch(name) {
   c.s.mark = Int16Array.from(mark);
   const keep = (S, n, what, m) => { if (!S) return S; const out = []; for (let k = 0; k < S.length; k += n) { if (on(X(S[k]), Z(S[k + 1]), m)) count(gone, what); else out.push(...S.slice(k, k + n)); } return S.constructor.from(out); };
   c.s.cars = keep(c.s.cars, 4, 'parked cars', 1.6), c.s.trees = keep(c.s.trees, 4, 'trees', DECK_WALL + 0.5), c.s.stuff = keep(c.s.stuff, 4, 'things on the pavement', DECK_WALL + 0.3), c.s.lamps = keep(c.s.lamps, 4, 'lamps', DECK_WALL + 0.15), c.s.signals = keep(c.s.signals, 5, 'traffic lights', DECK_WALL);
+  const mine = lamps.filter(([x, z]) => x >= ox && x < ox + G.CHUNK && z >= oz && z < oz + G.CHUNK);
+  if (mine.length) c.s.lamps = Int16Array.from([...(c.s.lamps || []), ...mine.flatMap(([x, z, a, up]) => [Math.round((x - ox) * Q), Math.round((z - oz) * Q), Math.round(a * 1000), 10 + Math.round(up * Q)])]);
   const W = c.s.wires || [], wires = [];
   for (let k = 0; k < W.length; k += 6) { if (on(X((W[k] + W[k + 3]) / 2), Z((W[k + 1] + W[k + 4]) / 2), 0.5)) count(gone, 'trolley wires'); else wires.push(...W.slice(k, k + 6)); }
   c.s.wires = Int16Array.from(wires);

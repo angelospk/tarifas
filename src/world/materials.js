@@ -114,7 +114,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
       shader.uniforms.uLampAt = lamplight.at;
       shader.uniforms.uLampOn = U.night;
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\n' + (NEW ? '#define PHOTO\n' + AMBIENT_GLSL : '') + LAMP_GLSL + LAST + (contact && !moves ? CONTACT_GLSL : '') + (round ? ROUND_GLSL : ''))
+        .replace('#include <common>', '#include <common>\n' + (NEW ? '#define PHOTO\n' : '') + LAMP_GLSL + (NEW ? AMBIENT_GLSL : '') + LAST + (contact && !moves ? CONTACT_GLSL : '') + (round ? ROUND_GLSL : ''))
         // the grain in soft shadows changes from picture to picture, and is gone once they are put together
         .replace('#include <shadowmap_pars_fragment>', THREE.ShaderChunk.shadowmap_pars_fragment.replaceAll('interleavedGradientNoise( gl_FragCoord.xy )', 'interleavedGradientNoise( gl_FragCoord.xy + uTurn )') + RINGS)
         .replace('#include <opaque_fragment>', `

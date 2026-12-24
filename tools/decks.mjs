@@ -9,7 +9,7 @@ import { KINDS } from '../src/world/spans.js';
 const NONE = 0.02, LOW = 0.25; // metres up or down that nobody sees, and that need no wall
 const DEEP = 2.6, OPEN = 3.2, HIGH = 7.8; // metres: of two roads over each other each is in another of the BANDS between these
 const BANDS = [[-99, -DEEP], [-DEEP, -NONE], [NONE, OPEN], [OPEN, HIGH], [HIGH, 99]], [PIT, CUT, RAMP, ...DECKS] = BANDS.keys();
-const EDGE = 0.35, WALL = 0.3, RAIL = 0.85, SLAB = 0.9, ROOF = 0.5, KERB = 0.14; // metres: asphalt beyond the lanes, walls, how high they are, how thick a deck is, and the ground over a tunnel
+const EDGE = 0.35, WALL = 0.3, SLAB = 0.9, ROOF = 0.5, KERB = 0.14; // metres: asphalt beyond the lanes, walls, how thick a deck is, and the ground over a tunnel
 const EVERY = 24; // metres between pillars
 const GAP = 12; // metres: a shorter gap between two roofs of a tunnel is closed
 const SHORT = 6; // metres: a shorter piece of ground between two ramps goes with them
@@ -17,7 +17,7 @@ const ROOMY = 2.4; // metres under the beginning of a roof
 const TALL = 3.9; // metres that a road has to be down to have a pavement over it
 const TILED = 2.45, STRIPE = 0.24, LAMPS = [10, 5, 0.62, 0.13]; // metres: tiles in a tunnel and the blue band on them; its lamps: one every so many, how long, how far to the side (as a share), and half as wide
 const DAY = 18; // metres that daylight gets into a tunnel
-export const DECK_WALL = EDGE + WALL;
+export const DECK_WALL = EDGE + WALL, RAIL = 0.85; // how far beyond the lanes a wall ends, and how much higher than the road it is
 const [ROAD, DRY, CONCRETE, STONE, TILE, BAND, CEILING, LAMP] = Object.keys(KINDS).keys(); // what every corner is made of. dry: a road under a roof
 
 const bandOf = (up) => (Math.abs(up) <= NONE ? null : BANDS.findIndex(([lo, hi]) => up >= lo && up < hi));
@@ -198,25 +198,29 @@ export function decksOf(c, ox, oz, H) {
       }
     }
   };
-  /** The outline of some shapes within this chunk, in short pieces, and which way the inside is. */
+  /** The outline of some shapes within this chunk, in short pieces: from a to b, which way the inside is, and the same for the corner at each end, so that what stands outside meets there. */
   const outline = (polys, each) => {
-    const m = S * SC - 1;
-    for (const { outer, holes } of tree(ctIntersection, polys, square)) for (const r of [outer, ...holes]) r.forEach((p, i) => {
-      const o = r[(i + 1) % r.length];
-      if ((p.X <= 1 && o.X <= 1) || (p.Y <= 1 && o.Y <= 1) || (p.X >= m && o.X >= m) || (p.Y >= m && o.Y >= m)) return;
-      const a = [p.X / SC + ox, p.Y / SC + oz], b = [o.X / SC + ox, o.Y / SC + oz], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(l / 4)), at = (k) => [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n];
-      if (l > 0.03) for (let k = 0; k < n; k++) each(at(k), at(k + 1), [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]);
-    });
+    const m = S * SC - 1, inward = (p, o) => { const l = Math.hypot(o.X - p.X, o.Y - p.Y); return l > 3 && [-(o.Y - p.Y) / l, (o.X - p.X) / l]; };
+    for (const { outer, holes } of tree(ctIntersection, polys, square)) for (const r of [outer, ...holes]) {
+      const sides = r.map((p, i) => inward(p, r[(i + 1) % r.length])), next = (i, by) => { for (let k = 1; k < r.length; k++) { const n = sides[(i + k * by + r.length * k) % r.length]; if (n) return n; } };
+      const corner = (n, o) => { const x = n[0] + o[0], z = n[1] + o[1], w = 2 / Math.max(1, x * x + z * z); return [x * w, z * w]; };
+      r.forEach((p, i) => {
+        const o = r[(i + 1) % r.length], n = sides[i];
+        if (!n || (p.X <= 1 && o.X <= 1) || (p.Y <= 1 && o.Y <= 1) || (p.X >= m && o.X >= m) || (p.Y >= m && o.Y >= m)) return;
+        const a = [p.X / SC + ox, p.Y / SC + oz], b = [o.X / SC + ox, o.Y / SC + oz], l = Math.hypot(b[0] - a[0], b[1] - a[1]), k = Math.max(1, Math.ceil(l / 4)), at = (j) => [a[0] + ((b[0] - a[0]) * j) / k, a[1] + ((b[1] - a[1]) * j) / k];
+        for (let j = 0; j < k; j++) each(at(j), at(j + 1), n, j ? n : corner(n, next(i, -1)), j < k - 1 ? n : corner(n, next(i, 1)));
+      });
+    }
   };
   const roofs = roofed.map((r) => r.map((p) => [p.X / SC + ox, p.Y / SC + oz])), inRoof = (x, z) => roofs.reduce((n, r) => n + G.pointInRing(x, z, r), 0) % 2 === 1;
   /** Is this piece of a roof's edge one where cars go in, and not a side of the tunnel? */
   const mouth = (a, b, n) => { const x = (a[0] + b[0]) / 2 - n[0] * 0.3, z = (a[1] + b[1]) / 2 - n[1] * 0.3; return lifted.some((e) => { const [d, s] = onStreet(e, x, z); return liftAt(e, s) < -NONE && d < e.hw + EDGE; }); };
   const mine = (x, z) => x >= ox && x < ox + S && z >= oz && z < oz + S;
   /** A wall with a top: the side towards the road from `lo` up, the other from `out` up. */
-  const wall = (a, b, n, lo, out, hi) => {
+  const wall = (a, b, [na, nb], lo, out, hi) => {
     const y = inTheWay(a, b, Math.min(...lo, ...out), Math.max(...hi));
     if (y) hi = hi.map((v, k) => Math.max(lo[k], Math.min(v, y[k])));
-    const A = [a[0] - n[0] * WALL, a[1] - n[1] * WALL], B = [b[0] - n[0] * WALL, b[1] - n[1] * WALL];
+    const A = [a[0] - na[0] * WALL, a[1] - na[1] * WALL], B = [b[0] - nb[0] * WALL, b[1] - nb[1] * WALL];
     if (hi.every((v, k) => v < lo[k] + 0.1 && v < out[k] + 0.1)) return;
     // below the street its face is rough, with a smooth rim
     const rim = hi.map((v, k) => Math.min(v, out[k] > lo[k] + 0.5 ? out[k] - 0.15 : lo[k]));
@@ -229,8 +233,8 @@ export function decksOf(c, ox, oz, H) {
     const up = (p) => level(...p, band), open = band > RAMP;
     if (band === PIT) plate(pit, (x, z) => H(x, z) + up([x, z]), ROAD), plate(roofed, (x, z) => H(x, z) + up([x, z]), DRY);
     else plate(polys, (x, z) => H(x, z) + up([x, z]), ROAD);
-    if (open) plate(polys, (x, z) => H(x, z) + up([x, z]) - SLAB, CEILING, true);
-    outline(polys, (a, b, n) => {
+    if (open) plate(offset(polys, WALL, CLOSED), (x, z) => H(x, z) + up([x, z]) - SLAB, CEILING, true);
+    outline(polys, (a, b, n, ...ends) => {
       const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], u = up(mid), g = [H(...a), H(...b)], y = [g[0] + up(a), g[1] + up(b)], plus = (l, by) => l.map((v) => v + by);
       if (joined(...mid, u, band, n)) {
         if (Math.abs(u) < 0.6) back(a, b, plus(g, -0.05), y), face(a, b, plus(y, -0.05), g); // it leaves another one, and is not quite as high any more
@@ -238,14 +242,14 @@ export function decksOf(c, ox, oz, H) {
       } else if (Math.abs(u) < LOW) {
         face(a, b, plus(y, -0.05), y.map((v, k) => Math.max(v, g[k] + KERB))), back(a, b, plus(g, -0.1), y);
       } else if (open) {
-        wall(a, b, n, plus(y, -0.05), plus(y, -SLAB), plus(y, RAIL));
+        wall(a, b, ends, plus(y, -0.05), plus(y, -SLAB), plus(y, RAIL));
       } else if (u > 0) {
-        wall(a, b, n, plus(y, -0.05), plus(g, -0.3), plus(y, RAIL));
+        wall(a, b, ends, plus(y, -0.05), plus(g, -0.3), plus(y, RAIL));
       } else if (band === PIT && inRoof(mid[0] + n[0] * 0.2, mid[1] + n[1] * 0.2)) {
         const top = plus(g, -ROOF + 0.05), tiles = y.map((v, k) => Math.min(top[k], v + TILED)), stripe = tiles.map((v, k) => Math.min(top[k], v + STRIPE));
         face(a, b, plus(y, -0.1), tiles, TILE), face(a, b, tiles, stripe, BAND), face(a, b, stripe, top), stop(a, b, Math.min(...y), Math.min(...g) - ROOF);
       } else {
-        wall(a, b, n, plus(y, -0.1), plus(g, -0.1), plus(g, KERB + RAIL));
+        wall(a, b, ends, plus(y, -0.1), plus(g, -0.1), plus(g, KERB + RAIL));
         const next = beneath(...mid, g[0] + u - 0.1); // it may stand on the edge of one that is further down
         if (next) back(a, b, plus([a, b].map((p) => H(...p) + liftAt(next, onStreet(next, ...p)[1])), -0.1), plus(y, 0.05), STONE);
       }

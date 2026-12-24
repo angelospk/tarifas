@@ -1289,7 +1289,7 @@ function detail(c, i, j) {
   const lamps = new Float32Array(posts.length * 16), brackets = new Float32Array(arms.length * 16);
   posts.forEach((k, n) => {
     const x = A[k] * Q, z = A[k + 1] * Q;
-    matrix(lamps, n * 16, x, H(ox + x, oz + z) + KERB, z, A[k + 2] / 1000, A[k + 3] ? 1.25 : 1);
+    matrix(lamps, n * 16, x, H(ox + x, oz + z) + (A[k + 3] > 9 ? (A[k + 3] - 10) * Q : KERB), z, A[k + 2] / 1000, A[k + 3] ? 1.25 : 1); // from 10 on: so high up, on the wall of a bridge
   });
   // lamps on the walls of narrow streets
   arms.forEach(([k, less], n) => {
