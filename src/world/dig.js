@@ -15,15 +15,14 @@ export function dig(c, i, j) {
   const ox = X0 + i * CHUNK, oz = Z0 + j * CHUNK, ways = WAYS.filter((w) => meets(w.box, ox, oz, 25));
   if (!ways.length) return;
   const sites = new Set(ways.map((w) => w.site)), here = (x, z) => x >= ox && x < ox + CHUNK && z >= oz && z < oz + CHUNK;
-  for (const t of sites) {
-    for (const [name, to] of [['walk', WALK], ['grass', GRASS]]) for (const p of t.lay[name]) { const poly = p.map((v) => v / 10); if (meets(bound(poly), ox, oz)) lay(c, ox, oz, to, name === 'walk' ? [0] : [WALK], poly); }
-  }
+  const put = (to, from, polys) => { const l = polys.filter((p) => meets(bound(p), ox, oz)); if (l.length) lay(c, ox, oz, to, from, ...l); }, holes = [];
+  for (const t of sites) for (const [name, to] of [['walk', WALK], ['grass', GRASS]]) put(to, name === 'walk' ? [0] : [WALK], t.lay[name].map((p) => p.map((v) => v / 10)));
   const surf = [], marks = [];
   for (const w of ways) {
     const K = w.shape(), at = (k, o) => [k.x + k.nx * o, k.z + k.nz * o];
     for (let n = 1; n < K.length; n++) {
-      const a = K[n - 1], b = K[n], s = (a.s + b.s) / 2, roof = w.double(s), hole = [...at(a, -a.l), ...at(b, -b.l), ...at(b, b.r + WALL), ...at(a, a.r + WALL)];
-      if (!roof && w.deep < 0 && meets(bound(hole), ox, oz)) lay(c, ox, oz, null, ALL, hole);
+      const a = K[n - 1], b = K[n], s = (a.s + b.s) / 2, roof = w.double(s);
+      if (!roof && w.deep < 0) holes.push([...at(a, -a.l), ...at(b, -b.l), ...at(b, b.r + WALL), ...at(a, a.r + WALL)]);
       if (here((a.x + b.x) / 2, (a.z + b.z) / 2)) surf.push([[[...at(a, -a.l), a.dy], [...at(b, -b.l), b.dy], [...at(b, b.r + 0.05), b.dy], [...at(a, a.r + 0.05), a.dy]], (b.dy - a.dy) / (b.s - a.s), [(a.nz + b.nz) / 2, -(a.nx + b.nx) / 2], roof]);
     }
     // its lanes are painted anew all along: there are fewer than there were
@@ -31,6 +30,7 @@ export function dig(c, i, j) {
     for (let s = 12; s < w.len - 12 - DASH; s += DASH + GAP) for (let k = 1; k < w.lanes.length; k++) line(s, s + DASH, (w.lanes[k - 1] + w.lanes[k]) / 2, 0.12);
     for (let s = w.at[0] - 14; s < w.at[3] + 14; s += 5) for (const o of [w.r - 0.35, 0.35 - (w.mate ? Math.min(w.l, 3.8) : w.l)]) line(s, Math.min(s + 5, w.at[3] + 14), o, 0.12);
   }
+  put(null, ALL, holes);
   c.deck = { surf, marks };
   const X = (v) => ox + v * Q, Z = (v) => oz + v * Q, keep = (S, n, f) => { if (!S) return S; const out = []; for (let q = 0; q < S.length; q += n) if (f(X(S[q]), Z(S[q + 1]), q)) for (let e = 0; e < n; e++) out.push(S[q + e]); return S.constructor.from(out); };
   const away = (m) => (x, z) => !pit(ways, x, z, m);

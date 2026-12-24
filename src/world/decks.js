@@ -29,7 +29,7 @@ function draw(B, site, H, ox, oz) {
           strip(a, b, o, foot, mid, -f, TILE, TILES), strip(a, b, o, mid, rim, -f, BAND, TILES), strip(a, b, o, rim, top, -f, CONCRETE);
         } else if (shared) {
           // in the open the two ways see each other over a low wall
-          const m = two((k) => { const p = w.mate.near(k.x - k.nx * k.l, k.z - k.nz * k.l, []); return ground(k, -k.l) + Math.max(k.dy, p ? w.mate.dy(p[0]) : -99) + NOSE * Math.min(1, 0.3 + Math.min(k.s - from, to - k.s) / 9); });
+          const m = two((k) => { const p = w.mate.near(k.x - k.nx * k.l, k.z - k.nz * k.l, [], true); return ground(k, -k.l) + Math.max(k.dy, w.mate.dy(p[0])) + NOSE * Math.min(1, 0.3 + Math.min(k.s - from, to - k.s) / 9); });
           strip(a, b, o, foot, m, 1, CONCRETE), flat(a, b, o, two((k) => -k.l), m, m, UP, CONCRETE);
         } else {
           const out = o.map((v) => v + f * WALL), base = two((k) => ground(k, f * (f > 0 ? k.r : k.l) + f * WALL) - 0.15), line = top.map((y) => y - HIGH - 0.25);
@@ -37,8 +37,10 @@ function draw(B, site, H, ox, oz) {
         }
       }
       if (!roof) continue;
-      const lid = (o) => two((k) => ground(k, o(k)) - SLAB), l = (k) => -k.l, r = (k) => k.r;
+      const lid = (o, up = 0) => two((k) => ground(k, o(k)) - SLAB + up), l = (k) => -k.l, r = (k) => k.r, over = [(k) => -k.l - (w.mate ? 0 : 1.2), (k) => k.r + 1.2];
       flat(a, b, two(l), two(r), lid(l), lid(r), DOWN, CEILING);
+      // Close under the ceiling its shadow is too near to be seen, and the sun would shine in along the walls. So another roof lies on it, just under the street, and beyond the walls.
+      flat(a, b, two(over[0]), two(over[1]), lid(over[0], SLAB - 0.15), lid(over[1], SLAB - 0.15), DOWN, CEILING);
       // lamps in two rows
       if (i % 2) for (const m of [-0.62, 0.62]) { const p = (e) => (k) => m * (m > 0 ? k.r : k.l) + e; flat(a, b, two(p(-0.13)), two(p(0.13)), lid(p(-0.13)).map((y) => y - 0.07), lid(p(0.13)).map((y) => y - 0.07), DOWN, LAMP, PLAIN, ALWAYS + 3.2); }
     }

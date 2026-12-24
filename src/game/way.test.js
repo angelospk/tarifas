@@ -38,7 +38,7 @@ test('from anywhere to anywhere, all that a passenger says about the way is reco
     w.turns.forEach((t) => kinds.add(t.kind));
     for (const l of [...ways.now(w), ...(w.turns.length ? [ways.remind(w)] : [])]) for (const [who, i] of Object.entries(all)) assert.equal(heard(l[i], who), key(cut(l[i], w)).replace(/[,.;!]/g, ''), l[i]);
   }
-  assert.equal(kinds.size, 6);
+  assert.equal(kinds.size, 7);
 });
 
 test('the streets that come up most are heard by name, and never half a name', () => {
@@ -70,4 +70,16 @@ test('a road that is not in the genitive goes into the right case, and nobody sa
   assert.deepEqual(act('Αγ. Ισιδώρου', 'Ag. Isidorou'), ['δεξιά στην Αγίου Ισιδώρου', 'turn right onto Agiou Isidorou']);
   assert.deepEqual(act('3ης Σεπτεμβρίου', 'September 3'), ['δεξιά στην 3ης Σεπτεμβρίου', 'turn right onto 3rd of September']);
   assert.deepEqual(act('Λεωφόρος Βουλιαγμένης', 'Vouliagmenis Avenue'), ['δεξιά στη Βουλιαγμένης', 'turn right onto Vouliagmenis']);
+});
+
+test('passengers say when to go down into the underpass, and nothing about it to those who stay above', () => {
+  const below = nav.edges.filter((e) => e.deck?.deep < 0), place = (e) => { const [x, z] = nav.at(e, e.len / 2, 1); return { x, z, px: x, pz: z, e, s: e.len / 2, en: '' }; };
+  let went = 0;
+  for (const e of below) for (const from of nav.nodes[e.a].all.filter((o) => !o.deck && o.b === e.a && o.len > 30)) {
+    const [x, z, dx, dz] = nav.at(from, from.len - 25, 1), car = { x, z, h: Math.atan2(dz, dx) }, low = ways.plan(car, place(e)), over = nav.nodes[e.a].all.find((o) => o !== from && !o.deck && o.a === e.a), high = over && ways.plan(car, place(over));
+    assert.equal(low.turns[0].kind, 'under'), went++;
+    assert.match(ways.now(low)[0].join(), /πάρτε την υπόγεια διάβαση.*take the underpass/);
+    if (high) assert.notEqual(high.turns[0]?.kind, 'under');
+  }
+  assert.ok(went);
 });

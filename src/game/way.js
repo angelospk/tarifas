@@ -44,7 +44,7 @@ const SIDES = [['δεξιά', 'right'], ['αριστερά', 'left']];
 /** What to do, by kind of turn: to the right, to the left. */
 const ACTS = {
   turn: SIDES.map(([el, en]) => [el, 'turn ' + en]), slant: SIDES.map(([el, en]) => ['λοξά ' + el, 'slightly ' + en]), sharp: SIDES.map(([el, en]) => ['κλειστή στροφή ' + el, 'sharp ' + en]), keep: SIDES.map(([el, en]) => ['κρατήστε ' + el, 'keep ' + en]),
-  over: Array(2).fill(['απέναντι', 'straight across']), back: Array(2).fill(['κάντε αναστροφή', 'make a U-turn']),
+  over: Array(2).fill(['απέναντι', 'straight across']), under: Array(2).fill(['πάρτε την υπόγεια διάβαση', 'take the underpass']), back: Array(2).fill(['κάντε αναστροφή', 'make a U-turn']),
 };
 const HERE = ['Εδώ', 'Here'], LIGHT = ['Εδώ στο φανάρι', 'Here at the lights'];
 const nth = { light: (n) => [`Στο ${NTH[n][0]} φανάρι`, `At the ${NTH[n][1]} set of lights`], lane: (n) => [`Στο ${NTH[n][0]} στενό`, `At the ${NTH[n][1]} side street`], street: (n) => [`Στον ${NTH[n][0]} δρόμο`, `At the ${NTH[n][1]} street`] };
@@ -237,6 +237,7 @@ export class Way {
         // over a crossing where the street does not quite line up, with something straighter to be tempted by
         else if (tempting()) kind = abs < 0.4 ? 'over' : 'slant';
       }
+      if (g.some((j) => legs[j.k].e.deck?.deep < 0 && !legs[j.k - 1].e.deck)) kind = 'under';
       const sides = new Map();
       for (const o of others) {
         const s = Math.sign(o.w), w = Math.abs(o.w);

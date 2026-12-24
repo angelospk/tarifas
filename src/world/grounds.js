@@ -204,39 +204,48 @@ export function along(line, step, f) {
   }
 }
 
-/** Cuts a convex piece out of the ground and lays something else there, or nothing. */
-export function lay(c, ox, oz, to, from, poly) {
-  const flip = poly.reduce((s, v, i, p) => (i % 2 ? s : s + v * p[(i + 3) % p.length] - p[(i + 2) % p.length] * p[i + 1]), 0) < 0, R = [];
-  for (let i = 0; i < poly.length; i += 2) R.push([(poly[i] - ox) / Q, (poly[i + 1] - oz) / Q]);
-  if (flip) R.reverse();
-  const b = bound(R.flat()), add = [];
+/** Cuts convex pieces out of the ground and lays something else there, or nothing. */
+export function lay(c, ox, oz, to, from, ...polys) {
+  const cuts = polys.map((poly) => {
+    const flip = poly.reduce((s, v, i, p) => (i % 2 ? s : s + v * p[(i + 3) % p.length] - p[(i + 2) % p.length] * p[i + 1]), 0) < 0, R = [];
+    for (let i = 0; i < poly.length; i += 2) R.push([(poly[i] - ox) / Q, (poly[i + 1] - oz) / Q]);
+    return [flip ? R.reverse() : R, bound(R.flat())];
+  });
+  const all = bound(cuts.flatMap(([, b]) => b)), add = [], apart = ([x, y], [X, Y], [u, v], b) => Math.max(x, X, u) <= b[0] || Math.min(x, X, u) >= b[2] || Math.max(y, Y, v) <= b[1] || Math.min(y, Y, v) >= b[3];
   for (const l of from) {
-    const P = c.s[LAYERS[l] + 'P'], I = c.s[LAYERS[l] + 'I'];
+    const P = c.s[LAYERS[l] + 'P'], I = c.s[LAYERS[l] + 'I'], stay = [];
     if (!P) continue;
-    const apart = (k) => { const x = P[I[k] * 2], y = P[I[k] * 2 + 1], X = P[I[k + 1] * 2], Y = P[I[k + 1] * 2 + 1], u = P[I[k + 2] * 2], v = P[I[k + 2] * 2 + 1]; return Math.max(x, X, u) <= b[0] || Math.min(x, X, u) >= b[2] || Math.max(y, Y, v) <= b[1] || Math.min(y, Y, v) >= b[3]; };
-    let any = false;
-    for (let k = 0; k < I.length && !any; k += 3) any = !apart(k);
-    if (!any) continue;
-    const left = [], stay = [];
+    let near = [], hit = false; // triangles that may have to be cut: [three corners, where it is in I]
     for (let k = 0; k < I.length; k += 3) {
-      if (apart(k)) { stay.push(I[k], I[k + 1], I[k + 2]); continue; }
-      let rest = [0, 1, 2].map((e) => [P[I[k + e] * 2], P[I[k + e] * 2 + 1]]);
-      const outside = [];
-      for (let i = 0; i < R.length && rest.length > 2; i++) {
-        const A = R[i], B = R[(i + 1) % R.length], d = (p) => (B[0] - A[0]) * (p[1] - A[1]) - (B[1] - A[1]) * (p[0] - A[0]), inn = [], out = [];
-        for (let e = 0; e < rest.length; e++) {
-          const p = rest[e], q = rest[(e + 1) % rest.length], dp = d(p), dq = d(q);
-          dp >= 0 && inn.push(p), dp <= 0 && out.push(p); // on the line: it belongs to both
-          if (dp * dq < 0) { const m = [p[0] + ((q[0] - p[0]) * dp) / (dp - dq), p[1] + ((q[1] - p[1]) * dp) / (dp - dq)]; inn.push(m), out.push(m); }
-        }
-        if (out.length > 2) outside.push(out);
-        rest = inn;
-      }
-      if (rest.length < 3) { stay.push(I[k], I[k + 1], I[k + 2]); continue; } // it lies next to the piece after all
-      for (const o of outside) for (let e = 2; e < o.length; e++) left.push([o[0], o[e - 1], o[e]]);
-      for (let e = 2; e < rest.length; e++) add.push([rest[0], rest[e - 1], rest[e]]);
+      const t = [0, 1, 2].map((e) => [P[I[k + e] * 2], P[I[k + e] * 2 + 1]]);
+      apart(...t, all) ? stay.push(I[k], I[k + 1], I[k + 2]) : near.push([t, k]);
     }
-    put(c, LAYERS[l], left, stay);
+    for (const [R, b] of cuts) {
+      const next = [];
+      for (const t of near) {
+        if (apart(...t[0], b)) { next.push(t); continue; }
+        let [rest] = t;
+        const outside = [];
+        for (let i = 0; i < R.length && rest.length > 2; i++) {
+          const A = R[i], B = R[(i + 1) % R.length], d = (p) => (B[0] - A[0]) * (p[1] - A[1]) - (B[1] - A[1]) * (p[0] - A[0]), inn = [], out = [];
+          for (let e = 0; e < rest.length; e++) {
+            const p = rest[e], q = rest[(e + 1) % rest.length], dp = d(p), dq = d(q);
+            dp >= 0 && inn.push(p), dp <= 0 && out.push(p); // on the line: it belongs to both
+            if (dp * dq < 0) { const m = [p[0] + ((q[0] - p[0]) * dp) / (dp - dq), p[1] + ((q[1] - p[1]) * dp) / (dp - dq)]; inn.push(m), out.push(m); }
+          }
+          if (out.length > 2) outside.push(out);
+          rest = inn;
+        }
+        if (rest.length < 3) { next.push(t); continue; } // it lies next to the piece after all
+        hit = true;
+        for (const o of outside) for (let e = 2; e < o.length; e++) next.push([[o[0], o[e - 1], o[e]]]);
+        for (let e = 2; e < rest.length; e++) add.push([rest[0], rest[e - 1], rest[e]]);
+      }
+      near = next;
+    }
+    if (!hit) continue;
+    for (const [, k] of near) if (k !== undefined) stay.push(I[k], I[k + 1], I[k + 2]);
+    put(c, LAYERS[l], near.filter((t) => t.length < 2).map((t) => t[0]), stay);
   }
   if (add.length && to !== null) put(c, LAYERS[to], add);
 }

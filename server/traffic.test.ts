@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BUS, Flow, LENS } from '../src/game/flow.js';
 import { LIT, pack, unpack } from '../src/game/wire.js';
+import { WAYS } from '../src/world/levels.js';
 import { type Driver, Streets, streets } from './traffic';
 
 const nav = streets();
@@ -80,6 +81,17 @@ function halted(d: Driver) {
   assert.ok(c, 'nobody has stopped');
   return { ...r, c, flow };
 }
+test('a cab below a street stops those behind it there, and nobody above', () => {
+  const [w] = WAYS as any[], s = w.at[2] - 25, [x, z, dx, dz] = w.point(s, 1.7), me = (low: boolean): Driver => ({ id: 'a', x, z, h: Math.atan2(dz, dx), v: 0, here: true, low });
+  const queue = (low: boolean) => {
+    let most = 0;
+    const { pages } = run([me(low)], 100, (st) => { most = Math.max(most, st.flow.cars.filter((c: any) => c.route[c.i].deck === w && c.v < 0.3 && Math.hypot(c.x - x, c.z - z) < 40).length); });
+    return { most, below: [...pages[0].cars.values()].filter((c) => c.lit! & LIT.low).length };
+  };
+  const under = queue(true), over = queue(false);
+  assert.ok(under.most > 0 && under.below > 2, `${under.most} wait behind it at once, ${under.below} are told to be below`);
+  assert.equal(over.most, 0, 'it is above them, and they wait for it');
+});
 test('who stands at the kerb blinks for everybody, and goes when somebody behind honks three times', () => {
   const d = driver('a', 73, 40, { horn: false }), { c, go, pages: [page] } = halted(d), lit = () => page.cars.get(c.id)?.lit;
   const honk = (secs = 0.2) => ((d.horn = true), go(secs), (d.horn = false), go(0.6)), behind = (m: number) => Object.assign(d, { x: c.x - Math.cos(c.h) * m, z: c.z - Math.sin(c.h) * m, h: c.h, v: 0 });

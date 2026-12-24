@@ -8,6 +8,7 @@ export const KNOT = 5; // metres from one place where its shape is worked out to
 export const SLAB = 0.9; // metres from the street above to the ceiling below
 const WALL = 0.3, SOFT = 0.25; // how thick its walls are, and how much of a ramp the bend at either end takes
 const APART = 2.2; // metres: whoever is further above or below is out of the way
+const CELL = 8; // metres
 const hyp = Math.hypot;
 
 /** How far down a ramp is at t of its length, 0 to 1: it bends, falls evenly, and bends back. */
@@ -27,8 +28,15 @@ export class Way {
     }
     this.len = this.cum.at(-1);
     this.box = [1e9, 1e9, -1e9, -1e9];
-    const M = Math.max(l, r) + 2;
+    const M = Math.max(l, r) + 5, R = Math.ceil(M / CELL) + 1;
     for (const [x, z] of this.pts) this.box = [Math.min(this.box[0], x - M), Math.min(this.box[1], z - M), Math.max(this.box[2], x + M), Math.max(this.box[3], z + M)];
+    // most who ask are in its box and yet nowhere near it: the squares of the map that it comes close to
+    this.wide = Math.ceil((this.box[2] - this.box[0]) / CELL);
+    this.close = new Uint8Array(this.wide * Math.ceil((this.box[3] - this.box[1]) / CELL));
+    for (let s = 0; s < this.len + 2; s += 2) {
+      const [x, z] = this.point(Math.min(s, this.len)), i = Math.floor((x - this.box[0]) / CELL), j = Math.floor((z - this.box[1]) / CELL);
+      for (let q = Math.max(0, j - R); q <= j + R; q++) for (let p = Math.max(0, i - R); p <= Math.min(this.wide - 1, i + R); p++) if (hyp(p - i, q - j) <= R) this.close[q * this.wide + p] = 1;
+    }
   }
   /** Metres above the street, s metres from where it begins. */
   dy(s) {
@@ -37,10 +45,10 @@ export class Way {
   }
   /** Has it a roof there, or is it a bridge: is there another floor at the same place? */
   double(s) { return s > this.at[1] && s < this.at[2]; }
-  /** The place on its middle line nearest to (x, z): [metres along, metres to the right], or null if it is not near. */
+  /** The place on its middle line nearest to (x, z): [metres along, metres to the right], or null if it is not near. far: from however far away. */
   near(x, z, out = [], far = false) {
     const [x0, z0, x1, z1] = this.box;
-    if (!far && (x < x0 || z < z0 || x > x1 || z > z1)) return null;
+    if (!far && (x < x0 || z < z0 || x >= x1 || z >= z1 || !this.close[Math.floor((z - z0) / CELL) * this.wide + Math.floor((x - x0) / CELL)])) return null;
     let best = 1e9;
     for (let k = 1; k < this.pts.length; k++) {
       const [ax, az] = this.pts[k - 1], dx = this.pts[k][0] - ax, dz = this.pts[k][1] - az, l = this.cum[k] - this.cum[k - 1], t = Math.min(Math.max(((x - ax) * dx + (z - az) * dz) / (l * l), 0), 1);
@@ -76,7 +84,7 @@ export class Way {
     return (this.knots = S.map((s) => {
       // the middle of a bend: the mean of the way before it and after it
       const [x, z] = this.point(s), [, , ux, uz] = this.point(Math.max(0, s - 1.5)), [, , vx, vz] = this.point(Math.min(this.len, s + 1.5)), n = hyp(ux + vx, uz + vz) || 1;
-      const nx = -(uz + vz) / n, nz = (ux + vx) / n, m = this.mate?.near(x, z, []);
+      const nx = -(uz + vz) / n, nz = (ux + vx) / n, m = this.mate?.near(x, z, [], true);
       return { s, x, z, nx, nz, dy: this.dy(s), l: m ? Math.min(this.l + 1, Math.abs(m[1]) / 2) : this.l, r: this.r };
     }));
   }

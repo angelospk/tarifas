@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Clock, hourAt, skyAt } from '../game/clock.js';
 import { FLAG, Others } from './others.js';
+import { WAYS } from '../world/levels.js';
 
 let seed = 3;
 const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
@@ -94,4 +95,19 @@ test('the clock is set by whatever came quickest, and never runs backwards', () 
     was = c.frame;
   }
   assert.ok(Math.abs(c.frame - (1_000_000 + ms)) < 60, `off by ${c.frame - 1_000_000 - ms}`);
+});
+
+test('a cab in a street below the others is drawn there, and one above it is not', () => {
+  const [w] = WAYS, [x, z] = w.point((w.at[1] + w.at[2]) / 2), at = {};
+  for (const flags of [0, FLAG.low]) {
+    let ms = 0;
+    const clock = new Clock(() => ms, 5000), others = new Others(clock, { len: 4.6 });
+    others.start(1);
+    for (; ms < 3000; ms += 16) {
+      if (ms % 96 === 0) clock.heard(ms + 5000), others.hear({ now: ms + 5000, cabs: [[2, x, z, 0, 0, flags, 0]] });
+      clock.tick(0.016, ms), others.update(0.016, { x: x + 20, z }, false);
+    }
+    at[flags] = others.all.get(2).lev;
+  }
+  assert.deepEqual(at, { 0: 0, [FLAG.low]: w.deep });
 });
