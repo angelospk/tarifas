@@ -496,7 +496,7 @@ function cathedral(S, [b]) {
 /** The town hall on Athinas, Panagis Kalkos 1872-74, the top floor from 1937: marble below, cream above, four Doric columns and palmettes along the roof. In place of the map's own, which was a few columns on a block. */
 function cityhall(S, [b]) {
   const R = b.rings[0], Q = [R[2], R[3], R[4], R[5]], c = mid(Q), F = S.face(R[2], R[5], c), m = F.L / 2, cream = 0xf1e6d3, grey = 0xdbd5ca, A = 5.5, top = 14.3, green = 0x2f4038;
-  S.settle(Q, 0.6), (S.flood = 0.6);
+  S.settle(Q, 0.6), (S.flood = 0.42);
   S.prism(grow(Q, 0.15), 0, 0.9, 0xc9c4b9), S.prism(Q, 0.9, A, grey, { pat: [SLABS, 1.4, 0.57] }), S.prism(Q, A, top, cream), S.prism(grow(Q, 0.2), A - 0.1, A + 0.25, WHITE), S.prism(grow(Q, 0.14), 10.1, 10.35, WHITE), S.prism(grow(Q, 0.65), top - 0.35, top, WHITE, { roof: 0xb4aca0 }), S.prism(grow(Q, 0.4), top, top + 0.3, WHITE, { roof: 0xb4aca0 });
   for (const E of S.faces(Q)) {
     const n = Math.round(E.L / 3.75), w = E.L / n;
