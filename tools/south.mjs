@@ -194,16 +194,22 @@ function fromCoast({ ring, islands }, { x0, z0, nx, nz }) {
   return out;
 }
 
+/** Which points of a grid the centre says the height of. */
+export function ofCentre({ x0, z0, nx }) {
+  const C = G.CENTRE, a = (C.x0 - x0) / G.CELL, b = (C.z0 - z0) / G.CELL;
+  return (k) => { const i = k % nx - a, j = Math.floor(k / nx) - b; return i >= 0 && j >= 0 && i < C.nx && j < C.nz; };
+}
+
 /** The ground by the sea, and where the two sheets meet: the centre's heights are what they are, and the south's run into them. Changes `h`. */
 export function shore(h, { grid, wet, coast, centre }) {
-  const { x0, z0, nx, nz } = grid, C = G.CENTRE, o = [(C.x0 - x0) / G.CELL, (C.z0 - z0) / G.CELL], on = (i, j) => i >= o[0] && j >= o[1] && i < o[0] + C.nx && j < o[1] + C.nz;
+  const { x0, z0, nx, nz } = grid, C = G.CENTRE, o = [(C.x0 - x0) / G.CELL, (C.z0 - z0) / G.CELL], on = ofCentre(grid);
   const d = fromCoast(coast, grid);
   for (let k = 0; k < h.length; k++) if (h[k] || !wet[k]) h[k] = Math.max(Math.min(h[k], RISE(wet[k] ? 0 : d[k])), QUAY);
   const old = (i, j) => centre[(j - o[1]) * C.nx + i - o[0]] / 10, was = h.slice(), REACH = 14; // cells
   for (let j = 0; j < nz; j++)
     for (let i = 0; i < nx; i++) {
       const k = j * nx + i;
-      if (on(i, j)) { h[k] = old(i, j); continue; }
+      if (on(k)) { h[k] = old(i, j); continue; }
       const a = Math.min(Math.max(i, o[0]), o[0] + C.nx - 1), b = Math.min(Math.max(j, o[1]), o[1] + C.nz - 1), t = 1 - Math.hypot(a - i, b - j) / REACH;
       if (t > 0) h[k] += (old(a, b) - was[b * nx + a]) * t * t * (3 - 2 * t);
       h[k] = Math.round(h[k] * 10) / 10;
