@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { church, forsaken, PICTURES, within } from './houses.js';
+import { X0, Z0, CHUNK } from '../../tools/geo.mjs';
+import { beside, church, forsaken, lived, PICTURES, scaffold, within } from './houses.js';
 import { housePictures } from './pictures.js';
 
 const text = (p) => fs.readFileSync(new URL(p, import.meta.url), 'utf8');
@@ -14,11 +15,97 @@ const { work } = await import('./chunk.worker.js'), ask = (m) => new Promise((ok
 const height = fs.readFileSync(new URL('../../public/map/height.bin', import.meta.url)), start = (fine) => ask({ type: 'init', height: new Uint8Array(height).buffer, look: true, squares: 3, fine });
 const PIECES = [[24, 32], [18, 17], [20, 25], [22, 23], [18, 26]]; // Pangrati, Patision, Kolonaki, Lycabettus with its theatre alone, Plaka
 
-test('the houses with bricked up windows are the ones with bushes on the roof', () => {
-  const sum = text('./materials.js').match(/if \(style == 1 && (mod\(seed.*?< [\d.]+)\) age/)[1], shader = new Function('seed', 'mod', `return ${sum}`), mod = (a, b) => a - b * Math.floor(a / b);
+/** One piece of the city as a good machine gets it. */
+const piece = async (i, j) => {
+  await start(true);
+  const { r: base } = await ask({ type: 'base', i, j }), { r: detail } = await ask({ type: 'detail', i, j });
+  return { base, detail, m: base.bld, ox: X0 + i * CHUNK, oz: Z0 + j * CHUNK };
+};
+/** Every upright wall of a mesh of houses: seed, style, what it looks out on, floors, and the four numbers of its bays. */
+const walls = (m) => Array.from({ length: m.pos.length / 3 }, (_, v) => v).filter((v) => m.info[v * 4 + 2] < 3).map((v) => ({ v, seed: m.info[v * 4], style: m.info[v * 4 + 1], flag: m.info[v * 4 + 2], floors: m.info[v * 4 + 3], empty: m.bal[v * 4 + 3], row: m.uv[v * 2 + 1] }));
+const HOUSE = { style: 1, rings: [[[0, 0], [12, 0], [12, 9], [0, 9]]] };
+
+test('about one old house in ten is left to fall down, and never one with a shop that is really there', () => {
   let n = 0;
-  for (let s = 0; s < 256; s++) assert.equal(forsaken({ style: 1, seed: s }), shader(s, mod), `${s}`), (n += forsaken({ style: 1, seed: s }));
+  for (let seed = 0; seed < 256; seed++) {
+    if (!forsaken({ ...HOUSE, seed, shops: [[40, 40]] })) continue;
+    n++;
+    assert.ok(!forsaken({ ...HOUSE, seed, shops: [[40, 40], [5, -0.4]] }) && !forsaken({ ...HOUSE, seed, kept: true }) && !forsaken({ ...HOUSE, seed, style: 0 }));
+  }
   assert.ok(n > 10 && n < 40);
+});
+
+test('the shader bricks up the windows of those houses and of no others', async () => {
+  const seen = { empty: 0, shop: 0, lived: 0 };
+  for (const w of walls((await piece(16, 27)).m)) {
+    if (w.style !== 1) continue;
+    const number = forsaken({ ...HOUSE, seed: w.seed });
+    if (w.empty) assert.ok(number);
+    seen[w.empty ? 'empty' : number ? 'shop' : 'lived']++;
+  }
+  assert.ok(seen.empty > seen.shop && seen.shop && seen.lived > seen.empty, JSON.stringify(seen)); // four houses there have the number and a shop
+  assert.ok(!/seed \* 37\. \+ 11/.test(text('./materials.js'))); // it no longer works this out by itself: it cannot know about the shops
+});
+
+test('windows in the drum of a dome, also on a church of one or two floors', async () => {
+  for (const [i, j] of [[13, 26], [12, 24]]) {
+    const all = walls((await piece(i, j)).m).filter((w) => w.style === 4), drums = all.filter((w) => w.flag === 2 && w.row === 2);
+    assert.ok(drums.length && drums.every((w) => w.floors > 2)); // the shader draws nothing above the floors a house has
+    assert.ok(all.some((w) => w.row < 1 && w.floors < 3)); // there was such a church
+  }
+});
+
+test('no lamp hangs in the air beside a house that was made lower', async () => {
+  for (const [i, j] of [[10, 27], [11, 3], [13, 15], [13, 16]]) {
+    const { m, detail: { brackets: B, glows }, ox, oz } = await piece(i, j);
+    assert.ok(B.length);
+    for (let k = 0; k < B.length; k += 16) {
+      const p = [ox + B[k + 12], oz + B[k + 14]], tops = [];
+      for (let q = 0; q < m.col.length; q += 5) if (beside(p, [m.col[q], m.col[q + 1]], [m.col[q + 2], m.col[q + 3]]) < 0.3) tops.push(m.col[q + 4]);
+      assert.ok(!tops.length || B[k + 13] + 5.5 < Math.max(...tops) + 1, `${i}_${j} ${p}`);
+    }
+  }
+});
+
+test('nobody dries washing or keeps a bicycle on the balcony of an office', () => {
+  const drawn = (style) => {
+    const seen = new Set(), P = { quad: (a, b, c, d, n, layer) => (seen.add(layer), { part() {} }) };
+    for (let seed = 0; seed < 400; seed++) lived(P, { b: { style, seed, fh: 3.1, tint: 0 }, i: 0, bay: 3, at: (u, o, v) => [u, v, o], N3: [0, 0, 1], R3: [1, 0, 0], D: 1.25, u0: 0.1, u1: 8.9, last: 3, awnings: false, fine: true }, 1, 4, [[0, 3]]);
+    return seen;
+  };
+  const home = drawn(0), office = drawn(2), { cloth, things, glazing } = PICTURES;
+  for (const layer of [cloth, things, glazing]) assert.ok(home.has(layer) && !office.has(layer), `${layer}`);
+  assert.ok(office.size); // plants they have
+});
+
+test('a scaffold stands on the pavement: over a narrow one its outer row hangs from the inner', () => {
+  const feet = (room) => {
+    const out = [], P = { quad: () => ({ part() {} }), thin: (a) => out.push(a) };
+    scaffold(P, (u, o, v) => [u, v, o], 9, 100, 112, [0, 0, 1], [1, 0, 0], 0xffffff, room);
+    return out.filter((a) => a[1] < 100.5).map((a) => a[2]);
+  };
+  assert.ok(Math.max(...feet(() => 1.2)) < 0.6 && Math.max(...feet(() => 3)) > 1.4);
+  assert.equal(new Set(feet((u) => (u < 4 ? 1 : 3))).size, 2);
+});
+
+test('no shop sign over a ground floor that is open', async () => {
+  let open = 0;
+  for (const [i, j] of [[24, 32], [11, 3], [13, 16]]) {
+    const { m, detail } = await piece(i, j), S = detail.signs.pos, lit = detail.signs.glow;
+    for (let v = 0; v + 3 < m.pos.length / 3; v++) {
+      if (m.nrm[v * 4 + 1] !== -127) continue; // a ceiling: four corners, the last two at the front
+      const [a, b, c, d] = [0, 1, 2, 3].map((k) => [m.pos[(v + k) * 3], m.pos[(v + k) * 3 + 2]]), y = m.pos[v * 3 + 1], long = Math.hypot(c[0] - d[0], c[1] - d[1]);
+      v += 3;
+      if (Math.hypot(a[0] - d[0], a[1] - d[1]) < 4) continue; // an arcade: its shops are there
+      open++;
+      for (let k = 0; k < S.length; k += 12) {
+        // the middle of a board that lies along the front
+        const p = [(S[k] + S[k + 6]) / 2, (S[k + 2] + S[k + 8]) / 2], h = (S[k + 1] + S[k + 7]) / 2, u = ((p[0] - d[0]) * (c[0] - d[0]) + (p[1] - d[1]) * (c[1] - d[1])) / long;
+        assert.ok(!(beside(p, c, d) < 0.3 && u > 0.3 && u < long - 0.3 && h > y - 1.2 && h < y + 1.4), `${i}_${j}: ${p}`);
+      }
+    }
+  }
+  assert.ok(open);
 });
 
 test('every picture a machine is asked to draw is there: the first ones for all, the rest where there is room', () => {

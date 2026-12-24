@@ -6,7 +6,7 @@ import { bayOf, trade, lookOf, pick, paintBoard, paintBlade, paintCross, paintPl
 import { busStops } from './stops.js';
 import { GONE } from './gone.js';
 import { KNOWN } from './known.js';
-import { PICTURES, within, forsaken, works, flats, lived, rooftop, sideWalls, scaffold, recess, church } from './houses.js';
+import { PICTURES, within, beside, forsaken, works, flats, lived, rooftop, sideWalls, scaffold, recess, church } from './houses.js';
 
 const KERB = 0.14;
 const PARISH = [0xf0ebe0, 0xf0ebe0, 0xf0e6cd, 0xe9d8b4, 0xe6cfae, 0xe4c9b4]; // what churches are painted
@@ -162,10 +162,10 @@ function markings(c, ox, oz) {
 /** The buildings of a chunk with rings in metres relative to it. Kept only while one message is being answered. */
 const eachBuilding = (c) => (c.list ??= [...readBuildings(c)]);
 function* readBuildings(c) {
-  const B = c.s.bld || NONE;
+  const B = c.s.bld || NONE, shops = c.shops.map(([x, z]) => [x * Q, z * Q]);
   let p = 0;
   while (p < B.length) {
-    const b = { style: B[p], levels: B[p + 1], height: B[p + 2] / 10, seed: B[p + 3], area: B[p + 4], rings: [] };
+    const b = { style: B[p], levels: B[p + 1], height: B[p + 2] / 10, seed: B[p + 3], area: B[p + 4], rings: [], shops };
     const nr = B[p + 5];
     p += 6;
     for (let r = 0; r < nr; r++) {
@@ -176,7 +176,7 @@ function* readBuildings(c) {
     }
     // what the map's tags say it is, where the map took it for flats
     const w = c.known?.find(([seed]) => seed === b.seed);
-    if (w) (b.style = w[1]), w[2] && ((b.height = w[2]), (b.levels = Math.max(1, Math.round((w[2] - 1) / 3.1))));
+    if (w) (b.style = w[1]), (b.kept = true), w[2] && ((b.height = w[2]), (b.levels = Math.max(1, Math.round((w[2] - 1) / 3.1))));
     // a famous building stands here by now (more.json): of the house on the map only the walls that stop a car are left
     const g = c.gone?.find(([seed]) => seed === b.seed);
     if (g) (b.style = 6), (b.height = g[1]);
@@ -390,13 +390,13 @@ function buildings(c, ox, oz) {
   };
   for (const b of eachBuilding(c)) {
     layout(b, ox, oz);
-    const seed = b.seed & 255, L = Math.min(b.levels, 250);
-    const wall = (A, B, w, y0, y1, v0, v1) => {
+    const seed = b.seed & 255, L = Math.min(b.levels, 250), left = forsaken(b);
+    const wall = (A, B, w, y0, y1, v0, v1, lv = L) => {
       const l = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, nx = (B[1] - A[1]) / l, nz = -(B[0] - A[0]) / l, k = p.length / 3, s = b.style, f = w.flag, t = b.tint;
-      tri(B[0], y0, B[1], nx, 0, nz, 0, v0, seed, s, f, L, w, t);
-      tri(A[0], y0, A[1], nx, 0, nz, w.n, v0, seed, s, f, L, w, t);
-      tri(A[0], y1, A[1], nx, 0, nz, w.n, v1, seed, s, f, L, w, t);
-      tri(B[0], y1, B[1], nx, 0, nz, 0, v1, seed, s, f, L, w, t);
+      tri(B[0], y0, B[1], nx, 0, nz, 0, v0, seed, s, f, lv, w, t);
+      tri(A[0], y0, A[1], nx, 0, nz, w.n, v0, seed, s, f, lv, w, t);
+      tri(A[0], y1, A[1], nx, 0, nz, w.n, v1, seed, s, f, lv, w, t);
+      tri(B[0], y1, B[1], nx, 0, nz, 0, v1, seed, s, f, lv, w, t);
       idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
     };
     for (const ring of b.rings)
@@ -405,6 +405,7 @@ function buildings(c, ox, oz) {
         const dx = B[0] - A[0], dz = B[1] - A[1], len = Math.hypot(dx, dz);
         if (len < 0.05) continue;
         const w = wallPlan(b, A[2], len);
+        if (left) w.door = 1; // an old house has no other use for this: it tells the shader to brick up the windows
         if (b.style !== 6) {
           // the ground floor, and the rest up to the edge of the roof in one piece, unless the top floors stand back
           const whole = !b.up.length || (w.b0 === w.b1 && stays(b, i, A, B)), back = FINE && ring === b.rings[0] ? recess(b, i, w, len, H, ox, oz) : null;
@@ -435,7 +436,7 @@ function buildings(c, ox, oz) {
     }
     const above = (ring, y0, y1, rows) => ring.forEach((A, i) => { // windows are drawn in every second row of a church's walls
       const B = ring[(i + 1) % ring.length], n = rows ? Math.max(1, 2 * Math.round(Math.hypot(B[0] - A[0], B[1] - A[1]) / 5) - 1) : 1;
-      wall(A, B, rows ? { flag: 2, n, b0: 0, b1: 0, door: 0 } : blank, y0, y1, 2, 3);
+      wall(A, B, rows ? { flag: 2, n, b0: 0, b1: 0, door: 0 } : blank, y0, y1, 2, 3, 3); // as on the third floor, however low the church is
     });
     const slope = (at, n, t, tiled) => {
       const k = p.length / 3, [a, m, e] = at, up = [(m[1] - a[1]) * (e[2] - a[2]) - (m[2] - a[2]) * (e[1] - a[1]), (m[2] - a[2]) * (e[0] - a[0]) - (m[0] - a[0]) * (e[2] - a[2]), (m[0] - a[0]) * (e[1] - a[1]) - (m[1] - a[1]) * (e[0] - a[0])], out = up[0] * n[0][0] + up[1] * n[0][1] + up[2] * n[0][2] > 0;
@@ -609,7 +610,7 @@ class Props {
 
 const AWN = [0x2f6b4a, 0xc9782f, 0xd8cbb0, 0x2f5c86, 0x8f3b34, 0xb9b39f, 0xd9b25c];
 
-function facadeProps(P, b, ox, oz) {
+function facadeProps(P, b, ox, oz, c) {
   const wall = b.tint;
   const slab = 0xd9d5cb;
   const railKind = rnd(b.seed, 60);
@@ -667,7 +668,7 @@ function facadeProps(P, b, ox, oz) {
           }
       if (hidden && w.flag === 1 && len > 4) {
         const foot = Math.min(H(ox + B[0], oz + B[1]), H(ox + A[0], oz + A[1])) + KERB;
-        scaffold(P, at, len, foot, b.eave + 0.6, N3, R3, [0xffffff, 0xd8dce8, 0xffeed8][b.seed % 3]);
+        scaffold(P, at, len, foot, b.eave + 0.6, N3, R3, [0xffffff, 0xd8dce8, 0xffeed8][b.seed % 3], (u) => toKerb(c, at(u, 0, 0)));
       }
       if (w.b1 > w.b0) {
         const u0 = w.b0 * bay + 0.12, u1 = w.b1 * bay - 0.12, D = b.style === 1 ? 0.85 : w.flag === 1 ? 1.25 : 1.0, homes = b.style === 1 ? [[w.b0, w.b1]] : flats(b, i, w);
@@ -799,8 +800,8 @@ function fronts(c, ox, oz) {
     b.rings.forEach((ring, ri) => ring.forEach((A, i) => {
       const B = ring[(i + 1) % ring.length], len = Math.hypot(B[0] - A[0], B[1] - A[1]);
       if (A[2] !== 1 || len < 2.4) return;
-      const w = wallPlan(b, 1, len), r = [(A[0] - B[0]) / len, (A[1] - B[1]) / len], n = [-r[1], r[0]];
-      walls.push({ b, i: i + ri * 50, B, len, w, bay: len / w.n, r, n, busy: A[3], bays: Array.from({ length: w.n }, (_, k) => bayOf(b, w, k, NEW)), by: [] });
+      const w = wallPlan(b, 1, len), r = [(A[0] - B[0]) / len, (A[1] - B[1]) / len], n = [-r[1], r[0]], back = FINE && !ri ? recess(b, i, w, len, H, ox, oz) : null;
+      walls.push({ b, i: i + ri * 50, B, len, w, bay: len / w.n, r, n, back, busy: A[3], bays: Array.from({ length: w.n }, (_, k) => (back?.kind === 'open' && k >= back.k0 && k < back.k1 ? '' : bayOf(b, w, k, NEW))), by: [] });
     }));
   }
   const open = (W, from, to, more) => {
@@ -895,7 +896,7 @@ function signsMesh(c, ox, oz, P, shops) {
   for (const s of shops) {
     if (s.let) {
       const { b, B, bay, r, n } = s.W, u = (s.k + 0.5) * bay, w = 0.42;
-      if (FINE && s.W.i < 50 && recess(b, s.W.i, s.W.w, s.W.len, H, ox, oz)) continue;
+      if (s.W.back) continue;
       flat(want('let', 128, 48, (g) => paintBoard(g, 128, 48, { word: 'ΕΝΟΙΚΙΑΖΕΤΑΙ', sub: '', col: 'yellow', look: 1 })), B[0] + r[0] * u + n[0] * 0.03, b.y + 1.75, B[1] + r[1] * u + n[1] * 0.03, r, w, 0.16);
       continue;
     }
@@ -1203,13 +1204,26 @@ function roomy(S) {
   return out;
 }
 
+/** How far it is from here to the nearest kerb. */
+function toKerb(c, [x, , z]) {
+  const K = c.s.kerb || NONE;
+  let best = 99;
+  for (let k = 0; k < K.length; k += 4) best = Math.min(best, beside([x, z], [K[k] * Q, K[k + 1] * Q], [K[k + 2] * Q, K[k + 3] * Q]));
+  return best;
+}
+/** The map hung its lamps on walls of seven metres and more, and some of those houses are lower by now. How much lower the lamp at this place has to hang. */
+function lower(c, x, z, ox, oz) {
+  const here = c.list.filter((b) => b.rings[0].some((a, i) => beside([x, z], a, b.rings[0][(i + 1) % b.rings[0].length]) < 0.3)), y = H(ox + x, oz + z) + KERB;
+  return here.length ? Math.max(0, 5.75 - Math.max(...here.map((b) => (layout(b, ox, oz), b.top + (b.style === 6 ? 0 : b.parapet) - y)))) : 0; // else the house is in the next piece
+}
+
 function detail(c, i, j) {
   const ox = X0 + i * CHUNK, oz = Z0 + j * CHUNK;
   const P = new Props();
   for (const b of eachBuilding(c)) {
     if (b.style === 6) continue;
     layout(b, ox, oz);
-    facadeProps(P, b, ox, oz);
+    facadeProps(P, b, ox, oz, c);
   }
   for (const b of c.list) if (b.style !== 6) sideWalls(P, b, c.list, FINE);
   const shops = fronts(c, ox, oz);
@@ -1272,16 +1286,20 @@ function detail(c, i, j) {
   });
   const A = c.s.lamps || NONE;
   const posts = [], arms = [];
-  for (let k = 0; k < A.length; k += 4) (A[k + 3] === 2 ? arms : posts).push(k);
+  for (let k = 0; k < A.length; k += 4) {
+    if (A[k + 3] !== 2) { posts.push(k); continue; }
+    const less = lower(c, A[k] * Q, A[k + 1] * Q, ox, oz);
+    if (less < 2.6) arms.push([k, less]); // and what is left of a ruin has none
+  }
   const lamps = new Float32Array(posts.length * 16), brackets = new Float32Array(arms.length * 16);
   posts.forEach((k, n) => {
     const x = A[k] * Q, z = A[k + 1] * Q;
     matrix(lamps, n * 16, x, H(ox + x, oz + z) + KERB, z, A[k + 2] / 1000, A[k + 3] ? 1.25 : 1);
   });
   // lamps on the walls of narrow streets
-  arms.forEach((k, n) => {
+  arms.forEach(([k, less], n) => {
     const x = A[k] * Q, z = A[k + 1] * Q, a = A[k + 2] / 1000, px = x + Math.cos(a) * 1.75, pz = z + Math.sin(a) * 1.75;
-    matrix(brackets, n * 16, x, H(ox + x, oz + z) + KERB, z, a, 1);
+    matrix(brackets, n * 16, x, H(ox + x, oz + z) + KERB - less, z, a, 1);
     glows.push(px, H(ox + px, oz + pz), pz, 6.2, 6.6, 3.3, 1.15);
   });
   const G = c.s.signals || NONE;

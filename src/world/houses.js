@@ -24,8 +24,12 @@ function covers(o, p) {
   return p[0] > b[0] - 0.05 && p[0] < b[2] + 0.05 && p[1] > b[1] - 0.05 && p[1] < b[3] + 0.05 && within(p, o.rings[0]);
 }
 
-/** Old houses nobody lives in: windows bricked up, bushes on the cornice. Whole numbers, because the wall shader does the same sum (materials.js). */
-export const forsaken = (b) => b.style === 1 && ((b.seed & 255) * 37 + 11) % 100 < 9;
+/** How far p is from the line between a and b. */
+export const beside = (p, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(a[0] + dx * t - p[0], a[1] + dz * t - p[1]); };
+/** Whether somebody looks after this house: the map has a shop in its walls (b.shops: where those of its piece are), or says what it is. */
+const kept = (b) => (b.kept ??= !!b.shops?.some((p) => b.rings[0].some((a, i) => beside(p, a, b.rings[0][(i + 1) % b.rings[0].length]) < 0.6)));
+/** Old houses nobody lives in: windows bricked up, bushes on the cornice. */
+export const forsaken = (b) => b.style === 1 && ((b.seed & 255) * 37 + 11) % 100 < 9 && !kept(b);
 /** Houses behind scaffolding. */
 export const works = (b) => b.style < 2 && b.levels > 1 && b.levels < 9 && (b.seed * 53 + b.area * 7) % 89 === 0;
 
@@ -41,9 +45,9 @@ export function flats(b, i, w) {
   return out;
 }
 
-/** One floor's balcony, flat by flat. S: the wall, see facadeProps. */
+/** One floor's balcony, flat by flat; at an office or a hotel there are only plants. S: the wall, see facadeProps. */
 export function lived(P, S, f, y, homes) {
-  const { b, i, bay, at, N3, R3, D, awnings, awnLayer, awnCol, fine } = S, yr = y + 0.17, top = y + b.fh - 0.06;
+  const { b, i, bay, at, N3, R3, D, awnings, awnLayer, awnCol, fine } = S, home = b.style < 2, yr = y + 0.17, top = y + b.fh - 0.06;
   for (const [k0, k1] of homes) {
     const u0 = Math.max(k0 * bay, S.u0) + 0.02, u1 = Math.min(k1 * bay, S.u1) - 0.02, l = u1 - u0, h = (q) => rnd(b.seed + i * 131, f * 64 + k0, 400 + q);
     /** Something flat and upright: its middle, how far out, how high, and which part of its picture. */
@@ -52,7 +56,7 @@ export function lived(P, S, f, y, homes) {
       P.quad(at(m - wide / 2, o, v), at(m + wide / 2, o, v), at(m + wide / 2, o, v + high), at(m - wide / 2, o, v + high), N3, layer, col).part((cell % 2) / 2, (cell >> 1) / 2, 0.5, 0.5);
     };
     if (k1 < S.last) P.quad(at(u1, D - 0.04, yr), at(u1, 0, yr), at(u1, 0, yr + 1.02 + 0.75 * (rnd(b.seed, 92) < 0.5)), at(u1, D - 0.04, yr + 1.02), R3, PLAIN, b.seed % 3 ? 0xd9d5cb : b.tint);
-    if (fine && l > 2 && h(0) < 0.07) {
+    if (home && fine && l > 2 && h(0) < 0.07) {
       // glazed in, for one more room
       const e = D - 0.07, low = yr + 0.95;
       P.quad(at(u0, e, low), at(u1, e, low), at(u1, e, top), at(u0, e, top), N3, X.glazing, 0xffffff, Math.max(1, Math.round(l / 2.2)), 1);
@@ -71,13 +75,13 @@ export function lived(P, S, f, y, homes) {
       else if (a < 0.86) P.quad(at(u0, 0.16, top - 0.16), at(u1, 0.16, top - 0.16), at(u1, 0.16, top), at(u0, 0.16, top), N3, awnLayer, col, r, 0.15);
     }
     // washing on a rack, or carpets and quilts over the rail
-    const c = h(6);
+    const c = home ? h(6) : 1;
     if (c < 0.1) put(u0 + l * h(7), D - 0.32, yr, 1.5, 1.5, X.cloth, c < 0.05 ? 0 : 1);
     else if (c < 0.17) put(u0 + l * h(7), D + 0.02, yr + 0.18, 1.7, 0.92, X.cloth, c < 0.135 ? 2 : 3);
     // table and chairs, a cupboard with the broom, a bicycle; a dish on the rail
-    const t = h(8);
+    const t = home ? h(8) : 1;
     if (t < 0.34) put(u0 + l * h(9), t < 0.13 ? D * 0.55 : 0.34, yr, 1.7, 1.7, X.things, t < 0.13 ? 0 : t < 0.26 ? 1 : 2);
-    if (h(10) < 0.09) put(h(11) < 0.5 ? u0 : u1, D + 0.06, yr + 0.72, 0.95, 0.95, X.things, 3);
+    if (home && h(10) < 0.09) put(h(11) < 0.5 ? u0 : u1, D + 0.06, yr + 0.72, 0.95, 0.95, X.things, 3);
     // pots, and boxes of flowers along the rail
     const g = h(12);
     if (g < 0.16) {
@@ -145,13 +149,16 @@ export function sideWalls(P, b, all, fine) {
   });
 }
 
-/** Tubes, planks and a net before a wall. */
-export function scaffold(P, at, len, foot, top, N3, R3, net) {
+/** Tubes, planks and a net before a wall. room(u): how far it is to the kerb there; where the outer row would stand in the road it hangs from the inner one. */
+export function scaffold(P, at, len, foot, top, N3, R3, net, room) {
   const O = 1.45, y = foot + 2.3, rows = Math.max(1, Math.round((top - y) / 2)), high = rows * 2;
   P.quad(at(-0.2, O, y), at(len + 0.2, O, y), at(len + 0.2, O, y + high), at(-0.2, O, y + high), N3, X.scaffold, net, Math.max(1, Math.round(len / 2.5)), rows);
   for (const [u, s] of [[-0.2, -1], [len + 0.2, 1]]) P.quad(at(u, 0.4, y), at(u, O, y), at(u, O, y + high), at(u, 0.4, y + high), [R3[0] * s, 0, R3[2] * s], X.scaffold, net, 0.4, rows);
   for (let k = 0; k <= rows; k++) P.quad(at(-0.2, 0.35, y + k * 2), at(len + 0.2, 0.35, y + k * 2), at(len + 0.2, O, y + k * 2), at(-0.2, O, y + k * 2), [0, -1, 0], 13, 0xc9b08a, len / 2, 1);
-  for (let u = 0; u <= len + 0.01; u += len / Math.max(1, Math.round(len / 2.5))) for (const o of [0.45, O]) P.thin(at(u, o, foot), at(u, o, y + (o < 1 ? high : 0)), 0.03, N3, R3, 0x9aa0a2);
+  for (let u = 0; u <= len + 0.01; u += len / Math.max(1, Math.round(len / 2.5))) {
+    P.thin(at(u, 0.45, foot), at(u, 0.45, y + high), 0.03, N3, R3, 0x9aa0a2);
+    P.thin(room(u) < O + 0.12 ? at(u, 0.45, y - 0.95) : at(u, O, foot), at(u, O, y), 0.03, N3, R3, 0x9aa0a2);
+  }
 }
 
 const DEEP = { stoa: 2.9, open: 4.6 };
@@ -160,7 +167,7 @@ const DEEP = { stoa: 2.9, open: 4.6 };
 export function recess(b, i, w, len, H, ox, oz) {
   if (b.levels < 4 || b.rings.length > 1 || w.flag !== 1 || len < 7.5 || (b.style !== 0 && b.style !== 2)) return null;
   const ring = b.rings[0], A = ring[i], B = ring[(i + 1) % ring.length], busy = A[3], q = rnd(b.seed, 240);
-  const kind = busy >= 2 && b.levels >= 6 && q < 0.26 ? 'stoa' : busy === 0 && b.style === 0 && b.levels < 9 && q > 0.72 ? 'open' : null;
+  const kind = busy >= 2 && b.levels >= 6 && q < 0.26 ? 'stoa' : busy === 0 && b.style === 0 && b.levels < 9 && q > 0.72 && !kept(b) ? 'open' : null;
   if (!kind) return null;
   // the longest front only: two of them would meet at the corner
   for (let k = 0; k < ring.length; k++) if (k !== i && ring[k][2] === 1) { const C = ring[(k + 1) % ring.length], l = Math.hypot(C[0] - ring[k][0], C[1] - ring[k][1]); if (l > len || (l === len && k < i)) return null; }
