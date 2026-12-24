@@ -2,7 +2,7 @@
 import { createServer, type IncomingMessage } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { PLAYER, reopened, seal, signed } from '../lib/guard';
-import { look as machine, meter, note } from '../lib/box';
+import { look as machine, meter, note, pulse } from '../lib/box';
 import { FRESH, type OnAir, WEB, stamp } from '../lib/city';
 import { note as credits } from '../lib/credits';
 import { key, secret } from '../lib/keys';
@@ -251,10 +251,11 @@ function connected(ws: WebSocket, id: string) {
 }
 
 // ten times a second to those who drive, once a second to those who wait
+const STEP = 100, health = pulse(STEP);
 let beat = 0;
 setInterval(() => {
   if (!open) return;
-  beat++;
+  beat++, health.step();
   for (const l of lines.values()) l.tokens = Math.min(BURST, l.tokens + RATE / 10);
   traffic.tick(Date.now(), city.wheels());
   const now = Date.now(), text = JSON.stringify({ t: 'cabs', now, cabs: city.cabs(), trams: traffic.trams(now) });
@@ -264,7 +265,7 @@ setInterval(() => {
     const cars = traffic.frame(id);
     if (cars) l.ws.send(cars);
   }
-}, 100);
+}, STEP);
 setInterval(() => open && (city.tick(), adverts.tick()), 1000);
 setInterval(() => { // a word now and then, so that they know the line is good, and whether there still is a radio
   const text = JSON.stringify(city.set());
@@ -300,7 +301,7 @@ if (key('DATABASE_URL')) {
     if (!open || closing) return;
     const paid = city.drivers.filter((d) => d.paid).length, { driving, waiting } = city.counts;
     void count({ free: driving - paid, paid, waiting }).catch((e) => console.warn('[city] count:', why(e)));
-    void machine().then(({ memory, swap, disk }) => note({ cpu: busy(), memory, swap, disk })).catch((e) => console.warn('[city] machine:', why(e)));
+    void machine().then(({ memory, swap, disk }) => note({ cpu: busy(), memory, swap, disk, ...health.since() })).catch((e) => console.warn('[city] machine:', why(e)));
     void reopened().then((yes) => yes && city.anew()).catch((e) => console.warn('[city] reopened:', why(e)));
     if (minutes++ % 15 === 0) void credits().catch((e) => console.warn('[city] credits:', why(e)));
   }, 60_000);
