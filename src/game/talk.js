@@ -2,6 +2,7 @@
 // The words go to app/talk, which answers in three layers: a recorded reaction at once, a recorded follow-up question
 // or a new line in the passenger's own voice right behind it, and marks for the tip.
 import { MOMENTS } from './moments.js';
+import { sends } from './out.js';
 import { Ears } from '../ui/ears.js';
 import { fetchPass } from '../ui/pay.js';
 import { APP, refused } from '../ui/where.js';
@@ -218,9 +219,11 @@ export class Talk {
   learn() {
     this.learnt = performance.now();
     fetch('prompts').then((r) => r.json()).then((v) => {
+      const learn = (l, text) => Object.entries(l.say || {}).forEach(([who, [id, secs]]) => this.g.sound.learn(who, text, { url: 'spoken/' + id, secs, raw: true }));
+      for (const l of v.said || []) learn(l, l.text);
       if (!v.greek?.length) return;
       for (const k in this.openers) if (v[k]?.length || k === 'news') this.openers[k] = v[k] || [];
-      for (const k in this.openers) for (const o of this.openers[k]) for (const who in o.say) this.g.sound.learn(who, k === 'tourist' ? o.en : o.el, { url: 'spoken/' + o.say[who][0], secs: o.say[who][1], raw: true });
+      for (const k in this.openers) for (const o of this.openers[k]) learn(o, k === 'tourist' ? o.en : o.el);
     }).catch(() => {});
   }
   /** Somebody came with a friend's link: the key in it goes into a cookie, and out of the address. */
@@ -557,14 +560,15 @@ export class Talk {
   }
   async turn(text, heard) {
     const R = this.f.ride, my = (this.abort = new AbortController());
-    this.state = 'thinking';
     this.note('d', text);
+    if (sends(text, this.f.here)) return (this.state = 'idle'), this.f.out();
+    this.state = 'thinking';
     R.turns++;
     R.run++;
     R.shy = 0;
     R.waiting = null;
     // ask, tell something, ask... and after a few rounds let the subject go
-    const asks = /[;?]\s*$/.test(text), rhythm = R.run > 4 && !asks ? 'rest' : R.questioned ? 'give' : 'ask';
+    const asks = /[;?]\s*$/.test(text), rhythm = (R.run > 4 && !asks) || this.f.state === 'paying' ? 'rest' : R.questioned ? 'give' : 'ask';
     R.questioned = rhythm !== 'give';
     const log = { heard, words: text.length, asks }, t0 = performance.now();
     await this.answer(R, rhythm, log, my);
@@ -618,7 +622,7 @@ export class Talk {
               continue;
             }
             this.stop();
-            return this.f.ask(m.way);
+            return m.way === 'out' ? this.f.out() : this.f.ask(m.way);
           }
           if (m.theme && m.marks?.absurd > 3.5) this.g.street?.omen(m.theme); // the city has heard it too
           if (rhythm === 'alone') continue;
@@ -670,7 +674,7 @@ export class Talk {
   }
   ride(R) {
     const { clock, weather, car } = this.g, h = Math.floor(clock.hour), m = Math.floor((clock.hour % 1) * 60), [k] = this.f.closest(car.x, car.z);
-    return `${h}:${String(m).padStart(2, '0')}, ${weather.rain > 0.1 ? 'raining' : 'dry'}, minute ${Math.ceil(R.t / 60)} of the ride to ${R.dest.en}, ${Math.abs(car.v) < 1 ? 'standing still' : 'driving'} near ${k[1]}.${R.hits ? ' The driver has already hit something.' : ''}${R.lost ? ' The driver seems lost.' : ''}`;
+    return `${h}:${String(m).padStart(2, '0')}, ${weather.rain > 0.1 ? 'raining' : 'dry'}, minute ${Math.ceil(R.t / 60)} of the ride to ${R.dest.en}, ${Math.abs(car.v) < 1 ? 'standing still' : 'driving'} near ${k[1]}.${this.f.state === 'paying' ? ' They have arrived, and the passenger is about to pay and get out.' : ''}${R.hits ? ' The driver has already hit something.' : ''}${R.lost ? ' The driver seems lost.' : ''}`;
   }
 
   /** Lines with street names in them, which nobody could record beforehand, in the passenger's voice. False if there is no such voice. */

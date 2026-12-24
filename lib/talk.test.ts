@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { Again } from './talk/again';
 import { answer, enough } from './talk/answer';
 import { scene, type Question } from './talk/ask';
-import type { Quick, Services } from './talk/services';
+import { services, type Quick, type Services } from './talk/services';
 
 const said = (...lines: string[]) => lines.map((text, i) => ({ who: i % 2 ? ('p' as const) : ('d' as const), text }));
 const q = (more: Partial<Question> = {}): Question => ({
@@ -84,4 +84,21 @@ test('the latest lines are kept, up to a limit', () => {
   assert.deepEqual([a.get('one'), a.get('two'), a.get('three')], [['aaaa'], undefined, ['cccc']]);
   a.put('none', []);
   assert.equal(a.get('none'), undefined);
+});
+test('«κατέβα» in a longer sentence: asked about only when there is such a word, and the passenger has nothing to say to it', async (t) => {
+  const asked: string[][] = [], choice = { choice: 'none', confidence: 0 }, score = { score: 0 };
+  let sure = 0.9;
+  t.mock.method(globalThis, 'fetch', async (_: string, o: RequestInit) => {
+    const { questions } = JSON.parse(o.body as string);
+    asked.push(Object.keys(questions));
+    return Response.json({ answers: { theme: choice, follow: choice, mood: choice, way: choice, lost: { noul: 0 }, answer: { noul: 1 }, absurd: score, real: score, taxi: score, ...(questions.out && { out: { noul: sure } }) } });
+  });
+  const S = services(() => 'key'), order = q({ talk: said('Λοιπόν, άκου να δεις, με κούρασες πολύ, κατέβα από το αμάξι μου τώρα') });
+  const quick = await S.quick(order);
+  assert.equal(quick.way, 'out');
+  assert.ok(enough(order, quick));
+  sure = 0.1;
+  assert.equal((await S.quick(order)).way, null);
+  assert.equal((await S.quick(q())).way, null);
+  assert.deepEqual(asked.map((a) => a.includes('out')), [true, true, false]);
 });

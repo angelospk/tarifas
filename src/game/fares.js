@@ -4,12 +4,14 @@ import { look } from '../actors/people.js';
 import { nextTalk, HERS } from './chat.js';
 import { voiceFor } from './audio.js';
 import { Detour } from './detour.js';
+import { SIGHTS, asks, asksEn, unrecorded } from './doors.js';
+import { HALT, PUTOUT } from './out.js';
 import { Talk } from './talk.js';
 import { PARTING, PAYING, worth } from './tales.js';
 import { Way, bare, bareEn, metres } from './way.js';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
-const cap = (s) => s[0].toUpperCase() + s.slice(1);
+const cap = (s) => s[0].toUpperCase() + s.slice(1), side = (s) => s[0].toLowerCase() + s.slice(1);
 const plain = (s) => s.toLocaleUpperCase('el').normalize('NFD').replace(/\u0301/g, '').normalize('NFC');
 
 // A rank is earned with good fares, those of three stars or more, and each one asks more of the driver.
@@ -40,8 +42,13 @@ export const OUCH = [
   ['Σιγά! Θα μας σκοτώσετε!', "Slow down! You'll get us killed!"],
 ];
 
-// Which way things lie, the way Athenians say it.
+// Getting out. Whoever stops a little short of the place has arrived as well, unless it is only a red light.
+const SHORT = 60, HINT = 260; // metres past the circle round the destination where they still get out; metres from it at which they say how far it is
+const REST = 9, WALLET = 5; // seconds: the longest that a passenger goes on talking in a cab that has arrived, and that they wait for the verdict on a story
+const CLOSE = 150, ORDER = 60; // metres from the destination within which whoever is told to get out pays; seconds until such a word is forgotten
 const SOON = 60, LATER = 200; // seconds: nobody waits in a street that closes that soon, or wants to go to one
+const LATELY = 'tarifas-lately', REMEMBER = 24; // destinations
+// Which way things lie, the way Athenians say it.
 export const TOWARDS = [['προς Ζωγράφου', 'towards Zografou'], ['προς Παγκράτι και Βύρωνα', 'towards Pangrati and Vyronas'], ['προς τη θάλασσα', 'towards the sea'], ['προς Πειραιά', 'towards Piraeus'], ['προς Αιγάλεω', 'towards Egaleo'], ['προς Περιστέρι', 'towards Peristeri'], ['προς Πατήσια', 'towards Patisia'], ['προς Αμπελοκήπους', 'towards Ambelokipi']];
 // known to everyone, missing from the map's list of famous places
 export const EXTRA = [['στο Καλλιμάρμαρο', 'Kallimarmaro Stadium', 553, 800], ['στα Εξάρχεια', 'Exarchia', 10, -1200]];
@@ -65,7 +72,8 @@ export class Fares {
     this.empty = 0;
     this.detour = new Detour(this);
     this.freeAt = this.shift = 0; // since when there is no passenger, and how many rides on this shift
-    this.known = [...game.nav.places.famous.map((f) => [f[0].split(',')[0], f[1], f[2] / 10, f[3] / 10]), ...EXTRA];
+    this.lately = JSON.parse(localStorage.getItem(LATELY) || '[]'); // where the last passengers went, newest last
+    this.known = [...game.nav.places.famous.filter((f) => !unrecorded(f[1])).map((f) => [f[0].split(',')[0], f[1], f[2] / 10, f[3] / 10]), ...EXTRA];
     this.ways = new Way(game.nav, this.known);
     this.talk = new Talk(this);
   }
@@ -205,9 +213,9 @@ export class Fares {
     const { nav, car } = this.g;
     for (let k = 0; k < 10; k++) {
       const a = ahead ? car.h + (Math.random() - 0.5) * 0.7 : Math.random() * 6.283, d = min + Math.random() * (max - min);
-      const hit = nav.nearest(car.x + Math.cos(a) * d, car.z + Math.sin(a) * d, 60, (e) => e.main && (e.cls <= 4 || e.wait) && e.name && e.len > 24 && !nav.shut.off(e, SOON));
+      const hit = nav.nearest(car.x + Math.cos(a) * d, car.z + Math.sin(a) * d, 60, (e) => e.main && e.cls <= 4 && e.name && e.len > 24 && !nav.shut.off(e, SOON));
       if (!hit) continue;
-      const e = hit.e, [from, to] = e.wait || [9, e.len - 9], s = Math.min(Math.max(hit.s, from), to);
+      const e = hit.e, s = Math.min(Math.max(hit.s, 9), e.len - 9);
       let sgn = Math.random() < 0.5 ? 1 : -1;
       if (e.one) sgn = 1;
       else if (this.rank < 2) {
@@ -228,37 +236,50 @@ export class Fares {
     this.g.people.actors = this.g.people.actors.filter((q) => q !== p);
   }
 
+  /** Of the places within reach those where nobody has gone lately, so that a driver does not hear the same few all evening. Are there hardly any, then a little further off too,
+      and if all of them were asked for, the ones longest ago. */
+  seldom(near, wide, name) {
+    const when = (f) => this.lately.lastIndexOf(name(f)), never = (l) => l.filter((f) => when(f) < 0), n = never(near);
+    if (n.length > 2) return n;
+    const w = never(wide);
+    return w.length ? w : [...near].sort((a, b) => when(a) - when(b)).slice(0, Math.ceil(near.length / 3));
+  }
+  went(name) {
+    this.lately = [...this.lately.filter((n) => n !== name), name].slice(-REMEMBER);
+    localStorage.setItem(LATELY, JSON.stringify(this.lately));
+  }
   destination() {
     const { nav, car } = this.g, P = nav.places, r = this.rank;
     const span = [Math.min(900, 350 + this.good * 60), Math.min(6500, 900 + this.good * 380)]; // close by at first, all over town in the end
     const open = (i) => !nav.shut.off(nav.edges[i], LATER);
-    const ok = (x, z, i) => {
+    const ok = (x, z, i, more = 1) => {
       const d = Math.hypot(x / 10 - car.x, z / 10 - car.z);
-      return d > span[0] && d < span[1] && open(i);
+      return d > span[0] && d < span[1] * more && open(i);
     };
     const mk = (x, z, i, el, en, radius, ask, px, pz) => {
       const e = nav.edges[i], hit = nav.nearest(x / 10, z / 10, 25, (q) => q === e);
       return { x: x / 10, z: z / 10, px: (px ?? x) / 10, pz: (pz ?? z) / 10, e, s: hit ? hit.s : e.len / 2, el, en, radius, ask };
     };
     const famous = () => {
-      const l = P.famous.filter((f) => ok(f[2], f[3], f[4]) && f[1] !== this.last);
+      const all = P.famous.filter((f) => !SIGHTS.includes(f[1])), l = this.seldom(all.filter((f) => ok(f[2], f[3], f[4])), all.filter((f) => ok(f[2], f[3], f[4], 1.6)), (f) => f[1]);
       if (!l.length) {
         // nothing that well known within reach: the nearest one that is a ride at all
-        const far = (f) => Math.hypot(f[2] / 10 - car.x, f[3] / 10 - car.z), next = P.famous.filter((f) => far(f) > span[0] && open(f[4]) && f[1] !== this.last).sort((a, b) => far(a) - far(b))[0];
+        const far = (f) => Math.hypot(f[2] / 10 - car.x, f[3] / 10 - car.z), next = all.filter((f) => far(f) > span[0] && open(f[4]) && f[1] !== this.lately.at(-1)).sort((a, b) => far(a) - far(b))[0];
         if (r || !next) return null;
         l.push(next);
       }
-      const [to, en, x, z, i, px, pz, off = 80, walk] = pick(l), forms = [`Καλησπέρα! ${cap(to)}, παρακαλώ.`, `Γεια σας, πάμε ${to};`, `${cap(to)}, όσο πιο γρήγορα γίνεται.`], say = pick(forms);
-      this.last = en;
+      const [to, en, x, z, i, px, pz, off = 80, walk] = pick(l), forms = asks(to), heard = forms.filter((f) => this.g.sound.recorded(f, this.p?.voice));
+      this.went(en);
       // where the name is not recorded yet, the greeting at least is heard
-      return { ...mk(x, z, i, to, en, off, [this.g.sound.recorded(say, this.p?.voice) ? say : forms[0], `To ${en}, please.`], px, pz), walk };
+      return { ...mk(x, z, i, to, en, off, [heard.length ? pick(heard) : forms[0], asksEn(en)], px, pz), walk };
     };
     const landmark = () => {
-      const l = P.landmarks.filter((f) => ok(f[4], f[5], f[6]) && f[2] !== 'station' && f[0].length < 46);
+      const all = P.landmarks.filter((f) => ok(f[4], f[5], f[6]) && f[2] !== 'station' && f[0].length < 46), l = this.seldom(all, all, (f) => f[0]);
       if (!l.length) return null;
       const [name, en, kind, si, x, z, i] = pick(l);
       const what = { museum: 'museum', hotel: 'hotel', theatre: 'theatre', cinema: 'cinema', hospital: 'hospital', university: 'university', stadium: 'stadium' }[kind];
       const st = nav.names[si];
+      this.went(name);
       return mk(x, z, i, name, en || name, 60, [`Καλησπέρα. ${name}, παρακαλώ. Είναι στην οδό ${st[0]}.`, `${en || name} (${what}), please. It's on ${st[1] || st[0]}.`]);
     };
     const address = (max) => {
@@ -457,15 +478,21 @@ export class Fares {
       this.cut(`Εδώ είμαστε! ${side[0]}. Σταματήστε όπου μπορείτε.`, `Here we are! ${side[1]}. Stop anywhere you can.`);
     } else if (d > R.dest.radius * 2.2) R.told = false;
     if (d < 200) this.talk.weigh(); // so that the verdict is there when the cab stops
-    if (d < R.dest.radius && this.stopFor > 0.9) {
-      if (!R.turns && !this.talk.busy) return this.arrive(fare);
-      this.state = 'paying';
+    if (R.out && this.t - R.out > ORDER) R.out = 0;
+    if (R.out && this.stopFor > 0.2 && d > this.close(R)) return this.putOut();
+    const short = d > R.dest.radius && d < R.dest.radius + SHORT;
+    if (R.out ? this.stopFor > 0.2 : d < R.dest.radius ? this.stopFor > 0.9 : short && this.stopFor > 2 && !this.stuck()) {
       hud.prompt('');
       this.signFor = 0;
+      if (!R.turns && !/listening|air/.test(this.talk.state)) return this.talk.stop(), this.arrive(fare);
+      this.state = 'paying';
       R.fare = fare;
-      R.pay = 0;
+      R.marks = null;
+      R.rest = 0;
       return;
     }
+    // stopped nearly there, and wondering why nobody gets out
+    if (d < HINT && this.stopFor > 2.5 && this.stopFor - dt <= 2.5 && !this.stuck()) this.sign(`Λίγο ακόμα: ${Math.round(d / 10) * 10} μέτρα, ${side(this.bearing(R.dest.px, R.dest.pz)[0])}`, 7);
     if (this.signFor > 0 && (this.signFor -= dt) <= 0) hud.prompt('');
     this.talk.update(dt, d);
 
@@ -513,23 +540,69 @@ export class Fares {
     this.follow(R, w);
     this.guideTo(R, w, pick([['Μήπως πήρατε λάθος δρόμο;', 'Did you take a wrong turn?'], ['Μα πού πάμε; Απομακρυνόμαστε.', "Where are we going? We're getting further away."]]));
   }
-  /** At the kerb: let a story finish, find the wallet, hear what the ride was worth. */
+  /** How near to the destination it counts as having brought them there. */
+  close(R) {
+    return Math.max(CLOSE, R.dest.radius + SHORT);
+  }
+  /** Whether the destination is close enough for that. */
+  get here() {
+    const R = this.ride, { car } = this.g;
+    return !!R && Math.min(Math.hypot(R.dest.x - car.x, R.dest.z - car.z), Math.hypot(R.dest.px - car.x, R.dest.pz - car.z)) < this.close(R);
+  }
+  /** The driver has told them to get out. They do as soon as the cab stands, and pay only if they are where they wanted to go. */
+  out() {
+    const R = this.ride;
+    if (!R || (this.state !== 'ride' && this.state !== 'paying')) return;
+    this.talk.stop();
+    this.hold();
+    this.g.sound.hushNow();
+    this.queue.length = 0;
+    this.hush = 0;
+    R.out = this.t || 0.01;
+    this.g.record.note('out', { near: this.here, left: Math.round(R.left) });
+    if (this.stopFor > 0.2) return;
+    this.say(...HALT, undefined, true);
+    if (!this.here) this.g.hud.toast('Μόλις σταματήσετε, ο πελάτης κατεβαίνει χωρίς να πληρώσει', 5);
+  }
+  /** Far from where they wanted to go: they leave, and keep their money. */
+  putOut() {
+    const R = this.ride, { hud, record } = this.g;
+    record.note('put out', this.progress(R));
+    this.freeAt = this.t;
+    record.end(R, 'left');
+    this.say(...pick(PUTOUT));
+    hud.prompt('');
+    this.signFor = 0;
+    hud.toast('Ο πελάτης κατέβηκε χωρίς να πληρώσει', 5);
+    this.goodbye(R);
+    this.wait = 4;
+  }
+  /** At the kerb: let a story finish, find the wallet, hear what the ride was worth. But they have arrived, and nobody sits there for long. */
   paying(dt, speed) {
     const R = this.ride;
     if (speed > 3) return (this.state = 'ride'), (R.purse = false);
     this.talk.update(dt, 0);
-    if (this.talk.busy) return (R.purse = false);
-    if (!R.purse) {
-      if (this.hush > 0) return;
-      R.purse = true;
-      R.pay = 0;
-      R.verdictIn = undefined;
-      Promise.resolve(this.talk.weigh()).then((v) => (R.verdictIn = v || null));
-      this.queue.length = 0;
-      return this.say(...pick(PAYING), undefined, true);
+    if (this.talk.busy) {
+      // the driver may talk for as long as they like. The passenger only finishes what they were saying
+      R.rest = /listening|air/.test(this.talk.state) ? 0 : R.rest + dt;
+      R.purse = false;
+      R.marks = null;
+      if (R.rest < REST) return;
+      this.talk.stop();
+      this.g.sound.hushNow();
+      this.hush = 0;
     }
-    R.pay += dt;
-    if (this.hush <= 0 && (R.verdictIn !== undefined || R.pay > 8)) this.arrive(R.fare, R.verdictIn);
+    if (!R.marks) {
+      const m = (R.marks = { t: 0 }); // what the whole conversation was worth: asked for while the last words are still in the air
+      Promise.resolve(this.talk.weigh()).then((v) => (m.is = v || null));
+    }
+    R.marks.t += dt;
+    if (this.hush > 0) return;
+    if (R.marks.is !== undefined || R.marks.t > (R.out ? 1.5 : WALLET)) return this.arrive(R.fare, R.marks.is);
+    if (R.purse || R.out) return;
+    R.purse = true;
+    this.queue.length = 0;
+    this.say(...pick(PAYING), undefined, true);
   }
 
   repeat() {
@@ -718,7 +791,7 @@ export class Fares {
   }
 
   arrive(fare, verdict) {
-    const R = this.ride, { car, people, cabin, hud, sound } = this.g;
+    const R = this.ride, { hud, sound } = this.g;
     const tour = fare > R.most + 0.4;
     fare = Math.max(4, Math.min(fare, R.most));
     const late = Math.max(0, (R.t - R.held) / R.expect - 1), { dent } = this.level;
@@ -746,12 +819,18 @@ export class Fares {
     this.say(...(times >= 2 ? pick(PARTING.great) : times >= 0.8 ? pick(PARTING.good) : stars >= 4.5 ? pick([['Ευχαριστώ πολύ, κρατήστε τα ρέστα!', 'Thank you, keep the change!'], ...(R.arrow ? [] : [['Τέλεια, ούτε GPS δεν χρειαστήκατε!', "Perfect, you didn't even need GPS!"]])]) : stars >= 3 ? [['Ευχαριστώ, καλή συνέχεια.', 'Thanks, have a good one.']][0] : [['Επιτέλους. Αντίο.', 'Finally. Goodbye.']][0]));
     hud.receipt({ to: plain(R.dest.el.replace(/^(στ[ηο]ν?|στους|στις|στα) /, '')), fare, tour, tip, cut, half, stars, story: R.turns ? { sum: story, times, el: verdict?.title, remark: verdict?.remark } : null, next: this.next, rank: this.rank > before ? this.level : null });
     sound.cash();
+    this.goodbye(R, R.dest.walk);
+    this.wait = R.turns ? 10 : 5.5;
+  }
+  /** They get out and walk away, and the cab is free. to: the way to the door, if it is known. */
+  goodbye(R, to) {
+    const { car, people, cabin, hud, sound } = this.g;
     sound.door();
     people.setRider(null);
     const c = Math.cos(car.h), s = Math.sin(car.h);
     const p = Object.assign(R.p, { x: car.x - c * 0.75 - s * 1.45, z: car.z - s * 0.75 + c * 1.45, h: car.h + Math.PI / 2, wave: 0, stride: 0, phase: 0, t: 3 });
     // to the door of the house if the way there is known; if that is on the other side of the road, round behind the cab
-    const to = R.dest.walk, over = to && (to[0][1] - car.z) * c - (to[0][0] - car.x) * s < 1.5;
+    const over = to && (to[0][1] - car.z) * c - (to[0][0] - car.x) * s < 1.5;
     // or on to the pavement by the door, and away like anybody else
     const near = !to && this.g.nav.nearest(p.x, p.z, 30, (e) => e.cls < 5 && (people.path(e, 1) || people.path(e, -1)));
     const [ex, ez, dx, dz] = near ? this.g.nav.at(near.e, near.s, 1) : [0, 0, 1, 0], sgn = (p.z - ez) * dx - (p.x - ex) * dz > 0 ? 1 : -1, P = near && people.path(near.e, sgn);
@@ -772,6 +851,5 @@ export class Fares {
     this.talk.leave();
     this.ride = null;
     this.state = 'leaving';
-    this.wait = R.turns ? 10 : 5.5;
   }
 }

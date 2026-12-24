@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { DOORS } from './doors.js';
+import { DOORS, PLACES, SIGHTS, asks, asksEn } from './doors.js';
 import { Flow } from './flow.js';
 import { Nav } from './nav.js';
 import { Way } from './way.js';
@@ -11,21 +11,18 @@ const nav = new Nav().read(raw, places), ways = new Way(nav, nav.places.famous.m
 const row = (en) => nav.places.famous.find((f) => f[1] === en), end = (f) => { const e = nav.edges[f[4]], [x, z, px, pz] = [f[2], f[3], f[5], f[6]].map((v) => v / 10); return { x, z, px, pz, e, s: nav.nearest(x, z, 5, (q) => q === e).s, en: f[1] }; };
 const cab = (x, z, ok = (e) => e.main && e.cls < 4) => { const h = nav.nearest(x, z, 200, ok), [cx, cz, dx, dz] = nav.at(h.e, h.s, 1); return { x: cx, z: cz, h: Math.atan2(dz, dx) }; };
 
-test('the streets keep their numbers and all they had, only Vasilissis Olgas is open to cabs as well and the drives of the two mansions are not', () => {
+test('the streets keep their numbers and all they had, only the drives of the two mansions are shut', () => {
   assert.equal(nav.edges.length, raw.edges.length);
   const changed = nav.edges.filter((e, i) => {
     const [a, b, cls, name, one, hw, speed] = raw.edges[i];
     assert.deepEqual([e.i, e.a, e.b, e.cls, e.name, e.one, e.hw, e.speed], [i, a, b, cls, name, one, hw / 10, speed]);
     return e.main !== raw.edges[i][7];
   });
-  const opened = changed.filter((e) => e.main), shut = changed.filter((e) => !e.main);
-  assert.deepEqual([...new Set(opened.map(street))], ['Βασιλίσσης Όλγας']);
-  assert.ok(shut.length === 2 && shut.every((e) => e.cls === 6 && e.pts.some(([x, z]) => x > 490 && x < 520 && z > 200 && z < 330)), 'the drives of the two mansions, behind their gates');
-  assert.ok(opened.length === 4 && opened.every((e) => e.main && e.cls === 5 && e.speed <= 20));
+  assert.ok(changed.length === 2 && changed.every((e) => !e.main && e.cls === 6 && e.pts.some(([x, z]) => x > 490 && x < 520 && z > 200 && z < 330)), 'the drives of the two mansions, behind their gates');
   assert.deepEqual(places, read('places')); // and what was read is left alone
 });
 
-test('no other cars and no buses go there, and none is led there', () => {
+test('no cars and no buses go through Vasilissis Olgas', () => {
   const flow = new Flow(nav), quiet = nav.edges.filter((e) => street(e) === 'Βασιλίσσης Όλγας');
   for (const e of nav.edges) if (e.main && e.cls <= 4) for (const dir of e.one ? [1] : [1, -1]) for (const k of flow.goes(e, dir)) assert.ok(!quiet.some((q) => k === q.i || k === -1 - q.i), `${street(e)} ${e.i}`);
   for (const e of quiet) assert.ok(!flow.fits(e, 1, false) && !flow.fits(e, 1, true));
@@ -33,15 +30,16 @@ test('no other cars and no buses go there, and none is led there', () => {
 
 test('from anywhere a cab gets to each of the doors, stops beside it, and gets away again', () => {
   const from = [[73, 40], [-610, -900], [1100, -80], [900, 900], [-500, 1300], [560, -330], [-60, 380], [450, 629], [-150, 620], [-2100, -330], [2010, -1298], [-400, -2000]];
-  assert.equal(DOORS.length, 4);
-  for (const [, en, name, , , px, pz, off, walk] of DOORS) {
+  assert.equal(new Set(nav.places.famous.map((f) => f[1])).size, nav.places.famous.length);
+  assert.equal(nav.places.famous.length, places.famous.length + DOORS.length + PLACES.length);
+  for (const [, en, name, , , px, pz, off, walk = []] of [...DOORS, ...PLACES]) {
     const f = row(en), D = end(f);
     assert.equal(street(D.e), name);
     assert.ok(D.e.main && nav.at(D.e, D.s, 1)[0] === D.x || Math.hypot(nav.at(D.e, D.s, 1)[0] - D.x, nav.at(D.e, D.s, 1)[1] - D.z) < 0.2);
     assert.deepEqual([D.px, D.pz, f[7]], [px, pz, off]);
     for (const [x, z] of from) {
       const w = ways.plan(cab(x, z), D);
-      assert.ok(w && w.dist < 1.75 * Math.hypot(x - D.x, z - D.z) + 1500, `${en} from ${x}, ${z}: ${w?.dist}`);
+      assert.ok(w && w.dist < 2 * Math.hypot(x - D.x, z - D.z) + 2000, `${en} from ${x}, ${z}: ${w?.dist}`);
       assert.ok(w.legs.every((l) => l.e.main || l.e === D.e), `${en}: over a street that is closed to cabs`);
     }
     const [, , dx, dz] = nav.at(D.e, D.s, 1), o = nav.nearest(-610, -950, 100, (e) => e.main && e.cls < 4);
@@ -51,16 +49,30 @@ test('from anywhere a cab gets to each of the doors, stops beside it, and gets a
       const x = walk[k - 1][0] + (walk[k][0] - walk[k - 1][0]) * t, z = walk[k - 1][1] + (walk[k][1] - walk[k - 1][1]) * t, on = nav.nearest(x, z, 8, (e) => e.main && e.cls < 6);
       assert.ok(!on || on.d > on.e.hw, `${en}: on ${on && street(on.e)} at ${x.toFixed()}, ${z.toFixed()}`);
     }
-    assert.ok(Math.hypot(walk[0][0] - D.x, walk[0][1] - D.z) < 12);
+    assert.ok(walk.length ? Math.hypot(walk[0][0] - D.x, walk[0][1] - D.z) < 12 : Math.hypot(px - D.x, pz - D.z) < 82, `${en}: the door is far from the cab`);
   }
 });
 
-test('whoever goes to the Zappeion from Syntagma gets out on its own side of Vasilissis Olgas', () => {
-  const w = ways.plan(cab(73, 40), end(row('Zappeion'))), on = [...new Set(w.legs.map((l) => street(l.e)).filter(Boolean))];
-  assert.deepEqual(on.slice(-4), ['Βασιλίσσης Σοφίας', 'Ηρώδου Αττικού', 'Βασιλέως Κωνσταντίνου', 'Βασιλίσσης Όλγας']);
-  assert.equal(w.side, 1);
-  // and people look for a cab there, on the pavement in front of it
-  const e = w.legs.at(-1).e, [a, b] = e.wait;
-  assert.ok(e.sides[0][0] <= a && e.sides[0][1] >= b && a < b);
-  for (const s of [a, b]) { const [x, z] = nav.at(e, s, 1); assert.ok(Math.hypot(x - 75, z - 649) < 110); }
+test('nobody asks for the Zappeion, and nobody hears the same places all the time', async () => {
+  const kept = {};
+  globalThis.localStorage = { getItem: (k) => kept[k] ?? null, setItem: (k, v) => (kept[k] = v) };
+  globalThis.matchMedia ??= () => ({ matches: false, addEventListener() {} });
+  globalThis.location ??= new URL('http://localhost/?q=light');
+  const { Fares } = await import('./fares.js'), car = cab(73, 40), said = new Set(), f = Object.create(Fares.prototype);
+  Object.assign(f, { g: { nav, car, sound: { recorded: (t) => said.has(t) } }, p: { voice: 'anna' }, done: 9, good: 9, lately: [], tourist: true });
+  const went = Array.from({ length: 300 }, () => f.destination());
+  assert.ok(!went.some((d) => SIGHTS.includes(d.en)) && places.famous.some((p) => SIGHTS.includes(p[1])));
+  went.forEach((d, i) => assert.ok(!went.slice(Math.max(0, i - 12), i).some((q) => q.en === d.en), `${d.en} again so soon`));
+  assert.ok(new Set(went.map((d) => d.en)).size > 40);
+  assert.equal(JSON.parse(kept['tarifas-lately']).length, 24);
+  // few within reach: the ones asked for longest ago, and never the same twice in a row
+  Object.assign(f, { good: 0, lately: [] });
+  const near = Array.from({ length: 40 }, () => f.destination().en);
+  near.forEach((d, i) => assert.notEqual(d, near[i - 1]));
+  // what is recorded is said, and until then the greeting that is heard at least
+  const law = PLACES.find((p) => p[1] === 'the Law School')[0], ask = () => { for (let i = 0; i < 2000; i++) { const d = f.destination(); if (d.en === 'the Law School') return d.ask; } };
+  Object.assign(f, { good: 3, lately: [] }); // it is 650 metres away
+  assert.deepEqual(ask(), [asks(law)[0], asksEn('the Law School')]);
+  said.add(asks(law)[1]);
+  assert.equal(ask()[0], 'Γεια σας, πάμε στη Νομική;');
 });

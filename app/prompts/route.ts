@@ -9,5 +9,5 @@ export async function GET(req: Request) {
   } catch (e) {
     console.warn('[prompts]', (e as Error).message);
   }
-  return Response.json({ greek: [], tourist: [], news: [] }, { headers: { 'cache-control': 'no-store' } });
+  return Response.json({ said: [], greek: [], tourist: [], news: [] }, { headers: { 'cache-control': 'no-store' } });
 }

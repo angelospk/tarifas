@@ -8,7 +8,8 @@ import type Anthropic from '@anthropic-ai/sdk';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { JUDGE, MARKS, PASSENGER, WHICH, lines, quickAsk, scene, type Question, type Said } from './ask';
+import { MAYBE } from '../../src/game/out.js';
+import { JUDGE, MARKS, PASSENGER, WHICH, lines, outAsk, quickAsk, scene, type Question, type Said } from './ask';
 import { RATE, VOICE } from './voices';
 
 export const MODEL = 'claude-opus-5-6';
@@ -72,10 +73,10 @@ export function services(key: (name: string) => string, spent: (what: string, n:
     },
     async quick(q: Question): Promise<Quick> {
       const said = q.talk.at(-1)!.text, before = q.talk.at(-2)?.text || '';
-      const a = await jev({ passenger_said: before, driver_said: said, already_asked: q.asked }, quickAsk, 1400), ten = (s: { score: number }) => Math.round((s.score / 3) * 100) / 10;
+      const a = await jev({ passenger_said: before, driver_said: said, already_asked: q.asked }, { ...quickAsk, ...(MAYBE.test(said) && outAsk) }, 1400), ten = (s: { score: number }) => Math.round((s.score / 3) * 100) / 10;
       return {
         theme: a.theme.choice === 'none' ? null : a.theme.choice,
-        way: a.lost.noul > 0.38 ? (WHICH.test(said) ? 'turn' : a.way.choice) : null,
+        way: a.out?.noul > 0.5 ? 'out' : a.lost.noul > 0.38 ? (WHICH.test(said) ? 'turn' : a.way.choice) : null,
         mood: a.mood.confidence > 0.42 ? a.mood.choice : null,
         follow: a.follow.confidence > 0.45 ? a.follow.choice : null,
         sure: a.follow.confidence > 0.6,

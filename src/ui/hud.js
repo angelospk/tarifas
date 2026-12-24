@@ -9,6 +9,7 @@ const BROKEN = {
   net: 'Η πόλη δεν φορτώνει. Δείτε αν έχετε σύνδεση και ξαναδοκιμάστε.',
 };
 
+const LOUD = '<svg class="loud" viewBox="0 0 20 16" aria-hidden="true"><path class="box" d="M1 5.5h3L8.5 1.5v13L4 10.5H1Z"/><path d="M11.5 5q2.2 3 0 6"/><path d="M14.5 2.7q4 5.3 0 10.6"/></svg>';
 export class Hud {
   constructor(root) {
     this.root = root;
@@ -184,7 +185,7 @@ export class Hud {
     if (!what) return;
     const site = brief(what.link);
     a.href = what.link;
-    a.innerHTML = `<kbd>O</kbd>${site === what.name ? '' : `<b>${esc(what.name)}</b>`}<span>${esc(site)}</span>`;
+    a.innerHTML = `<kbd>O</kbd>${LOUD}${site === what.name ? '' : `<b>${esc(what.name)}</b>`}<span>${esc(site)}</span>`;
     a.setAttribute('aria-label', `Διαφήμιση: ${what.name}. Ανοίγει το ${site} σε νέα καρτέλα`);
     a.onclick = () => (a.blur(), this.onVisit?.());
     // with the other thumb on the wheel or the gas there is no click
