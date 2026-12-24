@@ -23,7 +23,7 @@ function browser() {
   const ua = navigator.userAgent, name = ['Edg', 'OPR', 'SamsungBrowser', 'FxiOS', 'Firefox', 'CriOS', 'Chrome', 'Version'].find((n) => ua.includes(n + '/')) || '?';
   return {
     browser: `${name === 'Version' ? 'Safari' : name} ${ua.split(name + '/')[1]?.match(/^\d+/)?.[0] || ''}`.trim(), system: ['Windows', 'Android', 'iPhone', 'iPad', 'Macintosh', 'CrOS', 'Linux'].find((n) => ua.includes(n)) || '?',
-    app: APP, size: [innerWidth, innerHeight, +devicePixelRatio.toFixed(2)], from: document.referrer && new URL(document.referrer).host,
+    app: APP, net: performance.getEntriesByType('navigation')[0]?.nextHopProtocol, size: [innerWidth, innerHeight, +devicePixelRatio.toFixed(2)], from: document.referrer && new URL(document.referrer).host,
   };
 }
 
