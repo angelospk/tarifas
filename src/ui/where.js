@@ -17,7 +17,7 @@ export function came() {
   if (from.sent || from.via || from.fb) history.replaceState(history.state, '', u);
   return from;
 }
-/** What the page of that receipt has left here: { stars, from }. */
+/** What the page of that receipt has left here: { code, stars, from }. */
 function letter() {
   try {
     return JSON.parse(sessionStorage.getItem('tarifas-sent'));

@@ -22,7 +22,8 @@ export const starry = (n: number) => '★'.repeat(Math.floor(n)) + (n % 1 ? '½'
 const STAR = 'M12 1.6l3.1 7 7.6.7-5.8 5 1.8 7.5L12 17.8l-6.7 4 1.8-7.5-5.8-5 7.6-.7Z', HALF = 'M12 1.6v16.2l-6.7 4 1.8-7.5-5.8-5 7.6-.7Z'; // drawn: the font has none
 const Row = ({ a, b, bold }: { a: string; b: string; bold?: boolean }) => <div style={{ display: 'flex', justifyContent: 'space-between', ...(bold && { fontWeight: 900, fontSize: '1.28em' }) }}><span>{a}</span><span>{b}</span></div>;
 const Line = () => <div style={{ display: 'flex', borderTop: `3px dashed #8b8879`, margin: '.5em 0' }} />;
-function Paper({ s, size }: { s: Slip; size: number }) {
+/** Also on the page of the receipt (app/r), as HTML. */
+export function Paper({ s, size }: { s: Slip; size: number }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', width: size * 15.5, padding: size * 1.25, background: '#fbfaf5', color: INK, fontSize: size, lineHeight: 1.5, boxShadow: '0 18px 50px rgba(0,0,0,.4)', transform: 'rotate(2.5deg)' }}>
       <div style={{ display: 'flex', justifyContent: 'center', fontWeight: 900, fontSize: '1.2em' }}>ΑΠΟΔΕΙΞΗ</div>
@@ -34,7 +35,7 @@ function Paper({ s, size }: { s: Slip; size: number }) {
       {s.cut ? <Row a="Για τον δρόμο" b={`−${euro(s.cut)}`} /> : null}
       <Line />
       <Row a="ΣΥΝΟΛΟ" b={euro(s.total)} bold />
-      <div style={{ display: 'flex', justifyContent: 'center', marginTop: size * 0.4 }}>
+      <div role="img" aria-label={`${s.stars.toString().replace('.', ',')} στα 5 αστέρια`} style={{ display: 'flex', justifyContent: 'center', marginTop: size * 0.4 }}>
         {Array.from({ length: Math.ceil(s.stars) }, (_, i) => <svg key={i} viewBox="0 0 24 24" width={size * 1.7} height={size * 1.7} style={{ margin: `0 ${size * 0.08}px` }}><path fill="#a87400" fillOpacity={i + 1 > s.stars ? 0.22 : 1} d={STAR} /><path fill="#a87400" d={HALF} /></svg>)}
       </div>
     </div>
