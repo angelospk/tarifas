@@ -270,6 +270,7 @@ export class People {
     scene.add(this.pool.mesh, this.lite.mesh);
     this.walkers = [];
     this.actors = []; // people the game controls: hailers, passengers getting in and out
+    this.others = []; // those who are drawn elsewhere and walk on the same pavements: src/street/evzones.js
   }
 
   /** Back-seat passenger, drawn in the cabin scene so the mirror shows them. */
@@ -534,6 +535,7 @@ export class People {
           if (Math.abs(l) < need) { const w = l > 0 ? l - need : l + need; if (Math.abs(w) > Math.abs(want)) want = w; }
         };
         for (const c of this.near) for (const S of [c.solid, c.d?.spots]) if (S) for (let k = 0; k < S.length; k += 3) if (Math.abs(S[k] - p.x) < 3.2 && Math.abs(S[k + 1] - p.z) < 3.2) dodge(S[k], S[k + 1], S[k + 2]);
+        for (const o of this.others) if (Math.abs(o.x - p.x) < 3.2 && Math.abs(o.z - p.z) < 3.2) dodge(o.x, o.z, 0.45);
         for (const o of W) if (o !== p && Math.abs(o.x - p.x) < 2.4 && Math.abs(o.z - p.z) < 2.4) dodge(o.x, o.z, 0.2), (slow = Math.min(slow, this.behind(p, o, fx, fz)));
         p.shy += (Math.max(-1.2, Math.min(1.2, want)) - p.shy) * Math.min(1, dt * 3);
         [tx, tz] = this.spot(p.e, p.sgn, p.s, p.lane, p.shy);

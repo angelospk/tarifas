@@ -1,10 +1,11 @@
-// Who is on duty in Irodou Attikou: the police at the two mansions, a soldier at the gate, and the crews with their cameras outside Maximos.
+// Who is on duty in Irodou Attikou: the police at the two mansions, a soldier at the gate, and the crews with their cameras outside Maximos. And who
+// is about the Unknown Soldier, on duty or to look.
 // All by the city's clock, so that everybody sees the same.
 import { sink } from '../actors/gait.js';
 import { look } from '../actors/people.js';
 import { Kit } from './kit.js';
 import { cap } from './march.js';
-import { NEWS, STAFF, STEPS } from './drill.js';
+import { NEWS, STAFF, STEPS, TOMB, VISIT, WATCH } from './drill.js';
 import { dice } from './paper.js';
 
 const REACH = 150; // metres: further away nobody is there
@@ -39,27 +40,34 @@ export function* guardModels() {
 }
 
 // ---------------------------------------------------------------- they are there
+/** One place. from: from which z to which it reaches along its x; hours: when those are there who are not on duty; many: how many of them, on a strong and on a weak machine. */
+const PLACES = [{ list: STAFF, x: 474, from: [200, 335], hours: NEWS, many: [9, 3], steps: STEPS }, { list: WATCH, x: TOMB.x, from: [TOMB.z, TOMB.z], hours: VISIT, many: [9, 2], steps: [] }];
 export class Guards {
-  constructor(street) {
-    Object.assign(this, { st: street, g: street.g, staff: [], frame: 0 });
-  }
+  constructor(street) { this.posts = PLACES.map((at, n) => new Post(street, at, n * 100)); }
+  update() { for (const p of this.posts) p.update(); }
+}
+class Post {
+  constructor(street, at, seed) { Object.assign(this, { st: street, g: street.g, at, seed, staff: [], frame: seed / 10 }); }
+  open() { const { hour } = this.g.clock, [a, b] = this.at.hours; return hour > a && hour < b; }
   dress(who, n) {
-    const l = look(dice(n * 37 + 11)), { top, legs } = who === 'police' ? FORCE : who === 'soldier' ? CAMO : PRESS[n % 3];
+    const l = look(dice((n + this.seed) * 37 + 11));
+    if (who === 'guest') return l;
+    const { top, legs } = who === 'police' ? FORCE : who === 'soldier' ? CAMO : PRESS[n % 3];
     l.top.set(top), l.legs.set(legs);
     l.kind = who === 'press' ? [l.kind[0], l.kind[1], 0, 0] : [Math.max(1, l.kind[0]), 0, 0, 0];
     return l;
   }
   come() {
-    const { st, g } = this, press = g.clock.hour > NEWS[0] && g.clock.hour < NEWS[1], many = st.k < 0.45 ? 3 : 9;
+    const { st, g, at } = this, press = this.open(), many = at.many[st.k < 0.45 ? 1 : 0], spare = (who) => who === 'press' || who === 'guest';
     let crew = 0;
-    this.staff = STAFF.filter(([who]) => who !== 'press' || (press && crew++ < many)).map(([who, x, z, h, thing, pose], n) => {
+    this.staff = at.list.filter(([who]) => !spare(who) || (press && crew++ < many)).map(([who, x, z, h, thing, pose], n) => {
       const y = g.city.H(x, z) + 0.14, l = this.dress(who, n);
       if (pose) return { w: st.folk.add(pose, x, y, z, h, { look: l, phase: n }), it: thing && st.things.put(thing, x, y, z, h, { far: REACH, s: l.size }), h };
       const w = { x, y, z, h, look: l, phase: n, stride: 0, wave: 0, umbrella: false };
       g.people.actors.push(w);
       return { w, single: true, h, it: thing && st.things.put(thing, x, y, z, h, { far: REACH, s: l.size }) };
     });
-    if (press) for (const [x, z, h] of STEPS) this.staff.push({ it: st.things.put('steps', x, g.city.H(x, z) + 0.14, z, h, { far: 90 }) });
+    if (press) for (const [x, z, h] of at.steps) this.staff.push({ it: st.things.put('steps', x, g.city.H(x, z) + 0.14, z, h, { far: 90 }) });
     this.press = press;
   }
   go() {
@@ -73,16 +81,16 @@ export class Guards {
   }
   update() {
     const { car, clock } = this.g;
-    if (this.frame++ % 20 === 0) this.look(clock, car);
+    if (this.frame++ % 20 === 0) this.look(car);
     // those on their feet all day look up and down the street
     for (const { w, it, h, single } of this.staff) if (single) {
       w.h = h + 0.5 * Math.sin(clock.moment / 5300 + w.phase * 2);
       if (it) (it.h = w.h), (it.y = w.y + sink(w) * w.look.size), this.st.things.set(it);
     }
   }
-  look(clock, car) {
-    const d = Math.hypot(car.x - 474, car.z - Math.min(335, Math.max(200, car.z)));
+  look(car) {
+    const { x, from: [a, b] } = this.at, d = Math.hypot(car.x - x, car.z - Math.min(b, Math.max(a, car.z)));
     if (!this.staff.length) { if (d < REACH) this.come(); }
-    else if (d > REACH + 30 || (d > 60 && this.press !== (clock.hour > NEWS[0] && clock.hour < NEWS[1]))) this.go();
+    else if (d > REACH + 30 || (d > 60 && this.press !== this.open())) this.go();
   }
 }

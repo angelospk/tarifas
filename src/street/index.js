@@ -18,6 +18,7 @@ import { Xmas } from './xmas.js';
 import { Kalanta } from './kalanta.js';
 import { Fireworks } from './fireworks.js';
 import { fir } from './fir.js';
+import { evzone, Evzones } from './evzones.js';
 import { guardModels, Guards } from './guards.js';
 export { STREET_LINES } from './lines.js';
 
@@ -60,6 +61,8 @@ export class Street {
     yield* this.closed.build();
     this.guards = new Guards(this);
     yield;
+    this.evzones = new Evzones(this, [yield* evzone(true), yield* evzone(false)]);
+    yield;
     if (this.december) yield* this.feast();
     /** What the driver and the passenger have just seen, newest last: { el, en, theme, at: { x, z, time } }. */
     this.sights = [];
@@ -99,6 +102,7 @@ export class Street {
     this.omens.trails.update(dt);
     this.closed.update(playing);
     this.guards.update();
+    this.evzones.update();
     this.pigeons.update(dt, car, !!sound.h, this.t, 150);
     this.dusk.update(dt, car, sky, clock.hour, city.H.bind(city), this.month);
     if (this.frame % 2) this.folk.update(this.t, car.x, car.z, 1);
@@ -118,6 +122,7 @@ export class Street {
       m.visible = on;
     }
     this.closed.warm(on);
+    this.evzones.warm(on);
     if (!on) puffs.lay(), things.cull(this.g.car.x, this.g.car.z, 1);
   }
   /** The nearest church counts the hour. Every third one: an hour is over in less than a minute. */
