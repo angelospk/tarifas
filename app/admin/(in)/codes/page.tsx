@@ -62,8 +62,10 @@ export default async function Page({ searchParams }: PageProps<'/admin/codes'>) 
     <>
       <div className="head"><h1>Κωδικοί</h1><p className="soft" style={{ maxWidth: '64ch' }}>Όποιος γράψει έναν κωδικό μπαίνει αμέσως στην πόλη, χωρίς ουρά, και μιλάει με τους πελάτες και όταν οι υπόλοιποι δεν μπορούν. Κάθε κωδικός παίζει σε έναν browser τη φορά. Ο κωδικός για {NAME} δουλεύει και όσο δεν πουλιέται.</p></div>
       <Give />
-      <p className="soft small" style={{ maxWidth: '64ch' }}>{sells() ? `Όσοι πληρώνουν στη Stripe παίρνουν τον δικό τους μόνοι τους${testing() ? '. Τώρα με δοκιμαστικό κλειδί, χωρίς αληθινά χρήματα' : ''}.` : 'Οι πληρωμές είναι κλειστές, επειδή λείπουν τα κλειδιά της Stripe. Οι δωρεάν κωδικοί δουλεύουν κανονικά.'}</p>
       <section>
+        <h2>Όλοι οι κωδικοί</h2>
+        <p className="soft small" style={{ maxWidth: '64ch', margin: '4px 0 14px' }}>{sells() ? `Όσοι πληρώνουν στη Stripe παίρνουν τον δικό τους μόνοι τους${testing() ? '. Τώρα με δοκιμαστικό κλειδί, χωρίς αληθινά χρήματα' : ''}.` : 'Οι πληρωμές είναι κλειστές, επειδή λείπουν τα κλειδιά της Stripe. Οι δωρεάν κωδικοί δουλεύουν κανονικά.'}</p>
+        {only === 'paid' && <p className="soft small" style={{ marginBottom: 10 }}>Για επιστροφή χρημάτων πηγαίνετε στη σελίδα της Stripe. Όταν επιστρέψετε όλο το ποσό, παύει να ισχύει και ο κωδικός.</p>}
         <nav className="sift">{[undefined, ...kinds].map((k) => {
           const n = k ? all.filter((c) => c.kind === k).length : all.length;
           return (!k || n > 0) && <Link key={k || 'all'} href={k ? `/admin/codes?kind=${k}` : '/admin/codes'} aria-current={k === only ? 'page' : undefined}>{k ? MANY[k] : 'Όλοι'} <span>{n}</span></Link>;

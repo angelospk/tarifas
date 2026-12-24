@@ -9,10 +9,11 @@ import { HALT, PUTOUT } from './out.js';
 import { remark, words } from './remarks.js';
 import { hot } from './season.js';
 import { Talk } from './talk.js';
+import { Tape } from './tape.js';
 import { PARTING, PAYING, worth } from './tales.js';
 import { liftAt, onStreet } from './decks.js';
-import { charge } from './tips.js';
 import { FINE, PASSED, WRONG, Way, bare, bareEn, metres } from './way.js';
+import { dressed, quarter } from '../world/quarters.js';
 
 /** Is the street not on the ground here, but in a tunnel, on a bridge or on the way there? */
 const raised = (e, x, z) => !!e.up && Math.abs(liftAt(e, onStreet(e, x, z)[1])) > 0.3;
@@ -79,11 +80,12 @@ export class Fares {
     this.heard = [];
     this.empty = 0;
     this.detour = new Detour(this);
-    this.slip = null; // the receipt that is there to be read: { ride, line }
+    this.slip = null; // the receipt that is there to be read: { ride, line, clip }, and clip is what its film would be made of
     this.freeAt = this.shift = 0; // since when there is no passenger, and how many rides on this shift
     this.lately = JSON.parse(localStorage.getItem(LATELY) || '[]'); // where the last passengers went, newest last
     this.known = [...game.nav.places.famous.filter((f) => !unrecorded(f[1])).map((f) => [f[0].split(',')[0], f[1], f[2] / 10, f[3] / 10]), ...EXTRA];
     this.ways = new Way(game.nav, this.known);
+    this.tape = new Tape();
     this.talk = new Talk(this);
   }
   save() {
@@ -118,6 +120,11 @@ export class Fares {
     const { car, nav } = this.g;
     return !this.done && car.travel > EARLY.reach && metres < EARLY.reach && nav.nearest(car.x, car.z, 20, (e) => e.name === p.street) !== null;
   }
+  /** Is the first passenger still ahead of the cab? They come from so far away that one newcomer in nine drove on towards them. */
+  nears(p) {
+    const { car } = this.g;
+    return !this.done && ((p.x - car.x) * Math.cos(car.h) + (p.z - car.z) * Math.sin(car.h)) * Math.sign(car.v) > 3;
+  }
   get rating() {
     return this.stars.length ? this.stars.reduce((a, b) => a + b, 0) / this.stars.length : 5;
   }
@@ -139,7 +146,7 @@ export class Fares {
     const R = who ? null : this.ride;
     if (R?.p.woman) el = HERS[el] ?? el;
     if (who === 'me') this.g.sound.hushNow();
-    const secs = R ? this.g.sound.say(R.tourist ? en : el, R.p.voice) : 0;
+    const secs = R ? this.g.sound.say(R.tourist ? en : el, R.p.voice, undefined, aside ? undefined : this.tape.says(el, prompt)) : 0;
     this.show(el, who, R?.tourist && en);
     this.hush = Math.max(this.hush, secs + 0.4);
     if (who !== 'base' && !aside) this.talk.note(who === 'me' ? 'd' : 'p', this.ride?.tourist ? en : el, prompt);
@@ -242,7 +249,7 @@ export class Fares {
       }
       const [x, z, dx, dz] = this.g.people.side(e, s, sgn, 0.38);
       if (this.hail.some((h) => Math.hypot(h.x - x, h.z - z) < 60) || Math.hypot(x - car.x, z - car.z) < min * 0.6) continue;
-      const p = { x, z, h: Math.atan2(-dx * sgn, dz * sgn), look: look(), wave: 0, phase: 0, stride: 0, umbrella: false, hail: true, street: e.name };
+      const p = { x, z, h: Math.atan2(-dx * sgn, dz * sgn), look: dressed(look(), quarter(x, z)), wave: 0, phase: 0, stride: 0, umbrella: false, hail: true, street: e.name };
       this.hail.push(p);
       this.g.people.actors.push(p);
       return p;
@@ -378,15 +385,16 @@ export class Fares {
       const c = Math.cos(car.h), s = Math.sin(car.h);
       const [tx, tz] = [car.x - c * 0.75 - s * 1.35, car.z - s * 0.75 + c * 1.35];
       const p = this.p, dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
-      this.wait += dt;
       if (speed > 2.5) {
+        p.stride = 0;
+        if (this.nears(p)) return; // only wants to stop closer to them: they stand still until it has
         // drove off: they stay on the pavement
         this.hail.push(p);
-        p.stride = 0;
         this.state = 'free';
         this.g.record.note('drove off', { metres: Math.round(d) });
         return;
       }
+      this.wait += dt;
       if (d > 0.35 && this.wait < 12) {
         const v = Math.min(4.4, Math.max(1.9, d / 3)) * dt; // from further away they run
         p.x += (dx / d) * Math.min(v, d);
@@ -418,16 +426,14 @@ export class Fares {
 
   /** Where the raised hand is; and, after a while without one, a call from the dispatcher. */
   waving(p, ahead, d, dt) {
-    const { hud, car, nav, touch } = this.g, here = p && this.comes(p, d);
+    const { hud, car, first, nav } = this.g, here = p && this.comes(p, d);
     this.sees = p && (ahead || here) ? p : null;
     if (this.sees) {
-      const right = -(p.x - car.x) * Math.sin(car.h) + (p.z - car.z) * Math.cos(car.h) > 0, m = Math.round(d / 10) * 10;
+      const at = -(p.x - car.x) * Math.sin(car.h) + (p.z - car.z) * Math.cos(car.h) > 0 ? 'δεξιά' : 'αριστερά';
       this.empty = 0;
-      const how = this.done || touch ? '' : ', με το S';
-      hud.prompt(here ? `Σταματήστε εδώ${how}. Θα έρθει ο πελάτης` : `Κάποιος κάνει νόημα ${right ? 'δεξιά' : 'αριστερά'}, στα ${m} μέτρα`);
-      return;
+      return hud.prompt(first.on ? first.line(here ? 'here' : at) : here ? 'Σταματήστε εδώ. Θα έρθει ο πελάτης' : `Κάποιος κάνει νόημα ${at}`);
     }
-    hud.prompt('');
+    hud.prompt(first.on ? first.line('') : '');
     this.empty += dt;
     if (this.empty < this.level.call || !this.hail.length) return;
     this.empty = -this.level.call / 2;
@@ -437,9 +443,11 @@ export class Fares {
     const [k] = this.closest(h.x, h.z), rel = this.bearing(h.x, h.z);
     this.say(`Κέντρο: πελάτης ${bare(st[0])}, κοντά ${k[0]}. ${rel[0]}.`, `Dispatch: passenger on ${bareEn(st[1] || st[0])}, near ${k[1]}. ${rel[1]}.`, 'base');
   }
-  /** A shift begins: the map says where the cab stands. */
+  /** A shift begins: the map says where the cab stands. Not to somebody new, who has nowhere to go yet: for them it is only marked on it. */
   whereabouts() {
-    const { car, map, nav } = this.g, [k, d] = this.closest(car.x, car.z), at = nav.under(car, 40, (e) => e.main && e.name), st = at && nav.names[at.e.name][0];
+    const { car, first, map, nav } = this.g;
+    if (first.on) return map.start(car);
+    const [k, d] = this.closest(car.x, car.z), at = nav.under(car, 40, (e) => e.main && e.name), st = at && nav.names[at.e.name][0];
     const known = d < 900 || !st;
     map.begin({ x: car.x, z: car.z, h: car.h }, ['Είστε', known ? `${d < 150 ? '' : 'κοντά '}${k[0]}` : `στην οδό ${bare(st)}`, known && st ? `στην οδό ${bare(st)}` : '']);
   }
@@ -470,6 +478,7 @@ export class Fares {
       moan: 0, chat: SMALL[0] + Math.random() * 8, chats: 0, missed: 0, guide: 3, said: new Set(), travel: car.travel, wet: weather.rain > 0.1,
     };
     this.queue.length = 0;
+    this.tape.clear();
     this.hush = 0.7;
     this.tell([dest.ask]);
     this.ride.first = !this.done;
@@ -671,8 +680,7 @@ export class Fares {
     R.arrow = true;
     R.given = given;
     this.g.record.note('arrow', { ...(given && { given }), t: Math.round(R.t), left: Math.round(R.left) });
-    this.g.hud.job(R.dest, false);
-    this.g.hud.toast(`Το βέλος δείχνει τον προορισμό. ${R.first ? 'Στην πρώτη κούρσα είναι δωρεάν.' : 'Η κούρσα πάει μισή.'}`, 4);
+    this.g.hud.job(R.dest, false); // the arrow needs no words, and the note has said what it costs
   }
   /** Turns the arrow, once the camera has: it goes by what is on the screen, also when the driver looks aside. */
   point(camera) {
@@ -856,11 +864,13 @@ export class Fares {
     // what the passenger writes on it when no story was told, and the ride by its name on the server, for whoever wants to send it to a friend
     const line = remark({ hits: R.hits, tour, late, lost: R.lost, arrow: R.arrow, asks: R.asks, wet: R.wet, tourist: R.tourist, stars, talked: !!R.turns }, this.wrote);
     this.wrote = [...(this.wrote || []), line].slice(-6);
-    this.slip = this.g.record.session ? { ride: R.key, line } : null;
     this.paper = 0;
-    const pass = this.shift === 1 && charge(this.talk); // on the first one of a shift
+    const pass = this.shift === 1 && this.talk.price; // on the first one of a shift
     if (pass) this.g.record.note('pass', { at: 'receipt' });
-    hud.receipt({ pass, sends: !!this.slip, remark: words(line), to: plain(R.dest.el.replace(/^(στ[ηο]ν?|στους|στις|στα) /, '')), fare, tour, tip, cut, half, stars, story: R.turns ? { sum: story, times, el: verdict?.title, remark: verdict?.remark } : null, next: this.next, rank: this.rank > before ? this.level : null });
+    if (verdict?.mean) this.tape.mark(0, true);
+    const film = this.tape.cut(), paper = { remark: words(line), to: plain(R.dest.el.replace(/^(στ[ηο]ν?|στους|στις|στα) /, '')), fare, tour, tip, cut, half, stars, story: R.turns ? { sum: story, times, el: verdict?.title, remark: verdict?.remark } : null };
+    this.slip = this.g.record.session ? { ride: R.key, line, clip: film && { ...film, paper, meter: [R.shown, this.g.clock.hour < 5 ? 2 : 1], who: R.p, mood: R.mood } } : null;
+    hud.receipt({ ...paper, pass, sends: this.slip && (film ? 'clip' : 'slip'), next: this.next, rank: this.rank > before ? this.level : null });
     sound.cash();
     this.goodbye(R, R.dest.walk);
     this.wait = R.turns ? 10 : 5.5;
@@ -884,6 +894,7 @@ export class Fares {
       people.walkers.push(p);
     } else people.actors.push((this.gone = p));
     this.queue.length = 0;
+    this.tape.clear();
     R.ask = null;
     this.answer(null);
     this.g.map.ride(null, null);

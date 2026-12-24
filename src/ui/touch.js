@@ -70,6 +70,7 @@ export class Touch {
     press(box.querySelector('.gas'), () => (this.gas = 1), null, () => (this.gas = 0));
     press(box.querySelector('.brake'), () => (this.brake = 1), null, () => (this.brake = 0));
     this.pedal = box.querySelector('.brake');
+    this.right = box.querySelector('.gas');
     const act = (n) => box.querySelector(`[data-do=${n}]`);
     press(act('horn'), () => on.horn(true), null, () => on.horn(false));
     press(act('map'), on.map, null, () => {}); // not on a click: with the other thumb on the wheel or the gas there is none
@@ -82,17 +83,25 @@ export class Touch {
     if ((v < 0.4 || v > 1) && b.textContent !== to) b.textContent = to; // in between it stays as it is
     this.pedal.classList.toggle('need', stuck);
   }
-  /** The whole screen, sideways, where the browser allows it, and no dimming halfway through a story. */
-  static async settle() {
-    const wide = async () => {
+  /** The gas glows until somebody new has found it. */
+  go(on) {
+    if (on !== this.glows) this.right.classList.toggle('need', (this.glows = on));
+  }
+  /** The whole screen, sideways, where the browser allows it. */
+  static async wide() {
+    const go = async () => {
       try {
         await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' });
         await screen.orientation?.lock?.('landscape');
       } catch {}
     };
-    await wide();
+    await go();
     // by the time the microphone has been allowed, the tap that started the shift may be too old for this: then the next one will do
-    if (document.fullscreenEnabled && !document.fullscreenElement) addEventListener('pointerup', wide, { once: true });
+    if (document.fullscreenEnabled && !document.fullscreenElement) addEventListener('pointerup', go, { once: true });
+  }
+  /** That, and no dimming halfway through a story. */
+  static async settle() {
+    await Touch.wide();
     const wake = () => navigator.wakeLock?.request('screen').catch(() => {});
     wake();
     document.addEventListener('visibilitychange', () => !document.hidden && wake());

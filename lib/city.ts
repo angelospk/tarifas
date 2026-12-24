@@ -22,7 +22,7 @@ export async function state(): Promise<State | null> {
     return null;
   }
 }
-/** Somebody wants to pay to be in at once: whether there is room, which is kept for them for ten minutes. Null when the city does not answer. */
+/** Somebody wants to pay to be in at once: whether there is room, which is kept for them for as long as they can pay. Null when the city does not answer. */
 export async function reserve(id: string): Promise<boolean | null> {
   try {
     const r = await ask('/city/till', { method: 'POST', body: JSON.stringify({ id }) });

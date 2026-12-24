@@ -21,17 +21,23 @@ const LOOKS: Stripe.Checkout.SessionCreateParams.BrandingSettings = {
   display_name: `${NAME} · ${SITE.replace(/^https?:\/\/(www\.)?/, '')}`, icon: { type: 'url', url: `${SITE}/icons/icon-512.png` },
   background_color: '#fffdf4', button_color: '#1b1a17', border_style: 'rectangular', // as on the page they come from, src/ui/sale.js
 };
+/** On a page of ours there is no place for the picture, and Stripe refuses all of it because of that one. */
+const { icon: _, ...INSIDE } = LOOKS;
 
 const stripe = () => new Stripe(key('STRIPE_SECRET_KEY'), { timeout: 10_000, maxNetworkRetries: 1 });
 /** Without both keys nothing says that one can pay. The second one checks what Stripe tells us by itself: without it whoever closes the page too soon would have paid for nothing. */
 export const sells = () => !!(key('STRIPE_SECRET_KEY') && key('STRIPE_WEBHOOK_SECRET'));
 /** With Stripe's test keys nobody pays anything. */
 export const testing = () => /^[a-z]+_test_/.test(key('STRIPE_SECRET_KEY'));
+/** The key with which the browser shows Stripe's form on a page of ours, or nothing. Every player can read it there: so only what is made for that gets out, whatever somebody has pasted, and only if it goes with the other one. */
+export const shown = (k = key('STRIPE_PUBLISHABLE_KEY').trim()) => (/^pk_(test|live)_\w+$/.test(k) && k.startsWith('pk_test_') === testing() ? k : '');
 
-/** A page at Stripe where this player can pay. Stripe is the seller («Sold through Link», Managed Payments): it charges and pays the VAT of every country,
+/** Where to pay: url is a page at Stripe, id, secret and key are what its form needs on a page of ours (src/ui/till.js). */
+export type Till = { url: string } | { id: string; secret: string; key: string };
+/** Makes one for this player. here: on a page of ours, if that can be. Stripe is the seller («Sold through Link», Managed Payments): it charges and pays the VAT of every country,
     sends the receipt and answers for refunds, for 3.5% more. So it refuses custom_text and adaptive_pricing, and wants to know what kind of thing this is. */
-export async function checkout(player: string, { hours, cents, fine }: Pass, at = stripe()) {
-  const metadata = { what: WHAT, hours: String(hours), ...(fine && { pass: PASS }) }, long = lasts(hours);
+export async function checkout(player: string, { hours, cents, fine }: Pass, here = false, at = stripe()): Promise<Till> {
+  const metadata = { what: WHAT, hours: String(hours), ...(fine && { pass: PASS }) }, long = lasts(hours), back = `${SITE}/?pay={CHECKOUT_SESSION_ID}`, open = here && shown();
   const what: Stripe.Checkout.SessionCreateParams = {
     mode: 'payment',
     managed_payments: { enabled: true },
@@ -45,18 +51,19 @@ export async function checkout(player: string, { hours, cents, fine }: Pass, at 
     client_reference_id: player,
     metadata,
     payment_intent_data: { metadata },
-    success_url: `${SITE}/?pay={CHECKOUT_SESSION_ID}`,
-    cancel_url: SITE,
     locale: 'el',
     submit_type: 'pay',
     expires_at: Math.floor(Date.now() / 1000) + 31 * 60, // half an hour is the least Stripe allows
   };
-  const s = await at.checkout.sessions.create({ ...what, branding_settings: LOOKS }).catch((e) => {
-    if (!(e instanceof Stripe.errors.StripeInvalidRequestError)) throw e;
-    console.warn('[pay] looks:', e.message.split('\n')[0]); // a page that looks like anybody's is better than none
-    return at.checkout.sessions.create(what);
+  const away = { ...what, success_url: back, cancel_url: SITE }, ours = { ...what, ui_mode: 'embedded_page' as const, redirect_on_completion: 'if_required' as const, return_url: back }; // most cards need no other page: then ours stays where it is
+  // what Stripe does not take is left out, one thing after the other: a page that looks like anybody's is better than none, and one at Stripe better than none of ours
+  const make = ([way, ...rest]: Stripe.Checkout.SessionCreateParams[]): Promise<Stripe.Checkout.Session> => at.checkout.sessions.create(way).catch((e) => {
+    if (!(e instanceof Stripe.errors.StripeInvalidRequestError) || !rest.length) throw e;
+    console.warn('[pay] not like this:', e.message.split('\n')[0]);
+    return make(rest);
   });
-  return s.url!;
+  const { id, url, client_secret: secret } = await make([...(open ? [{ ...ours, branding_settings: INSIDE }, ours] : []), { ...away, branding_settings: LOOKS }, away]);
+  return open && secret ? { id, secret, key: open } : { url: url! };
 }
 
 type Session = Pick<Stripe.Checkout.Session, 'id' | 'payment_status' | 'client_reference_id' | 'metadata' | 'amount_total' | 'payment_intent'>;
@@ -96,8 +103,8 @@ export async function claim(what: string, player: string): Promise<'ok' | 'wait'
   const id = /^cs_[a-z]+_\w{10,250}$/.test(what) ? what : null, code = id ? null : read(what);
   if (!id && !code) return 'unknown';
   const which = id ? eq(passes.id, id) : or(eq(passes.code, code!), eq(passes.mine, code!));
-  if (id && !(await (await db()).select({ id: passes.id }).from(passes).where(which)).length) {
-    if (!sells()) return 'unknown';
+  if (!(await (await db()).select({ id: passes.id }).from(passes).where(which)).length) {
+    if (!id || !sells()) return 'unknown'; // before anybody else has to wait for it, below
     const s = await stripe().checkout.sessions.retrieve(id).catch((e) => {
       if (e instanceof Stripe.errors.StripeInvalidRequestError) return null; // there is no such payment
       throw e;
@@ -128,6 +135,7 @@ export async function hear(text: string, signature: string) {
   const e = stripe().webhooks.constructEvent(text, signature, key('STRIPE_WEBHOOK_SECRET'));
   if (e.type === 'checkout.session.completed' || e.type === 'checkout.session.async_payment_succeeded') return void (await grant(e.data.object));
   if (e.type !== 'charge.refunded' && e.type !== 'charge.dispute.created') return;
+  if (e.type === 'charge.dispute.created' && e.data.object.status.startsWith('warning_')) return; // their bank only asks, and we still have the money
   const payment = name(e.data.object.payment_intent);
   if (payment) await revoke(payment);
 }
@@ -137,7 +145,7 @@ export const seat = (player: string, p: Paid) => seal(`${p.until} ${p.id} ${p.fi
 
 export type Sale = { id: string; fine: boolean; at: Date; until: Date; cents: number; refunded: boolean };
 const BOUGHT = eq(passes.kind, 'paid');
-/** For /admin: the last ones, and how much in the last 30 days, without what went back. */
+/** For get_city (lib/mcp.ts): the last ones, and how much in the last 30 days, without what went back. */
 export async function sales() {
   const d = await db();
   const [[sum], last] = await Promise.all([

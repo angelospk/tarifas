@@ -20,3 +20,7 @@ test('but not to a cab that has not moved yet, nor out of another street', () =>
   assert.equal(cab(0, 200, 8).comes(p, 30), false);
   assert.equal(cab(0, 200, 8).comes(p, 20), true);
 });
+test('a newcomer who drives on towards them has not driven off', () => {
+  const at = (done, v, x) => { const f = cab(done, 200, 7); Object.assign(f.g.car, { h: 0, v }); return f.nears({ x, z: 2 }); };
+  assert.deepEqual([at(0, 5, 20), at(0, 5, -4), at(0, -5, 20), at(1, 5, 20)], [true, false, false, false]);
+});

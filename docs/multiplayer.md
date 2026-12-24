@@ -84,16 +84,16 @@ One droplet, Docker Compose, four containers, and twice as many of `web` and `ci
 - top under 5 or 10 minutes: «σε λιγότερο από 5 λεπτά»
 - otherwise «σε 10 με 20 λεπτά», in steps of 5, updated every 15 seconds
 
-It is a pure function, `server/eta.ts`. In simulated evenings it is right 7 to 9 times out of 10, because the range is rounded outwards. What was promised and what happened goes into the table `waits`, and `/admin` shows how often it was right.
+It is a pure function, `server/eta.ts`. In simulated evenings it is right 7 to 9 times out of 10, because the range is rounded outwards. What was promised and what happened goes into the table `waits`, and `/admin/city` shows how often it was right.
 
-Every minute the city also notes in the table `crowd` how many drive, with a code and without, and how many wait. `/admin` draws it (`lib/crowd.ts`). For the time before that table it goes by the shifts and by `waits`, so there the queue is only those who got in.
+Every minute the city also notes in the table `crowd` how many drive, with a code and without, and how many wait. `/admin/players` draws it (`lib/crowd.ts`). For the time before that table it goes by the shifts and by `waits`, so there the queue is only those who got in.
 
 ## Paying to be in at once
 
 The rules:
 
 - Whoever has a code that is still good can always play, however many wait.
-- A code can be bought at any time, for 4 hours (€1.20) or for 48 (€2.70). `lib/passes.ts` holds the prices and the hours. The menu shows one ticket, «από 1,20 €», and the page behind it has a button for each length. The queue has both buttons. In both places the ticket of the finer one stands under them (`src/ui/finer.js`): in the queue it goes to the payment, in the menu to its own page. On the road nothing is sold. Whoever drives without a pass reads what conversation costs in small print on the first receipt of a shift, and when they press the talk key with a passenger in the cab (`charge` in `src/game/tips.js`).
+- A code can be bought at any time, for 4 hours (€1.20) or for 48 (€2.70). `lib/passes.ts` holds the prices and the hours. The menu shows one ticket, «από 1,20 €», and the page behind it has a button for each length. The queue has both buttons. In both places the ticket of the finer one stands under them (`src/ui/finer.js`): in the queue it goes to the payment, in the menu to its own page. On the road the same pages open over the street (`src/game/shop.js`), and nothing opens by itself: whoever drives without a pass sees «Απαντήστε, με πάσο, από 1,20 €» where the button to talk would be, for a few seconds after the passenger has brought something up or when they press the talk key (not on their first ride), and a line in small print on the first receipt of a shift. While one of the pages is open the cab stands and the ride waits; whoever pays goes on with the same passenger, who hears them from then on.
 - There is a second, dearer one for seven days, with a better cab: see below.
 - Everybody else drives for nothing at any hour, and their passengers only say what was recorded: nothing is transcribed, written or spoken for them.
 - 20 play for nothing at the same time. In `/admin/city` that can be anything from 1 to 50. Whoever has a code does not count, bought or given.
@@ -106,7 +106,7 @@ Nothing on the page mentions it unless both keys of Stripe are there.
 - **More than one pass:** the passes of one player stand one after the other, and `passes.until` says when each is over. Its own hours begin where those of the one before it end (`lib/hours.ts`), so no hour is good twice. A new one goes to the end, but the finer one goes before what somebody was given for nothing. A refund, a code that is taken back and a code that is typed in somewhere else take their own hours along, and what stood behind them begins that much sooner. The code in the menu, that of the last one that was paid for, brings everything to another browser; any other code brings only its own hours. Each pass has answers of its own, and they are used up in the same order. Whatever changes a pass does it inside `alone()`, one after the other for everybody: two payments may arrive in the same second, and a refund before its payment. The city asks the books every three seconds, and at once when something has changed (`books()` in `server/past.ts`): whoever has other hours left drives on with those, and whoever has none, because the pass is good in another browser or the money went back, is out. When the books do not answer, nobody loses anything.
 - **Nobody in the queue loses by it.** What counts is who has a code, not the number on the roof: the free ones are those without one. So whoever types in a code while driving leaves a free place to the queue, and whoever's hours end while driving takes one. There is room for 99 with a code (`EXTRA`), and for fewer when there are more than 20 free licences, as there are 119 numbers, because of the machine and of the numbers on the roofs. Beyond that `/pay/start` sells nothing, and they are first in the queue.
 - **Uninterrupted:** they are never idle, a lost connection keeps its place for ten minutes, and after that the pass lets them in again at once. Their conversations are their own, up to 1500 answers for all of a pass (`PAYING`), or a day for a code that was given: more than ten hours of talking without a break, so only a program or a code that is passed around gets there.
-- **The money is Stripe's business.** The page sends them to Stripe's own page and never sees a card. Stripe tells `/pay/hook`, signed, and the way back to the game asks Stripe as well, so one of the two may fail. The table `passes` holds which browser has a pass and until when, and nothing about the buyer.
+- **The money is Stripe's business.** With `STRIPE_PUBLISHABLE_KEY` set, Stripe's form stands on a page of ours, over the menu, the queue or the street (`src/ui/till.js`), and what is typed there only Stripe sees. It loads from `js.stripe.com` when somebody presses the price, and not before. Without that key, or if Stripe or the browser refuses, they go to Stripe's own page, and there is a link to it under the form. Apple Pay and Google Pay show in the form only on addresses registered at Stripe (Payment method domains): `www.tarifas.cab` is. Stripe tells `/pay/hook`, signed, and the way back to the game asks Stripe as well, so one of the two may fail. The table `passes` holds which browser has a pass and until when, and nothing about the buyer.
 - **Stripe is also the seller** («Sold through Link», its Managed Payments): it charges and pays the VAT, sends the receipt, and may give money back by itself. That costs 3.5% on top of the usual fee. The price has the VAT in it. Stripe accepts no words of ours next to the button there, so what one agrees to is in the description of the product and in `/oroi`. Its page has our name, picture and colours (`LOOKS` in `lib/pay.ts`); if Stripe ever refuses them, it opens without.
 - **There are no accounts**, so a pass belongs to a browser. Its code, or the link with it (`/?code=…`), takes it to another one, and it is in one cab at a time. Only a prize (`prize`), whose code many see on a poster or on Instagram, stays with the first who types it in. That player gets another code (`passes.mine`), and with it the prize moves like any other pass.
 - Whoever goes to pay from the queue keeps their place for ten minutes.
@@ -167,17 +167,11 @@ The one with the music. An admin uploads a recording in `/admin/radio`, says how
 
 ## The black screen
 
-Shown before every first shift, and again whenever the radio has been switched on since. Drafts:
+Whoever plays for nothing and does not have to wait sees it only for as long as their street loads: «Πάμε στο ταξί σας…». One press leads from the menu to the street. There used to be two pages to read on the way, and about one in ten new players left there.
 
-> **Η πόλη έχει 20 άδειες ταξί. Η δική σας είναι η 7.**
->
-> Τα ταξί με αριθμό στην οροφή τα οδηγούν άλλοι παίκτες, αυτή τη στιγμή. Στον χάρτη βλέπετε πού βρίσκονται. Τα υπόλοιπα αυτοκίνητα είναι του παιχνιδιού.
->
-> Όσα λέτε στους πελάτες δεν τα ακούν οι άλλοι οδηγοί.
->
-> Όταν περιμένει κόσμος, η άδεια περνάει στον επόμενο αν λείψετε 3 λεπτά. Αλλιώς οδηγείτε όσο θέλετε.
+There is a page to read, with the licence and a button, for whoever comes out of the queue, and for whoever has a pass, the first time: it has their code and a look at the microphone.
 
-Only when the radio is on, a second page, and the shift does not begin without an answer:
+The wireless has a page of its own. Nobody is on the air without having read it. A button next to the steering opens it, once the first passenger has paid:
 
 > **ΣΤΟΝ ΑΕΡΑ**
 >
@@ -191,7 +185,7 @@ Only when the radio is on, a second page, and the shift does not begin without a
 >
 > [ Με ασύρματο ]  [ Χωρίς ασύρματο ]
 
-The answer is kept in the browser until the radio is switched on anew. Whoever is driving when it is switched on gets a small sign next to the steering, and this page when they press it. Until they answer they neither hear nor are heard.
+The answer is kept in the browser until the radio is switched on anew.
 
 The waiting room is the same screen with the place, the ETA and a live map of the cabs. The radio can be listened to there, off until pressed. The 3D picture is not drawn behind it, to spare batteries, but it finishes loading.
 
@@ -199,7 +193,9 @@ The waiting room is the same screen with the place, the ETA and a live map of th
 
 A tab «Πόλη»: licences (1 to 50; fewer than are driving throws nobody out), how many drive and wait, and who is driving, with a button that takes the licence away. The web asks the city for that with signed requests (`lib/city.ts`), which do not get in from outside. The same way «Ραδιόφωνο» asks how many radios are on, and has an advert played at once. With the radio come its switch, off by default, and a button that takes it from one driver; with the ETA, how good it was.
 
-A tab «Χάρτης»: the paper map of the game (`src/ui/overview.js`) with every cab, its number, which way it drives, how fast and whether it has a passenger, and with the markets, the marches and the trams. Only the cabs are asked for, every two seconds while somebody looks (`/admin/cabs`): the city has them at hand, and the rest follows from its clock. A click anywhere lets an admin start a shift there, in another tab (`src/game/sent.js`). The place goes through the browser's storage and not in a link, which would soon be everybody's. For the city it is a driver like any other, with a licence or a code.
+Below them the map: the paper one of the game (`src/ui/overview.js`) with every cab, its number, which way it drives, how fast and whether it has a passenger, and with the markets, the marches and the trams. Only the cabs are asked for, every two seconds while somebody looks (`/admin/cabs`): the city has them at hand, and the rest follows from its clock. A click anywhere lets an admin start a shift there, in another tab (`src/game/sent.js`). The place goes through the browser's storage and not in a link, which would soon be everybody's. For the city it is a driver like any other, with a licence or a code.
+
+Whether the drivers talk to each other is on the first page (`talk` in `lib/events.ts`): how many different ones spoke, by day and by hour, how many of them on more than one day, and how many minutes had two or more in them. Nobody writes down what they say.
 
 One new table, `settings (key, value)`. A change reaches the city server at once through Postgres `LISTEN`.
 
@@ -210,7 +206,7 @@ On 23 December 2026 `www.tarifas.cab` and `tarifas.cab` moved to the droplet. Ve
 - **The address stays www.tarifas.cab.** Money, stars and rank live in the browser, tied to the exact address, so nobody lost any. The bare name leads to www. `new.tarifas.cab` is out of use.
 - **Not moved yet: the database at Neon,** with the shifts and stories of the first days, the friends' links and the questions as they were edited there. The droplet began with its own. `SESSION_SECRET` is another one too, so a player's old cookie is not known here, and old friends' links do not open.
 - **Going back** means deleting the two A records: Vercel then answers again, with the game of the 22nd. What was played on the droplet in between would be missing there.
-- **Still to do:** a `pg_dump` every night to somewhere other than the droplet, and one restore tried. `tarifas-theta.vercel.app` still runs the old game.
+- **Still to do:** `tarifas-theta.vercel.app` still runs the old game.
 - **Deploying** is "push": every minute the droplet asks GitHub for the newest commit of the branch in `/srv/branch`, which is `main`, and puts it online (`deploy/first-boot.sh`). It reads the repository with a key of its own that cannot write. Nobody outside holds a key to the server.
 
 ## Zero downtime
@@ -234,7 +230,28 @@ On the droplet, as root:
 
 **A rush of new visitors** costs more than those who drive: 50 drivers take a quarter of one processor, and every first visit from a phone 9 MB. The map is therefore compressed once, when the site is built (`tools/pack.mjs`), and not again for every visitor. That took a visit from 0.6 to 0.15 seconds of a processor, and with the pieces of the city and smaller photographs (`tools/photo-small.py`) from 13 to 9 MB.
 
-**What can still interrupt somebody:** a new version of Caddy or Postgres, and a new `SITE_HOST`, restart those two. A crash is a crash: the city comes back within seconds, by tickets. A page that was opened two versions ago, within the hour, no longer finds its old files. And building takes both processors for a while. What is online goes before it (`--cpu-shares` in `deploy/up.sh`), but pages may still load a little slower. Whoever connects in the very few milliseconds in which Caddy reads its configuration again may have to try twice.
+**What can still interrupt somebody:** a new version of Caddy or Postgres, and a new `SITE_HOST`, restart those two. A crash is a crash: the city comes back within seconds, by tickets. A page that was opened two versions ago, within the hour, no longer finds its old files. And should the droplet have to build a version itself (see «Tests»), that takes both processors for a while. What is online goes before it (`--cpu-shares` in `deploy/up.sh`), but some pages then load slower, or stand still. Whoever connects in the very few milliseconds in which Caddy reads its configuration again may have to try twice.
+
+## Tests
+
+`.github/workflows/tests.yml` runs all of `npm test` and a full build for every pull request, and once more for what came out of the merge. It takes about two minutes, and `passed` sums it up. The droplet waits for it (`tested` in `deploy/up.sh`): one whose tests failed does not go online, and the version before goes on. If GitHub does not say anything for ten minutes it goes online without.
+
+- **Building** takes both processors of the droplet for some minutes, and whoever was loading the game then often waited. So GitHub does it, in the same file (`image`), and the droplet fetches what has changed: mostly 20 MB. Whatever is in the image is public, like the repository, so the droplet first replaces the keys that `next build` made (`tools/keys.mjs`). If it does not come, the droplet builds it itself, as it did before.
+- The next commit goes online as usual, so repair it there. When the commit was not to blame, run its failed tests again on GitHub: the droplet asks every few minutes, and puts it online once they have passed.
+- Now and then Node itself dies on WebAssembly («Fatal error in», [nodejs/node#67556](https://github.com/nodejs/node/issues/67556)), and so do the tests that have a database. Then everything runs once more by itself. A test that fails gets no second chance.
+- `UNTESTED=1 /srv/game/deploy/up.sh` puts a version online that fails them.
+- The repository and its logs are public: no secrets there, and nothing from the real database.
+
+## Copies of the database
+
+Every night from 5:20 on `deploy/backup.sh` sends a copy to a bucket at DigitalOcean Spaces, in another city than the droplet. It then fetches it back, puts it into an empty Postgres and counts the rows of every table: only then it counts. One that failed is tried again every hour. The last 30 stay. `get_server` says when the last good one was, and both it and `get_city` speak up when that is more than 36 hours ago.
+
+- **Without** the diary of every visit (`logs`), the recordings of the passengers (`spoken`, which are made again by themselves, for some credits at ElevenLabs) and `box`. What is left is a few MB.
+- **The key to the bucket** is in `/srv/backup/env`, which only `backup.sh` reads. Web and city know nothing of it.
+- **Back to an earlier day:** `/srv/game/deploy/backup.sh restore 2026-12-25`, or without a day for the last one. It fetches the copy, puts it next to the database, stops web and city for a few seconds and changes one for the other. What was there before is then `tarifas_before`.
+- **If the droplet is gone:** a new one with `deploy/first-boot.sh` as its user data, its key for reading the repository at GitHub, `/srv/env` and `/srv/backup/env` as they were, and the A records to the new address. Once the game is online: `backup.sh restore`. `/srv/env` is in none of the copies, because it has all the passwords. Keep it in a safe place: with another `SESSION_SECRET` nobody's cookie is known any more, and whoever has a pass has to type in the code again.
+
+Tried on 24 December 2026 with a pretend bucket and a database of 1,200 players: a copy from before the last migration came back whole, and the migration ran on top of it. So did a wrong key, a copy that lacks rows and a day that does not exist: each says so, and changes nothing.
 
 ## Order of work
 

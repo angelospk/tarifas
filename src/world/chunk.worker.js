@@ -1,8 +1,8 @@
 // Turns chunk files into GPU-ready geometry off the main thread.
 import earcut from 'earcut';
 import { X0, Z0, CHUNK, CELL, makeHeight, rnd, TINTS, tintIndex } from '../../tools/geo.mjs';
-import { load as fetched } from '../files.js';
-import { FACES, openLetters } from './letters.js';
+import { arriving, load as fetched } from '../files.js';
+import { FACES, openLetters, type } from './letters.js';
 import { bayOf, trade, lookOf, pick, paintBoard, paintBlade, paintCross, paintPlate, paintWay, PLATES, shine } from './signs.js';
 import { busStops } from './stops.js';
 import { GONE } from './gone.js';
@@ -11,6 +11,7 @@ import { build, tend, walls } from './grounds.js';
 import { PIECES } from '../game/lifts.js';
 import { spans } from './spans.js';
 import { periptero } from './kiosk.js';
+import { AWNINGS, CLOTH, DISHES, EXARCHIA, KOLONAKI, local, paint, paintDishes, paintSheet, PLAKA, quarter, rack, roller, SHEETS } from './quarters.js';
 import { PICTURES, within, beside, forsaken, works, flats, lived, rooftop, sideWalls, scaffold, recess, church } from './houses.js';
 
 const KERB = 0.14;
@@ -24,6 +25,7 @@ async function load(i, j) {
   if (files.has(k)) return files.get(k);
   const c = await fetched(`${levels.has(k) ? 'levels' : 'map'}/c/${k}.bin`, 'arrayBuffer', unpack);
   (c.gone = GONE[k]), (c.known = KNOWN[k]);
+  (c.ox = X0 + i * CHUNK), (c.oz = Z0 + j * CHUNK);
   tend(c, i, j, FINE);
   files.set(k, c);
   if (files.size > 120) files.delete(files.keys().next().value);
@@ -194,6 +196,8 @@ function* readBuildings(c) {
     // a famous building stands here by now (more.json): of the house on the map only the walls that stop a car are left
     const g = c.gone?.find(([seed]) => seed === b.seed);
     if (g) (b.style = 6), (b.height = g[1]);
+    b.q = quarter(c.ox + b.rings[0][0][0], c.oz + b.rings[0][0][1]); // a part of town with a look of its own
+    b.paint ??= paint(b);
     // where only the height was mapped, nobody has rooms of five metres and more
     if ((b.style === 0 || b.style === 2) && b.levels > 1 && (b.height - 4.1) / (b.levels - 1) > 4.6) b.levels = Math.round((b.height - 4.1) / 3.2) + 1;
     yield b;
@@ -348,13 +352,14 @@ function raster(c, ox, oz) {
 
 function buildings(c, ox, oz) {
   const p = [], nr = [], uv = [], info = [], bal = [], tint = [], idx = [], col = [];
+  let part = 255; // the part of town goes where nobody needs a colour's fourth number
   const tri = (x, y, z, nx, ny, nz, u, v, s, st, f, lv, a, t) => {
     p.push(x, y, z);
     nr.push(nx * 127, ny * 127, nz * 127, 0);
     uv.push(u, v);
     info.push(s, st, f, lv);
     bal.push(a.b0, a.b1, a.n, a.door);
-    tint.push(t >> 16, (t >> 8) & 255, t & 255, 255);
+    tint.push(t >> 16, (t >> 8) & 255, t & 255, part);
   };
   const zero = { flag: 0, n: 0, b0: 0, b1: 0, door: 0 }, blank = { flag: 0, n: 1, b0: 0, b1: 0, door: 0 };
   /** A flat roof or a terrace. */
@@ -408,6 +413,7 @@ function buildings(c, ox, oz) {
   for (const b of eachBuilding(c)) {
     layout(b, ox, oz);
     const seed = b.seed & 255, L = Math.min(b.levels, 250), left = forsaken(b);
+    part = b.q || 255;
     const wall = (A, B, w, y0, y1, v0, v1, lv = L) => {
       const l = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, nx = (B[1] - A[1]) / l, nz = -(B[0] - A[0]) / l, k = p.length / 3, s = b.style, f = w.flag, t = b.tint;
       tri(B[0], y0, B[1], nx, 0, nz, 0, v0, seed, s, f, lv, w, t);
@@ -484,6 +490,7 @@ function buildings(c, ox, oz) {
       floor(b.up.length ? [b.up.at(-1)] : b.rings, b.top + 0.02, seed, b.style);
     }
   }
+  part = 255;
   fences(c, ox, oz, tri, idx, p, col);
   return {
     pos: Float32Array.from(p), nrm: Int8Array.from(nr), uv: Float32Array.from(uv), info: Uint8Array.from(info),
@@ -635,9 +642,9 @@ function facadeProps(P, b, ox, oz, c) {
   const railKind = rnd(b.seed, 60);
   const railCol = railKind < 0.35 ? (rnd(b.seed, 66) < 0.4 ? 0xe9e5db : wall) : [0x3a3d40, 0x5d4630, 0xd6d6d2, 0x3f5a4c][Math.floor(rnd(b.seed, 61) * 4)];
   const railLayer = railKind < 0.35 ? L.plain : railKind < 0.82 ? L.bars : L.glass;
-  const awnCol = AWN[Math.floor(rnd(b.seed, 62) * AWN.length)];
+  const cloths = CLOTH[b.q] || AWN, over = AWNINGS[b.q], awnCol = cloths[Math.floor(rnd(b.seed, 62) * cloths.length)];
   const awnings = b.style === 0 && rnd(b.seed, 63) < 0.72, empty = forsaken(b), hidden = FINE && works(b), low = railLayer === L.plain && rnd(b.seed, 65) < 0.45 ? 0.68 : 1.02; // a low wall has a rail on top
-  const awnLayer = rnd(b.seed, 64) < 0.5 ? L.stripes : L.canvas;
+  const awnLayer = b.q !== KOLONAKI && rnd(b.seed, 64) < 0.5 ? L.stripes : L.canvas;
   for (const ring of b.rings)
     for (let i = 0; i < ring.length; i++) {
       const A = ring[i], B = ring[(i + 1) % ring.length];
@@ -718,18 +725,23 @@ function facadeProps(P, b, ox, oz, c) {
             P.box(at((k + 0.04) * bay + 0.35, 0.2, y), [rx, rz], [nx, nz], 0.4, 0.16, 0.56, L.plain, 0xdedcd4, L.ac, 0xffffff, false);
           }
       if (NEW && w.flag === 1 && len > 2.4 && b.levels > 1 && b.style !== 7 && !back) doorway(P, b, w, i, len, at, { rx, rz, nx, nz, N3 }, ox, oz);
+      if (NEW && b.q && !empty && !hidden && b.style < 4 && w.flag === 1 && len > 2.4 && !back) {
+        const ground = (u, o) => { const g = at(u, o, 0); return H(ox + g[0], oz + g[2]) + KERB; };
+        local(P, b, { i, len, w, bay, at, R: [rx, rz], F: [nx, nz], N3, R3, bays: Array.from({ length: w.n }, (_, k) => bayOf(b, w, k, NEW)), ground, fine: FINE });
+      }
       // shop awnings
-      if (w.flag === 1 && b.style !== 1 && b.style !== 4 && b.style !== 7 && b.levels > 1)
+      const old = b.q === PLAKA && b.style === 1 && !empty;
+      if (w.flag === 1 && (b.style !== 1 || old) && b.style !== 4 && b.style !== 7 && b.levels > 1)
         for (let k = 0; k < w.n; k++) {
-          const q = rnd(b.seed + k * 5, i, 70);
-          if (q > 0.24 || (back && k >= back.k0 && k < back.k1)) continue;
+          const q = over ? (rnd(b.seed + k * 5, i, 70) * 0.24) / over[0] : rnd(b.seed + k * 5, i, 70); // below a quarter there is one
+          if (q > 0.24 || (over && !/[wtb]/.test(bayOf(b, w, k, NEW))) || (back && k >= back.k0 && k < back.k1)) continue;
           const g = at((k + 0.5) * bay, 0.7, 0);
           if (H(ox + g[0], oz + g[2]) + KERB > b.y + 0.4) continue; // up the hill it would hang at our knees
           if (NEW && k + 1 !== w.door && q < 0.13) cafe(P, at, [rx, rz], [nx, nz], (k + 0.5) * bay, (u, o) => { const g = at(u, o, 0); return H(ox + g[0], oz + g[2]) + KERB; }, q / 0.13);
-          const col = AWN[Math.floor(q * 4.1 * AWN.length) % AWN.length];
+          const col = over ? over[1][Math.floor(rnd(b.seed, 71) * over[1].length)] : AWN[Math.floor(q * 4.1 * AWN.length) % AWN.length];
           const u0 = k * bay + 0.05, u1 = (k + 1) * bay - 0.05, yt = b.y + 3.05, out = 1.35, drop = 0.6;
           const s = Math.hypot(out, drop);
-          P.quad(at(u0, out, yt - drop), at(u1, out, yt - drop), at(u1, 0.02, yt), at(u0, 0.02, yt), [(nx * drop) / s, out / s, (nz * drop) / s], q < 0.12 ? L.stripes : L.canvas, col, 1.4, 1);
+          P.quad(at(u0, out, yt - drop), at(u1, out, yt - drop), at(u1, 0.02, yt), at(u0, 0.02, yt), [(nx * drop) / s, out / s, (nz * drop) / s], (over ? over[2] && b.seed % 2 : q < 0.12) ? L.stripes : L.canvas, col, 1.4, 1);
           P.quad(at(u0, out, yt - drop - 0.22), at(u1, out, yt - drop - 0.22), at(u1, out, yt - drop), at(u0, out, yt - drop), N3, L.canvas, col, 1.4, 0.2);
         }
     }
@@ -857,13 +869,13 @@ function fronts(c, ox, oz) {
       const on = bays[k];
       if (!on || on === 'd' || by[k]) continue;
       const dice = (q) => rnd(b.seed + i * 17, k, 300 + q), shut = on === 's';
-      if (dice(0) > [0.05, 0.24, 0.64, 0.92][busy] * (shut ? 0.7 : 1)) {
+      if (dice(0) > [0.05, 0.24, 0.64, 0.92][b.q && !shut ? Math.max(busy, 2) : busy] * (shut ? 0.7 : 1)) {
         if (busy && dice(20) < 0.16) out.push({ W, k, let: true });
         continue;
       }
       let to = k + 1;
       while (to < W.w.n && to - k < 3 && bays[to] === on && !by[to] && dice(30 + to - k) < 0.42) to++;
-      const t = trade(on, dice, last);
+      const t = trade(on, dice, last, b.q);
       last.push(t.t), last.length > 5 && last.shift();
       open(W, k, to, { ...t, on, look: lookOf(t, dice), lit: dice(11) < (shut ? 0.2 : 0.72), dice });
     }
@@ -936,6 +948,15 @@ function signsMesh(c, ox, oz, P, shops) {
     P.quad(p(u1, deep, 0), p(u1, 0, 0), p(u1, 0, h), p(u1, deep, h), [r[0], 0, r[1]], L.plain, side);
     P.quad(p(u0, 0, 0), p(u0, deep, 0), p(u0, deep, h), p(u0, 0, h), [-r[0], 0, -r[1]], L.plain, side);
     flat(j, x + n[0] * deep, y + h / 2, z + n[1] * deep, r, hw, h / 2, s.lit && look !== 4 ? shine(col) : 0);
+    if (s.t?.menu && s.W.b.q === PLAKA) {
+      // a board with today's dishes, or the stand with everything a visitor may have forgotten to buy
+      const e = u0 + 0.45, [mx, mz] = at(e, 0.5), g = H(ox + mx, oz + mz) + KERB, put = (u, o, v) => { const [x, z] = at(u, o); return [x, v, z]; };
+      if (s.t.menu === 'dishes') {
+        const lines = pick(DISHES, s.dice(17));
+        both(want('d' + lines, 88, 128, (g) => paintDishes(g, 88, 128, lines, type)), mx, g + 0.62, mz, r, 0.34, 0.5, 0, SQUARE, 0.03);
+        for (const v of [-0.3, 0.3]) P.box(put(e + v, 0.5, g), r, n, 0.02, 0.02, 0.14, L.plain, 0x6e4c30);
+      } else rack(P, put, e + 0.2, g, r, n, [n[0], 0, n[1]], FINE);
+    }
     // and what sticks out from the wall, so that it is seen from down the street
     const out = kind === 1 ? 'cross' : named ? '' : s.out;
     if (!out || (out !== 'cross' && s.dice(13) > 0.55)) continue;
@@ -944,6 +965,7 @@ function signsMesh(c, ox, oz, P, shops) {
     if (out === 'cross') for (const bar of CROSS) both(want('cross', 80, 80, (g) => paintCross(g, 80)), bx, by, bz, n, v, v, 1.6, bar, 0.05);
     else both(want('b' + s.word + s.col + out + s.face, 64, 64, (g) => paintBlade(g, 64, s)), bx, by, bz, n, v, v, s.lit ? shine(s.col) : 0, SQUARE, 0.05);
   }
+  for (const b of eachBuilding(c)) if (b.q === EXARCHIA) sheets(b, c, want, flat);
   // traffic signs: on thin posts by the kerb, facing whoever comes along
   const back = () => want('back', 8, 8, (g) => ((g.fillStyle = '#8d9193'), g.fillRect(0, 0, 8, 8)));
   for (const [sx, sz, a, on] of c.traffic || []) {
@@ -983,6 +1005,20 @@ function signsMesh(c, ox, oz, P, shops) {
     image: cv.transferToImageBitmap(), pos: Float32Array.from(pos), nrm: Int8Array.from(nrm), uv: Float32Array.from(uv),
     glow: Float32Array.from(glow), idx: Uint32Array.from(idx),
   };
+}
+/** Bed sheets with something written on them, tied to the rails of the first floors. */
+function sheets(b, c, want, flat) {
+  if (b.style || forsaken(b) || works(b) || rnd(b.seed, 720) > 0.45) return;
+  layout(b, c.ox, c.oz);
+  const ring = b.rings[0];
+  for (let i = 0; i < ring.length; i++) {
+    const A = ring[i], B = ring[(i + 1) % ring.length], len = Math.hypot(B[0] - A[0], B[1] - A[1]), w = wallPlan(b, A[2], len), bay = len / w.n, u0 = w.b0 * bay + 0.3, l = (w.b1 - w.b0) * bay - 0.6;
+    if (w.flag !== 1 || l < 2.6) continue;
+    const r = [(A[0] - B[0]) / len, (A[1] - B[1]) / len], wide = Math.min(l, 5.2), high = wide / 4.6, f = Math.min(b.floors - 1, 1 + Math.floor(rnd(b.seed, 721) * 2)), u = u0 + wide / 2 + (l - wide) * rnd(b.seed, 722), o = 1.27, k = Math.floor(rnd(b.seed, 723) * SHEETS.length), q = rnd(b.seed, 724);
+    if (f < 1) return;
+    flat(want('sheet' + k + Math.floor(q * 4), 368, 80, (g) => paintSheet(g, 368, 80, SHEETS[k], q, type)), B[0] + r[0] * u - r[1] * o, b.y + b.gf + (f - 1) * b.fh + 1.2 - high / 2, B[1] + r[1] * u + r[0] * o, r, wide / 2, high / 2);
+    return;
+  }
 }
 const SQUARE = [[-1, -1], [1, -1], [1, 1], [-1, 1]], DOWN = [0, -1, 0], ABOVE = [0, 1, 0], ARM = 0.34;
 const CROSS = [[[-ARM, -1], [ARM, -1], [ARM, 1], [-ARM, 1]], [[-1, -ARM], [-ARM, -ARM], [-ARM, ARM], [-1, ARM]], [[ARM, -ARM], [1, -ARM], [1, ARM], [ARM, ARM]]];
@@ -1218,7 +1254,7 @@ function detail(c, i, j) {
     layout(b, ox, oz);
     facadeProps(P, b, ox, oz, c);
   }
-  for (const b of c.list) if (b.style !== 6) sideWalls(P, b, c.list, FINE);
+  for (const b of c.list) if (b.style !== 6) sideWalls(P, b, c.list, FINE, b.q === EXARCHIA && roller);
   const shops = fronts(c, ox, oz);
   for (const [x, z, ang, wide] of c.kiosks) periptero(P, L, x * Q, H(ox + x * Q, oz + z * Q) + KERB, z * Q, ang / 1000, wide / 100, rnd(x, z, 7));
   const F = c.s.fences || NONE;
@@ -1320,6 +1356,7 @@ function transfers(o, out = []) {
   return out;
 }
 
+let told = 0; // which way to the server the page last told us of
 let letters = null, written; // when the letters for the signs are here, or nobody waits for them any longer
 /** What city.js asks for. post(message, what goes along instead of being copied): the answer. */
 export async function work(data, post) {
@@ -1333,7 +1370,8 @@ export async function work(data, post) {
     return post({ up: true });
   }
   if (data.type === 'letters') return openLetters(data.data).catch(() => {}).then(written);
-  const { i, j, type } = data;
+  const { i, j, type, way = 0 } = data;
+  if (way !== told) arriving.way = told = way;
   try {
     const c = await load(i, j);
     if (type !== 'base') await letters;
