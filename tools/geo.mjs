@@ -100,6 +100,10 @@ export class Hash {
   }
 }
 
+/** A ring [x, z, x, z, …] with each corner as the step from the one before: a third less to download. And back, in place. */
+export const toSteps = (r) => r.map((v, i) => (i < 2 ? v : v - r[i - 2]));
+export const fromSteps = (r) => { for (let i = 2; i < r.length; i++) r[i] += r[i - 2]; };
+
 // Facade colours seen around Athens: off-whites, creams, ochres, greys.
 export const TINTS = [
   0xece6d9, 0xe6dcc6, 0xdfd3ba, 0xe9e4dc, 0xd9cdb8, 0xf0ebe0, 0xd8d5cd, 0xe3d2b0, 0xcfc8bb, 0xe8ddd0, 0xd6c4a4, 0xc9c6c0,

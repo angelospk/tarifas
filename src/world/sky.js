@@ -4,6 +4,13 @@ import { NEW } from '../look.js';
 import { EYES } from '../picture/quad.js';
 import { cloudPhoto } from './photo.js';
 
+const HOME = [[0, 0.36], [1, 0.24], [2.5, 0.12], [5, 0.08], [6.5, 0.3], [8, 0.4], [17, 0.4], [20, 0.6], [22.5, 0.56], [24, 0.36]];
+/** The share of homes with a light on: most at supper time, very few before dawn. */
+export function awake(hour) {
+  const k = Math.max(1, HOME.findIndex(([h]) => h >= hour)), [[h0, a0], [h1, a1]] = [HOME[k - 1], HOME[k]];
+  return a0 + ((a1 - a0) * (hour - h0)) / (h1 - h0);
+}
+
 const c = (h) => new THREE.Color(h);
 // sun elevation (deg): zenith, horizon, sun colour, sun strength, ambient, exposure
 const KEYS = [
@@ -128,6 +135,7 @@ export class Sky {
     u.cover.value = cover;
     // lights come on earlier under heavy cloud
     U.night.value = Math.max(1 - THREE.MathUtils.smoothstep(elev, -5, 4), cover * 0.75 * (1 - THREE.MathUtils.smoothstep(elev, 4, 24)));
+    U.awake.value = awake(hour);
     const lerp = (i) => A[i] + (B[i] - A[i]) * t;
 
     // After dusk the same shadow-casting lights stand in for the moon.

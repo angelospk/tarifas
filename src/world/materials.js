@@ -22,6 +22,7 @@ export const U = {
   rain: { value: 0 }, // how hard it is raining now, 0..1
   sun: { value: new THREE.Vector3(0, 1, 0) }, // towards the sun (or moon)
   day: { value: 1 },
+  awake: { value: 0.4 }, // how many people at home have a light on, 0..1
   // last frame, for reflections in wet streets
   prevColor: { value: null },
   prevDepth: { value: null },
@@ -174,6 +175,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
 
   // ------------------------------------------------------------ building facades and roofs
   const building = lit('building', new THREE.MeshStandardMaterial({ envMapIntensity: 1, shadowSide: NEW ? THREE.DoubleSide : null, defines: NEW ? { STANDARD: '', AMBIENT_READ: '' } : { STANDARD: '' } }), (s) => {
+    s.uniforms.uAwake = U.awake;
     s.uniforms.tFacade = { value: facade.map };
     s.uniforms.tFacadeMat = { value: facade.mat };
     if (photo) Object.assign(s.uniforms, wallUniforms, { tSheet: { value: sheet } });
@@ -181,16 +183,23 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
       .replace('#include <common>', `#include <common>
         attribute vec4 info; attribute vec4 bal; attribute vec4 tint;
         varying vec2 vB; varying vec3 vWP; varying vec3 vWN;
-        flat varying vec4 vInfo; flat varying vec4 vBal; flat varying vec3 vTint;`)
+        flat varying vec4 vInfo; flat varying vec4 vBal, vTint;
+        float round_(vec2 p, float x, float z, float r) { return smoothstep(r, r * .4, distance(p, vec2(x, z))); }
+        /** How little is spent on the walls here, 0 to 1: least in Kolonaki, by the gardens and along Kifisias, most round Omonia, Metaxourgio, Exarchia and Acharnon. */
+        float rough_(vec2 p) {
+          float poor = max(max(round_(p, -650., -1000., 700.), round_(p, -1250., -700., 800.)), max(round_(p, 60., -1300., 600.), round_(p, -500., -2300., 1000.)));
+          float rich = max(max(round_(p, 700., -250., 800.), round_(p, 1500., -150., 800.)), max(round_(p, 3300., -3300., 2200.), round_(p, -50., 250., 700.)));
+          return clamp(.45 + .55 * poor - .45 * rich, 0., 1.);
+        }`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vB = uv; vInfo = info; vBal = bal; vTint = pow(tint.rgb, vec3(2.2));
-        vWP = (modelMatrix * vec4(position, 1.)).xyz; vWN = normal;`);
+        vB = uv; vInfo = info; vBal = bal; vTint = vec4(pow(tint.rgb, vec3(2.2)), 0.);
+        vWP = (modelMatrix * vec4(position, 1.)).xyz; vWN = normal; vTint.w = rough_(vWP.xz);`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
         precision highp sampler2DArray;
-        uniform sampler2DArray tFacade, tFacadeMat; uniform sampler2D tNoise; uniform float uNight, uWet, uDay; uniform vec3 uSun;
+        uniform sampler2DArray tFacade, tFacadeMat; uniform sampler2D tNoise; uniform float uNight, uWet, uDay, uAwake; uniform vec3 uSun;
         varying vec2 vB; varying vec3 vWP; varying vec3 vWN;
-        flat varying vec4 vInfo; flat varying vec4 vBal; flat varying vec3 vTint;
+        flat varying vec4 vInfo; flat varying vec4 vBal, vTint;
         ${GLSL_HASH}
         vec3 fNormal; float fRough; vec3 fGlow; float fPane = 0., fCave = 1., fLit = 1., fId = 0.;
         #ifdef PHOTO
@@ -219,6 +228,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
           if (style == 3) return ground ? (cell < .4 ? 14 : 12) : 12;
           if (style == 7) return ground ? (abs(c.x - floor(vBal.z * .5)) < .5 ? 9 : 17) : (flag == 1 || cell < .5 ? 16 : 0);
           if (style == 1) {
+            if (mod(seed * 37. + 11.5, 100.) < 9.5 && (!ground || flag == 1 && abs(c.x - floor(vBal.z * .5)) > .5)) return flag == 1 || cell < .6 ? 23 : 0; // nobody lives here: \`forsaken\` in houses.js
             if (ground && flag == 1) return abs(c.x - floor(vBal.z * .5)) < .5 ? 11 : (cell < .75 ? 10 : 11);
             return flag == 1 || cell < .6 ? (bld < .45 ? 19 : 10) : 0;
           }
@@ -227,7 +237,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
             cell = mod(c.x * 29. + seed * 17. + mod(c.x * seed + .5, 13.) * 7., 100.) / 100.;
             bld = mod(seed * 37. + .5, 100.) / 100.;
             #ifdef PHOTO
-              if (style == 0 && abs(c.x + 1. - vBal.w) < .5) return 9;
+              if (style == 0 && abs(c.x + 1. - vBal.w) < .5) return mod(seed * 7. + .5, 10.) < 5. ? 9 : 22;
               if (style == 0 && vBal.w > .5) bld = min(bld, .7); // a house with a front door keeps shops beside it
             #else
               if (style == 0 && abs(c.x - floor(bld * vBal.z)) < .5) return 9;
@@ -365,19 +375,23 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
             if (layer == 10 || layer >= 19 && layer <= 20) t.rgb = (w < .35 ? vec3(.30, .42, .35) : w < .6 ? vec3(.44, .29, .19) : w < .8 ? vec3(.42, .48, .53) : vec3(.74, .70, .62)) * dot(t.rgb, vec3(.8));
             else if (layer < 6) t.rgb *= w < .4 ? vec3(1.) : w < .6 ? vec3(.74, .6, .46) : w < .75 ? vec3(.66, .78, .70) : vec3(1.14, 1.15, 1.16);
           }
-          vec3 tint = vTint;
+          vec3 tint = vTint.rgb;
           // street level is often clad in stone or painted darker
           if (vB.y < 1. && flag == 1 && style != 1 && vInfo.w > 1.) tint *= mix(vec3(.62, .57, .52), vec3(.97), h21(vec2(seed, 21.)));
           vec3 col = t.rgb * mix(vec3(1.), tint, plaster);
+          // most walls are only a little dirty; what is left to rot is mostly found where nobody has the money
+          float age = layer == 23 ? 1. : clamp(pow(h21(vec2(seed, 31.)), 1.4) * mix(.66, 1.18, vTint.w), 0., 1.);
+          if (style == 1 && mod(seed * 37. + 11.5, 100.) < 9.5) age = 1.;
+          if (style == 4) age *= .3; // the parish sees to it
           #ifdef PHOTO
             // the wall itself: photographed render, concrete or stone, in the building's own colour
             vec4 wm = vec4(0., 0., .8, .5); float own = 0.;
             {
               vec2 q = vec2(dot(vWP, T), vWP.y), qx = vec2(dot(dpx, T), dpx.y), qy = vec2(dot(dpy, T), dpy.y);
-              float pick = h21(vec2(seed, 71.)), age = h21(vec2(seed, 31.));
+              float pick = h21(vec2(seed, 71.));
               if (plaster > .02) {
-                int face = style == 1 ? (pick < .6 ? 3 : 2) : style == 3 || style == 5 ? 6 : pick < .44 ? 0 : pick < .66 ? 1 : pick < .86 ? 2 : 3;
-                if (flag == 0 && style != 1 && h21(vec2(seed, 23.)) < .45) face = 6;
+                int face = style == 1 || style == 4 ? (pick < .6 ? 3 : 2) : style == 3 || style == 5 ? 6 : pick < .44 ? 0 : pick < .66 ? 1 : pick < .86 ? 2 : 3;
+                if (flag == 0 && style != 1 && style != 4 && h21(vec2(seed, 23.)) < .45) face = 6;
                 bool clad = style == 7 || vB.y < 1. && flag == 1 && style != 1 && style != 4 && vInfo.w > 1. && h21(vec2(seed, 22.)) < .66;
                 if (clad) {
                   // entrance floors in sawn stone, each slab turned its own way
@@ -386,7 +400,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
                   float w = max(length(qx), length(qy)), joint = 1. - smoothstep(.0025, .0025 + max(w, .002), min(e.x, e.y)), h = h21(id + seed);
                   float sg = h < .5 ? 1. : -1.; vec2 o = q * sg + (l == 7 ? vec2(0.) : vec2(h21(id + 3.), h21(id + 7.)) * 5.);
                   vec3 ph = shot(l, o, qx * sg, qy * sg, wm) * (l == 7 ? 1. : .84 + .3 * h);
-                  if (style == 7) ph *= vTint / .62;
+                  if (style == 7) ph *= vTint.rgb / .62;
                   col = mix(col, ph * (1. - .6 * joint * (l == 7 ? 0. : 1.)), plaster); own = plaster;
                   wm.xy *= sg; wm.z = max(wm.z, .3) + .3 * joint;
                 } else {
@@ -435,7 +449,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
           #endif
           // rain streaks, soot near the street and blank party walls
           float streak = texture2D(tNoise, vec2(vWP.x + vWP.z, vWP.y * .06) * .11 + seed).g;
-          float old = h21(vec2(seed, 31.));
+          float old = age;
           float grime = .76 + .3 * big.r - (.14 + .22 * old) * smoothstep(.5, .8, streak) * plaster;
           // peeling and patched render, worst on neglected buildings
           float scab = smoothstep(.60, .64, texture2D(tNoise, vec2(vWP.x + vWP.z, vWP.y) * .043 + seed * .37).g) * step(.62, old) * plaster;
@@ -469,10 +483,12 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
           #endif
           fNormal = normalize(vWN + T * nn.x * 1.2 + vec3(0., 1., 0.) * nn.y * 1.2);
           float lit = h21(cell * 3.17 + seed * 2.3);
-          bool shop = layer == 7 || layer == 15, office = layer == 6 || layer == 18 || layer == 21 || layer == 12;
-          float on = step(lit, shop ? .8 : layer == 17 || layer == 21 ? .7 : office ? .3 : .4); // 17, 21: the big panes of banks and showrooms
+          bool shop = layer == 7 || layer == 15, hall = layer == 9 || layer == 22, office = layer == 6 || layer == 18 || layer == 21 || layer == 12;
+          float on = step(lit, hall ? .85 : shop ? .8 : layer == 17 || layer == 21 ? .7 : office ? .3 : uAwake); // 17, 21: the big panes of banks and showrooms
           vec3 lamp = shop ? mix(vec3(1., .76, .48), vec3(.86, .95, 1.), step(.55, h21(cell + 9.))) * .8 : office ? mix(vec3(1., .84, .62), vec3(.86, .95, 1.), step(.45, h21(cell.yy + 5.))) * .6 : mix(vec3(1., .6, .26), vec3(1., .86, .64), h21(cell + 4.)) * 1.2;
-          lamp *= mix(.18, 1., pow(h21(cell * 1.7 + 21.), 1.5));
+          float kind = h21(cell * 2.3 + seed + 40.); // kitchens have a white tube, and now and then only the television is on
+          if (!shop && !office && !hall) lamp = kind < .2 ? vec3(.92, 1., .94) : kind > .93 ? vec3(.36, .52, 1.) * .8 : lamp;
+          lamp *= hall ? .7 : mix(shop || office ? .18 : .4, 1., pow(h21(cell * 1.7 + 21.), 1.5));
           if (fPane > .01) {
             vec4 in3 = near > 0. ? room(f, normalize(v), fId * 97., shop, office) : vec4(.42, .36, .29, .7);
             #ifdef PHOTO
@@ -860,6 +876,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
       .replace('#include <common>', '#include <common>\nprecision highp sampler2DArray;\n#ifdef PHOTO\nuniform sampler2DArray tWall; uniform float uWall[15];\n#endif\nuniform sampler2DArray tProp, tAds; uniform sampler2D tNoise; uniform float uNight; flat varying int vLayer, vAd; varying vec3 vTint; varying vec2 vB; varying vec3 vWP;')
       .replace('#include <map_fragment>', `
         vec4 t = vLayer == 12 ? texture(tAds, vec3(vB, float(vAd))) : texture(tProp, vec3(vB, float(vLayer)));
+        if (vLayer == 15) t.a = min(1., t.a * 1.7); // aerials are thin, and from the street they would be lost
         diffuseColor = vec4(t.rgb * vTint * (.82 + .3 * texture2D(tNoise, vec2(vWP.x + vWP.z, vWP.y) * .07).r), t.a);
         #ifdef PHOTO
           if (vLayer == 0) {

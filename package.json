@@ -18,7 +18,7 @@
     "db": "node tools/db.mjs",
     "phone": "node tools/phone.mjs",
     "fetch": "node tools/fetch-osm.mjs",
-    "map": "node tools/build-map.mjs"
+    "map": "node tools/build-map.mjs && node tools/more.mjs && node tools/known.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.24.0",
