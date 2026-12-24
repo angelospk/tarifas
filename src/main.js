@@ -543,7 +543,7 @@ function tick(dt, now) {
   else input.gas = input.brake = input.steer = 0;
 
   car.update(dt, input, weather.wet, [...traffic.cars, ...others.solid, ...trams.solid, ...street.closed.solid, ...street.police.solid]);
-  if (playing) for (const h of car.hits) sound.crash(h.force), record.hit(h, car.v), h.by && licence.ran(h);
+  if (playing) for (const h of car.hits) sound.crash(h.force), record.hit(h, car, input), h.by && licence.ran(h);
   if (car.kerb) sound.kerb(car.kerb), (car.kerb = 0);
   city.update(car.x, car.z, dt, playing ? 1 : 3);
   if (!wasReady) {
