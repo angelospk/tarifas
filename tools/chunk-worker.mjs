@@ -207,7 +207,7 @@ function medians(c, lines, not, ox, oz) {
   }
   return out;
 }
-const H = G.makeHeight(workerData.heights);
+const H = G.makeHeight(workerData.heights, workerData.sheet);
 
 function build(c) {
   const ox = G.X0 + c.i * G.CHUNK, oz = G.Z0 + c.j * G.CHUNK;
@@ -246,11 +246,14 @@ function build(c) {
   const beds = islands.filter((r) => Math.abs(ClipperLib.Clipper.Area(r)) > 70 * SC * SC), strips = medians(c, lines, asphalt.concat(ped), ox, oz);
   const median = beds.length || strips.length ? op(ctUnion, beds.length ? op(ctDifference, offset(beds, -0.45, CLOSED), asphalt) : [], strips) : [];
   if (median.length) used = op(ctUnion, used, median);
+  // the sea is no surface of the chunk: nothing is laid there, and one sheet of water shows from below. Piers count as places to walk
+  const sea = c.water?.length ? op(ctDifference, c.water.map((r) => toC(r, ox, oz)), used) : [];
   layers.asphalt = tree(ctIntersection, asphalt, rect);
   layers.walk = tree(ctIntersection, op(ctDifference, walks, asphalt.concat(median)), rect);
   layers.ped = tree(ctIntersection, op(ctDifference, op(ctUnion, ped), road), rect);
-  for (const [name, kinds] of [['water', [4]], ['pitch', [3]], ['rock', [5]], ['forest', [2, 6]], ['grass', [1]]]) {
-    const ps = c.parks.filter((p) => kinds.includes(p.kind)).map((p) => orient(toC(p.ring, ox, oz)));
+  if (sea.length) used = op(ctUnion, used, sea);
+  for (const [name, kinds] of [...(sea.length ? [['sand', []]] : []), ['water', [4]], ['pitch', [3]], ['rock', [5]], ['forest', [2, 6]], ['grass', [1]]]) {
+    const ps = name === 'sand' ? (c.sand || []).map((r) => orient(toC(r, ox, oz))) : c.parks.filter((p) => kinds.includes(p.kind)).map((p) => orient(toC(p.ring, ox, oz)));
     if (!ps.length) continue;
     const shape = op(ctDifference, op(ctUnion, ps), used);
     layers[name] = tree(ctIntersection, shape, rect);
@@ -301,6 +304,12 @@ function build(c) {
   };
   outline(layers.asphalt); // everything except asphalt sits one kerb higher
   sections.kerb = Int16Array.from(kerb);
+  if (sea.length) {
+    // the edge of the land, for a wall down into the water: the land is on the same side as the pavement is of a kerb
+    kerb.length = 0;
+    outline(tree(ctIntersection, sea, rect));
+    sections.quay = Int16Array.from(kerb);
+  }
 
   // ---- where people can walk: every few metres on both sides of a street, how far out from the kerb there is pavement
   const paths = [];
@@ -816,7 +825,7 @@ function build(c) {
   const file = Buffer.concat([len, json, ...parts]);
   fs.writeFileSync(path.join(workerData.out, `${c.i}_${c.j}.bin`), file);
   return [{
-    MB: file.length / 1e6, buildings: nb, surfaceTris: tris, kerbs: kerb.length / 4, marks: mark.length / 6, cars: cars.length / 4,
+    MB: file.length / 1e6, buildings: nb, surfaceTris: tris, kerbs: sections.kerb.length / 4, ...(sections.quay && { quays: sections.quay.length / 4 }), marks: mark.length / 6, cars: cars.length / 4,
     trees: trees.length / 4, lamps: lamps.length / 4, signals: signals.length / 5, astray, signs: signs.length, traffic: traffic.length, shops: shops.length, kiosks: kiosks.length, stuff: stuff.length / 4, tombs: tombs.length / 4, wires: wires.length / 6,
   }, paths];
 }

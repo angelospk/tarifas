@@ -4,6 +4,7 @@
 //   places.json       real street addresses and landmarks passengers can ask for
 //   stops.json        bus stops on streets one can drive along: [edge, side (1 = on the right for who goes along it, -1 = on the left), dm along it, x dm, z dm, has a shelter, name, lines]; * is a trolleybus
 //   c/<cx>_<cz>.bin   one 250 m chunk: surfaces, kerbs, buildings, trees, cars, signs
+// With --south the same for the southern suburbs, into public/south/: only what the centre does not have. See south.mjs.
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -20,19 +21,27 @@ import { COURT, walls } from './cemetery.mjs';
 import { covered, finish as metro, GONE, open as cuttings, railway, stations, unnamed } from './rail.mjs';
 import { tram } from './tram.mjs';
 import { lay } from '../src/game/tram.js';
-import { ZEBRA } from '../src/game/nav.js';
+import { Nav, ZEBRA } from '../src/game/nav.js';
 import { beside, number, places, stops } from './stops.mjs';
+import * as S from './south.mjs';
 
-const RAW = path.resolve('data/raw');
-const OUT = path.resolve(process.env.MAP_OUT || 'public/map');
+const SOUTH = process.argv.includes('--south'), RAW = path.resolve('data/raw'), RAWS = SOUTH ? [RAW, path.join(RAW, 'south')] : [RAW];
+const OUT = path.resolve(process.env.MAP_OUT || (SOUTH ? 'public/south' : 'public/map'));
+const MAP = path.resolve('public/map'), was = (f) => JSON.parse(fs.readFileSync(path.join(MAP, f), 'utf8')); // the centre, as players have it
 const t0 = Date.now();
 const log = (...a) => console.log(((Date.now() - t0) / 1000).toFixed(1) + 's', ...a);
 
 // ---------------------------------------------------------------- load
 const els = new Map();
-const tiles = fs.readdirSync(RAW).filter((f) => /^tile_\d_\d\.json$/.test(f));
+const tiles = RAWS.flatMap((dir) => fs.readdirSync(dir).filter((f) => /^tile_(\w_)?\d_\d\.json$/.test(f)).map((f) => path.join(dir, f)));
 for (const f of tiles)
-  for (const e of JSON.parse(fs.readFileSync(path.join(RAW, f), 'utf8')).elements) els.set(e.type[0] + e.id, e);
+  for (const e of JSON.parse(fs.readFileSync(f, 'utf8')).elements) if (!SOUTH || !els.has(e.type[0] + e.id)) els.set(e.type[0] + e.id, e); // the centre's own first
+/** Something that was asked for in one go, for every part of the map. */
+const asked = (f) => {
+  const all = new Map();
+  for (const dir of RAWS) if (fs.existsSync(path.join(dir, f))) for (const e of JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')).elements) if (!SOUTH || !all.has(e.type + e.id)) all.set(e.type + e.id, e);
+  return [...all.values()];
+};
 // what the first download did not ask for (see fetch-osm.mjs): the outlines of three cemeteries, and what stands beside the streets
 {
   const { elements, nodes } = JSON.parse(fs.readFileSync(new URL('./osm-extra.json', import.meta.url), 'utf8'));
@@ -43,7 +52,7 @@ for (const f of tiles)
   }
   for (const e of elements) if (!els.has(e.type[0] + e.id)) els.set(e.type[0] + e.id, e);
 }
-log(`${tiles.length}/16 tiles, ${els.size} elements`);
+log(`${tiles.length}/${SOUTH ? 42 : 16} tiles, ${els.size} elements`);
 const P = (p) => [G.toX(p.lon), G.toZ(p.lat)];
 
 // Joins way fragments into closed rings.
@@ -75,6 +84,10 @@ const boundaryRel = JSON.parse(fs.readFileSync(path.join(RAW, 'boundary.json'), 
 const boundary = stitch(boundaryRel.members.filter((m) => m.type === 'way' && m.role === 'outer').map((m) => m.geometry))
   .sort((a, b) => Math.abs(G.ringArea(b)) - Math.abs(G.ringArea(a)))[0];
 log('municipality area km2', (Math.abs(G.ringArea(boundary)) / 1e6).toFixed(2));
+const GRID = SOUTH ? S.WHOLE : G.CENTRE, { x0: GX, z0: GZ, nx: HNX, nz: HNZ } = GRID;
+/** Which chunks are made. */
+const made = SOUTH ? S.ours : (i, j) => i >= 0 && j >= 0 && i < G.NCX && j < G.NCZ;
+const coast = SOUTH && S.sea(RAWS[1], P);
 
 // ---------------------------------------------------------------- terrain
 const Z = 13;
@@ -90,6 +103,7 @@ function demAt(lon, lat) {
   const py = ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n - 0.5;
   const get = (i, j) => {
     const t = dem.get((i >> 8) + '_' + (j >> 8));
+    if (!t && SOUTH) return 0; // the corner that belongs to neither sheet
     if (!t) throw new Error(`no DEM tile for ${lon},${lat}`);
     const o = ((j & 255) * 256 + (i & 255)) * 4;
     return t.data[o] * 256 + t.data[o + 1] + t.data[o + 2] / 256 - 32768;
@@ -97,26 +111,32 @@ function demAt(lon, lat) {
   const i = Math.floor(px), j = Math.floor(py), u = px - i, v = py - j;
   return (get(i, j) * (1 - u) + get(i + 1, j) * u) * (1 - v) + (get(i, j + 1) * (1 - u) + get(i + 1, j + 1) * u) * v;
 }
-const N = G.HNX * G.HNZ;
-const raw = new Float32Array(N);
-for (let j = 0; j < G.HNZ; j++)
-  for (let i = 0; i < G.HNX; i++) raw[j * G.HNX + i] = demAt(G.toLon(G.X0 + i * G.CELL), G.toLat(G.Z0 + j * G.CELL));
+const N = HNX * HNZ;
+const raw = new Float32Array(N), wet = SOUTH && S.soak(coast, GRID);
+for (let j = 0; j < HNZ; j++)
+  for (let i = 0; i < HNX; i++) raw[j * HNX + i] = demAt(G.toLon(GX + i * G.CELL), G.toLat(GZ + j * G.CELL));
 function blur(src, sigma) {
+  if (!wet) return blurred(src, sigma);
+  // only the land counts, and it goes on a little into the sea, so that a quay is as high as what lies behind it
+  const a = blurred(src.map((v, k) => (wet[k] ? 0 : v)), sigma), b = blurred(Float32Array.from(wet, (w) => +!w), sigma);
+  return a.map((v, k) => (b[k] > 1e-3 ? v / b[k] : 0));
+}
+function blurred(src, sigma) {
   const r = Math.ceil(sigma * 3);
   const k = [];
   let sum = 0;
   for (let i = -r; i <= r; i++) sum += k[i + r] = Math.exp(-(i * i) / (2 * sigma * sigma));
   const pass = (s, dx, dz) => {
     const o = new Float32Array(N);
-    for (let j = 0; j < G.HNZ; j++)
-      for (let i = 0; i < G.HNX; i++) {
+    for (let j = 0; j < HNZ; j++)
+      for (let i = 0; i < HNX; i++) {
         let a = 0;
         for (let q = -r; q <= r; q++) {
-          const ii = Math.min(Math.max(i + q * dx, 0), G.HNX - 1);
-          const jj = Math.min(Math.max(j + q * dz, 0), G.HNZ - 1);
-          a += s[jj * G.HNX + ii] * k[q + r];
+          const ii = Math.min(Math.max(i + q * dx, 0), HNX - 1);
+          const jj = Math.min(Math.max(j + q * dz, 0), HNZ - 1);
+          a += s[jj * HNX + ii] * k[q + r];
         }
-        o[j * G.HNX + i] = a / sum;
+        o[j * HNX + i] = a / sum;
       }
     return o;
   };
@@ -127,34 +147,35 @@ function blur(src, sigma) {
 const soft = blur(raw, 3.2);
 const fine = blur(raw, 0.55);
 const heights = new Float32Array(N);
-for (let j = 0; j < G.HNZ; j++)
-  for (let i = 0; i < G.HNX; i++) {
-    const k = j * G.HNX + i;
-    const gx = soft[j * G.HNX + Math.min(i + 1, G.HNX - 1)] - soft[j * G.HNX + Math.max(i - 1, 0)];
-    const gz = soft[Math.min(j + 1, G.HNZ - 1) * G.HNX + i] - soft[Math.max(j - 1, 0) * G.HNX + i];
+for (let j = 0; j < HNZ; j++)
+  for (let i = 0; i < HNX; i++) {
+    const k = j * HNX + i;
+    const gx = soft[j * HNX + Math.min(i + 1, HNX - 1)] - soft[j * HNX + Math.max(i - 1, 0)];
+    const gz = soft[Math.min(j + 1, HNZ - 1) * HNX + i] - soft[Math.max(j - 1, 0) * HNX + i];
     const slope = Math.hypot(gx, gz) / (2 * G.CELL);
     let t = Math.min(Math.max((slope - 0.1) / 0.18, 0), 1);
     t = t * t * (3 - 2 * t);
     heights[k] = Math.round((soft[k] * (1 - t) + fine[k] * t) * 10) / 10;
   }
 // Lycabettus is a steep cone of 277 m; at this scale the data keeps only 237 of them.
-for (let j = 0; j < G.HNZ; j++)
-  for (let i = 0; i < G.HNX; i++) {
-    const r = Math.hypot(G.X0 + i * G.CELL - 748, G.Z0 + j * G.CELL + 722) / 270;
-    if (r < 1) heights[j * G.HNX + i] = Math.round((heights[j * G.HNX + i] + 36 * (1 - r) ** 2 * (1 + 2 * r)) * 10) / 10;
+for (let j = 0; j < HNZ; j++)
+  for (let i = 0; i < HNX; i++) {
+    const r = Math.hypot(GX + i * G.CELL - 748, GZ + j * G.CELL + 722) / 270;
+    if (r < 1) heights[j * HNX + i] = Math.round((heights[j * HNX + i] + 36 * (1 - r) ** 2 * (1 + 2 * r)) * 10) / 10;
   }
 // The marble stadium lies level in its hollow; blurred data would run a slope through it.
 {
-  const C = [591.2, 862.6], d = [-0.5165, -0.8563], level = G.makeHeight(heights)(C[0] + d[0] * 196, C[1] + d[1] * 196);
-  for (let j = 0; j < G.HNZ; j++)
-    for (let i = 0; i < G.HNX; i++) {
-      const x = G.X0 + i * G.CELL - C[0], z = G.Z0 + j * G.CELL - C[1], t = x * d[0] + z * d[1], r = Math.abs(x * d[1] - z * d[0]), out = t < 0 ? Math.hypot(t, r) : r;
+  const C = [591.2, 862.6], d = [-0.5165, -0.8563], level = G.makeHeight(heights, GRID)(C[0] + d[0] * 196, C[1] + d[1] * 196);
+  for (let j = 0; j < HNZ; j++)
+    for (let i = 0; i < HNX; i++) {
+      const x = GX + i * G.CELL - C[0], z = GZ + j * G.CELL - C[1], t = x * d[0] + z * d[1], r = Math.abs(x * d[1] - z * d[0]), out = t < 0 ? Math.hypot(t, r) : r;
       if (t > 205 || out > 60) continue;
-      const k = j * G.HNX + i, m = Math.min(1, (60 - out) / 14);
+      const k = j * HNX + i, m = Math.min(1, (60 - out) / 14);
       heights[k] = Math.round((heights[k] * (1 - m) + level * m) * 10) / 10;
     }
 }
-const H = G.makeHeight(heights);
+if (SOUTH) S.shore(heights, { grid: GRID, wet, coast, centre: new Int16Array(fs.readFileSync(path.join(MAP, 'height.bin')).buffer.slice(0)) });
+const H = G.makeHeight(heights, GRID);
 log('terrain: Syntagma', H(0, 0).toFixed(0), 'm; Lycabettus', H(G.toX(23.7437), G.toZ(37.9819)).toFixed(0), 'm; Acropolis', H(G.toX(23.7266), G.toZ(37.9715)).toFixed(0), 'm');
 
 // ---------------------------------------------------------------- buildings
@@ -304,11 +325,11 @@ for (const e of els.values()) {
   });
   nodes.forEach((n, i) => nodeUse.set(n, (nodeUse.get(n) || 0) + (i === 0 || i === nodes.length - 1 ? 2 : 1)));
 }
-const names = [['', '']];
+let names = [['', '']];
 const nameIdx = new Map([['', 0]]);
-const gNodes = [];
+let gNodes = [];
 const gNodeOf = new Map();
-const edges = [];
+let edges = [];
 const nodeId = (osm, p) => {
   let i = gNodeOf.get(osm);
   if (i === undefined) {
@@ -382,6 +403,7 @@ for (const e of edges) {
 }
 
 // Largest strongly connected component: everywhere in it is reachable while obeying one-ways.
+function reachable() {
 const out = gNodes.map(() => []);
 const rev = gNodes.map(() => []);
 for (const e of edges) {
@@ -407,8 +429,10 @@ for (let s = 0; s < gNodes.length && bestN < gNodes.length * 0.4; s += 97) {
   const m = f.map((v, i) => (v && r[i] ? (n++, 1) : 0));
   if (n > bestN) (best = m), (bestN = n);
 }
-for (const e of edges) e.main = !e.priv && best[e.a] && best[e.b] ? 1 : 0;
+for (const e of edges) e.main = (!e.priv && best[e.a] && best[e.b]) || e.wasMain ? 1 : 0;
 log('connected nodes', bestN, 'of', gNodes.length);
+}
+reachable();
 
 let eHash;
 const hashEdges = () => {
@@ -440,23 +464,32 @@ const graph = (sides) => ({
   names,
   nodes: gNodes.map((n) => (n.sig ? [dm(n.x), dm(n.z), n.cl, +n.axis.toFixed(2)] : [dm(n.x), dm(n.z)])),
   // a, b, class, name, oneway, half-width dm, speed, main, lanes, [x,z,...], pavement dm, parked cars dm, where people walk (see sides), bus lanes (see streets.mjs) plus 4 under trolley wires
-  edges: edges.map((e) => [e.a, e.b, e.cls, e.name, e.one, dm(e.hw), e.speed, e.main, e.lanes, e.pts.flatMap((p) => [dm(p[0]), dm(p[1])]), dm(e.walk), dm(e.park), sides?.[e.i] || 0, ...(e.bus || e.wire ? [e.bus + 4 * e.wire] : [])]),
+  edges: edges.map((e) => [e.a, e.b, e.cls, e.name, e.one, dm(e.hw), e.speed, e.main, e.lanes, e.pts.flatMap((p) => [dm(p[0]), dm(p[1])]), dm(e.walk), dm(e.park), e.keeps ?? (sides?.[e.i] || 0), ...(e.bus || e.wire ? [e.bus + 4 * e.wire] : [])]),
   boundary: boundary.flatMap((p) => [dm(p[0]), dm(p[1])]),
   ...(trams && { tram: trams.data }),
 });
 let trams = null;
-const nav = lights({ els, nodes: gNodes, edges, P, nearestEdge, graph, log });
+let nav = lights({ els, nodes: gNodes, edges, P, nearestEdge, graph, log });
+const base = SOUTH && was('graph.json');
+if (SOUTH) {
+  ({ names, nodes: gNodes, edges } = S.join({ base, names, nodes: gNodes, edges, log }));
+  reachable();
+  nav = new Nav().read(graph());
+}
 hashEdges(); // some streets are in two now
 const { want: signposts, zebras } = signs({ els, nodes: gNodes, edges, P, nearestEdge, log });
 // the tram: where its tracks fit, and what waits for it
-const RAIL = path.join(RAW, 'rail.json'), rails = fs.existsSync(RAIL) ? JSON.parse(fs.readFileSync(RAIL, 'utf8')).elements : [];
-const STOPS = path.join(RAW, 'stops.json'), HALTS = fs.existsSync(STOPS) ? JSON.parse(fs.readFileSync(STOPS, 'utf8')).elements : (log('no data/raw/stops.json, so no bus stops: npm run fetch'), []);
-const alongside = { near: (x, z, R) => nav.hash.query(x - R, z - R, x + R, z + R), inB: insideBuilding, nodes: nav.nodes }, railLines = railway(rails, alongside);
-trams = tram(rails, alongside);
+const rails = asked('rail.json'), HALTS = asked('stops.json');
+if (!HALTS.length) log('no data/raw/stops.json, so no bus stops: npm run fetch');
+const alongside = { near: (x, z, R) => nav.hash.query(x - R, z - R, x + R, z + R), inB: insideBuilding, nodes: nav.nodes }, railLines = railway(rails, alongside), centreLines = railLines.length;
+const onCentre = (x, z) => x > G.X0 + 10 && z > G.Z0 + 10 && x < G.X0 + G.NCX * G.CHUNK - 10 && z < G.Z0 + G.NCZ * G.CHUNK - 10;
+if (SOUTH) railLines.push(...railway(rails, { ...alongside, on: (x, z) => !onCentre(x, z) && made(...S.chunkOf(x, z)) }));
+trams = tram(SOUTH ? JSON.parse(fs.readFileSync(path.join(RAW, 'rail.json'), 'utf8')).elements : rails, alongside);
 if (trams) lay(trams.data, nav), log('tram', trams.data.lines.map((l) => `${l.to} ${l.stops.length} stops`).join(', '), 'tracks moved by up to', trams.moved.toFixed(1), 'm');
 
 // ---------------------------------------------------------------- places
-const inTown = (x, z) => G.pointInRing(x, z, boundary);
+const towns = SOUTH ? S.towns(RAWS[1], stitch) : [], townOf = (p) => towns.findIndex((t) => t.rings.some((r) => G.pointInRing(...p, r)));
+const inTown = (x, z) => (SOUTH ? townOf([x, z]) >= 0 : G.pointInRing(x, z, boundary));
 const streets = new Map();
 const norm = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/ς/g, 'σ').replace(/[^\p{L}\p{N}]/gu, '');
 names.forEach((n, i) => n[0] && streets.set(norm(n[0]), i));
@@ -471,12 +504,12 @@ for (const el of els.values()) {
   if (si === undefined) continue;
   const p = el.type === 'node' ? P(el) : el.geometry ? P(el.geometry[0]) : null;
   if (!p || !inTown(...p)) continue;
-  const key = si + '|' + num;
+  const town = SOUTH ? [townOf(p)] : [], key = [si, num, ...town].join('|'); // half the suburbs have the same streets
   if (seenAddr.has(key)) continue;
   const n = nearestEdge(p[0], p[1], 45, (e) => e.main && e.cls < 6 && e.name === si);
   if (!n) continue;
   seenAddr.add(key);
-  addresses.push([si, num, Math.round(n.x * 10), Math.round(n.z * 10), n.e.i, Math.round(p[0] * 10), Math.round(p[1] * 10)]);
+  addresses.push([si, num, Math.round(n.x * 10), Math.round(n.z * 10), n.e.i, Math.round(p[0] * 10), Math.round(p[1] * 10), ...town]);
 }
 const landmarks = [];
 const seenName = new Set();
@@ -498,7 +531,7 @@ for (const el of els.values()) {
   const n = nearestEdge(p[0], p[1], 90, (e) => e.main && e.cls < 6 && e.name);
   if (!n) continue;
   seenName.add(t.name);
-  landmarks.push([t.name, t['name:en'] || '', kind, n.e.name, Math.round(n.x * 10), Math.round(n.z * 10), n.e.i]);
+  landmarks.push([t.name, t['name:en'] || '', kind, n.e.name, Math.round(n.x * 10), Math.round(n.z * 10), n.e.i, ...(SOUTH ? [townOf(p)] : [])]);
 }
 // Places any Athenian knows. Names are matched in the map data, so the spots are real.
 const FAMOUS = [
@@ -537,7 +570,7 @@ const FAMOUS = [
   ['Πλατεία Δεξαμενής', '', 'στη Δεξαμενή, στο Κολωνάκι', 'Dexameni in Kolonaki', [37.9793, 23.7434]],
 ];
 const famous = [], missing = [];
-for (const [name, kind, to, en, about, entrance] of FAMOUS) {
+for (const [name, kind, to, en, about, entrance] of SOUTH ? S.FAMOUS : FAMOUS) {
   // `about` (lat, lon) settles names that several places share, or that the map data lacks
   const near = about && P({ lat: about[0], lon: about[1] });
   let hit = null;
@@ -581,6 +614,7 @@ const resting = parks.filter((p) => p.kind === 6), atRest = (x, z) => resting.so
 for (const p of peds) if (!p.main && !p.area && p.kind !== 'steps' && atRest(...p.pts[p.pts.length >> 1])) p.kind = 'path';
 for (const b of buildings) if (b.style === 0 && atRest(b.cx, b.cz)) (b.style = 1), (b.levels = 1), (b.height = Math.min(b.height, 4.5));
 peds.push({ pts: COURT, kind: 'pedestrian', area: true, main: true });
+if (SOUTH) for (const { pts, area } of coast.piers) peds.push({ pts, kind: 'footway', area, main: true });
 const fences = walls({ parks, peds, edges, inside: insideBuilding, low: [...els.values()].filter((e) => e.type === 'way' && e.tags?.barrier === 'wall' && e.geometry).map((e) => e.geometry.map(P)), log });
 const trees = [];
 for (const e of els.values()) if (e.type === 'node' && e.tags?.natural === 'tree') trees.push([...P(e), treeKind(e.tags, G.rnd(Number(e.id % 32749), 8))]);
@@ -602,20 +636,26 @@ log('parks', parks.length, 'trees', trees.length, 'pois', pois.length);
 const quick = process.argv.includes('--famous'); // only landmarks.json, while working on a recipe
 if (!quick) fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(path.join(OUT, 'c'), { recursive: true });
-fs.writeFileSync(path.join(OUT, 'height.bin'), Buffer.from(Int16Array.from(heights, (h) => Math.round(h * 10)).buffer));
+/** The part of a grid over everything that belongs to this sheet. */
+const part = (grid) => (SOUTH ? S.part(grid, GRID) : grid);
+fs.writeFileSync(path.join(OUT, 'height.bin'), Buffer.from(Int16Array.from(part(heights), (h) => Math.round(h * 10)).buffer));
 if (process.env.DUMP) fs.writeFileSync(process.env.DUMP, JSON.stringify(buildings.map((b) => [b.id, b.rings[0].flat().map((v) => +v.toFixed(1)), +b.height.toFixed(1), +H(b.cx, b.cz).toFixed(1)])));
 modelled(els, buildings, { stitch, P, H, file: path.join(OUT, 'landmarks.json'), log });
 recognisable(buildings, { H, file: path.join(OUT, 'landmarks.json'), log });
+if (SOUTH) S.others(path.join(OUT, 'landmarks.json'), was('landmarks.json'), log);
 if (quick) process.exit(0);
-fs.writeFileSync(path.join(OUT, 'places.json'), JSON.stringify({ addresses, landmarks, famous, churches: churches(els, P) }));
+const fresh = SOUTH ? ((there) => ([x, z]) => !there.some((c) => Math.hypot(c[0] - x, c[1] - z) < 60))(was('places.json').churches) : () => true;
+fs.writeFileSync(path.join(OUT, 'places.json'), JSON.stringify({ addresses, landmarks, famous, churches: churches(els, P).filter(fresh), ...(SOUTH && { towns: towns.map((t) => [t.name, t.en]) }) }));
 
 // Every building as a simple box for the distant skyline, grouped by square kilometre.
 {
   const SUP = 4; // chunks per side of a group
-  const groups = new Map();
+  const groups = new Map(), [FX, FZ, FINE] = SOUTH ? [-2750, 7500, 4] : [0, 0, 5]; // the middle, and steps to the metre: they have to fit 16 bits
+  const before = SOUTH && new Set(S.idsOf(RAW));
   for (const b of buildings) {
     const ci = Math.floor((b.cx - G.X0) / G.CHUNK), cj = Math.floor((b.cz - G.Z0) / G.CHUNK);
-    if (ci < 0 || cj < 0 || ci >= G.NCX || cj >= G.NCZ || b.area < 25 || b.style === MODELLED) continue;
+    if (!made(ci, cj) || b.area < 25 || b.style === MODELLED) continue;
+    if (SOUTH && ci >= 0 && cj < G.NCZ && before.has(b.id)) continue; // in the skyline of the centre already
     let bl = 0, ang = 0;
     const r = b.rings[0];
     r.forEach((p, i) => {
@@ -634,7 +674,7 @@ fs.writeFileSync(path.join(OUT, 'places.json'), JSON.stringify({ addresses, land
     const k = Math.sqrt(Math.min(1, b.area / ((u1 - u0) * (v1 - v0))));
     const key = Math.floor(ci / SUP) + '_' + Math.floor(cj / SUP);
     if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(Math.round(x * 5), Math.round(z * 5), Math.round((u1 - u0) * k * 10), Math.round((v1 - v0) * k * 10), Math.round(ang * 1000), Math.round(b.height * 10), Math.round(H(b.cx, b.cz) * 10), G.tintIndex(b.seed, b.style));
+    groups.get(key).push(Math.round((x - FX) * FINE), Math.round((z - FZ) * FINE), Math.round((u1 - u0) * k * 10), Math.round((v1 - v0) * k * 10), Math.round(ang * 1000), Math.round(b.height * 10), Math.round(H(b.cx, b.cz) * 10), G.tintIndex(b.seed, b.style));
   }
   const flat = [], idx = [];
   for (const [, v] of groups) {
@@ -642,6 +682,7 @@ fs.writeFileSync(path.join(OUT, 'places.json'), JSON.stringify({ addresses, land
     for (const n of v) flat.push(n);
   }
   fs.writeFileSync(path.join(OUT, 'far.bin'), Buffer.from(Int16Array.from(flat).buffer));
+  if (flat.some((v) => Math.abs(v) > 32767)) throw new Error('a house too far away for far.bin');
   fs.writeFileSync(path.join(OUT, 'far.json'), JSON.stringify(idx));
 }
 // Land cover on the terrain grid, for ground seen from far away.
@@ -649,15 +690,16 @@ fs.writeFileSync(path.join(OUT, 'places.json'), JSON.stringify({ addresses, land
   const cover = new Uint8Array(N);
   for (const p of parks) {
     const xs = p.ring.map((q) => q[0]), zs = p.ring.map((q) => q[1]);
-    const i0 = Math.max(0, Math.ceil((Math.min(...xs) - G.X0) / G.CELL)), i1 = Math.min(G.HNX - 1, Math.floor((Math.max(...xs) - G.X0) / G.CELL));
-    const j0 = Math.max(0, Math.ceil((Math.min(...zs) - G.Z0) / G.CELL)), j1 = Math.min(G.HNZ - 1, Math.floor((Math.max(...zs) - G.Z0) / G.CELL));
+    const i0 = Math.max(0, Math.ceil((Math.min(...xs) - GX) / G.CELL)), i1 = Math.min(HNX - 1, Math.floor((Math.max(...xs) - GX) / G.CELL));
+    const j0 = Math.max(0, Math.ceil((Math.min(...zs) - GZ) / G.CELL)), j1 = Math.min(HNZ - 1, Math.floor((Math.max(...zs) - GZ) / G.CELL));
     for (let j = j0; j <= j1; j++)
-      for (let i = i0; i <= i1; i++) if (G.pointInRing(G.X0 + i * G.CELL, G.Z0 + j * G.CELL, p.ring)) cover[j * G.HNX + i] = p.kind;
+      for (let i = i0; i <= i1; i++) if (G.pointInRing(GX + i * G.CELL, GZ + j * G.CELL, p.ring)) cover[j * HNX + i] = p.kind;
   }
-  fs.writeFileSync(path.join(OUT, 'cover.bin'), cover);
+  if (wet) wet.forEach((w, k) => w && (cover[k] = 7)); // the sea
+  fs.writeFileSync(path.join(OUT, 'cover.bin'), part(cover));
 }
 // The mountains and sea around the city: a coarse 60 km grid.
-{
+if (!SOUTH) {
   const z10 = new Map();
   for (const f of fs.readdirSync(path.join(RAW, 'dem'))) {
     const m = f.match(/^10_(\d+)_(\d+)\.png$/);
@@ -682,13 +724,14 @@ fs.writeFileSync(path.join(OUT, 'places.json'), JSON.stringify({ addresses, land
 // ---------------------------------------------------------------- chunks (parallel)
 const M = 30; // margin around a chunk so shapes match across seams
 const bins = new Map();
+const inWater = SOUTH && S.water(coast), water = (i, j) => inWater(G.X0 + i * G.CHUNK - M, G.Z0 + j * G.CHUNK - M, G.X0 + (i + 1) * G.CHUNK + M, G.Z0 + (j + 1) * G.CHUNK + M);
 const bin = (x0, z0, x1, z1, field, v) => {
   for (let i = Math.floor((x0 - M - G.X0) / G.CHUNK); i <= Math.floor((x1 + M - G.X0) / G.CHUNK); i++)
     for (let j = Math.floor((z0 - M - G.Z0) / G.CHUNK); j <= Math.floor((z1 + M - G.Z0) / G.CHUNK); j++) {
-      if (i < 0 || j < 0 || i >= G.NCX || j >= G.NCZ) continue;
+      if (!made(i, j)) continue;
       const k = i + '_' + j;
       let c = bins.get(k);
-      if (!c) bins.set(k, (c = { i, j, edges: [], buildings: [], peds: [], parks: [], trees: [], pois: [], nodes: [], lights: [], stopLines: [], crossings: [], fences: [], signposts: [], holes: [], clear: [], halts: [] }));
+      if (!c) bins.set(k, (c = { i, j, edges: [], buildings: [], peds: [], parks: [], trees: [], pois: [], nodes: [], lights: [], stopLines: [], crossings: [], fences: [], signposts: [], holes: [], clear: [], halts: [], ...(SOUTH && { water: water(i, j), sand: coast.beaches }) }));
       c[field].push(v);
     }
 };
@@ -730,7 +773,7 @@ gNodes.forEach((n) => {
   bin(n.x, n.z, n.x, n.z, 'crossings', { x: n.x, z: n.z, dx, dz, hw: Math.min(...n.e.filter((e) => e.cls < 6).map((e) => e.hw)) });
 });
 
-const pool = Array.from({ length: Math.min(8, os.cpus().length - 1) }, () => new Worker(new URL('./chunk-worker.mjs', import.meta.url), { workerData: { heights, out: path.join(OUT, 'c') } }));
+const pool = Array.from({ length: Math.min(8, os.cpus().length - 1) }, () => new Worker(new URL('./chunk-worker.mjs', import.meta.url), { workerData: { heights, sheet: GRID, out: path.join(OUT, 'c') } }));
 /** Shares out the jobs; each is made only when somebody is free for it. */
 const share = (jobs, make, each) => Promise.all(pool.map((w) => new Promise((resolve, reject) => {
   const next = () => (jobs.length ? w.postMessage(make(jobs.pop())) : resolve());
@@ -773,7 +816,9 @@ await shareStations(cuttings(rails, els.values()), deep);
 {
   const known = stations(rails, els.values());
   await shareStations([...known, ...unnamed(known, deep)], under);
-  const all = metro([...deep, ...under].sort((a, b) => a[0].x - b[0].x), bin, railLines), sum = (k) => all.stations.reduce((s, o) => s + o[k].length, 0);
+  const all = metro([...deep, ...under].sort((a, b) => a[0].x - b[0].x), bin, railLines);
+  if (SOUTH) S.newRails(all, was('rail.json'), centreLines);
+  const sum = (k) => all.stations.reduce((s, o) => s + o[k].length, 0);
   fs.writeFileSync(path.join(OUT, 'rail.json'), JSON.stringify(all));
   log('metro', all.stations.length, 'stations,', sum('ents'), 'stairs,', sum('lifts'), 'lifts,', sum('signs'), 'signs, in the open', all.open.map((o) => o.name + ' ' + o.runs.map((r) => (r[1] - r[0]) * 4 + 'm').join('+')).join(', '), 'and', railLines.reduce((n, r) => n + r.length - 1, 0) * 8, 'm of railway');
 }
@@ -792,6 +837,7 @@ await shareStations(cuttings(rails, els.values()), deep);
   }, (m) => halts.push(...m.halts));
   halts.sort((a, b) => a.id - b.id);
   const roofs = number(halts, (i) => edges[i].name);
+  if (SOUTH) for (const s of halts) if (s.roof) s.n += S.SHELTERS; // the centre has fewer than that
   for (const s of halts) bin(s.x, s.z, s.x, s.z, 'halts', s);
   const reach = halts.filter((s) => edges[s.e].main);
   fs.writeFileSync(path.join(OUT, 'stops.json'), JSON.stringify(reach.map((s) => [s.e, s.side, dm(s.d), dm(s.x), dm(s.z), +s.roof, s.name, s.lines.join(' ')])));
@@ -838,5 +884,7 @@ const sides = paths.map((P, i) => {
   return out[1] || out[5] ? out : 0;
 });
 log('pavement for people', (walkable / wanted * 100).toFixed(1) + '% of street sides');
-fs.writeFileSync(path.join(OUT, 'graph.json'), JSON.stringify(graph(sides)));
+const whole = graph(sides);
+fs.writeFileSync(path.join(OUT, 'graph.json'), JSON.stringify(SOUTH ? S.sheetOf(whole, base) : whole));
+if (SOUTH) log('of the centre, different now:', S.sheetOf(whole, base).now.edges.length, 'streets,', S.sheetOf(whole, base).now.nodes.length, 'junctions');
 
