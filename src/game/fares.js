@@ -6,9 +6,10 @@ import { voiceFor } from './audio.js';
 import { Detour } from './detour.js';
 import { SIGHTS, asks, asksEn, unrecorded } from './doors.js';
 import { HALT, PUTOUT } from './out.js';
+import { hot } from './season.js';
 import { Talk } from './talk.js';
 import { PARTING, PAYING, worth } from './tales.js';
-import { Way, bare, bareEn, metres } from './way.js';
+import { FINE, PASSED, WRONG, Way, bare, bareEn, metres } from './way.js';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const cap = (s) => s[0].toUpperCase() + s.slice(1), side = (s) => s[0].toLowerCase() + s.slice(1);
@@ -48,6 +49,7 @@ const REST = 9, WALLET = 5; // seconds: the longest that a passenger goes on tal
 const CLOSE = 150, ORDER = 60; // metres from the destination within which whoever is told to get out pays; seconds until such a word is forgotten
 const SOON = 60, LATER = 200; // seconds: nobody waits in a street that closes that soon, or wants to go to one
 const LATELY = 'tarifas-lately', REMEMBER = 24; // destinations
+const TRIES = 6; // destinations looked at for a beginner
 // Which way things lie, the way Athenians say it.
 export const TOWARDS = [['προς Ζωγράφου', 'towards Zografou'], ['προς Παγκράτι και Βύρωνα', 'towards Pangrati and Vyronas'], ['προς τη θάλασσα', 'towards the sea'], ['προς Πειραιά', 'towards Piraeus'], ['προς Αιγάλεω', 'towards Egaleo'], ['προς Περιστέρι', 'towards Peristeri'], ['προς Πατήσια', 'towards Patisia'], ['προς Αμπελοκήπους', 'towards Ambelokipi']];
 // known to everyone, missing from the map's list of famous places
@@ -164,7 +166,7 @@ export class Fares {
   scene() {
     const { car, weather, clock } = this.g;
     return {
-      hour: clock.hour, rain: weather.rain, speed: Math.abs(car.v), stopped: this.stopFor, tourist: this.ride?.tourist, old: this.ride?.p.old,
+      hour: clock.hour, rain: weather.rain, hot: hot(clock.now), speed: Math.abs(car.v), stopped: this.stopFor, tourist: this.ride?.tourist, old: this.ride?.p.old,
       near: (re) => Math.min(...this.known.filter((k) => re.test(k[1])).map((k) => Math.hypot(k[2] - car.x, k[3] - car.z)), 1e9),
     };
   }
@@ -244,6 +246,17 @@ export class Fares {
     const w = never(wide);
     return w.length ? w : [...near].sort((a, b) => when(a) - when(b)).slice(0, Math.ceil(near.length / 3));
   }
+  /** For a beginner: one of them that is near by road as well. Between one-way streets the place round the corner may be two kilometres away. most: metres. */
+  short(all, most) {
+    let best, least = Infinity;
+    for (const f of [...all].sort(() => Math.random() - 0.5).slice(0, TRIES)) {
+      const [, en, x, z, i, px, pz] = f, e = this.g.nav.edges[i], hit = this.g.nav.nearest(x / 10, z / 10, 25, (q) => q === e);
+      const d = this.ways.plan(this.g.car, { x: x / 10, z: z / 10, px: px / 10, pz: pz / 10, e, s: hit ? hit.s : e.len / 2, en })?.dist ?? Infinity;
+      if (d < most) return f;
+      if (d < least || !best) (best = f), (least = d);
+    }
+    return best;
+  }
   went(name) {
     this.lately = [...this.lately.filter((n) => n !== name), name].slice(-REMEMBER);
     localStorage.setItem(LATELY, JSON.stringify(this.lately));
@@ -268,7 +281,7 @@ export class Fares {
         if (r || !next) return null;
         l.push(next);
       }
-      const [to, en, x, z, i, px, pz, off = 80, walk] = pick(l), forms = asks(to), heard = forms.filter((f) => this.g.sound.recorded(f, this.p?.voice));
+      const [to, en, x, z, i, px, pz, off = 80, walk] = r ? pick(l) : this.short(l, span[1] * 1.1), forms = asks(to), heard = forms.filter((f) => this.g.sound.recorded(f, this.p?.voice));
       this.went(en);
       // where the name is not recorded yet, the greeting at least is heard
       return { ...mk(x, z, i, to, en, off, [heard.length ? pick(heard) : forms[0], asksEn(en)], px, pz), walk };
@@ -445,6 +458,7 @@ export class Fares {
     this.hush = 0.7;
     this.tell([dest.ask]);
     this.ride.first = !this.done;
+    if (plan) this.g.sound.preload([dest.ask, ...this.ways.now(plan).slice(0, 2)].map((l) => l[p.tourist ? 1 : 0]), p.voice);
     if (this.ride.first && plan && !was) this.queue.push(Object.assign([], { 3: true, way: () => this.unasked() }));
     hud.job(dest, !was?.arrow, this.ride.first);
     hud.prompt('');
@@ -691,11 +705,11 @@ export class Fares {
   lines(R, kind) {
     const w = this.way(R);
     if (!w) return [["Ούτε κι εγώ ξέρω από εδώ...", "I don't know from here either..."]];
-    if (kind === 'far') return [[`Έχουμε ακόμα ${metres(w.dist)[0]}.`, `${cap(metres(w.dist)[1])} to go.`]];
+    if (kind === 'far') return [[`Έχουμε ακόμα ${metres(w.dist)[0]}.`, `We still have ${metres(w.dist)[1]}.`]];
     const now = this.ways.now(w);
     this.follow(R, w);
     if (kind === 'place') return [...this.where(R, w), ...(this.rank < 2 ? now.slice(0, w.back ? 2 : 1) : [])];
-    if (kind === 'right') return [w.back || w.dist > R.best + 250 ? ['Όχι, από αλλού πάμε.', 'No, it is another way.'] : ['Ναι, καλά πάμε.', 'Yes, this is right.'], ...now];
+    if (kind === 'right') return [w.back || w.dist > R.best + 250 ? WRONG : FINE, ...now];
     return now;
   }
   /** The way, in the passenger's own voice, with the next move on the sign as well. */
@@ -734,7 +748,8 @@ export class Fares {
   follow(R, w) {
     const t = w.turns[0];
     R.next = t ? { exit: t.exit, left: w.dist, told: t.at < 45 } : null;
-    if (!t) R.lead = 0;
+    if (t) this.g.sound.preload([this.ways.remind(w)[R.tourist ? 1 : 0]], R.p.voice);
+    else R.lead = 0;
   }
   guide(R, d, speed) {
     const { car } = this.g, w = this.way(R);
@@ -761,7 +776,7 @@ export class Fares {
       if (++R.missed > MISSED) return void ((R.lead = 0), (R.next = null)); // they go where they like, and can ask
       if (R.first) R.best = w.dist; // this is the word about it
       this.follow(R, w);
-      this.guideTo(R, w, longer && ['Δεν πειράζει, την περάσαμε.', 'Never mind, we missed it.']);
+      this.guideTo(R, w, longer && PASSED);
     } else if (!N.told && Math.abs(car.v) > 0.5 && t.at < 22 + speed * 3.4) t.at > 8 ? this.nudge(R, w) : (N.told = true);
     N.left = Math.min(N.left, w.dist);
   }

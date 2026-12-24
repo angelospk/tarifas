@@ -1,10 +1,13 @@
 // Which recording belongs to which words, and who may say them. The page needs it, and so does whoever makes the recordings: lib/spoken.ts and tools/talk-voices.mjs.
 /** The words of a line as they are looked up: how it is written does not matter where it sounds the same. */
-export const key = (text) => text.toLowerCase().replace(/\.+$/, '').trim();
+export const key = (text) => text.toLowerCase().replace(/[.,]+$/, '').trim();
 
 const YOUNG = ['stavros', 'anna'], OLD = ['miltiadis', 'chrysa'];
-/** Every voice that something a passenger brings up may be said in. See castFor in audio.js: tourists have one of their own. */
-export const voices = ({ tourist, old }) => (tourist ? ['sloane'] : old ? OLD : [...YOUNG, ...OLD]);
+/** The voices of those who say a line differently, him and her. */
+export const HIS = ['stavros', 'miltiadis'], HER = ['anna', 'chrysa'];
+/** Every voice that something a passenger brings up may be said in. See castFor in audio.js: tourists have one of their own. by: only these.
+ * @param {{ tourist: boolean, old: boolean, by?: string[] }} line */
+export const voices = ({ tourist, old, by }) => by ?? (tourist ? ['sloane'] : old ? OLD : [...YOUNG, ...OLD]);
 
 /** A recording as it comes from the voice service, made like all the others: silence off both ends, and minus 17 decibels where somebody speaks (as in tools/voice-pack.py). null: nothing can be heard. */
 export function even(d, rate) {

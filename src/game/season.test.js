@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { hourAt } from './clock.js';
-import { aloft, carol, christmas, dayAt, decked, LIFE, midnight, SHELLS, SHOW, until } from './season.js';
+import { nextTalk } from './chat.js';
+import { aloft, carol, christmas, dayAt, decked, hot, LIFE, midnight, SHELLS, SHOW, until } from './season.js';
 
 const at = (s) => Date.parse(s + '+02:00'); // an hour in Athens, in winter
 
@@ -24,6 +25,10 @@ test('each thing begins and ends at midnight', () => {
   span((t) => carol(t) === 'year', '2026-12-31T00:00:00', '2027-01-02T00:00:00');
   span((t) => carol(t) === 'light', '2027-01-05T00:00:00', '2027-01-07T00:00:00');
   for (const d of ['2027-01-02', '2027-01-04', '2026-12-23', '2027-07-31']) assert.equal(carol(at(d + 'T12:00:00')), null, d);
+});
+test('nobody complains about the heat at Christmas', () => {
+  const says = (day) => Array.from({ length: 400 }, () => nextTalk({ hour: 13, rain: 0, speed: 0, stopped: 0, hot: hot(at(day + 'T12:00:00')), near: () => 1e9 }, []).id);
+  assert.ok(!says('2026-12-25').includes('heat') && says('2027-07-25').includes('heat'));
 });
 test('the year turns when a real hour begins, and by then it is afternoon in the city', () => {
   const m = at('2027-01-01T00:00:00');

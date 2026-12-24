@@ -13,6 +13,11 @@ test('a plain order to get out is understood, a story with the same words is not
   assert.ok(MAYBE.test('Λοιπόν, άκου να δεις, με κούρασες πάρα πολύ, οπότε κατέβα από το αμάξι μου'), 'a longer one is for the server');
   for (const t of ['Καλησπέρα σας.', 'Χθες είδα έναν πράκτορα.', 'Θα πάμε από τη Σταδίου.', 'Το πλέξω εγώ.']) assert.ok(!MAYBE.test(t), t);
 });
+test('among other sentences it is still an order, unless they are about somebody else', () => {
+  for (const t of ['Λοιπόν, πολύ ωραία η κουβέντα και σας ευχαριστώ. Κατεβείτε τώρα.', 'Κατέβα κάτω! Έχω και άλλη δουλειά σήμερα, με περιμένει κόσμος.', 'It was very nice to meet you, really. Get out of my cab.']) assert.ok(sends(t), t);
+  for (const t of ['Είχα έναν πελάτη χθες το βράδυ και του λέω. Κατέβα κάτω!', 'Και φώναζε ο άνθρωπος μέσα στη νύχτα, που λέτε. Έξω! Όλοι έξω!', 'So he looked at me for a while. Get out of my cab!', 'Τι ωραία μέρα που είναι σήμερα στην Αθήνα. Εδώ θα κατεβείτε;']) assert.ok(!sends(t), t);
+  assert.deepEqual([true, false].map((near) => sends('Και έτσι τελείωσε η ιστορία με τον πράκτορα στην Ομόνοια. Φτάσαμε!', near)), [true, false]);
+});
 test('«φτάσαμε» is an order only near the destination', () => {
   for (const t of ['Φτάσαμε!', 'Ωραία, φτάσαμε.', 'Εδώ είμαστε.', "We're here."]) assert.deepEqual([sends(t, true), sends(t)], [true, false], t);
   assert.ok(!sends('Δεν φτάσαμε ακόμα.', true));

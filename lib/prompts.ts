@@ -1,15 +1,24 @@
 import { and, eq, ne } from 'drizzle-orm';
 import { prompts } from '../db/schema';
+import { CROSS_LINES, SMOKE_LINES } from '../src/cab/lines.js';
+import { HER, HIS } from '../src/game/cast.js';
 import { DOORS, PLACES, asks, asksEn } from '../src/game/doors.js';
 import { HALT, PUTOUT } from '../src/game/out.js';
+import { PIECES } from '../src/game/way.js';
 import { db } from './db';
 import { key } from './keys';
 import { latest, refresh, wanted } from './news';
 import { type Line, record, recordings } from './spoken';
 
-/** What passengers say in the game itself that came after its recordings were made: where they want to go, and what they say when they are put out. */
-export const LATER: Line[] = [...(DOORS as string[][]), ...(PLACES as unknown as string[][])].flatMap(([to, en]) => [...asks(to).slice(0, 2).map((el) => [el, '']), ['', asksEn(en)]]).concat([...PUTOUT, HALT].flatMap(([el, en]) => [[el, ''], ['', en]]))
-  .map(([el, en]) => ({ el, en, tourist: !el, old: false }));
+type Saying = [el: string, en: string, her?: string];
+const greek = (el: string, by?: string[]) => ({ el, en: '', tourist: false, old: false, by }), english = (en: string) => ({ el: '', en, tourist: true, old: false });
+/** What passengers say in the game itself that came after its recordings were made: where they want to go, what they say when they are put out, the pieces that directions are made of,
+    and what they think of the driver's cigarette and the sign of the cross. Those without a pass hear nothing else: a live voice would cost money. */
+export const LATER: Line[] = [
+  ...[...(DOORS as string[][]), ...(PLACES as unknown as string[][])].flatMap(([to, en]) => [...asks(to).slice(0, 2).map((el) => greek(el)), english(asksEn(en))]),
+  ...([...PUTOUT, HALT, ...PIECES, ...[...SMOKE_LINES, ...CROSS_LINES].map((l) => [l.el, l.en, 'her' in l ? l.her : undefined])] as Saying[])
+    .flatMap(([el, en, her]) => [...(her ? [greek(el, HIS), greek(her, HER)] : [greek(el)]), english(en)]),
+];
 
 /** What passengers may bring up now: today's news first, then the questions that are switched on. */
 async function on() {
