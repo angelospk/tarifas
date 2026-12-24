@@ -95,7 +95,7 @@ test('the pages that only show something', async () => {
   assert.deepEqual([box.processors.busy_percent_last_15_minutes, Math.max(...rows.map((r) => r[2])), rows.at(-1)![5], Math.max(...rows.map((r) => r[6] ?? 0))], [38, 50, 20_001, 11]);
   assert.ok(box.memory.percent > 0 && box.disk.of_mb > box.disk.used_mb && box.database.mb > 1 && box.database.biggest_tables.length === 5, JSON.stringify(box));
   const { server } = await good('get_city');
-  assert.deepEqual([server.processors_percent_last_15_minutes, server.disk_percent > 0, server.memory_percent > 0], [38, true, true]);
+  assert.deepEqual([server.processors_percent_last_15_minutes, server.processors_percent_in_calm_minutes_of_the_last_hour, server.disk_percent > 0, server.memory_percent > 0], [38, 31, true, true]);
   assert.equal((await good('get_server', { days: 7 })).history.rows[0][5], 9000);
   const q = await good('list_questions', { search: 'ΦΩΤΑ', listen: true });
   assert.deepEqual([q.of, q.questions[0].id, q.questions[0].answered, q.in_all.on], [1, 'lights', 3, 1]);

@@ -9,3 +9,4 @@ data
 docs
 deploy
 *.tsbuildinfo
+public/packed
