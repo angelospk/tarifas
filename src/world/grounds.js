@@ -1,8 +1,9 @@
-// Irodou Attikou with the two mansions and the barracks, and the National Garden behind its fence: what the map does not know about them.
+// Irodou Attikou with the two mansions and the barracks, the National Garden behind its fence, and the Zappeion: what the map does not know about them.
 // The workers lay it over the pieces of the map as they come in, so nobody has to load the map again. Nothing here needs a material, a shader
 // or a draw call of its own: it goes into the props, the trees and the ground of the piece it stands in. All places in world metres.
 import { CHUNK, rnd, X0, Z0 } from '../../tools/geo.mjs';
 import { PICTURES } from './houses.js';
+import { foot, statue, STATUES } from './statues.js';
 
 const Q = 1 / 50, KERB = 0.14, hyp = Math.hypot;
 const PLAIN = 0, BARS = 1, GLOBE = 14;
@@ -54,6 +55,9 @@ const KINDS = {
   maximos: { base: 0.55, wall: PIC.ashlar, stone: 0xdccdb2, rail: 1.5, bars: PIC.spears, iron: 0x15181a, post: null, hedge: [1.75, 1.1], step: true },
   barracks: { base: 1.5, wall: PLAIN, stone: 0xe3d3a8, rail: 1.1, bars: PIC.spears, iron: 0x1d2a3a, post: [0.28, 2.8, 9], hedge: null },
   court: { base: 0.12, wall: PLAIN, stone: 0xdcd6c9, rail: 0, post: null, hedge: [0.85, 1.2] }, // below the walls of the monument
+  terrace: { base: 0.3, wall: PLAIN, stone: 0xe6e1d5, rail: 0.52, bars: BARS, iron: 0xe9e5da, cap: 0.13, post: [0.2, 1.12, 5.5], hedge: null }, // a balustrade of marble
+  ring: { base: 0.3, wall: PLAIN, stone: 0xcfc8b8, rail: 0.7, bars: BARS, iron: 0x1f3d2c, post: null, hedge: [0.45, 0.5] }, // round the fountain of the Zappeion
+  clip: { base: 0.12, wall: PLAIN, stone: 0xdcd6c9, rail: 0, post: null, hedge: [0.55, 0.9] }, // round its lawns
   front: { base: 0.7, wall: PLAIN, stone: 0xe6e2d8, rail: 0, post: null, hedge: [1.25, 0.8] }, // before the blocks of flats
 };
 /** [kind, line; what is fenced in lies to the right of it] */
@@ -62,6 +66,15 @@ const FENCES = [
   ['barracks', 431, -11.6, 493.4, -2.6, 495.6, -0.4, 495.2, 3], ['barracks', 493.9, 12, 492.4, 24], ['barracks', 486.6, 61.6, 485.8, 64], ['barracks', 483.4, 79.4, 484, 87],
   // the garden along the street; its two gates here have been shut since 2017
   ['garden', 484, 87, 480, 111, 477.6, 127.6], ['garden', 477, 131.6, 450.8, 330.8], ['garden', 450, 337.6, 439, 417, 436, 420],
+  // the garden along Vasilissis Sofias, next to Parliament, along Amalias and along the avenues of the Zappeion; the gates there are open
+  ['garden', 268.1, -30.4, 270.1, -34, 273, -34.8, 276.1, -34.6, 372, -18.6], ['garden', 376.3, -17.9, 431, -8.8], ['garden', 250.6, 68.6, 258.9, 21.4, 262.8, -1],
+  ['garden', -14.9, 336.2, 44.2, 250.9, 48, 245.3, 52.5, 236.4, 56.6, 224.9, 59, 215.5, 60.1, 209.2, 65.3, 177.6, 66.3, 171.58], ['garden', 67.49, 164.48, 68.5, 158.4, 80.9, 84.3, 93.2, 86.2],
+  ['garden', 37.9, 342.4, 30.2, 342.8, 22.5, 344.8, 17.7, 346.8, -14.9, 336.2], ['garden', 250.7, 389.8, 241.9, 385.3, 209.2, 369.8, 187.3, 361.7, 162.1, 353.8, 127.5, 346.3, 111.4, 344.1, 93.2, 342.2, 57.9, 341.6, 42.7, 342.2],
+  ['garden', 435.8, 420.2, 417.6, 442.5, 408.9, 450.7, 393.7, 458.3, 382.2, 461.3, 369.8, 461.6, 354.8, 457.4, 342.2, 451.2, 313.4, 429.5, 291.9, 413.3, 260.9, 395.1, 252.6, 390.9],
+  // behind the main gate, round the end of the long lawn
+  ['terrace', 76.4, 163.6, 74.2, 164.4, 73.2, 168.2], ['terrace', 72.6, 171.6, 71.8, 175.6, 73.2, 177.4, 75.6, 178],
+  // the forecourt of the Zappeion
+  ['clip', 44.5, 515, 26, 547, -10.5, 574.5, -8, 580.5, 59, 614, 77.5, 578.5], ['clip', 93.5, 630, 160, 664.5, 168, 663, 179.5, 627], ['clip', 73, 611, 87.5, 620.5, 98.5, 597], ['clip', 94, 571, 110, 538.5, 124, 545.5, 109, 577.5], ['ring', 105.7, 588.0, 98.8, 595.2, 89.1, 592.8, 86.3, 583.2, 93.2, 576.0, 102.9, 578.4, 105.7, 588.0],
   // Maximos: round the corner from Vasileos Georgiou, and from gate to gate
   ['maximos', 533, 249.7, 485.6, 243.6, 484, 242.6, 484, 240.8], ['maximos', 484.7, 233.8, 488, 205.4], ['maximos', 489.8, 198.2, 499, 199.5],
   // the Presidential Mansion
@@ -77,6 +90,7 @@ const BARE = [[130.7, 28.1, 126.7, 27, 131.2, 2.8, 135.3, 3.3], [125.3, 57, 132.
 /** Gates: [kind, one hinge, the other, how far the two leaves stand open]. Shut or open, no cab gets in: bollards. */
 const GATES = [
   ['barracks', 495, 4.6, 494.1, 10.4, 1.25, 1.25], ['garden', 477.55, 127.9, 477.05, 131.3, 0, 0], ['garden', 450.7, 331.2, 450.05, 337.2, 0, 0],
+  ['garden', 372, -18.6, 376.3, -17.9, 1.35, 1.35], ['garden', 66.3, 171.58, 67.49, 164.48, 1.4, 1.4], ['garden', 42.7, 342.2, 37.9, 342.4, 1.35, 1.35], ['garden', 252.6, 390.9, 250.7, 389.8, 1.35, 1.35],
   ['maximos', 489.5, 198.6, 488.1, 204.9, 0, 1.2], ['maximos', 484.75, 234.2, 484.05, 240.4, 0, 0],
   ['palace', 479.7, 261.3, 478.8, 267.5, 1.2, 1.2], ['palace', 468.2, 339.1, 467.4, 345.9, 0, 0],
 ];
@@ -95,31 +109,60 @@ const LAID = [
   [GRASS, [GROUND, PED], 129.3, 27.9, 132.6, 28.5, 127.2, 57.3, 123.9, 56.7], [GRASS, [GROUND, PED], 133.9, 2.9, 137.1, 3.5, 142.5, -25.3, 139.3, -25.9],
 ];
 /** Nobody leaves a scooter, a skip or a bollard here, and the trees and lamps on the pavements are ours: corners of a convex piece. */
-const CLEAR = [[488, -12, 512, -12, 509, 50, 486, 50], [483, 45, 508, 45, 498, 136, 474, 134], [475, 130, 498, 137, 490, 252, 456, 250], [457, 245, 483, 248, 470, 350, 440, 345], [440, 335, 471, 335, 453, 492, 428, 490]];
+const CLEAR = [[488, -12, 512, -12, 509, 50, 486, 50], [483, 45, 508, 45, 498, 136, 474, 134], [475, 130, 498, 137, 490, 252, 456, 250], [457, 245, 483, 248, 470, 350, 440, 345], [440, 335, 471, 335, 453, 492, 428, 490], [60, 160, 72, 161, 70, 181, 57, 179]];
+/** None of the map's trees here: they were strewn over every lawn, and these places are to be seen. */
+const BALD = [
+  [70, 159.5, 101, 164.5, 134, 170, 132.5, 188, 98, 184, 66.8, 180], // the entrance on Amalias
+  [-34, 376, 88, 443, 78, 468, -46, 398], [30, 361, 110, 361, 110, 372, 30, 372], [110, 361, 214, 382, 202, 397, 110, 372], // the two avenues
+  [60, 612, 95, 629, 168, 488, 131, 470], [92, 458, 208, 509, 203, 521, 85, 472], // from Vasilissis Olgas up to the portico, and before the wings
+  [-147, 498, -120, 492, -97, 506, -96, 531, -124, 546, -147, 532], [385, 497, 440, 499, 436, 549, 392, 538], [430, 592, 450, 602, 434, 622, 424, 618], [388, 595, 416, 598, 412, 622, 388, 622], // before the statues
+];
 /** Trees in a row: [sort, size, how far apart, line]. */
 const ROWS = [
   [ORANGE, 1.35, 8.5, 497, 14, 494, 44], [ORANGE, 1.35, 8.5, 492.2, 58, 483, 124], [ORANGE, 1.3, 8.2, 480.8, 142, 469.4, 240], [ORANGE, 1.35, 8.2, 466, 262, 456.9, 328], [ORANGE, 1.35, 8.5, 455.4, 344, 445.6, 420],
   [ORANGE, 1.35, 8.5, 507.2, 8, 502.8, 42], [ORANGE, 1.35, 8.5, 500.2, 62, 491, 126], [ORANGE, 1.35, 8.2, 489.5, 146, 484.5, 188], [ORANGE, 1.4, 8.8, 481.5, 207, 478.9, 230], [ORANGE, 1.35, 8.2, 473.1, 274, 464.9, 332], [ORANGE, 1.35, 8.5, 462.6, 352, 446.6, 476],
+  // the palms behind the entrance on Amalias, the avenues to the Zappeion and the clipped orange trees along its wings
+  [TALL, 0.95, 4.6, 101.5, 170.2, 131, 175], [TALL, 0.95, 4.6, 100.5, 179.4, 130, 184.2],
+  [MULBERRY, 1.7, 6.5, -21.1, 389.3, 72.9, 442.2], [MULBERRY, 1.7, 6.5, -28.5, 402.4, 65.6, 455.3], [MULBERRY, 1.6, 7, 46, 367, 113, 367.4, 203, 391],
+  [PLANE, 1.35, 9, 351, 502, 380, 543], [PINE, 1.45, 10, 389, 556, 402, 590], [PINE, 1.5, 10.5, 420.5, 519, 417.5, 556], [PLANE, 1.3, 9.5, 385, 503, 424, 506], // round the square with the general on his horse
+  [ORANGE, 1.05, 4.1, 133.8, 467.0, 103.2, 451.6], [ORANGE, 1.05, 4.1, 168.9, 484.9, 199.4, 500.7],
 ];
 /** Single ones: sort, size, x, z. */
 const TREES = [
   // Maximos: an olive, a fir and a palm in the garden
   [MULBERRY, 0.75, 492, 209], [CYPRESS, 1.25, 500, 203.6], [CYPRESS, 1.1, 504, 204.6], [TALL, 0.62, 506, 244], [PLANE, 1.05, 494, 243.8 + 1.8], [BUSH, 1.5, 499, 240.5], [BUSH, 1.2, 490.4, 214], [BUSH, 1.2, 488.6, 228], [MULBERRY, 0.7, 489.4, 226],
   [PLANE, 1, 516, 245.5], [CYPRESS, 0.9, 525, 247],
+  // two pairs of cypresses frame the portico of the Zappeion
+  [CYPRESS, 1.42, 138.3, 467.4], [CYPRESS, 1.55, 140.8, 467.9], [CYPRESS, 1.35, 142.6, 469.5], [CYPRESS, 1.45, 166.0, 481.5], [CYPRESS, 1.55, 164.1, 479.7], [CYPRESS, 1.4, 161.6, 479.1],
   // round the barracks
   [PINE, 1.2, 478, 4], [CYPRESS, 1.1, 489.6, 1], [PALM, 1.15, 485, 10], [PINE, 1.1, 446, 12], [CYPRESS, 1.15, 432.5, 16], [PLANE, 1.05, 466, 46], [PINE, 1.1, 452, 48], [CYPRESS, 1.1, 481, 18],
 ];
 /** Where an old garden stands behind its railings, one does not look through: the line of the fence, the garden to the right of it. */
-const EDGES = [[484, 87, 480, 111, 477.6, 127.6], [477, 131.6, 450.8, 330.8], [450, 337.6, 439, 417, 436, 420]];
-/** Row by row away from the fence: how deep, how far apart, which sorts, how large. */
-const BELT = [
-  [1.5, 2.3, [BUSH], 1, 1.9], [4.6, 5, [THICKET], 0.72, 1.1], [10, 7.5, [THICKET], 1, 1.5],
-  [7, 8, [PLANE, PINE, CYPRESS, PLANE, MULBERRY, PINE, PALM], 1.35, 1.9], [15, 10, [PLANE, PINE, PLANE, CYPRESS, PINE], 1.4, 2.1], [22, 11, [THICKET, PLANE, THICKET, PINE], 1.2, 1.8],
+const EDGES = [
+  ['old', 484, 87, 480, 111, 477.6, 127.6], ['old', 477, 131.6, 450.8, 330.8], ['old', 450, 337.6, 439, 417, 436, 420],
+  ['old', 276.1, -34.6, 372, -18.6], ['old', 376.3, -17.9, 431, -8.8], ['old', 250.6, 68.6, 258.9, 21.4, 264.3, -9.4], ['old', -14.9, 336.2, 44.2, 250.9, 52.5, 236.4, 60.1, 209.2, 65.3, 177.6], ['old', 68.5, 158.4, 80.9, 84.3], ['old', 37.9, 342.4, 17.7, 346.8, -14.9, 336.2],
+  ['back', 250.7, 389.8, 209.2, 369.8, 162.1, 353.8, 111.4, 344.1, 57.9, 341.6, 42.7, 342.2], ['back', 435.8, 420.2, 408.9, 450.7, 382.2, 461.3, 354.8, 457.4, 313.4, 429.5, 252.6, 390.9],
+  ['grove', 134, 167.5, 101, 162, 72, 157.8], ['grove', 67, 182.6, 97, 187.4, 130, 190.6], ['grove', 141, 196, 145, 165], // what closes the view behind the palms
+  ['park', -120, 489, -59, 396], ['park', -32, 571, -106, 531], // the trees of the Zappeion, which has no fence
 ];
-/** What lies further in than that nobody sees from the street: weak machines do without its trees. */
-const DEEP = [462, 90, 452, 132, 426, 322, 330, 305, 345, 60];
+/** Row by row away from the fence: how deep, how far apart, which sorts, how large; the first is only for strong machines. */
+const BELTS = {
+  old: [
+    [1.5, 2.3, [BUSH], 1, 1.9], [4.6, 5, [THICKET], 0.72, 1.1], [10, 7.5, [THICKET], 1, 1.5],
+    [7, 8, [PLANE, PINE, CYPRESS, PLANE, MULBERRY, PINE, PALM], 1.35, 1.9], [15, 10, [PLANE, PINE, PLANE, CYPRESS, PINE], 1.4, 2.1], [22, 11, [THICKET, PLANE, THICKET, PINE], 1.2, 1.8],
+  ],
+  back: [[7, 11, [PLANE, PINE, CYPRESS, PINE], 1.3, 1.8], [5, 8, [THICKET], 0.8, 1.3]],
+  grove: [[1.5, 3, [BUSH], 1.1, 2], [3.5, 5, [THICKET], 0.9, 1.3], [9, 7, [THICKET, PLANE, THICKET], 1.1, 1.7], [7, 8, [PLANE, PINE, CYPRESS, PINE], 1.5, 2.1]],
+  park: [[4, 4.5, [BUSH], 1.1, 2], [6, 8, [PINE, MULBERRY, PINE, CYPRESS, PLANE], 1.05, 1.5], [14, 7, [THICKET, PINE, THICKET, PLANE], 0.9, 1.4], [23, 8, [THICKET, PLANE, PINE], 1.1, 1.7]],
+};
+/** What lies further in than that nobody sees from the street: strong machines have half of its trees, weak ones none. Convex pieces. */
+const DEEP = [[462, 90, 452, 132, 426, 322, 400, 410, 330, 395, 330, 60, 345, 40], [330, 20, 330, 380, 215, 330, 215, 125, 285, 10], [215, 125, 215, 330, 50, 318, 95, 225, 140, 195]];
+/** Flowers in rows on the long lawn behind the main gate: [colour, line]. */
+const BEDS = [-4.7, -1.8, 1.8, 4.7].map((o) => [0x8c1c30, 76, +(170.7 + o).toFixed(1), 97, +(174.2 + o).toFixed(1)]);
 /** Lamp posts of green iron with two lanterns; every other one lights the street. */
-export const LANTERNS = [[499.2, 0.3], [494.5, 33], [488.4, 86], [484.2, 118], [478.6, 164], [472.8, 208], [463.9, 276], [459.3, 309], [453, 364.4], [448.5, 397.4], [506.6, 12], [503.6, 35], [499.4, 65], [494.3, 100], [488.1, 155], [484.6, 181], [482, 203.5], [477.9, 233.6], [471.2, 294.6], [467, 315], [460.8, 364], [456, 403], [451.4, 440]];
+export const LANTERNS = [[499.2, 0.3], [494.5, 33], [488.4, 86], [484.2, 118], [478.6, 164], [472.8, 208], [463.9, 276], [459.3, 309], [453, 364.4], [448.5, 397.4], [506.6, 12], [503.6, 35], [499.4, 65], [494.3, 100], [488.1, 155], [484.6, 181], [482, 203.5], [477.9, 233.6], [471.2, 294.6], [467, 315], [460.8, 364], [456, 403], [451.4, 440],
+  // the entrance on Amalias and round the Zappeion
+  [-13.4, 396.1], [7.4, 420.2], [38.8, 425.5], [59.6, 449.6], [90.0, 470.4], [110.2, 479.2], [130.4, 488.0], [156.1, 499.2], [176.2, 508.0], [196.4, 516.7], [69.4, 181.6], [71.6, 160.6], [100.4, 176.4], [60.5, 609.5], [96, 627], [-6, 584], [388, 508], [388, 543]];
 /** Boxes: the sentries' own, white with a blue roof and an awning, and the plain ones of the police. [sort, x, z, heading of the front] */
 const LEFT = Math.PI + 0.14; // out of the gates on the east side, on to the street
 export const BOXES = [['sentry', 495.9, 2.6, 0.12], ['sentry', 494.6, 12.6, 0.12], ['sentry', 477.6, 270, LEFT], ['sentry', 479.2, 258, LEFT], ['police', 487, 195.6, LEFT], ['police', 482.8, 243.2, LEFT], ['police', 466.2, 337, LEFT], ['police', 470.6, 226, 0.14], ['police', 503.4, 47, LEFT]];
@@ -130,9 +173,14 @@ const COPS = [[500.5, 251, 0.124]];
 
 /** Houses the map has as blocks of flats with shops: [sort, height, colour]; the barracks and the café are low, under tiles. The rest keep their floors but have no shops: there are none in this street. */
 const HOUSES = {
-  '19_26': { 31804: [1, 7.4, 0xeadfb9], 31808: [1, 7.4, 0xeadfb9] },
-  '19_27': { 31804: [1, 7.4, 0xeadfb9], 31808: [1, 7.4, 0xeadfb9], 31806: [1, 7.6, 0xeadfb9], 31810: [1, 8.6, 0xefe6c8], 31807: [1, 7.6, 0xeadfb9], 15742: [1, 4.4], 15308: [1, 3.6], 15740: [1, 3.4], 10226: [1, 4.2] },
+  // the map took every hut in the garden for a block of flats: the children's library, the café, what Parliament keeps behind it, Aigli, two clubs
+  '17_28': { 15298: [1, 3.2] }, '18_29': { 6472: [1, 6.6, 0xe9e2d2] }, '19_29': { 15839: [1, 6.4, 0xe6ded0] }, '19_28': { 13454: [1, 3.6] },
+  '18_27': { 15305: [1, 3.6], 15318: [1, 3.8], 15910: [1, 3.8], 15990: [1, 4], 10884: [1, 4.6, 0xeadfc8] }, '18_28': { 5215: [1, 3.8], 15994: [1, 3.6], 13455: [1, 7.2, 0xf0e6cf], 10233: [1, 5.2, 0xe8d9b4] },
+  '19_26': { 2066: [1, 7.4, 0xeadfc8], 31804: [1, 7.4, 0xeadfb9], 31808: [1, 7.4, 0xeadfb9] },
+  '19_27': { 15916: [1, 4.6], 15901: [1, 3.4], 15917: [1, 4.6], 15761: [1, 3], 15796: [1, 3], 15801: [1, 3], 10232: [1, 7.2, 0xe6cf9a], 31804: [1, 7.4, 0xeadfb9], 31808: [1, 7.4, 0xeadfb9], 31806: [1, 7.6, 0xeadfb9], 31810: [1, 8.6, 0xefe6c8], 31807: [1, 7.6, 0xeadfb9], 15742: [1, 4.4], 15308: [1, 3.6], 15740: [1, 3.4], 10226: [1, 4.2] },
 };
+/** And one is the monument to Byron: only its walls are left, to stop a cab. */
+const GONE = { '17_29': [[330, 0.5]] };
 const QUIET = { 29801: 0xefe9dc, 29805: 0xf3f1ea, 29799: 0xefebe2, 29788: 0xf4f2ec, 29782: 0xe9e2d2, 29811: 0xf1ede4, 8771: 0xf5f4f0, 8772: 0xeee8da, 8770: 0xf3f1ea, 8775: 0xf6f5f1, 8778: 0xefe4c8, 8767: 0xefe9dc };
 /** Their front doors, under a slab of marble: x, z, which way they look. */
 const HALLS = [[511.4, 19, 3.24], [508.7, 41, 3.24], [516.6, 71.7, 3.24], [511, 108, 3.24], [505, 152.6, 3.24], [503.3, 166, 3.24], [501.7, 177.6, 3.24], [499.9, 191, 3.24]];
@@ -225,24 +273,26 @@ export function tend(c, i, j, fine) {
   const ox = X0 + i * CHUNK, oz = Z0 + j * CHUNK, k = i + '_' + j;
   if (ox + CHUNK < BOX[0] || ox > BOX[2] || oz + CHUNK < BOX[1] || oz > BOX[3]) return;
   if (HOUSES[k]) c.known = [...Object.entries(HOUSES[k]).map(([n, w]) => [Number(n), ...w]), ...(c.known || [])];
+  if (GONE[k]) c.gone = [...GONE[k], ...(c.gone || [])];
   c.quiet = QUIET;
   for (const [to, from, ...poly] of LAID) if (meets(bound(poly), ox, oz)) lay(c, ox, oz, to, from, poly);
   const clear = CLEAR.filter((p) => meets(bound(p), ox, oz)), free = (x, z) => !clear.some((p) => inside(p, x, z));
+  const bald = BALD.filter((p) => meets(bound(p), ox, oz)), green = (x, z) => !bald.some((p) => inside(p, x, z));
   const keep = (S, n, f) => { if (!S) return S; const out = []; for (let q = 0; q < S.length; q += n) if (f(ox + S[q] * Q, oz + S[q + 1] * Q, q)) for (let e = 0; e < n; e++) out.push(S[q + e]); return S.constructor.from(out); };
-  c.s.stuff = keep(c.s.stuff, 4, free), c.s.trees = keep(c.s.trees, 4, free), c.s.lamps = keep(c.s.lamps, 4, free);
+  c.s.stuff = keep(c.s.stuff, 4, free), c.s.trees = keep(c.s.trees, 4, (x, z) => free(x, z) && green(x, z)), c.s.lamps = keep(c.s.lamps, 4, free);
   c.shops = c.shops.filter(([x, z]) => free(ox + x * Q, oz + z * Q));
-  if (!fine) c.s.trees = keep(c.s.trees, 4, (x, z) => !inside(DEEP, x, z));
+  c.s.trees = keep(c.s.trees, 4, (x, z) => (fine && rnd(x * 7, z * 7, 5) < 0.5) || !DEEP.some((p) => inside(p, x, z)));
   const more = [], plant = (kind, size, x, z) => { if (here(x, z, ox, oz)) more.push(Math.round((x - ox) / Q), Math.round((z - oz) / Q), kind, Math.round(size * 100)); };
   for (const [kind, size, step, ...line] of ROWS) if (meets(bound(line), ox, oz)) along(line, fine ? step : step * 1.35, (x, z) => plant(kind, size * (0.88 + 0.24 * rnd(x * 10, z * 10, 4)), x, z));
   for (const [kind, size, x, z] of TREES) plant(kind, size, x, z);
-  const edges = EDGES.filter((l) => meets(bound(l), ox, oz, 30));
+  const edges = EDGES.filter(([, ...l]) => meets(bound(l), ox, oz, 30));
   if (edges.length) {
     const free = open(c, ox, oz);
-    BELT.forEach(([deep, step, sorts, a, b], n) => {
+    for (const [style, ...line] of edges) BELTS[style].forEach(([deep, step, sorts, a, b], n) => {
       if (!fine && !n) return; // what one sees through the railings only when standing before them
-      for (const line of edges) along(line, fine ? step : step * 1.3, (x, z, dx, dz) => {
+      along(line, fine ? step : step * 1.3, (x, z, dx, dz) => {
         const u = rnd(x * 9, z * 9, n), v = rnd(x * 9, z * 9, n + 20), w = rnd(x * 9, z * 9, n + 40), o = deep + (v - 0.5) * deep * 0.5, px = x - dz * o + dx * (u - 0.5) * step * 0.7, pz = z + dx * o + dz * (u - 0.5) * step * 0.7;
-        if (here(px, pz, ox, oz) && free(px, pz, n ? 1.7 : 0.8)) plant(sorts[Math.floor(w * sorts.length)], a + (b - a) * v, px, pz);
+        if (here(px, pz, ox, oz) && free(px, pz, n ? 1.7 : 0.8) && green(px, pz)) plant(sorts[Math.floor(w * sorts.length)], a + (b - a) * v, px, pz);
       });
     });
   }
@@ -250,7 +300,7 @@ export function tend(c, i, j, fine) {
   if (cars.length) c.s.cars = Int32Array.from([...(c.s.cars || []), ...cars]);
   if (more.length) c.s.trees = Int16Array.from([...(c.s.trees || []), ...more]);
 }
-const BOX = bound([...FENCES.flatMap((f) => f.slice(1)), ...LAID.flatMap((l) => l.slice(2)), ...CLEAR.flat()]);
+const BOX = bound([...FENCES.flatMap((f) => f.slice(1)), ...LAID.flatMap((l) => l.slice(2)), ...CLEAR.flat(), ...BALD.flat(), ...STATUES.flatMap((q) => q.slice(1, 3))]);
 
 /** What stops a cab: [ax, az, bx, bz] of every fence and gate in this piece. */
 export function walls(i, j) {
@@ -304,6 +354,7 @@ export function build(P, i, j, H, fine) {
         slab(a, b, -0.16, 0.16, K.step ? -1 : -0.3, K.base, K.wall, K.stone, w / 1.6, K.step ? (K.base + 1) / 1.3 : K.wall ? (K.base + 0.3) / 1.3 : 1, false, ya, yb);
         slab(a, b, -0.22, 0.22, K.base, K.base + 0.1, PLAIN, 0xe9e4d8, w / 2, 0.1, true, ya, yb);
         if (K.rail) slab(a, b, 0, 0, K.base + 0.12, K.base + 0.12 + K.rail, K.bars, K.iron, w / 1.55, 1, false, ya, yb);
+        if (K.cap) slab(a, b, -0.17, 0.17, K.base + 0.1 + K.rail, K.base + 0.1 + K.rail + K.cap, PLAIN, K.stone, 1, 1, true, ya, yb);
         if (K.hedge) slab(a, b, 0.32, 0.32 + K.hedge[1], 0, K.base + K.hedge[0], PIC.hedge, 0xffffff, w / 1.5, 1, true, ya, yb);
         if (K.post && k % Math.max(1, Math.round(K.post[2] / w)) === 0 && (k || q)) post(a[0], a[1], d, K.post, K.stone);
       }
@@ -323,7 +374,7 @@ export function build(P, i, j, H, fine) {
     });
   }
   // the pits of the trees in the pavement: earth, with a rim of marble
-  for (const [, , step, ...line] of ROWS) if (meets(bound(line), ox, oz)) along(line, fine ? step : step * 1.35, (x, z, dx, dz) => {
+  for (const [sort, , step, ...line] of ROWS) if (sort !== TALL && meets(bound(line), ox, oz)) along(line, fine ? step : step * 1.35, (x, z, dx, dz) => {
     if (!here(x, z, ox, oz)) return;
     for (const [half, up, col] of [[0.62, 0.008, 0xd8d2c4], [0.5, 0.014, 0x4b3d2d]]) {
       const at = (u, v) => { const px = x + dx * u - dz * v, pz = z + dz * u + dx * v; return [px - ox, ground(px, pz) + up, pz - oz]; };
@@ -344,6 +395,12 @@ export function build(P, i, j, H, fine) {
     for (const v of [-1.4, -0.5, 0.5, 1.4]) P.box(at(0.17, v, 0.1), r, f, 0.045, 0.03, 2.75, PLAIN, 0x7a5c33);
     glows.push(x - ox + f[0], y - KERB, z - oz + f[1], 2.6, 2.6, 1.9, 1.1);
   }
+  for (const [col, ax, az, bx, bz] of BEDS) for (let k = 0; k < 4; k++) {
+    const at = (t) => { const x = ax + (bx - ax) * t, z = az + (bz - az) * t; return [x, z, ground(x, z)]; }, a = at(k / 4 + 0.012), b = at((k + 1) / 4 - 0.012);
+    if (here(a[0], a[1], ox, oz)) slab(a, b, -0.6, 0.6, 0, 0.17, PIC.hedge, 0xffffff, 3, 0.25), slab(a, b, -0.42, -0.12, 0.1, 0.24, PLAIN, col, 1, 1), slab(a, b, 0.12, 0.42, 0.1, 0.24, PLAIN, col, 1, 1);
+  }
+  for (const [who, x, z, h] of STATUES) if (here(x, z, ox, oz)) statue(P, who, x - ox, ground(x, z), z - oz, h, fine), spots.push(x, z, foot(who));
+  if (here(...WELL, ox, oz)) fountain(P, WELL[0] - ox, ground(...WELL), WELL[1] - oz, fine), spots.push(...WELL, 7.4), glows.push(WELL[0] - ox, ground(...WELL) - KERB, WELL[1] - oz, 9, 6, 6, 5.4);
   for (const [kind, x, z, h] of BOXES) if (here(x, z, ox, oz)) (kind === 'sentry' ? sentry : police)(P, x - ox, ground(x, z), z - oz, h, fine), spots.push(x, z, 0.85);
   return { glows, spots };
 }
@@ -366,4 +423,19 @@ function police(P, x, y, z, h, fine) {
   const f = [Math.cos(h), Math.sin(h)], r = [-f[1], f[0]], at = (u, v, w) => [x + f[0] * u + r[0] * v, y + w, z + f[1] * u + r[1] * v], white = 0xe6e6e0;
   P.box(at(0, 0, 0), r, f, 0.7, 0.7, 2.25, PLAIN, white), P.box(at(0, 0, 2.25), r, f, 0.8, 0.8, 0.12, PLAIN, 0xcfcfc8), P.box(at(0, 0, 0), r, f, 0.72, 0.72, 0.1, PLAIN, 0x8d8f8c);
   for (const [n, s] of [[f, r], [[-f[0], -f[1]], r], [r, f], [[-r[0], -r[1]], f]].slice(0, fine ? 4 : 3)) { const q = (v, w) => [x + n[0] * 0.715 + s[0] * v, y + w, z + n[1] * 0.715 + s[1] * v]; P.quad(q(-0.45, 1.05), q(0.45, 1.05), q(0.45, 1.9), q(-0.45, 1.9), [n[0], 0, n[1]], PLAIN, 0x43535c); }
+}
+
+/** The fountain before the Zappeion: a basin of marble with six sides, a ring of jets towards the middle and a tall one in it. */
+const WELL = [96, 585.6];
+function fountain(P, x, y, z, fine) {
+  const at = (a, r, h) => [x + Math.cos(a) * r, y + h, z + Math.sin(a) * r], six = (r0, h0, r1, h1, col, pic = PLAIN) => {
+    for (let k = 0; k < 6; k++) { const a = k * 1.0472 + 0.24, b = a + 1.0472, m = a + 0.5236, up = r1 < r0 - 0.05, out = r0 === r1 || !up; P.quad(at(b, r0, h0), at(a, r0, h0), at(a, r1, h1), at(b, r1, h1), up ? [0, 1, 0] : [Math.cos(m) * (out ? 1 : -1), 0, Math.sin(m)], pic, col); }
+  };
+  six(7.4, -0.3, 7.4, 0.35, 0xcfc8b8), six(7.4, 0.35, 6.9, 0.35, 0xded8ca), six(6.9, 0.35, 6.9, 1.45, 0xd9d3c5), six(6.9, 1.45, 7.05, 1.6, 0xe9e5da), six(7.05, 1.6, 6.3, 1.6, 0xe9e5da), six(6.3, 1.42, 0, 1.42, 0x86a9a6);
+  const n = fine ? 16 : 9, m = fine ? 5 : 3, water = 0xffffff;
+  for (let k = 0; k < n; k++) {
+    const a = (k / n) * 6.2832, path = (t) => at(a, 5.6 - 4.2 * t, 1.42 + 8.4 * t * (1 - t) * (k % 2 ? 1 : 0.72)), r = [-Math.sin(a), Math.cos(a)];
+    for (let e = 0; e < m; e++) { const p = path(e / m), q = path((e + 1) / m), w = 0.05 + 0.03 * e, v = w + 0.03, side = (c, s) => [c[0] + r[0] * s, c[1], c[2] + r[1] * s]; P.quad(side(p, w), side(p, -w), side(q, -v), side(q, v), [Math.cos(a), 0.4, Math.sin(a)], GLOBE, water), P.quad(side(p, -w), side(p, w), side(q, v), side(q, -v), [-Math.cos(a), 0.4, -Math.sin(a)], GLOBE, water); }
+  }
+  for (const [r0, h0, r1, h1] of [[0.55, 1.42, 0.34, 2.6], [0.34, 2.6, 0.2, 4.2], [0.2, 4.2, 0.03, 5.4]]) for (let k = 0; k < 6; k++) { const a = k * 1.0472, b = a + 1.0472; P.quad(at(b, r0, h0), at(a, r0, h0), at(a, r1, h1), at(b, r1, h1), [Math.cos(a + 0.5), 0.2, Math.sin(a + 0.5)], GLOBE, water); }
 }

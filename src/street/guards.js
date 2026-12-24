@@ -1,11 +1,11 @@
 // Who is on duty in Irodou Attikou: the police at the two mansions, a soldier at the gate, and the crews with their cameras outside Maximos. And who
-// is about the Unknown Soldier, on duty or to look.
+// is about the Unknown Soldier, on duty or to look, and who comes to see the palms of the National Garden.
 // All by the city's clock, so that everybody sees the same.
 import { sink } from '../actors/gait.js';
 import { look } from '../actors/people.js';
 import { Kit } from './kit.js';
 import { cap } from './march.js';
-import { NEWS, STAFF, STEPS, TOMB, VISIT, WATCH } from './drill.js';
+import { NEWS, PALMS, STAFF, STEPS, TOMB, VISIT, WATCH } from './drill.js';
 import { dice } from './paper.js';
 
 const REACH = 150; // metres: further away nobody is there
@@ -41,7 +41,7 @@ export function* guardModels() {
 
 // ---------------------------------------------------------------- they are there
 /** One place. from: from which z to which it reaches along its x; hours: when those are there who are not on duty; many: how many of them, on a strong and on a weak machine. */
-const PLACES = [{ list: STAFF, x: 474, from: [200, 335], hours: NEWS, many: [9, 3], steps: STEPS }, { list: WATCH, x: TOMB.x, from: [TOMB.z, TOMB.z], hours: VISIT, many: [9, 2], steps: [] }];
+const PLACES = [{ list: STAFF, x: 474, from: [200, 335], hours: NEWS, many: [9, 3], steps: STEPS }, { list: WATCH, x: TOMB.x, from: [TOMB.z, TOMB.z], hours: VISIT, many: [9, 2], steps: [] }, { list: PALMS, x: 68, from: [170, 170], hours: [7.5, 19.7], many: [6, 2], steps: [] }];
 export class Guards {
   constructor(street) { this.posts = PLACES.map((at, n) => new Post(street, at, n * 100)); }
   update() { for (const p of this.posts) p.update(); }

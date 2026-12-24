@@ -12,3 +12,11 @@ export const CREST = '<svg class="crest" viewBox="0 0 24 24" aria-hidden="true">
 
 export const KEYS = [['W A S D', 'Οδήγηση'], ['Κλικ', 'Κοιτάτε γύρω'], ['Space', 'Μιλάτε'], ['T', 'Βέλος, με μισή κούρσα'], ['R', 'Ξανά η διεύθυνση'], ['M', 'Χάρτης'], ['N', 'Ραδιόφωνο, άλλος σταθμός'], ['F', 'Τσιγάρο, και το πετάτε'], ['K', 'Με ή χωρίς φωνές'], ['H', 'Κόρνα'], ['Q E', 'Ματιά στο πλάι'], ['Shift', 'Χειρόφρενο'], ['?', 'Αυτή η λίστα']];
 export const keyList = () => KEYS.map(([a, b]) => `<span${a === 'Space' ? ' class="with-talk"' : ''}><kbd>${a}</kbd>${b}</span>`).join('');
+
+export const SIDES = ['μπροστά', 'δεξιά', 'πίσω', 'αριστερά'];
+/** Which of SIDES an angle is on, from straight ahead to the right. was: the one said last. It stays until the angle is well past its edge, or the word would flicker there. */
+export function sideOf(angle, was) {
+  const turn = (a) => Math.atan2(Math.sin(a), Math.cos(a)); // from -PI to PI
+  if (was !== undefined && Math.abs(turn(angle - (was * Math.PI) / 2)) < Math.PI / 4 + 0.1) return was;
+  return (Math.round(turn(angle) / (Math.PI / 2)) + 4) % 4;
+}

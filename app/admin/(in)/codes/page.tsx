@@ -11,7 +11,7 @@ import { Copy, Give } from './forms';
 
 export const metadata: Metadata = { title: 'Κωδικοί' };
 
-const MANY: Record<Kind, string> = { paid: 'Πληρωμένοι', friend: 'Φίλοι', press: 'Δημοσιογράφοι', gift: 'Δώρα', test: 'Δοκιμές' };
+const MANY: Record<Kind, string> = { paid: 'Πληρωμένοι', friend: 'Φίλοι', press: 'Δημοσιογράφοι', gift: 'Δώρα', prize: 'Για τον πρώτο', test: 'Δοκιμές' };
 const euro = (cents: number) => (cents / 100).toLocaleString('el', { style: 'currency', currency: 'EUR' });
 const time = (d: Date) => d.toLocaleString('el', { timeZone: 'Europe/Athens', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const span = (hours: number) => SPANS[hours as keyof typeof SPANS] || `${hours} ώρες`;
