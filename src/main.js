@@ -19,7 +19,7 @@ import { X0, Z0, NCX, NCZ, CHUNK } from '../tools/geo.mjs';
 import { Nav } from './game/nav.js';
 import { Fares } from './game/fares.js';
 import { status } from './game/talk.js';
-import { Sound, castFor } from './game/audio.js';
+import { LOUDEST, Sound, USUAL_VOLUME, castFor } from './game/audio.js';
 import { paintOf, TAXI, Vehicles } from './actors/vehicles.js';
 import { Traffic } from './actors/traffic.js';
 import { Others } from './actors/others.js';
@@ -236,17 +236,37 @@ else atSyntagma();
 // ---- controls
 const keys = new Set();
 let station = null;
-const face = () => cabin.drawRadio(station?.st, onair.on ? 'ad' : station?.state);
+const face = () => cabin.drawRadio(station?.st, onair.on ? 'ad' : station?.state, sound.volume);
 const onair = (game.onair = new OnAir(sound, { say: (m) => licence.line.say(m), show: (on, whose) => (face(), hud.advert(on && whose)), note: (...a) => record.note(...a) }));
 const tune = (to) => sound.dial((st, state) => {
   if (state !== 'tuning') record.note('radio', st ? st.name : 'off');
   station = { st, state };
   face();
-  hud.toast(!st ? 'Το ραδιόφωνο έκλεισε' : state === 'tuning' ? `${st.name} ${st.fm}…` : `♪ ${st.name} ${st.fm}`);
+  tuner();
 }, to);
-const nextStation = () => tune();
+/** What the radio does now, with its volume, unless only the buttons of the device change that. */
+const tuner = () => {
+  const { st, state } = station;
+  if (!st) return hud.toast('Το ραδιόφωνο έκλεισε');
+  const text = state === 'tuning' ? `${st.name} ${st.fm}…` : `♪ ${st.name} ${st.fm}`;
+  if (sound.fixedVolume) hud.toast(text);
+  else hud.radio(text, sound.volume, LOUDEST);
+};
+const nextStation = () => {
+  if (!sound.volume) sound.setVolume(USUAL_VOLUME); // who looks for a station wants to hear it
+  tune();
+};
+const volume = (hud.onVolume = (to) => {
+  if (!station?.st) return hud.toast('Το ραδιόφωνο είναι κλειστό. Με το N ανοίγει');
+  if (sound.fixedVolume) return hud.toast('Εδώ η ένταση αλλάζει μόνο από τα κουμπιά της συσκευής');
+  tips.used('volume');
+  sound.setVolume(to);
+  face(), tuner();
+});
+/** With thumbs there is one button for all of it: the first press shows what is on and how loud, the next ones change the station. */
+const radioButton = () => (!station?.st || sound.fixedVolume || hud.tuner ? nextStation() : tuner());
 const light = () => (tips.used('smoke'), smoke.ask() || hud.toast('Τσιγάρο, μόλις αδειάσει το χέρι σας'));
-const touch = TOUCH && new Touch(root, { horn: (on) => (tips.used('horn'), sound.horn(on)), map: () => (tips.used('map'), map.toggle()), radio: () => (tips.used('radio'), nextStation()), smoke: light });
+const touch = TOUCH && new Touch(root, { horn: (on) => (tips.used('horn'), sound.horn(on)), map: () => (tips.used('map'), map.toggle()), radio: () => (tips.used('radio'), radioButton()), smoke: light });
 const first = (game.first = new First(game));
 const tips = (game.tips = new Tips(game, touch));
 const last = new Last(game);
@@ -258,6 +278,8 @@ let playing = false, wasReady = false;
 addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (/^(Arrow|Space)/.test(e.code) && playing) e.preventDefault();
+  const louder = { '+': 1, '=': 1, '-': -1, _: -1 }[e.key]; // what is printed on it: these keys are not in the same place everywhere
+  if (louder && playing) return volume(sound.volume + louder);
   if (e.repeat) return;
   keys.add(e.code);
   if (e.key === '?' || e.code === 'Slash') return record.use('help'), hud.help();

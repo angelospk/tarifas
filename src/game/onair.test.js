@@ -9,7 +9,7 @@ function set({ load = async () => new ArrayBuffer(1), slow = 0 } = {}) {
   let t = 5000;
   const said = [], shown = [], whose = [], notes = [], clips = [], levels = [];
   const sound = {
-    low: 0, dialAt: 0, clear: true, mix() {}, ctx: { decodeAudioData: async () => ((t += slow), {}) },
+    low: 0, tuned: true, clear: true, mix() {}, ctx: { decodeAudioData: async () => ((t += slow), {}) },
     advert: (_, gain, wait, skip) => (clips.push({ gain, wait: +wait.toFixed(2), skip: +skip.toFixed(2), stop() { this.off = true; } }), clips.at(-1)),
   };
   const air = new OnAir(sound, { say: (m) => said.push(m), show: (on, w) => (shown.push(on), whose.push(on && w)), note: (...a) => notes.push(a), now: () => t, load });
@@ -89,7 +89,7 @@ test('somebody talks over it for too long, or the radio goes off: it does not co
   const s = set();
   await s.air.hear(AD);
   s.run(9000);
-  s.sound.dialAt = -1;
+  s.sound.tuned = false;
   s.run(50);
   assert.deepEqual([s.clips[0].off, s.sound.low, s.shown, s.air.soon], [true, 0, [true, false], false]);
   s.run(9000);
