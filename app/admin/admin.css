@@ -1,15 +1,18 @@
+@font-face { font-family: Commissioner; font-weight: 100 900; src: url(../../src/ui/fonts/commissioner-latin.woff2) format('woff2'); font-display: swap; unicode-range: U+0000-00FF, U+2000-206F, U+20AC; }
+@font-face { font-family: Commissioner; font-weight: 100 900; src: url(../../src/ui/fonts/commissioner-greek.woff2) format('woff2'); font-display: swap; unicode-range: U+0370-03FF; }
 :root {
   color-scheme: light;
   --cab: #f2b008; --ink: #1b1a17; --soft: #5f5d57; --rule: #e2dfd7; --wash: #f4f2ec; --data: #1f57c3; --bad: #b3261e;
-  --cond: "Avenir Next Condensed", "Helvetica Neue", "Arial Narrow", Arial, sans-serif;
+  --cond: "Avenir Next Condensed", "Helvetica Neue", "Arial Narrow", Arial, sans-serif; /* only for figures and capitals: at this weight its μ and Δ are thicker than its other Greek letters on a Mac */
+  --head: Commissioner, "Avenir Next", "Helvetica Neue", Arial, sans-serif;
   --text: "Avenir Next", "Helvetica Neue", Arial, sans-serif;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--wash); color: var(--ink); font: 15px/1.5 var(--text); }
 h1, h2, h3, p, ul, ol, dl, dd, fieldset { margin: 0; padding: 0; }
-h1 { font: 800 34px/1.05 var(--cond); }
-h2 { font: 700 22px/1.2 var(--cond); }
-h3 { font: 700 17px/1.25 var(--cond); }
+h1 { font: 700 30px/1.1 var(--head); }
+h2 { font: 700 19px/1.25 var(--head); }
+h3 { font: 700 15.5px/1.3 var(--head); }
 a { color: inherit; }
 button, input, textarea, select { font: inherit; color: inherit; }
 :focus-visible { outline: 3px solid var(--data); outline-offset: 2px; }
