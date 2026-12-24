@@ -2,7 +2,7 @@
 // is. Up to OPEN metres a road goes up on a solid ramp, above that on a slab with pillars; down it goes between two walls, and through a
 // tunnel where something passes over it.
 import * as G from './geo.mjs';
-import { BLUNT, CLOSED, ctDifference, ctIntersection, ctUnion, offset, op, OPEN as ROUND, orient, ribbons, SC, slice, toC, tree, triangles } from './clip.mjs';
+import { BLUNT, clean, CLOSED, ctDifference, ctIntersection, ctUnion, offset, op, OPEN as ROUND, orient, ribbons, SC, slice, toC, tree, triangles } from './clip.mjs';
 import { Decks, liftAt, onStreet, ROOM } from '../src/game/decks.js';
 import { KINDS } from '../src/world/spans.js';
 
@@ -11,6 +11,7 @@ const DEEP = 3.1, OPEN = 3.2, HIGH = 7.8; // metres: of two roads over each othe
 const BANDS = [[-99, -DEEP], [-DEEP, -NONE], [NONE, OPEN], [OPEN, HIGH], [HIGH, 99]], [PIT, CUT, RAMP, ...DECKS] = BANDS.keys();
 const EDGE = 0.35, WALL = 0.3, SLAB = 0.9, ROOF = 0.5, KERB = 0.14; // metres: asphalt beyond the lanes, walls, how thick a deck is, and the ground over a tunnel
 const EVERY = 24; // metres between pillars
+const ARC = 0.13; // metres that a round end of a road is less than round, so that nothing sticks out where another one begins
 const GAP = 12; // metres: a shorter gap between two roofs of a tunnel is closed
 const SHORT = 6; // metres: a shorter piece of ground between two ramps goes with them
 const ROOMY = 2.6; // metres under the beginning of a roof
@@ -40,19 +41,20 @@ function along(e, d) {
   const [ax, az] = e.pts[k - 1], [bx, bz] = e.pts[k], l = e.cum[k] - e.cum[k - 1] || 1, t = Math.min(1, (d - e.cum[k - 1]) / l);
   return [ax + (bx - ax) * t, az + (bz - az) * t, (bx - ax) / l, (bz - az) / l];
 }
-/** Where one road goes on from a wider one up there or down there, its walls close in over some metres, and do not stand across the outer lane: `flares` of a street are [from which end, metres wider there on each side, over how many metres]. */
+/** Where one road goes on from a wider one up there or down there, its walls close in over some metres, and do not stand across the outer lane: `flares` of a street are [from which end, metres wider there on each side, over how many metres, which way halfway between the two roads]. */
 function flare(e, edges) {
   e.flares = [];
   for (const [node, end, sign] of [[e.a, 0, 1], [e.b, e.len, -1]]) {
     if (Math.abs(liftAt(e, end)) < LOW) continue;
     const [, , dx, dz] = along(e, end);
-    let more = 0.4;
+    let more = 0.4, way;
     for (const f of edges) {
       if (f === e || f.cls > 5 || (f.a !== node && f.b !== node)) continue;
       const [, , fx, fz] = along(f, f.b === node ? f.len : 0);
-      if ((dx * fx + dz * fz) * sign * (f.b === node ? 1 : -1) > 0.85) more = Math.max(more, f.hw - e.hw);
+      const on = sign * (f.b === node ? 1 : -1), l = Math.hypot(dx + fx * on, dz + fz * on);
+      if (l > 1.92 && f.hw - e.hw > more) (more = f.hw - e.hw), (way = [(dx + fx * on) / l, (dz + fz * on) / l]); // less than about 30 degrees between them
     }
-    if (more > 0.4) e.flares.push([end, more, Math.min(e.len, 3 + more * 6)]);
+    if (way) e.flares.push([end, more, Math.min(e.len, 3 + more * 10), way]);
   }
 }
 /** Half as wide as a street is so far along. */
@@ -96,10 +98,10 @@ export function decksOf(c, ox, oz, H) {
   for (const e of lifted) decks.add(e);
   const line = (e, a, b) => toC(part(e, a, b).pts, ox, oz);
   /** What such walls leave free beside the road between a and b, and `more` metres. */
-  const beside = (e, a, b, more) => e.flares.flatMap(([end, , l]) => {
+  const beside = (e, a, b, more) => e.flares.flatMap(([end, , l, way]) => {
     const [from, to] = end ? [Math.max(a, end - l), b] : [a, Math.min(b, l)], n = Math.ceil((to - from) / 1.5);
     if (to - from < 0.1) return [];
-    const at = Array.from({ length: n + 1 }, (_, k) => { const d = from + ((to - from) * k) / n; return [...along(e, d), half(e, d) + more]; }), side = (s) => at.map(([x, z, dx, dz, w]) => [x - dz * w * s, z + dx * w * s]);
+    const at = Array.from({ length: n + 1 }, (_, k) => { const d = from + ((to - from) * k) / n; const [x, z, ...on] = along(e, d), first = Math.abs(d - end) < 0.1; return [x, z, ...(first ? way : on), half(e, d) + more - (first ? ARC : 0)]; }), side = (s) => at.map(([x, z, dx, dz, w]) => [x - dz * w * s, z + dx * w * s]);
     return [orient(toC([...side(1), ...side(-1).reverse()], ox, oz))];
   });
 
@@ -139,6 +141,7 @@ export function decksOf(c, ox, oz, H) {
     if (!more.length) continue;
     filled.push(...more), (area[band] = offset(offset(op(ctUnion, [...area[band], ...more], []), 0.05, CLOSED), -0.05, CLOSED));
   }
+  for (const band of [RAMP, ...DECKS]) area[band] = clean(area[band]); // no wall goes round a bump of ten centimetres
   // a pit has a roof where a street, a ramp or the tram passes over it, and further down also under a pavement and where the map says that it is a tunnel
   const over = (e, beside) => [toC(e.pts, ox, oz), e.hw + beside];
   const above = [...ribbons(low.map((e) => over(e, 0.3))), ...area[RAMP], ...c.clear.map((t) => orient(toC(t.rings[0], ox, oz)))];

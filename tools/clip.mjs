@@ -26,6 +26,9 @@ export function tree(type, subj, clip) {
   c.Execute(type, out, NZ, NZ);
   return ClipperLib.JS.PolyTreeToExPolygons(out);
 }
+/** Without corners that are no more than 10 cm from the line between their neighbours, or from each other. */
+export const clean = (polys) => ClipperLib.Clipper.CleanPolygons(polys, 0.1 * SC).filter((r) => r.length > 2);
+
 export function offset(paths, d, end) {
   const co = new ClipperLib.ClipperOffset(2, 12);
   co.AddPaths(paths, RND, end);
