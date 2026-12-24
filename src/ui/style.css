@@ -314,6 +314,7 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 @media (prefers-reduced-motion: reduce) { .receipt, .map, .spot, .fold, .prompt, .hint { transition: none; } }
 
 /* talking */
+.sub small { display: block; margin-top: .15em; font-size: .72em; font-weight: 500; opacity: .85; }
 .sub[data-who="me"] { color: var(--cab); }
 .sub[data-who="base"] { color: #9fd6ff; }
 #ui .choices, #ui .job { visibility: hidden; opacity: 0; transition: opacity .2s; }
