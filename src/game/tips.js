@@ -4,6 +4,7 @@
 const TIPS = [
   { id: 'sideways', touch: 'Με το κινητό στο πλάι βλέπετε περισσότερο δρόμο', when: () => innerHeight > innerWidth }, // an iPhone does not turn the page by itself
   { id: 'radio', key: 'N', el: 'Ραδιόφωνο, παίζει ζωντανά', touch: 'Πάνω δεξιά έχει ραδιόφωνο, παίζει ζωντανά' },
+  { id: 'volume', key: '+ −', el: 'Πιο δυνατά ή πιο σιγά, μόνο το ραδιόφωνο', touch: 'Το κουμπί του ραδιοφώνου δείχνει και την ένταση. Αλλάζει μόνο το ραδιόφωνο', when: (g) => g.sound.tuned && !g.sound.fixedVolume },
   { id: 'hand', key: 'Shift', el: 'Χειρόφρενο: μαζί με το τιμόνι, ντριφτάρει', when: (g) => Math.abs(g.car.v) > 5 },
   { id: 'glance', key: 'Q E', el: 'Ματιά στο πλάι πριν στρίψετε' },
   { id: 'address', key: 'R', el: 'Ξεχάσατε πού πάτε; Ακούστε το ξανά', touch: 'Ξεχάσατε πού πάτε; Πατήστε το χαρτάκι', when: (g) => g.fares.ride?.t > 25 },
