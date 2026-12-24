@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Coder, Gate, RATE, Stretch, decode } from './adpcm.js';
+import { Coder, Gate, Queue, RATE, Stretch, decode } from './adpcm.js';
 
 const tone = (hz, loud = 0.4, secs = 1) => Int16Array.from({ length: 16000 * secs }, (_, i) => loud * 32767 * Math.sin((2 * Math.PI * hz * i) / 16000));
 /** There and back, in tenths of a second. */
@@ -68,4 +68,35 @@ test('the quietest microphone is made as loud as the best', () => {
   };
   assert.ok(Math.abs(top(0.03) - top(0.6)) < 0.1);
   assert.ok(top(1) < 1);
+});
+test('a line that is not even is bridged, and what it needed is remembered for a while', () => {
+  const q = new Queue(), TENTH = 0.1;
+  let from = 0;
+  /** Two seconds of somebody. late: in seconds, for some of the pieces; what comes after one waits behind it. */
+  const speak = (late = {}) => {
+    let here = 0, first;
+    q.fresh(), (from += 100);
+    for (let k = 0; k < 20; k++) {
+      here = Math.max(here, from + k * TENTH + (late[k] || 0));
+      const { at } = q.put(TENTH, here);
+      assert.ok(at > here, 'never too late to be played');
+      first ??= at - here;
+    }
+    return { holes: q.holes, silent: +q.silent.toFixed(2), wait: +first.toFixed(2) };
+  };
+  assert.deepEqual(speak(), { holes: 0, silent: 0, wait: 0.4 });
+  assert.deepEqual(speak({ 5: 0.35, 12: 0.3 }), { holes: 0, silent: 0, wait: 0.4 });
+  assert.deepEqual(speak({ 5: 0.8 }), { holes: 1, silent: 0.48, wait: 0.42 }); // nobody could know that
+  const { holes, wait } = speak({ 9: 0.8 });
+  assert.ok(holes === 0 && wait > 0.8, `now they do: ${wait}`);
+  for (let i = 0; i < 12; i++) speak();
+  assert.equal(speak().wait, 0.4); // and forget it again
+  assert.ok(speak({ 5: 9 }).holes === 1 && speak().wait <= 1.2);
+});
+test('who speaks next waits until the one before has been heard', () => {
+  const q = new Queue();
+  q.put(0.9, 10);
+  q.fresh();
+  const { at, first } = q.put(0.1, 10.7);
+  assert.ok(first && at >= 11.3 && !q.holes);
 });

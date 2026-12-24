@@ -1,10 +1,10 @@
 // The radio between the drivers. Only downloaded while an admin has it switched on (licence.js), with its texts and its looks: until then
 // nothing on the page knows about it.
-import { Coder, Gate, Stretch, decode } from './adpcm.js';
+import { Coder, Gate, Queue, RATE, Stretch, decode } from './adpcm.js';
 import { Line } from './line.js';
 
 const STORE = 'tarifas-air-2'; // { since, on }: what they chose, and which time that it was switched on this was about
-const AHEAD = 0.22; // seconds between a sound's arrival and its turn, for connections that are not even
+const SOFT = 0.008; // seconds in which a sound comes and goes where nothing joins it: cut in the middle of a word it would click
 const LOUD = 1.35; // like the passenger, or a little more: whoever speaks here is only heard once
 const LONGEST = 15; // seconds at a time, as in server/city.ts
 const LOOKS = `
@@ -57,40 +57,60 @@ class Speaker {
     const node = (type, frequency, Q = 0.7, gain = 0) => new BiquadFilterNode(A, { type, frequency, Q, gain });
     this.A = A;
     this.to = to;
-    this.next = 0; // when what we have so far ends
+    this.queue = new Queue();
+    this.playing = new Set();
     this.stretch = new Stretch(A.sampleRate);
     this.gate = new Gate();
     this.into = A.createGain();
+    this.edge = new GainNode(A);
+    this.edge.connect(this.into);
     const bend = new WaveShaperNode(A, { curve: Float32Array.from({ length: 257 }, (_, i) => Math.tanh((i / 128 - 1) * 1.6)) });
     // evened out and kept under the ceiling, as the passenger is (audio.js): everybody has another microphone, and some whisper
     const even = new DynamicsCompressorNode(A, { threshold: -34, knee: 12, ratio: 5, attack: 0.004, release: 0.25 });
     const cap = new DynamicsCompressorNode(A, { threshold: -6, knee: 0, ratio: 20, attack: 0.001, release: 0.08 });
     this.into.connect(node('highpass', 330)).connect(even).connect(bend).connect(node('peaking', 2000, 0.9, 5)).connect(node('lowpass', 3300)).connect(cap).connect(new GainNode(A, { gain: LOUD })).connect(to);
   }
+  /** When what we have so far ends. */
+  get next() {
+    return this.queue.end;
+  }
   /** The next tenth of a second of somebody. */
   play(piece, loud = 1) {
     const x = this.stretch.more(this.gate.through(decode(piece)));
     if (!x.length) return;
     this.into.gain.setTargetAtTime(loud, this.A.currentTime, 0.04);
-    this.put(x);
+    const { at, first } = this.queue.put(x.length / this.A.sampleRate, this.A.currentTime);
+    this.put(x, at, first);
   }
-  put(x) {
-    const { A } = this, buffer = A.createBuffer(1, x.length, A.sampleRate), s = A.createBufferSource();
-    if (this.next < A.currentTime + 0.02) this.next = A.currentTime + AHEAD;
+  put(x, at, first) {
+    const { A, playing, edge: { gain } } = this, buffer = A.createBuffer(1, x.length, A.sampleRate), s = A.createBufferSource(), end = at + x.length / A.sampleRate;
     buffer.copyToChannel(x, 0);
     s.buffer = buffer;
-    s.connect(this.into);
-    s.start(this.next);
-    this.next += x.length / A.sampleRate;
+    s.connect(this.edge);
+    s.onended = () => playing.delete(s);
+    playing.add(s);
+    if (first) gain.setValueAtTime(0, at), gain.linearRampToValueAtTime(1, at + SOFT);
+    else gain.cancelScheduledValues(at - SOFT); // the one before is not the last after all
+    gain.setValueAtTime(1, end - SOFT), gain.linearRampToValueAtTime(0, end);
+    s.start(at);
   }
-  /** Somebody comes on. */
+  /** Somebody comes on. The last words of the one before are still heard. */
   fresh() {
-    this.next = 0;
+    this.queue.fresh();
     this.gate.reset();
+  }
+  /** Not another word. */
+  cut() {
+    for (const s of this.playing) s.stop();
+    this.playing.clear();
+    this.edge.gain.cancelScheduledValues(0);
+    this.queue.end = 0;
   }
   /** The noise at the end of it. */
   hiss(secs) {
-    this.put(Float32Array.from({ length: secs * this.A.sampleRate }, (_, i, n = secs * this.A.sampleRate) => (Math.random() * 2 - 1) * 0.015 * (1 - i / n)));
+    const at = Math.max(this.next, this.A.currentTime + 0.02);
+    this.put(Float32Array.from({ length: secs * this.A.sampleRate }, (_, i, n = secs * this.A.sampleRate) => (Math.random() * 2 - 1) * 0.015 * (1 - i / n)), at, true);
+    this.queue.end = at + secs;
   }
 }
 
@@ -127,7 +147,7 @@ export class Listener {
     if (m.t === 'up' || m.t === 'down') (this.up = m.t === 'up'), (this.theirs = null);
     if (m.t === 'air') {
       if (this.theirs && !m.licence) this.speaker.hiss(0.18);
-      else if (m.licence !== this.theirs) this.speaker.gate.reset();
+      else if (m.licence !== this.theirs) this.speaker.fresh();
       this.theirs = m.licence;
     }
     this.show();
@@ -253,8 +273,9 @@ export default class Wireless {
     if (m.t === 'quiet') return this.drop(), hud.toast(`Σας έκλεισαν τον ασύρματο για ${m.secs > 5400 ? `${Math.round(m.secs / 3600)} ώρες` : m.secs > 90 ? `${Math.ceil(m.secs / 60)} λεπτά` : 'ένα λεπτό'}. Ακούτε, αλλά δεν μιλάτε.`, 7);
     if (m.licence === null) {
       if (this.mine) this.drop(true);
-      else if (this.theirs) this.click(0.18, Math.max(0, (this.speaker?.next || 0) - this.g.sound.ctx.currentTime));
+      else if (this.theirs) this.click(0.18, this.left), this.heard();
       this.theirs = null;
+      this.spoken(m.late || 0);
     } else if (this.asking) {
       if (m.licence !== this.seat.number) return this.drop(), (this.theirs = m.licence), this.show();
       this.asking = false;
@@ -276,6 +297,21 @@ export default class Wireless {
     this.speaker ??= new Speaker(sound.ctx, sound.master);
     this.speaker.play(piece, sound.listening ? 0 : 1); // not into the driver's own microphone
   }
+  /** Seconds of somebody that are still to be heard. */
+  get left() {
+    return this.speaker ? Math.max(0, this.speaker.next - this.g.sound.ctx.currentTime) : 0;
+  }
+  /** For the notes: how well somebody was heard ... */
+  heard() {
+    const { record } = this.g, { holes, silent, need } = this.speaker?.queue || {};
+    record.use('air heard');
+    if (holes) record.note('rough', { licence: this.theirs, holes, silent: +silent.toFixed(1), late: Math.round(need * 1000) });
+  }
+  /** ... and how the driver's own words got there. city: the longest pause between two pieces when they arrived. None: the line was cut before we heard. */
+  spoken(city) {
+    if (this.spoke) this.g.record.note('air', { ...this.spoke, city });
+    this.spoke = null;
+  }
   /** The noise a set makes when somebody comes on or goes. */
   click(secs, later = 0) {
     const { sound } = this.g;
@@ -287,6 +323,7 @@ export default class Wireless {
     this.seat.line.say({ t: 'mute', licence, on: true });
     this.g.record.use('air mute');
     this.theirs = null;
+    this.speaker?.cut();
     this.g.hud.toast(`Δεν θα ξανακούσετε το ταξί ${licence} όσο κρατάει η βάρδια του`);
     this.show();
   }
@@ -298,7 +335,7 @@ export default class Wireless {
     if (this.asked) return this.seat.explain();
     if (!this.on) return this.turn(true);
     if (this.mine || this.asking || talk.state === 'listening') return;
-    if (this.theirs) return this.hear({ t: 'busy' });
+    if (this.theirs || this.left) return this.hear({ t: 'busy' }); // their last words would go into this microphone
     if (!talk.mic.node) {
       try {
         await talk.mic.allow(sound.ctx);
@@ -309,10 +346,15 @@ export default class Wireless {
     }
     this.asking = true;
     this.kept = [];
-    const coder = new Coder();
+    const coder = new Coder(), out = (this.out = { secs: 0, page: 0, lost: 0 }); // seconds of sound, the longest pause between two pieces in milliseconds, and seconds that never came out of the microphone
+    let from, last;
     talk.air(({ pcm }) => {
       if (!pcm.length) return;
-      const piece = coder.code(pcm);
+      const piece = coder.code(pcm), now = performance.now(), secs = pcm.length / (2 * RATE);
+      if (last) (out.page = Math.max(out.page, Math.round(now - last))), (out.lost = +Math.max(0, (now - from) / 1000 - out.secs).toFixed(1));
+      else from = now - secs * 1000;
+      last = now;
+      out.secs = +(out.secs + secs).toFixed(1);
       if (this.mine) this.seat.line.send(piece);
       else this.kept = [...this.kept, piece].slice(-8);
     });
@@ -334,6 +376,7 @@ export default class Wireless {
   /** Off the air, whoever ended it. */
   drop(over) {
     if (!this.mine && !this.asking) return;
+    if (this.mine) this.spoke = this.out;
     this.mine = this.asking = false;
     this.kept = [];
     this.g.fares.talk.air(null);
@@ -342,8 +385,9 @@ export default class Wireless {
   }
   stop() {
     this.drop();
+    this.spoken();
     this.theirs = null;
-    if (this.speaker) this.speaker.next = 0;
+    this.speaker?.cut();
     this.show();
   }
 
@@ -352,8 +396,8 @@ export default class Wireless {
     const { sound } = this.g;
     clearTimeout(this.after);
     if (this.on && (this.mine || this.theirs)) return sound.wireless(true);
-    const left = this.speaker ? this.speaker.next - sound.ctx.currentTime : 0;
-    if (left > 0) this.after = setTimeout(() => sound.wireless(false), left * 1000);
+    const { left } = this;
+    if (left) this.after = setTimeout(() => sound.wireless(false), left * 1000);
     else sound.wireless(false);
   }
 
