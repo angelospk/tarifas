@@ -19,6 +19,8 @@ const LOOKS = `
 .air[data-now=theirs] .key::before { background: #16150f; }
 .air[data-now=mine] .key { background: #c8261b; }
 .air[data-now=mine] .key::before { background: #fff; }
+.air[data-now=shut] .key { opacity: .7; }
+.air[data-now=shut] .key span { text-decoration: line-through; } /* in words it would lie over the brake of a small phone */
 .air .key i { position: absolute; left: 0; bottom: 0; height: 3px; width: calc(var(--left, 0) * 100%); background: #fff; }
 .air kbd { font: inherit; padding: 0 7px; border-radius: 3px; background: rgba(255,255,255,.2); }
 .touch .air { right: auto; left: 24px; bottom: 100px; }
@@ -402,11 +404,13 @@ export default class Wireless {
   /** What the button says. In the queue the black screen says it. */
   show() {
     this.hush();
-    const now = this.mine ? 'mine' : this.theirs ? 'theirs' : 'free', { e } = this, mute = e.querySelector('.mute');
-    e.hidden = !this.on && !(this.asked && this.g.fares.done); // one thing at a time: somebody new first learns to drive
+    const shut = !this.on && !this.asked, now = shut ? 'shut' : this.mine ? 'mine' : this.theirs ? 'theirs' : 'free', { e } = this, mute = e.querySelector('.mute');
+    // One thing at a time: somebody new first learns to drive. Whoever has closed it finds it with the X key, and with thumbs there is only this button to open it again
+    e.hidden = shut ? !this.g.touch : !this.on && !this.g.fares.done;
     e.dataset.now = now;
-    this.key.querySelector('span').textContent = { mine: 'Σας ακούν όλοι', theirs: `Ταξί ${this.theirs}`, free: 'Ασύρματος' }[now];
-    e.querySelector('.off').hidden = this.asked || now === 'mine';
+    this.key.querySelector('span').textContent = { mine: 'Σας ακούν όλοι', theirs: `Ταξί ${this.theirs}`, free: 'Ασύρματος', shut: 'Ασύρματος' }[now];
+    this.key.ariaLabel = shut ? 'Ανοίξτε τον ασύρματο' : null;
+    e.querySelector('.off').hidden = this.asked || shut || now === 'mine';
     mute.hidden = now !== 'theirs';
     mute.textContent = 'Σίγαση';
     this.seat.queued();
