@@ -8,6 +8,8 @@ const STEPS = [
   { id: 'radio', title: 'Βάλτε ραδιόφωνο', key: 'N', how: 'Παίζει ζωντανά. Με το ίδιο πλήκτρο αλλάζετε σταθμό.', touch: 'Το κουμπί πάνω δεξιά. Παίζει ζωντανά.', praise: 'Χαμηλώνει μόνο του όταν μιλάει ο πελάτης.' },
   { id: 'paid', title: 'Αφήστε τον πελάτη', how: 'Σταματήστε κοντά στον προορισμό για να πληρωθείτε.', praise: 'Πρώτη κούρσα, πρώτα λεφτά.' },
 ];
+// Until the cab has moved the first card says how to do that. "Stop near whoever waves" helps nobody who stands still: one new player in four needed more than 20 seconds to drive off.
+const GO = { id: 'pick', title: 'Ξεκινήστε', key: 'W', how: 'Κρατήστε το για γκάζι. S φρένο, A και D τιμόνι. Ή με τα βελάκια.', touch: 'Κρατήστε πατημένο το «Γκάζι». Το τιμόνι είναι αριστερά: σύρετέ το.' }, MOVED = 6; // metres
 const STORE = 'tarifas-first', PATIENCE = 60, BONUS = 5;
 
 export class First {
@@ -55,6 +57,7 @@ export class First {
   /** The first one that fits; the story, once the passenger has asked. */
   pick() {
     const left = STEPS.filter((s) => this.open(s.id) && this.fits(s.id)), story = left.find((s) => s.id === 'story');
+    if (left[0]?.id === 'pick' && this.g.car.travel < MOVED) return GO;
     return story && this.g.fares.ride.waiting ? story : left[0];
   }
   update(dt) {
