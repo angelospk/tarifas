@@ -46,6 +46,7 @@ export function* join(nav, g, p, halts) {
   }
   yield;
   for (const n of met) settle(nodes[n]);
+  yield;
   // the lights there, and those that somebody may wait for in a street that is different now
   const near = new Set(met);
   for (let k = 0, edge = [...met]; k < FAR; k++) edge = edge.flatMap((n) => (nodes[n].all || []).flatMap((e) => [e.a, e.b])).filter((n) => !near.has(n) && near.add(n));
@@ -53,6 +54,7 @@ export function* join(nav, g, p, halts) {
   for (let n = J; n < nodes.length; n++) if (nodes[n].cl) lights.add(nodes[n].cl);
   for (const s of nav.stops) if (lights.has(s.cl)) keep(s.e), keep(nodes[s.node]);
   for (let n = 0; n < J; n++) if (lights.has(nodes[n].cl)) near.add(n);
+  yield;
   for (const n of near) if (n < J) keep(nodes[n]), nodes[n].all?.forEach((e) => e.i < E && keep(e));
   nav.south.stops = nav.stops;
   yield;
@@ -64,8 +66,10 @@ export function* join(nav, g, p, halts) {
     for (const k in more) (nav.south.places[k] = nav.places[k].length), more[k].forEach((v) => nav.places[k].push(v));
   }
   if (p) nav.towns = p.towns;
+  yield;
   for (const [i, up] of g.lifts || []) edges[i].up = up.map((v) => v / 100);
   if (g.lifts) nav.decks = new Decks(nav);
+  yield;
   if (halts) nav.lines = calls(halts);
   if (halts && nav.halts) serve(nav, halts);
   if (g.tram && nav.trams) {

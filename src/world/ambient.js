@@ -2,6 +2,7 @@
 // sunlight comes back at it from the house fronts and the street. Worked out on the graphics card from the real building
 // heights and wall colours, a slice per frame, and read by every material.
 import * as THREE from 'three';
+import { atOnce, inSteps } from '../breathe.js';
 import { Quad } from '../picture/quad.js';
 import { X0, Z0, CHUNK, CELL, CENTRE, SOUTH } from '../../tools/geo.mjs';
 
@@ -43,16 +44,27 @@ export class Ambient {
   }
 
   /** The heights of a sheet of the map, for the graphics card. */
-  ground(grid, { x0, z0, nx, nz }) {
-    const g = new THREE.DataTexture(Uint16Array.from(grid, (h) => THREE.DataUtils.toHalfFloat(h)), nx, nz, THREE.RedFormat, THREE.HalfFloatType);
+  *ground(grid, { x0, z0, nx, nz }) {
+    const half = new Uint16Array(grid.length);
+    for (let k = 0; k < half.length; k++) {
+      half[k] = THREE.DataUtils.toHalfFloat(grid[k]);
+      if (k % 20000 === 19999) yield;
+    }
+    const g = new THREE.DataTexture(half, nx, nz, THREE.RedFormat, THREE.HalfFloatType);
     g.minFilter = g.magFilter = THREE.LinearFilter;
     g.needsUpdate = true;
     return { g, box: new THREE.Vector4(x0, z0, nx, nz) };
   }
-  /** The heights of the south have come, or (none) they go. */
-  join(grid) {
-    if (this.south) this.stand(this.centre), this.south.g.dispose();
-    this.south = grid && this.ground(grid, SOUTH);
+  /** The heights of the south have come ... */
+  async join(grid) {
+    this.south = await inSteps(this.ground(grid, SOUTH));
+  }
+  /** ... and go again. */
+  part() {
+    if (!this.south) return;
+    this.stand(this.centre);
+    this.south.g.dispose();
+    this.south = null;
   }
   stand(on) {
     (this.tGround.value = on.g), (this.uGround.value = on.box);
@@ -63,7 +75,7 @@ export class Ambient {
     this.r = renderer;
     this.sky = sky;
     this.H = H;
-    this.centre = this.ground(grid, CENTRE);
+    this.centre = atOnce(this.ground(grid, CENTRE));
     (this.tGround = {}), (this.uGround = {});
     this.stand(this.centre);
     const common = { tCity: { value: this.tCity }, tGround: this.tGround, uGround: this.uGround, tShade: { value: this.shade.texture }, uSunDir: { value: this.sun } };

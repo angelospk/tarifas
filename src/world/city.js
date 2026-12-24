@@ -11,7 +11,8 @@ import { NEW } from '../look.js';
 import { LEAN, SMALL } from '../level.js';
 import { ambient } from './ambient.js';
 import { load, whole } from '../files.js';
-import { breathe } from '../breathe.js';
+import { breathe, inSteps } from '../breathe.js';
+import { metres, normals } from './heights.js';
 import { fit } from './photo.js';
 import { FAR } from './gone.js';
 import { LOW } from './known.js';
@@ -88,14 +89,14 @@ export class City {
   // ---------------------------------------------------------------- the southern suburbs, see ../south.js
   /** The files of the south are here: its hills, its houses far away, and where its pieces are. */
   async join({ height, index, cover, far, groups, landmarks, boats }) {
-    const south = { grid: Float32Array.from(new Int16Array(height), (h) => h / 10), meshes: [], landmarks: [], was: [], message: { type: 'south', height } };
-    south.H = makeHeight(south.grid, SOUTH);
+    const grid = await inSteps(metres(new Int16Array(height)));
+    const south = { grid, H: makeHeight(grid, SOUTH), meshes: [], landmarks: [], was: [], message: { type: 'south', height } };
     for (const w of this.workers) w.say(south.message);
     this.south = south;
     for (const [i, j] of index) this.sheet(i + '_' + j, 'south');
     await breathe();
     const had = this.scene.children.length;
-    await this.addTerrain(new Uint8Array(cover), south.grid, SOUTH);
+    await this.addTerrain(new Uint8Array(cover), grid, SOUTH);
     await this.fill(new Int16Array(far), groups, SOUTH);
     this.addSea();
     south.meshes.push(...this.scene.children.slice(had).filter((o) => o.userData.south));
@@ -208,14 +209,9 @@ export class City {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', attr(pos, 3));
     g.setAttribute('color', attr(col, 3));
-    const every = new Uint32Array(blocks.reduce((n, b) => n + b.length, 0));
-    let from = 0;
-    for (const b of blocks) every.set(b, from), (from += b.length);
-    g.setIndex(attr(every, 1));
-    await breathe();
-    g.computeVertexNormals();
     await breathe();
     if (south) await this.trim(g, blocks); // half of its points are in the sea
+    g.setAttribute('normal', attr(await inSteps(normals(g.attributes.position.array, blocks)), 3));
     // under the chunks that are there it sinks, or one would see it in the stairs of the metro
     const mat = (this.near ??= this.m.lit('terrain-near', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), (s) => {
       s.uniforms.tMask = { value: this.maskTex };
@@ -260,7 +256,7 @@ export class City {
     const to = new Int32Array(g.attributes.position.count).fill(-1), used = [];
     for (const idx of blocks) for (let k = 0; k < idx.length; k++) idx[k] = to[idx[k]] < 0 ? (to[idx[k]] = used.push(idx[k]) - 1) : to[idx[k]];
     await breathe();
-    for (const n of ['position', 'color', 'normal']) {
+    for (const n of ['position', 'color']) {
       const was = g.attributes[n].array, now = new Float32Array(used.length * 3);
       used.forEach((v, k) => { for (let q = 0; q < 3; q++) now[k * 3 + q] = was[v * 3 + q]; });
       g.setAttribute(n, attr(now, 3));

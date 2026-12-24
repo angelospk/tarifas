@@ -287,7 +287,10 @@ export class Flow {
   }
   *measure(wired) {
     const { nav } = this, far = new Map(), all = [];
-    for (const e of nav.edges) for (const dir of [1, -1]) if (this.fits(e, dir, wired)) all.push({ e, dir, key: id(e, dir), on: null });
+    for (const [k, e] of nav.edges.entries()) {
+      for (const dir of [1, -1]) if (this.fits(e, dir, wired)) all.push({ e, dir, key: id(e, dir), on: null });
+      if (k % 5000 === 4999) yield;
+    }
     for (const w of all) {
       if (far.size % 200 === 199) yield;
       far.set(w.key, w.e.len);
@@ -297,7 +300,7 @@ export class Flow {
       more = false;
       for (const w of all) if (far.get(w.key) && !w.on.some((o) => far.get(o))) far.set(w.key, 0), (more = true);
     }
-    for (let k = 0, more = true; more && k < 80; k++, k % 4 || (yield)) {
+    for (let k = 0, more = true; more && k < 80; k++, yield) {
       more = false;
       for (const w of all) if (far.get(w.key)) {
         let best = 0;

@@ -1,7 +1,7 @@
 // The southern suburbs, Piraeus to Glyfada, are not there at first. They come when a taxi drives near them or has a passenger for them, a little at
 // a time so that nobody notices, and go again once it is far away. Whoever stays in the centre never pays for them.
 import { load } from './files.js';
-import { inSteps } from './breathe.js';
+import { breathe, inSteps } from './breathe.js';
 import { away, join, other, part, serve } from './game/south.js';
 import { letter } from './actors/heavy.js';
 import { ambient } from './world/ambient.js';
@@ -36,10 +36,11 @@ export class South {
     const files = [get('graph.json', 'json'), get('places.json', 'json'), get('stops.json', 'json'), get('height.bin'), get('index.json', 'json'), get('cover.bin'), get('far.bin'), get('far.json', 'json'), get('landmarks.json', 'json'), get('boats.json', 'json')];
     const [graph, places, halts, height, index, cover, far, groups, landmarks, boats] = await Promise.all(files);
     const came = performance.now();
+    await breathe(); // to read the files was enough for one picture
     await inSteps(join(nav, graph, places, halts));
     await inSteps(traffic.renew(other(nav.south, nav.nodes)));
     await city.join({ height, index, cover, far, groups, landmarks, boats });
-    ambient.join(city.south.grid);
+    await ambient.join(city.south.grid);
     await people.trams.join();
     letter(true);
     streets.changed(), fares.changed();
@@ -51,7 +52,7 @@ export class South {
     const { nav, city, traffic, streets, fares, people } = this.g, gone = other(nav.south, nav.nodes);
     this.here = false;
     this.coming = null;
-    ambient.join(null);
+    ambient.part();
     people.trams.part();
     letter(false);
     city.part();
