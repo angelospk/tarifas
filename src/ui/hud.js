@@ -34,12 +34,11 @@ export class Hud {
     this.ch = el('div', 'choices');
     this.plate = el('div', 'plate');
     this.fl = el('div', 'flag', '<i>Ταξί!</i>');
-    this.step = el('div', 'first');
     this.new.onclick = () => (this.new.blur(), this.onArrow?.());
     this.tk = el('div', 'talkbar', '<button class="hold"><kbd></kbd><b></b><em aria-label="Τι αξίζει η κουβέντα ως τώρα"></em></button><button class="off" hidden>Οι φωνές είναι κλειστές. <u>Ανοίξτε τες</u></button>');
     this.tk.lastChild.onclick = () => (this.tk.lastChild.blur(), this.onVoices?.());
     this.ad = el('div', 'advice');
-    root.append(this.fl, this.tk, this.ad, this.sub, this.pr, this.st, this.rc, this.kb, this.hp, this.credit, this.jb, this.ar, this.ch, this.plate, this.step);
+    root.append(this.fl, this.tk, this.ad, this.sub, this.pr, this.st, this.rc, this.kb, this.hp, this.credit, this.jb, this.ar, this.ch, this.plate);
     this.jb.append(this.note, this.new);
   }
   /** under: the same in the player's language. */
@@ -129,13 +128,6 @@ export class Hud {
     const k = Math.max(-0.94, Math.min(0.94, x)), j = Math.max(-0.2, Math.min(0.62, y));
     this.fl.style.transform = `translate(${((k + 1) * 50).toFixed(2)}vw, ${((1 - j) * 50).toFixed(2)}vh)`;
   }
-  /** The step of the first shift that is on now, or null. ok: it has just been done. */
-  first(step) {
-    this.step.classList.toggle('on', !!step);
-    if (!step) return;
-    this.step.classList.toggle('ok', !!step.ok);
-    this.step.innerHTML = `<b>${esc(step.title)}</b><p>${step.key ? `<kbd>${step.key}</kbd>` : ''}${esc(step.how)}</p><i>${step.n} από ${step.of}</i>`;
-  }
   /** Two things the driver could answer. */
   choices(list) {
     this.ch.classList.toggle('on', !!list);
@@ -219,7 +211,9 @@ export class Hud {
     if (t) this.pr.innerHTML = `<b>${esc(t)}</b>`;
     this.pr.classList.toggle('on', !!t);
   }
+  /** What the shift has brought. Nothing before the first passenger has paid. */
   stats(f) {
+    this.st.hidden = !f.done;
     this.st.innerHTML = `<b>${euro(f.money)}</b><span>★ ${f.rating.toFixed(1).replace('.', ',')}</span>`;
   }
   /** Whose advert the car radio plays, for as long as it does: one line that opens their page. what: { name, link }, or nothing. */
@@ -382,10 +376,14 @@ export class PaperMap {
       this.later = setTimeout(() => this.draw(), 140);
     });
   }
+  /** Where the shift began, unless there is a ride on it already. */
+  start({ x, z, h }) {
+    this.from ||= { x, z, h, el: 'Ξεκινήσατε εδώ' };
+  }
   /** The first thing of a shift: the map lies open and says where the cab stands. */
   begin(here, [head, place, more]) {
     this.here = here;
-    if (!this.from) this.from = { ...here, el: 'Ξεκινήσατε εδώ' };
+    this.start(here);
     const [a, b, c, go] = this.spot.children;
     (a.textContent = head), (b.textContent = place), (c.textContent = more);
     this.spot.classList.add('on');
