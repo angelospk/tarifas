@@ -10,11 +10,24 @@ import { Lod, STRIDE } from './lod.js';
 import { NEW } from '../look.js';
 import { LEAN, SMALL } from '../level.js';
 import { ambient } from './ambient.js';
-import { load, whole } from '../files.js';
+import { arriving, load, whole } from '../files.js';
 import { breathe } from '../breathe.js';
 import { fit } from './photo.js';
 import { Far } from './far.js';
 import { mirrored } from './round.js';
+
+/** Who builds the pieces. They are asked for as soon as the page runs, before the files: only the browser can fetch them, and where a connection falls silent it goes on waiting
+    for half a minute, while files.js takes another one. */
+const hands = Array.from({ length: Math.min(4, Math.max(2, (navigator.hardwareConcurrency || 4) - 4)) }, () => {
+  const h = {};
+  try {
+    h.W = new Worker(new URL('./chunk.worker.js', import.meta.url), { type: 'module' });
+    h.W.onerror = (e) => (h.why = e.message || 'did not load');
+  } catch (e) {
+    h.why = e.message;
+  }
+  return h;
+});
 
 const attr = (a, n, norm = false) => new THREE.BufferAttribute(a, n, norm);
 /** The same, for what nobody reads again once the graphics card has it. */
@@ -61,7 +74,7 @@ export class City {
     this.exists = new Set(index.map(([i, j]) => i + '_' + j));
     this.first = { type: 'init', height: hb, look: NEW, squares: this.q.squares, fine: !SMALL, letters: true };
     this.workers = [];
-    for (let k = Math.min(4, Math.max(2, (navigator.hardwareConcurrency || 4) - 4)); k--; ) this.hire();
+    for (const h of hands) this.hire(h);
     // for the shop signs. Without them there are signs too, so nobody hears of it if they do not come
     whole(new URL('./fonts/signs.bin', import.meta.url).href).then((b) => b.arrayBuffer()).catch(() => null).then((data) => { this.letters = { type: 'letters', data }; for (const w of this.workers) w.say(this.letters); });
     await breathe();
@@ -73,20 +86,16 @@ export class City {
   }
 
   // ---------------------------------------------------------------- who builds the pieces
-  hire() {
-    const w = { asked: new Map(), most: 3 };
+  hire({ W, why }) {
+    const w = { W, asked: new Map(), most: 3 };
     this.workers.push(w);
-    try {
-      const W = (w.W = new Worker(new URL('./chunk.worker.js', import.meta.url), { type: 'module' }));
-      W.onmessage = (e) => this.hear(w, e.data);
-      W.onerror = (e) => (w.up ? this.onMissed?.(`worker: ${e.message}`) : this.fire(w, e.message || 'did not load'));
-      w.say = (m) => W.postMessage(m);
-      w.say(this.first);
-      // the page may have been busy all this time, with the answer waiting: one more moment
-      setTimeout(() => setTimeout(() => w.up || this.fire(w, 'silent'), 1000), 20e3);
-    } catch (e) {
-      this.fire(w, e.message);
-    }
+    if (why) return this.fire(w, why);
+    W.onmessage = (e) => this.hear(w, e.data);
+    W.onerror = (e) => (w.up ? this.onMissed?.(`worker: ${e.message}`) : this.fire(w, e.message || 'did not load'));
+    w.say = (m) => W.postMessage(m);
+    w.say(this.first);
+    // the page may have been busy all this time, with the answer waiting: one more moment
+    setTimeout(() => setTimeout(() => w.up || this.fire(w, 'silent'), 1000), 20e3);
   }
   /** It never started: some blockers do not let a page have workers. What it was asked for goes to the others, and if there are none the page builds the city by itself. That is slower, but there is a city. */
   fire(w, why) {
@@ -95,7 +104,7 @@ export class City {
     w.W?.terminate();
     this.onMissed?.(`worker: ${why}`);
     for (const a of w.asked.values()) this.again(a);
-    if (!this.workers.length) void this.alone();
+    if (!this.workers.length) this.self ??= this.alone();
   }
   async alone() {
     try {
@@ -281,7 +290,7 @@ export class City {
     if (!w || w.asked.size >= w.most) return false;
     w.asked.set(type + i + '_' + j, { i, j, type, c });
     c[type] = 'loading';
-    w.say({ type, i, j });
+    w.say({ type, i, j, way: arriving.way });
     return true;
   }
 

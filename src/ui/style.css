@@ -29,6 +29,7 @@ html, body { margin: 0; height: 100%; background: #0d1016; overflow: hidden; fon
 .prompt.on { opacity: 1; translate: -50% 0; }
 .prompt b { display: block; font: 700 20px/1.2 var(--cond); text-wrap: balance; }
 .stats { position: absolute; left: 22px; top: 18px; display: flex; gap: 16px; align-items: baseline; font-size: 14px; font-weight: 600; text-shadow: 0 1px 4px rgba(0,0,0,.8); font-variant-numeric: tabular-nums; }
+.stats[hidden] { display: none; }
 .stats b { font: 700 25px/1 var(--cond); font-variant-numeric: tabular-nums; }
 .playing .credit { display: none; } /* it stands in the menu and on the map */
 .keys { position: absolute; right: 22px; top: 16px; display: grid; gap: 8px; justify-items: end; font-size: 14px; font-weight: 500; }
@@ -77,7 +78,9 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 .receipt div span + span { white-space: nowrap; }
 .receipt .total { font-weight: 700; font-size: 16px; }
 .receipt .stars { font-size: 19px; margin-top: 8px; color: #a87400; }
-.receipt .charge { margin-top: 10px; font-size: 11.5px; line-height: 1.4; opacity: .75; text-wrap: balance; }
+.receipt .charge { margin-top: 10px; font-size: 11.5px; line-height: 1.4; text-wrap: balance; }
+.receipt p.charge button { display: inline-block; position: static; width: auto; min-height: 0; margin: 0; padding: 7px 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; box-shadow: none; }
+.receipt .charge kbd { margin-right: 5px; }
 .receipt .rank { margin-top: 8px; background: var(--cab); padding: 7px; line-height: 1.35; }
 .go { background: var(--cab); color: var(--ink); border: 0; border-radius: 3px; font: 700 20px var(--text); padding: 17px 34px; cursor: pointer; }
 .go:hover:not(:disabled) { background: #ffc528; }
@@ -195,6 +198,7 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 .veil { position: fixed; inset: 0; pointer-events: auto; background: rgba(13,12,9,.28); animation: dim .5s; }
 .veil:has(+ .fine) { background: none; } /* the cab behind it has turned into the better one */
 @keyframes dim { from { opacity: 0; } }
+.veil, .sheet { z-index: 16; } /* also over the black screen */
 .sheet { --edge: calc(var(--left) + var(--title) * 3.75 + 26px); --in: var(--left); position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--ink); color: #f3eee0; pointer-events: auto; clip-path: polygon(0 0, var(--edge) 0, calc(var(--edge) + 17vh) 100%, 0 100%); }
 .sheet > :not(.back, img) { width: calc(var(--edge) + 17vh); }
 .sheet .back { align-self: flex-start; display: flex; align-items: center; gap: 9px; margin: clamp(12px, 3.4vh, 34px) 0 0 calc(var(--in) - 8px); padding: 10px 14px 10px 8px; border: 0; background: none; color: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
@@ -220,6 +224,8 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 .own button:disabled { opacity: .6; cursor: default; }
 .sheet .own [role=status]:not(:empty) { margin-top: 16px; background: var(--red); }
 .sheet .own .small { margin-top: 16px; font-size: 13px; opacity: .8; }
+.sheet .page > .small { margin-top: 30px; font-size: 14px; }
+.small button { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
 .own .drop, .mine .own .enter { display: none; }
 .mine .own .drop { display: block; }
 
@@ -365,14 +371,6 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 .playing .flag.on { visibility: visible; }
 .flag i { position: absolute; left: 0; bottom: 9px; translate: -50% 0; background: var(--cab); color: var(--ink); border-radius: 4px; padding: 5px 11px 4px; font: 700 17px/1.1 var(--cond); white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.4); }
 .flag i::after { content: ''; position: absolute; left: 50%; top: 100%; translate: -50% -1px; border: 7px solid transparent; border-top-color: var(--cab); border-bottom: 0; }
-.first { position: absolute; left: 22px; bottom: 34px; width: 268px; padding: 12px 16px 12px 15px; background: var(--panel); border-radius: 4px; visibility: hidden; opacity: 0; transition: opacity .3s; }
-.playing .first.on { visibility: visible; opacity: 1; }
-.first b { display: block; padding-right: 58px; font: 700 18px/1.2 var(--cond); color: var(--cab); }
-.first p { margin: 5px 0 0; font-size: 14px; line-height: 1.38; text-wrap: pretty; }
-.first kbd { margin-right: 7px; }
-.first > i { position: absolute; right: 14px; top: 13px; font: 500 12px var(--text); opacity: .75; }
-.first.ok { background: var(--cab); color: var(--ink); }
-.first.ok b { color: inherit; }
 .receipt .next { margin-top: 9px; font: 600 13px/1.35 var(--text); }
 
 /* telling stories */
@@ -384,7 +382,9 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 .hold { display: flex; align-items: center; border: 0; border-radius: 4px; padding: 9px 16px 9px 11px; background: var(--panel); color: #fff; text-align: left; font: 500 14px/1.25 var(--text); cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .hold b { display: block; font-size: 15px; font-weight: 600; }
 [data-state="listening"] .hold { background: var(--cab); color: var(--ink); text-shadow: none; box-shadow: 0 0 0 calc(2px + var(--loud, 0) * 11px) rgba(242,176,8,.38); transition: box-shadow .09s linear; }
-[data-state="listening"] .hold kbd { border-color: var(--ink); }
+[data-state="pass"] .hold { background: var(--cab); color: var(--ink); text-shadow: none; } /* like the ticket in the menu, and to be seen on any street */
+[data-state="pass"] .hold b { white-space: nowrap; }
+:is([data-state="listening"], [data-state="pass"]) .hold kbd { border-color: var(--ink); }
 .hold em { font: 700 20px/1 var(--cond); font-variant-numeric: tabular-nums; color: var(--cab); margin-left: 13px; }
 .hold em:empty { display: none; }
 .hold em.top { background: var(--cab); color: var(--ink); border-radius: 3px; padding: 3px 7px 2px; }
@@ -427,10 +427,9 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 .pedal.down { background: rgba(242,176,8,.8); }
 .pedal.gas { right: 18px; width: 82px; height: 124px; }
 .pedal.brake { right: 114px; width: 96px; height: 92px; }
-.extras { right: 14px; top: 12px; display: grid; grid-template-columns: repeat(3, 44px); gap: 8px; }
+.extras { right: 14px; top: 12px; display: flex; gap: 6px; }
 .extras button { width: 44px; height: 44px; border: 0; border-radius: 6px; background: rgba(10,14,22,.62); display: grid; place-items: center; }
 .extras svg { width: 23px; fill: #fff; }
-.extras [data-do=smoke] { grid-column: 3; }
 .touch .talkbar { left: auto; right: 18px; bottom: 154px; translate: 0 0; flex-direction: column-reverse; align-items: flex-end; gap: 9px; }
 .touch .hold { padding: 12px 18px; min-height: 52px; }
 .touch .sub { bottom: 16px !important; width: calc(100% - 470px); min-width: 250px; }
@@ -441,7 +440,7 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 .touch .stats { left: 14px; top: 12px; gap: 11px; font-size: 13px; }
 .touch .new b { font-size: 13.5px; }
 .touch .plate { top: 12px; padding: 7px 15px; }
-.touch .prompt { top: 12px; left: 236px; right: 186px; width: fit-content; margin: 0 auto; translate: 0 -6px; padding: 10px 18px; }
+.touch .prompt { top: 12px; left: 236px; right: 220px; width: fit-content; margin: 0 auto; translate: 0 -6px; padding: 10px 18px; }
 .touch .prompt.on { translate: 0 0; }
 .touch .prompt b { font-size: 17px; }
 .touch .advice { left: 50%; right: auto; top: 62px; translate: -50% -8px; width: min(330px, 44vw); padding: 11px 14px; rotate: 0deg; }
@@ -452,12 +451,12 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 .touch .advice b { font-size: 14.5px; }
 .touch .advice b + p { margin-top: 8px; padding-top: 7px; }
 .touch .choices { bottom: 96px; width: calc(100% - 470px); min-width: 250px; }
-.touch .toast { bottom: auto; top: 66px; right: 66px; }
+.touch .toast { bottom: auto; top: 66px; right: 14px; }
 .touch .volume { margin: 0 -6px -6px 0; }
 .touch .volume p { height: 44px; padding-bottom: 9px; }
 .touch .volume i { width: 8px; padding-inline: 4px; }
 .touch .help { display: none; }
-.touch .keys { top: 66px; right: 66px; font-size: 13px; }
+.touch .keys { top: 66px; right: 14px; font-size: 13px; }
 .touch .hint span { max-width: 240px; }
 .touch .playing:has(.toast.on) .hint { opacity: 0; }
 .touch .onair { max-width: 240px; min-height: 40px; align-items: center; padding-inline: 13px; }
@@ -468,8 +467,8 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 .touch .receipt { right: auto; left: 50%; translate: -50% 110vh; z-index: 2; font-size: 12px; padding: 12px 15px; line-height: 1.4; max-height: 96%; overflow: hidden auto; }
 .touch .receipt.on { translate: -50% -50%; }
 .touch .map { left: 3%; top: 4%; width: 94%; height: 92%; touch-action: none; }
-.touch .map.on ~ .pads .extras { z-index: 1; }
-.touch .map.on ~ .pads .wheel { visibility: hidden; } /* it would keep a third of the map from the fingers */
+.touch .playing .map.on ~ .pads { display: none; } /* they would keep a third of the map from the fingers */
+.touch .playing:has(.receipt.on) .prompt { visibility: hidden; } /* first the receipt, then the next passenger */
 .touch .spot, .touch .fold { left: calc(3% + 12px); top: calc(4% + 12px); }
 @media (max-height: 520px) { .spot { max-width: 230px; padding: 12px 15px 14px; } .spot b { font-size: 23px; } .spot p { font-size: 13.5px; } .spot button { margin-top: 10px; font-size: 17px; } }
 @media (max-height: 520px) {
@@ -509,20 +508,22 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 @media (orientation: portrait) {
   .touch .sub { bottom: 236px !important; width: 90%; }
   .touch .choices { bottom: 320px; width: 92%; }
-  .touch .advice { top: 178px; width: calc(100% - 28px); max-width: none; }
-  .touch .plate { top: 74px; }
-  .touch .prompt { top: 142px; left: 14px; right: 14px; }
-  .touch .arrow { top: 196px; }
-  .touch .playing:has(.arrow.on) .advice { top: 296px; }
+  .touch .advice { top: 194px; width: calc(100% - 28px); max-width: none; }
+  /* one below the other: the buttons, the passenger's note, the sign, a message */
+  .touch .job { top: 66px; }
+  .touch :is(.prompt, .plate) { top: 70px; }
+  .touch .prompt { left: 14px; right: 14px; }
+  .touch .playing:has(.job.on) :is(.prompt, .plate) { top: 168px; }
+  .touch .arrow { top: 212px; }
+  .touch .playing:has(.arrow.on) .advice { top: 312px; }
   .touch .receipt { top: 42%; }
-  .touch .onair { max-width: 172px; flex-direction: column; align-items: stretch; gap: 1px; position: relative; z-index: 1; background: rgba(10,14,22,.94); } /* beside the passenger's note, over the card for newcomers */
+  .touch .onair { max-width: 172px; flex-direction: column; align-items: stretch; gap: 1px; position: relative; }
   .touch .onair { padding-left: 32px; }
   .touch .onair .loud { position: absolute; left: 9px; top: calc(50% - 7px); width: 17px; height: 14px; }
-  .touch .playing:has(.onair:not([hidden])) .toast { top: 124px; }
-  .touch .playing:has(.job.on) .toast:not(.tuner) { top: 136px; right: 14px; } /* under the passenger's note, where there is no room beside it */
-  .touch .playing:has(.job.on) .hint { margin-top: 70px; }
-  .touch .playing:has(.job.on):has(.prompt.on) .toast:not(.tuner) { top: 212px; } /* and under the sign with the directions */
-  .touch .playing:has(.job.on):has(.prompt.on) .hint { margin-top: 146px; }
+  .touch .playing:has(.job.on, .prompt.on) .toast:not(.tuner) { top: 170px; }
+  .touch .playing:has(.job.on, .prompt.on) .keys { top: 170px; }
+  .touch .playing:has(.job.on):has(.prompt.on) .toast:not(.tuner) { top: 238px; }
+  .touch .playing:has(.job.on):has(.prompt.on) .keys { top: 238px; }
   /* side by side with the pedals, never under them: whoever pressed on the right end of the wheel used to brake */
   .touch .wheel { width: calc(100% - 192px); height: 220px; }
   .touch .wheel b { left: 14px; width: min(190px, 100% - 22px); }
@@ -638,16 +639,7 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 @media (max-width: 359px) and (min-height: 521px) { .others { padding-inline: 9px; } .others figcaption { font-size: 12.5px; } }
 @media (max-height: 520px) {
   .city { right: auto; left: max(26px, env(safe-area-inset-left)); top: auto; bottom: 12px; } /* up there are the buttons */
-  .city .ear-to { position: fixed; right: max(6px, env(safe-area-inset-right)); top: 10px; }
   .about .lead > span { display: inline; }
-}
-.touch .first { left: 14px; top: 46px; bottom: auto; width: 224px; padding: 9px 12px; }
-.touch .first b { font-size: 16px; padding-right: 50px; }
-.touch .first p { font-size: 13px; }
-.touch .job.on ~ .first { top: 158px; }
-.touch .playing:has(.arrow.on):has(.advice.on) .first { visibility: hidden; }
-@media (orientation: portrait) {
-  .touch .first { top: auto !important; bottom: 128px; } /* over the dashboard: anywhere higher it hides the road from whoever drives for the first time */
 }
 /* and in the window of another app there is less of everything */
 @media (orientation: portrait) and (max-height: 600px) { .touch .sub { bottom: 212px !important; font-size: 16px; } }
@@ -713,6 +705,6 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 }
 
 /* others wait, and nobody seems to be at the wheel */
-.warn { position: fixed; left: 50%; top: max(18px, env(safe-area-inset-top)); z-index: 12; width: max-content; max-width: min(92vw, 560px); padding: 14px 20px; background: #0b0b0a; color: #f3eee0; font-size: 17px; line-height: 1.4; font-variant-numeric: tabular-nums; transform: translate(-50%, -160%); transition: transform .4s; }
+.warn { position: fixed; left: 50%; top: max(18px, env(safe-area-inset-top)); z-index: 17; width: max-content; max-width: min(92vw, 560px); padding: 14px 20px; background: #0b0b0a; color: #f3eee0; font-size: 17px; line-height: 1.4; font-variant-numeric: tabular-nums; transform: translate(-50%, -160%); transition: transform .4s; }
 .warn.on { transform: translate(-50%, 0); }
 .warn b { color: #ffc400; }

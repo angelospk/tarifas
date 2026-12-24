@@ -93,7 +93,7 @@ Every minute the city also notes in the table `crowd` how many drive, with a cod
 The rules:
 
 - Whoever has a code that is still good can always play, however many wait.
-- A code can be bought at any time, for 4 hours (€1.20) or for 48 (€2.70). `lib/passes.ts` holds the prices and the hours. The menu shows one ticket, «από 1,20 €», and the page behind it has a button for each length. The queue has both buttons. In both places the ticket of the finer one stands under them (`src/ui/finer.js`): in the queue it goes to the payment, in the menu to its own page. On the road nothing is sold. Whoever drives without a pass reads what conversation costs in small print on the first receipt of a shift, and when they press the talk key with a passenger in the cab (`charge` in `src/game/tips.js`).
+- A code can be bought at any time, for 4 hours (€1.20) or for 48 (€2.70). `lib/passes.ts` holds the prices and the hours. The menu shows one ticket, «από 1,20 €», and the page behind it has a button for each length. The queue has both buttons. In both places the ticket of the finer one stands under them (`src/ui/finer.js`): in the queue it goes to the payment, in the menu to its own page. On the road the same pages open over the street (`src/game/shop.js`), and nothing opens by itself: whoever drives without a pass sees «Απαντήστε, με πάσο, από 1,20 €» where the button to talk would be, for a few seconds after the passenger has brought something up or when they press the talk key (not on their first ride), and a line in small print on the first receipt of a shift. While one of the pages is open the cab stands and the ride waits; whoever pays goes on with the same passenger, who hears them from then on.
 - There is a second, dearer one for seven days, with a better cab: see below.
 - Everybody else drives for nothing at any hour, and their passengers only say what was recorded: nothing is transcribed, written or spoken for them.
 - 20 play for nothing at the same time. In `/admin/city` that can be anything from 1 to 50. Whoever has a code does not count, bought or given.
@@ -106,7 +106,7 @@ Nothing on the page mentions it unless both keys of Stripe are there.
 - **More than one pass:** the passes of one player stand one after the other, and `passes.until` says when each is over. Its own hours begin where those of the one before it end (`lib/hours.ts`), so no hour is good twice. A new one goes to the end, but the finer one goes before what somebody was given for nothing. A refund, a code that is taken back and a code that is typed in somewhere else take their own hours along, and what stood behind them begins that much sooner. The code in the menu, that of the last one that was paid for, brings everything to another browser; any other code brings only its own hours. Each pass has answers of its own, and they are used up in the same order. Whatever changes a pass does it inside `alone()`, one after the other for everybody: two payments may arrive in the same second, and a refund before its payment. The city asks the books every three seconds, and at once when something has changed (`books()` in `server/past.ts`): whoever has other hours left drives on with those, and whoever has none, because the pass is good in another browser or the money went back, is out. When the books do not answer, nobody loses anything.
 - **Nobody in the queue loses by it.** What counts is who has a code, not the number on the roof: the free ones are those without one. So whoever types in a code while driving leaves a free place to the queue, and whoever's hours end while driving takes one. There is room for 99 with a code (`EXTRA`), and for fewer when there are more than 20 free licences, as there are 119 numbers, because of the machine and of the numbers on the roofs. Beyond that `/pay/start` sells nothing, and they are first in the queue.
 - **Uninterrupted:** they are never idle, a lost connection keeps its place for ten minutes, and after that the pass lets them in again at once. Their conversations are their own, up to 1500 answers for all of a pass (`PAYING`), or a day for a code that was given: more than ten hours of talking without a break, so only a program or a code that is passed around gets there.
-- **The money is Stripe's business.** The page sends them to Stripe's own page and never sees a card. Stripe tells `/pay/hook`, signed, and the way back to the game asks Stripe as well, so one of the two may fail. The table `passes` holds which browser has a pass and until when, and nothing about the buyer.
+- **The money is Stripe's business.** With `STRIPE_PUBLISHABLE_KEY` set, Stripe's form stands on a page of ours, over the menu, the queue or the street (`src/ui/till.js`), and what is typed there only Stripe sees. It loads from `js.stripe.com` when somebody presses the price, and not before. Without that key, or if Stripe or the browser refuses, they go to Stripe's own page, and there is a link to it under the form. Apple Pay and Google Pay show in the form only on addresses registered at Stripe (Payment method domains): `www.tarifas.cab` is. Stripe tells `/pay/hook`, signed, and the way back to the game asks Stripe as well, so one of the two may fail. The table `passes` holds which browser has a pass and until when, and nothing about the buyer.
 - **Stripe is also the seller** («Sold through Link», its Managed Payments): it charges and pays the VAT, sends the receipt, and may give money back by itself. That costs 3.5% on top of the usual fee. The price has the VAT in it. Stripe accepts no words of ours next to the button there, so what one agrees to is in the description of the product and in `/oroi`. Its page has our name, picture and colours (`LOOKS` in `lib/pay.ts`); if Stripe ever refuses them, it opens without.
 - **There are no accounts**, so a pass belongs to a browser. Its code, or the link with it (`/?code=…`), takes it to another one, and it is in one cab at a time. Only a prize (`prize`), whose code many see on a poster or on Instagram, stays with the first who types it in. That player gets another code (`passes.mine`), and with it the prize moves like any other pass.
 - Whoever goes to pay from the queue keeps their place for ten minutes.
@@ -167,17 +167,11 @@ The one with the music. An admin uploads a recording in `/admin/radio`, says how
 
 ## The black screen
 
-Shown before every first shift, and again whenever the radio has been switched on since. Drafts:
+Whoever plays for nothing and does not have to wait sees it only for as long as their street loads: «Πάμε στο ταξί σας…». One press leads from the menu to the street. There used to be two pages to read on the way, and about one in ten new players left there.
 
-> **Η πόλη έχει 20 άδειες ταξί. Η δική σας είναι η 7.**
->
-> Τα ταξί με αριθμό στην οροφή τα οδηγούν άλλοι παίκτες, αυτή τη στιγμή. Στον χάρτη βλέπετε πού βρίσκονται. Τα υπόλοιπα αυτοκίνητα είναι του παιχνιδιού.
->
-> Όσα λέτε στους πελάτες δεν τα ακούν οι άλλοι οδηγοί.
->
-> Όταν περιμένει κόσμος, η άδεια περνάει στον επόμενο αν λείψετε 3 λεπτά. Αλλιώς οδηγείτε όσο θέλετε.
+There is a page to read, with the licence and a button, for whoever comes out of the queue, and for whoever has a pass, the first time: it has their code and a look at the microphone.
 
-Only when the radio is on, a second page, and the shift does not begin without an answer:
+The wireless has a page of its own. Nobody is on the air without having read it. A button next to the steering opens it, once the first passenger has paid:
 
 > **ΣΤΟΝ ΑΕΡΑ**
 >
@@ -191,7 +185,7 @@ Only when the radio is on, a second page, and the shift does not begin without a
 >
 > [ Με ασύρματο ]  [ Χωρίς ασύρματο ]
 
-The answer is kept in the browser until the radio is switched on anew. Whoever is driving when it is switched on gets a small sign next to the steering, and this page when they press it. Until they answer they neither hear nor are heard.
+The answer is kept in the browser until the radio is switched on anew.
 
 The waiting room is the same screen with the place, the ETA and a live map of the cabs. The radio can be listened to there, off until pressed. The 3D picture is not drawn behind it, to spare batteries, but it finishes loading.
 

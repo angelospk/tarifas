@@ -6,31 +6,35 @@ export const file = (path) => {
   return `${process.env.NEXT_PUBLIC_FILES || ''}/${path}${v ? '?v=' + v : ''}`;
 };
 
-/** All of what is at an address. A connection can also go silent without breaking, and fetch would wait for ever: after so many ms without a byte we give up.
+/** There are two ways to the server: whatever is asked for without cookies gets a connection of its own. A connection can go silent without breaking, and a browser goes on
+    asking over it for half a minute and more, so that a second try gets no further than the first. Then we take the other way, with all that comes after. */
+const WAYS = [{}, { credentials: 'omit' }], heard = [0, 0]; // and when a byte last came over each, of anything
+let way = 0, turns = 0;
+/** All of what is at an address. After so many ms without a byte we give up: fetch would wait for ever.
     On a slow line the files wait for one another, sixty of them at the start of the game, and one that has not had its turn is not silent: as long as something
-    comes, whatever it belongs to, we wait. Not for ever: a file can also be stuck alone. */
-let heard = 0; // when a byte last came, of anything
-export async function whole(url, how = {}, silence = 15e3) {
-  const stop = new AbortController(), parts = [];
+    comes the same way, whatever it belongs to, we wait. Not for ever: a file can also be stuck alone. */
+export async function whole(url, how = {}, silence = 8e3) {
+  const stop = new AbortController(), parts = [], by = way;
   let t, own = performance.now();
   const wait = (ms) => {
     const due = performance.now() + ms;
     t = setTimeout(() => {
-      const now = performance.now();
+      const now = performance.now(), last = Math.max(own, heard[by]);
       if (now - due > 1000) return wait(silence); // the page was asleep or busy, and what has come meanwhile has not been looked at
-      const left = Math.min(Math.max(own, heard) + silence, own + 4 * silence) - now;
-      if (left > 0) wait(left);
-      else stop.abort();
+      const left = Math.min(last + silence, own + 8 * silence) - now;
+      if (left > 0) return wait(left);
+      if (way === by && now - last >= silence) (way = 1 - by), turns++;
+      stop.abort();
     }, ms);
   };
   try {
     wait(silence);
-    const r = await fetch(url, { ...how, signal: stop.signal });
+    const r = await fetch(url, { ...WAYS[by], ...how, signal: stop.signal });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     for (const from = r.body.getReader(); ; ) {
       const { done, value } = await from.read();
       if (done) return new Blob(parts, { type: r.headers.get('content-type') || '' });
-      parts.push(value), (own = heard = performance.now());
+      parts.push(value), (own = heard[by] = performance.now());
     }
   } catch (e) {
     throw stop.signal.aborted ? new Error(`silent for ${silence / 1000} s`) : e;
@@ -39,8 +43,9 @@ export async function whole(url, how = {}, silence = 15e3) {
   }
 }
 
-/** How it goes: when a byte last came, and how much of what was asked for ahead is here, 0 to 1. */
-export const arriving = { get at() { return heard; }, get share() { return sent ? come / sent : 1; } };
+/** How it goes: when a byte last came, how much of what was asked for ahead is here, 0 to 1, how many times a connection went silent, and which way we go now. A worker is told
+    the way that the page has found. */
+export const arriving = { get at() { return Math.max(...heard); }, get share() { return sent ? come / sent : 1; }, get turns() { return turns; }, get way() { return way; }, set way(w) { way = w; } };
 
 const ahead = new Map(), line = [], MOST = 10; // at a time, so that on a slow line the first ones do come first
 let busy = 0, sent = 0, come = 0;

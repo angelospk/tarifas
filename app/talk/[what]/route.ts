@@ -19,6 +19,7 @@ import * as FINE from '@/src/game/fine.js';
 import { Again } from '@/lib/talk/again';
 import { answer, late } from '@/lib/talk/answer';
 import { DRY, services, type Quick } from '@/lib/talk/services';
+import { why } from '@/lib/why';
 
 export const maxDuration = 60;
 
@@ -51,7 +52,7 @@ function lines(req: Request, work: (out: (m: object) => void, gone: AbortSignal)
       try {
         await work(out, gone.signal);
       } catch (e) {
-        console.warn('[talk]', (e as Error).message);
+        console.warn('[talk]', why(e));
       }
       await write().catch(() => {});
       try { c.close(); } catch {}
@@ -79,7 +80,7 @@ export async function GET(_: Request, { params }: RouteContext<'/talk/[what]'>) 
     const sale = till((can.think && why !== 'dry') || testing());
     return json({ ...(why ? OFF : can), ...air, friend: !!pal, paid: pass, ...sale }); // whoever cannot talk drives all the same
   } catch (e) {
-    console.warn('[talk] database:', (e as Error).message);
+    console.warn('[talk] database:', why(e));
     return json(OFF, 503); // no answer: a page in the middle of a shift keeps what it has
   }
 }
@@ -107,7 +108,7 @@ async function greet(req: Request, jar: Awaited<ReturnType<typeof cookies>>) {
     const q = z.object({ key: z.string().max(200) }).safeParse(await req.json());
     return q.success && (await welcome(jar, q.data.key)) ? json({ ok: true }) : json({ error: 'not good' }, 404);
   } catch (e) {
-    console.warn('[talk] friend:', (e as Error).message);
+    console.warn('[talk] friend:', why(e));
     return json({ error: 'failed' }, 502);
   }
 }
@@ -121,7 +122,7 @@ async function join(req: Request, jar: Awaited<ReturnType<typeof cookies>>) {
       paid = await held(id);
     }
   } catch (e) {
-    console.warn('[talk] join:', (e as Error).message);
+    console.warn('[talk] join:', why(e));
     if (id) return json({ error: 'failed' }, 503); // they may have a pass: the page asks again. Somebody new has none, and gets in
   }
   if (!id) jar.set(PLAYER, seal((id = randomUUID()), 'player'), { ...cookie, maxAge: 365 * 86400 });
@@ -191,7 +192,7 @@ export async function POST(req: Request, { params }: RouteContext<'/talk/[what]'
     }
     const t = parsed.data as Turn;
     return lines(req, async (out, gone) => {
-      const voice = can.speak ? S.voice(t.who, t.english) : null, kept = heard(player, t).catch((e) => (console.warn('[talk] not kept:', e.message), null)), news = await about(t.prompt).catch(() => undefined);
+      const voice = can.speak ? S.voice(t.who, t.english) : null, kept = heard(player, t).catch((e) => (console.warn('[talk] not kept:', why(e)), null)), news = await about(t.prompt).catch(() => undefined);
       let quick: Quick = {}, reply = '', failed = '';
       await answer(S, { ...t, ride: t.scene, news }, (m) => {
         if (m.t === 'quick') quick = m as Quick;
@@ -208,7 +209,7 @@ export async function POST(req: Request, { params }: RouteContext<'/talk/[what]'
       if (id) await replied(id, reply.replace(/\[[a-z ]+\]\s*/gi, '').trim(), quick);
     });
   } catch (e) {
-    console.warn('[talk]', what, (e as Error).message);
+    console.warn('[talk]', what, why(e));
     return json({ error: 'failed' }, 502);
   }
 }

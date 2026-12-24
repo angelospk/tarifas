@@ -7,7 +7,7 @@ const EASE = 'cubic-bezier(.65, 0, .1, 1)';
 export class Sheets {
   /** root: where they are put. under: the menu, out of reach as long as one is open. onShut(): the last one has gone. */
   constructor(root, under, onShut) {
-    Object.assign(this, { root, under, onShut, e: null, goes: false });
+    Object.assign(this, { root, under, onShut, e: null, goes: false, gone: null }); // gone(): for the page that is open now, once, as soon as it is not
     this.veil = Object.assign(document.createElement('div'), { className: 'veil', onclick: () => this.back() });
     addEventListener('popstate', () => this.e && history.state?.sheet !== this.mark && this.shut());
     addEventListener('keydown', (k) => k.key === 'Escape' && this.back());
@@ -15,6 +15,7 @@ export class Sheets {
   /** kind: its look, in style.css. from: the button. One page can lead to another, which lies down over it. */
   show(kind, from, html) {
     const was = this.e, e = (this.e = document.createElement('section'));
+    this.left();
     e.className = 'sheet ' + kind;
     e.innerHTML = `<button class="back"><svg viewBox="0 0 10 16" aria-hidden="true"><path d="M8.5 1.5 2 8l6.5 6.5"/></svg>Πίσω</button>${html}`;
     for (const [k, v] of [['role', 'dialog'], ['aria-modal', 'true'], ['aria-label', e.querySelector('h2')?.getAttribute('aria-label') || e.querySelector('h2')?.textContent || '']]) e.setAttribute(k, v);
@@ -35,6 +36,13 @@ export class Sheets {
     if (history.state?.sheet !== this.mark) return this.shut();
     this.goes = true;
     history.back();
+    const { e } = this;
+    setTimeout(() => this.e === e && this.goes && this.shut(), 400); // a form in it may have made steps of its own, and that was one of them
+  }
+  left() {
+    const { gone } = this;
+    this.gone = null;
+    gone?.();
   }
   shut() {
     const { e, from } = this;
@@ -46,6 +54,7 @@ export class Sheets {
     const goes = from.isConnected && from.checkVisibility?.() !== false && !still() ? e.animate([{ clipPath: fills(e) }, { clipPath: corners(from.getBoundingClientRect()) }], { duration: 360, easing: EASE }) : e.animate([{ opacity: 1 }, { opacity: 0 }], 200);
     goes.onfinish = goes.oncancel = () => e.remove();
     from.focus({ preventScroll: true });
+    this.left();
     this.onShut?.();
   }
 }
