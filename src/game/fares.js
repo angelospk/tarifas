@@ -117,6 +117,11 @@ export class Fares {
     const { car, nav } = this.g;
     return !this.done && car.travel > EARLY.reach && metres < EARLY.reach && nav.nearest(car.x, car.z, 20, (e) => e.name === p.street) !== null;
   }
+  /** Is the first passenger still ahead of the cab? They come from so far away that one newcomer in nine drove on towards them. */
+  nears(p) {
+    const { car } = this.g;
+    return !this.done && ((p.x - car.x) * Math.cos(car.h) + (p.z - car.z) * Math.sin(car.h)) * Math.sign(car.v) > 3;
+  }
   get rating() {
     return this.stars.length ? this.stars.reduce((a, b) => a + b, 0) / this.stars.length : 5;
   }
@@ -377,15 +382,16 @@ export class Fares {
       const c = Math.cos(car.h), s = Math.sin(car.h);
       const [tx, tz] = [car.x - c * 0.75 - s * 1.35, car.z - s * 0.75 + c * 1.35];
       const p = this.p, dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
-      this.wait += dt;
       if (speed > 2.5) {
+        p.stride = 0;
+        if (this.nears(p)) return; // only wants to stop closer to them: they stand still until it has
         // drove off: they stay on the pavement
         this.hail.push(p);
-        p.stride = 0;
         this.state = 'free';
         this.g.record.note('drove off', { metres: Math.round(d) });
         return;
       }
+      this.wait += dt;
       if (d > 0.35 && this.wait < 12) {
         const v = Math.min(4.4, Math.max(1.9, d / 3)) * dt; // from further away they run
         p.x += (dx / d) * Math.min(v, d);

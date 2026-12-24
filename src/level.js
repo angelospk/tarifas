@@ -88,6 +88,9 @@ export const APPLE = /^Apple/.test(globalThis.navigator?.vendor) || (SMALL && /i
     visit. Half of the iPhones tried it on 24 Dec 2026: ready after 22 s and not 38, and none lost its graphics. */
 // A Mac needs six to seventeen seconds for its first picture. Half of the computers with another browser try the same (24 Dec 2026)
 export const FEW = APPLE || (!SMALL && Math.random() < 0.5);
+/** An iPhone waits 9 to 20 s for its shaders after all else is there. Half of them get those of the cab made while the map is on its way, two at a time and not all at once as others do:
+    is it ready sooner, and does it keep its graphics (24 Dec 2026)? One that has lost them before is not asked again. */
+export const SOON = APPLE && LEVEL === 'phone' && Math.random() < 0.5;
 // No iPhone kept 60 pictures a second for more than a minute. Half of them are held to 30 from the start and half at the first sign (picture/pace.js), to see which does them more good (24 Dec 2026)
 export const HELD = SMALL && /iPhone|iPod/.test(globalThis.navigator?.platform) && Math.random() < 0.5;
 /** Half of the phones line up with the street by themselves, and slow down without gas (cab/help.js), to see whether they crash less (24 Dec 2026). The same every time, so
