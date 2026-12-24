@@ -22,7 +22,7 @@ async function load(i, j, from = 'map') {
   const k = i + '_' + j, name = `${from}/c/${k}.bin`;
   if (files.has(name)) return files.get(name);
   const c = await fetched(name, 'arrayBuffer', unpack);
-  if (from === 'map') (c.gone = GONE[k]), (c.known = KNOWN[k]);
+  (c.gone = GONE[k]), (c.known = KNOWN[k]);
   (c.ox = X0 + i * CHUNK), (c.oz = Z0 + j * CHUNK);
   tend(c, i, j, FINE);
   files.set(name, c);

@@ -19,6 +19,7 @@ import { famous as recognisable } from './famous.mjs';
 import { BERTHS, SEASIDE } from './seaside.mjs';
 import { boats } from './boats.mjs';
 import { busLanes, treeKind, treeOf } from './streets.mjs';
+import { corrected, sort } from './known.mjs';
 import { lights } from './lights.mjs';
 import { churches } from './churches.mjs';
 import { signs } from './signs.mjs';
@@ -276,6 +277,13 @@ for (const e of els.values()) {
   levels = Math.max(1, Math.round(levels));
   if (Math.hypot(cx - acropolis[0], cz - acropolis[1]) < 190 || Math.hypot(cx - 757, cz + 700) < 130) (levels = 1), (height = NaN);
   if (!(height > 2 && height < 130)) height = levels * 3.1 + (levels > 1 || style !== 0 ? 1.0 : 0.3);
+  // what known.mjs corrects in the centre, whose map was out already
+  const said = SOUTH && sort(t, area, seed);
+  if (said) {
+    const [s, lower] = corrected({ style, height }, t, said);
+    style = s;
+    if (lower) (height = lower), (levels = Math.max(1, Math.round((lower - 1) / 3.1)));
+  }
   buildings.push({ id: e.type[0] + e.id, rings, cx, cz, area, seed, style, levels, height, name: t.name || '' });
 }
 log('buildings', buildings.length);
