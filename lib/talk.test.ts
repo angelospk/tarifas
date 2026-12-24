@@ -18,8 +18,10 @@ function fake(quick: Quick | Error | 'late', words = ['Και πλή', 'ρωσε
   const S = {
     can: () => can,
     quick: async () => { if (quick instanceof Error) throw quick; return quick === 'late' ? new Promise(() => {}) : quick; },
-    async *think(x: Question, gone: AbortSignal) {
+    async *think(x: Question, gone: AbortSignal, begun = () => {}) {
       asked.push(x.map);
+      await new Promise((ok) => setTimeout(ok, 5));
+      begun();
       for (const w of words) {
         await new Promise((ok) => setTimeout(ok, 5));
         if (gone.aborted) throw new Error('aborted');
@@ -47,6 +49,12 @@ test('two small things about the passenger are known all the way, and whoever gi
   assert.ok(scene(q({ person })).kept[0].includes('<facts>has no car; has a clarinet</facts>') && !scene(q()).kept[0].includes('<facts>'));
   assert.ok(court(talk, person).startsWith('<passenger>Μαρίνα, a yoga teacher. A woman.</passenger>\n<conversation>\nDriver: Πάμε.'));
   assert.ok(court(talk).startsWith('<conversation>')); // a page from before it was sent
+});
+test('for the log it is known when Claude began, and when its first word was there', async () => {
+  for (const x of [fake({ marks, reply: true }), fake({ way: 'other', marks })]) { // the second is started twice, and the second time counts
+    const { begun, first, ms } = (await run(x.S, q())).out.find((m) => m.t === 'words') as Record<string, number>;
+    assert.ok(begun > 0 && begun < first && first <= ms, `${begun} ${first} ${ms}`);
+  }
 });
 test('the map goes along only when the way is asked for, or when nobody can tell', async () => {
   const story = fake({ marks, reply: true });
