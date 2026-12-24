@@ -204,6 +204,10 @@ export const box = pgTable('box', {
   memory: integer().notNull(),
   swap: integer().notNull(),
   disk: integer().notNull(),
+  // the city server alone. Null: the version that ran then did not say
+  city: integer(), // megabytes
+  busy: real(), // how much of the minute it was at work, from 0 to 1. It can only do one thing at a time: at 1 it no longer keeps up
+  late: integer(), // milliseconds that the slowest of its ten steps a second came too late: that long the other cabs and cars stood still for everybody
 });
 
 /** Adverts in the bus shelters. The game's own are here only once somebody has switched them: they have no picture and no hash. See lib/ads.ts. */

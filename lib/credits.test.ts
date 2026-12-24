@@ -54,10 +54,10 @@ test('it warns when they will be gone before new ones come', async () => {
 test('what could not be read is said after a day, and until then the last answer counts', async () => {
   has(500);
   await note();
-  says = () => Response.json({ detail: { status: 'missing_permissions' } }, { status: 401 });
+  says = () => Response.json({ detail: { status: 'missing_permissions', message: 'The key is missing the permission user_read' } }, { status: 401 });
   await note();
   const c = await left();
-  assert.deepEqual([c.used, /401.*missing_permissions/.test(c.trouble!), short(c)], [500, true, []]);
+  assert.deepEqual([c.used, c.trouble, short(c)], [500, 'ElevenLabs 401 The key is missing the permission user_read', []]);
   assert.match(short(c, now + 2 * DAY).join(), /^the credits at ElevenLabs cannot be read: ElevenLabs 401/);
   has(501);
   await note();
