@@ -7,6 +7,7 @@ import { FRESH, type OnAir, WEB, stamp } from '../lib/city';
 import { key, secret } from '../lib/keys';
 import { lastBreak, spots, wasHeard, wasOpened, wentOut } from '../lib/radio';
 import { settled } from '../lib/settings';
+import { why } from '../lib/why';
 import { Adverts } from './adverts';
 import { type Bought, City, type Saved, type ToPlayer } from './city';
 import { books, count, remember, returned, shifts } from './past';
@@ -53,7 +54,7 @@ const city = new City({
   },
   seal: (what, id) => seal(what, `city ${id} `),
   open: (ticket, id) => signed(ticket, `city ${id} `),
-  waited: (place, eta, minutes) => void (key('DATABASE_URL') && remember(place, eta, minutes).catch((e) => console.warn('[city] waited:', e.message))),
+  waited: (place, eta, minutes) => void (key('DATABASE_URL') && remember(place, eta, minutes).catch((e) => console.warn('[city] waited:', why(e)))),
   closed: (x, z) => traffic.closed(x, z),
 });
 
@@ -61,9 +62,9 @@ const traffic = new Streets(streets(), (id, m) => post(here.get(id), JSON.string
 const adverts = new Adverts({
   now: Date.now,
   tell: (id, m) => post(here.get(id), JSON.stringify(m)),
-  aired: (a) => void wentOut(a).catch((e) => console.warn('[city] advert:', e.message)),
-  heard: (at, id) => void wasHeard(at, id).catch((e) => console.warn('[city] advert:', e.message)),
-  opened: (at, id) => void wasOpened(at, id).catch((e) => console.warn('[city] advert:', e.message)),
+  aired: (a) => void wentOut(a).catch((e) => console.warn('[city] advert:', why(e))),
+  heard: (at, id) => void wasHeard(at, id).catch((e) => console.warn('[city] advert:', why(e))),
+  opened: (at, id) => void wasOpened(at, id).catch((e) => console.warn('[city] advert:', why(e))),
 });
 /** What /admin has set up. Without a database there are none: at home the only one is open in the web. */
 const plan = async (every = adverts.every) => void (key('DATABASE_URL') && adverts.plan(...(await Promise.all([spots(), lastBreak()])), every));
@@ -98,7 +99,7 @@ async function ask(what: 'look' | 'hand'): Promise<Handed | null> {
   return null;
 }
 /** Does it, or says what was wrong with it. */
-const fine = (what: () => void) => { try { return what(), true; } catch (e) { return console.warn('[city] does not fit:', (e as Error).message), false; } };
+const fine = (what: () => void) => { try { return what(), true; } catch (e) { return console.warn('[city] does not fit:', why(e)), false; } };
 /** Takes over. Where there is nothing to take it opens as after a restart. */
 async function takeOver() {
   // first with a copy, while the old one goes on: then the streets are known and everything has run once when it counts, and what does not fit is known as well
@@ -119,7 +120,7 @@ const alone = () => ((before = ''), gone.abort());
 async function ready() {
   for (const from = Date.now(); !open && !closing; ) {
     if (Date.now() - from > ALONE) alone();
-    await begin().catch((e) => (console.warn('[city]', e.message), nap(200)));
+    await begin().catch((e) => (console.warn('[city]', why(e)), nap(200)));
   }
 }
 
@@ -149,7 +150,7 @@ const server = createServer(async (req, res) => {
   if (req.url === '/city') return say(200, { ...city.counts, open });
   if (req.url?.startsWith('/city/begin') && req.socket.remoteAddress?.endsWith('127.0.0.1')) { // only from in here: deploy/up.sh
     if (req.url === '/city/begin/alone') alone(), await taking?.catch(() => {}); // a try that was on its way may still fail because of the one that has been stopped
-    return begin().then(() => say(200), (e) => (console.warn('[city]', e.message), say(503)));
+    return begin().then(() => say(200), (e) => (console.warn('[city]', why(e)), say(503)));
   }
   if (!web(req)) return say(404);
   if (req.url === '/city/look' || req.url === '/city/hand') {
@@ -233,7 +234,7 @@ function connected(ws: WebSocket, id: string) {
     if (t === 'take') city.take(id);
     else if (t === 'alive') city.alive(id);
     else if (t === 'leave') city.leave(id);
-    else if (t === 'pay') city.pay(id);
+    else if (t === 'pay') city.pay(id, typeof on === 'boolean' ? on : undefined);
     else if (t === 'radio') city.radio(id, on === true);
     else if (t === 'talk') city.talk(id);
     else if (t === 'over') city.over(id);
@@ -280,26 +281,27 @@ setInterval(() => {
 const { CITY_LICENCES, CITY_RADIO } = process.env;
 if (CITY_LICENCES || CITY_RADIO) city.change({ ...city.settings, licences: +CITY_LICENCES! || city.settings.licences, radio: +CITY_RADIO! || 0 });
 if (key('DATABASE_URL')) {
-  let last = Promise.resolve();
-  const look = () => (last = last.then(async () => {
+  let last = Promise.resolve(), next: Promise<void> | null = null; // however many ask while one look goes on, one more is enough for all of them
+  const look = () => (next ??= last = last.then(async () => {
+    next = null;
     const of = await books(new Map([...city.people.values()].flatMap((p) => (p.paid ? [[p.id, p.paid] as const] : [])))), back = await returned(), now = await settled();
     if (!closing) city.books(back, of), city.change(now); // who has handed over changes nothing any more
     await plan(now.breaks);
-  }).catch((e) => console.warn('[city] settings:', (e as Error).message)));
+  }).catch((e) => console.warn('[city] settings:', why(e))));
   const { default: postgres } = await import('postgres');
   await look();
-  const past = () => shifts().then((l) => void (city.shifts = l)).catch((e) => console.warn('[city] shifts:', e.message));
+  const past = () => shifts().then((l) => void (city.shifts = l)).catch((e) => console.warn('[city] shifts:', why(e)));
   void past();
   setInterval(past, 600_000);
   const busy = meter();
   setInterval(() => {
     if (!open || closing) return;
     const paid = city.drivers.filter((d) => d.paid).length, { driving, waiting } = city.counts;
-    void count({ free: driving - paid, paid, waiting }).catch((e) => console.warn('[city] count:', e.message));
-    void machine().then(({ memory, swap, disk }) => note({ cpu: busy(), memory, swap, disk })).catch((e) => console.warn('[city] machine:', e.message));
+    void count({ free: driving - paid, paid, waiting }).catch((e) => console.warn('[city] count:', why(e)));
+    void machine().then(({ memory, swap, disk }) => note({ cpu: busy(), memory, swap, disk })).catch((e) => console.warn('[city] machine:', why(e)));
   }, 60_000);
   setInterval(look, 3000); // word of a change can get lost
-  postgres(key('DATABASE_URL'), { max: 1 }).listen('city', look, look).catch((e) => console.warn('[city] listen:', (e as Error).message));
+  postgres(key('DATABASE_URL'), { max: 1 }).listen('city', look, look).catch((e) => console.warn('[city] listen:', why(e)));
 }
 
 // If there is a city already, this one waits to be told. Otherwise, after a crash for example, it is the one.

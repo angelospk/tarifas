@@ -15,6 +15,7 @@ export const T = {
   blink: 10 * S, // an offer to somebody who is gone, when somebody else wants it
   tunnel: 600 * S, // the same for somebody who has paid ...
   till: 600 * S, // ... and for somebody who is about to
+  sale: 31 * 60 * S, // room for whoever has gone to pay is kept for as long as Stripe takes the money (lib/pay.ts)
   idle: 180 * S, warning: 30 * S,
   guess: 15 * S, soon: 3 * S, // how often the ETA is worked out for everybody, and how soon again for those who are new
   grace: 20 * S, // after a restart only those come in who were in before, for this long
@@ -72,7 +73,8 @@ type Person = {
   offered: number; hurry: number; // when the offer was made, and since when somebody else wants it
   started: number; touched: number; warned: number;
   lost: number; // when the connection dropped, or 0
-  paying: boolean; // has gone to Stripe's page
+  paying: boolean; // has gone to pay
+  busy: number; // since when they have been at the till on our own page, or 0. They are on the line meanwhile, and would not see that their turn has come
   at: Spot | null; atTime: number; jumps: number; bumped: number; gaze?: number; // gaze: where they have turned to look
   told: string; of: number; ticketAt: number; // of: how long the queue was when we last said so
 };
@@ -151,7 +153,7 @@ export class City {
   /** Has not been gone for long. */
   private near = (p: Person) => !p.lost || this.io.now() - p.lost <= T.lost;
   /** Could take a licence this very moment, if there were one. */
-  private ready = (p: Person) => !p.lost;
+  private ready = (p: Person) => !p.lost && !(p.busy && this.io.now() - p.busy < T.till);
   /** Somebody waits who would get this one's place. Nobody gets that of somebody with a pass. */
   private wanted(p: Person, waiting: Person[]) {
     return !this.vip(p) && waiting.some(this.ready);
@@ -162,11 +164,13 @@ export class City {
   }
   /** Whether somebody who pays now would get in at once: not if all those places are taken, with some of those who are at the till. */
   get room() {
-    for (const [id, since] of this.tills) if (this.io.now() - since > T.till) this.tills.delete(id);
-    return [...this.people.values()].filter(this.vip).length + this.tills.size / 5 < this.places; // most of those who look at the till go away again, and one too many is first in line
+    for (const [id, since] of this.tills) if (this.io.now() - since > T.sale) this.tills.delete(id);
+    return [...this.people.values()].filter(this.vip).length + Math.min(this.tills.size / 5, this.places / 2) < this.places; // most of those who look at the till go away again, and one too many is first in line. Nor can those who never pay close it for everybody
   }
   /** Somebody wants to pay: keeps a place for them meanwhile. False if there is none. */
   reserve(id: string) {
+    const p = this.people.get(id);
+    if (p && this.vip(p)) return true; // has one already, and wants the finer pass or more hours
     if (!this.room && !this.tills.has(id)) return false;
     this.tills.set(id, this.io.now());
     return true;
@@ -195,7 +199,7 @@ export class City {
     if (others.some((o) => (o.paid!.at || 0) > (paid!.at || 0))) paid = null; // it has moved there while this page slept, and the page does not know
     else for (const o of others) this.out(o.id, 'elsewhere'); // it has moved here
     if (old) {
-      Object.assign(old, { paid, paying: false, lost: 0, told: '', ticketAt: 0 });
+      Object.assign(old, { paid, paying: false, busy: 0, lost: 0, told: '', ticketAt: 0 });
       if (old.state === 'drive') Object.assign(old, { touched: now, warned: 0 }), this.io.send(id, { t: 'back', licence: old.licence, at: old.at });
     } else {
       const p = { ...this.person(id), paid };
@@ -209,7 +213,7 @@ export class City {
   /** Somebody new. */
   private person(id: string): Person {
     const now = this.io.now();
-    return { id, state: 'wait', hope: null, radio: false, muted: new Set(), spoke: 0, paid: null, paying: false, since: now, licence: 0, spawn: null, offered: 0, hurry: 0, started: 0, touched: now, warned: 0, lost: 0, at: null, atTime: 0, jumps: 0, bumped: 0, told: '', of: 0, ticketAt: 0 };
+    return { id, state: 'wait', hope: null, radio: false, muted: new Set(), spoke: 0, paid: null, paying: false, busy: 0, since: now, licence: 0, spawn: null, offered: 0, hurry: 0, started: 0, touched: now, warned: 0, lost: 0, at: null, atTime: 0, jumps: 0, bumped: 0, told: '', of: 0, ticketAt: 0 };
   }
   /** After a restart people come back with what they had, signed by us. They have as long for it as if there had been none: ten minutes for a place in the queue, one for a licence,
       which after the first moments may be somebody else's. Each ticket is good once, or it would be a way past the queue. */
@@ -251,10 +255,12 @@ export class City {
     p.touched = this.io.now();
     if (p.warned) (p.warned = 0), this.io.send(id, { t: 'warn', secs: null });
   }
-  /** Has gone to pay. The place in the queue is kept, in case they think better of it. */
-  pay(id: string) {
+  /** Has gone to pay. The place in the queue is kept, in case they think better of it. here: on our own page, and whether they still are: until then nothing is offered to them. */
+  pay(id: string, here?: boolean) {
     const p = this.people.get(id);
-    if (p?.state === 'wait') p.paying = true;
+    if (p?.state !== 'wait') return;
+    Object.assign(p, { paying: here !== false, busy: here ? this.io.now() : 0 });
+    if (here === false) this.settle();
   }
   /** Where the page says its cab is, and when it was there by the city's clock. A jump nobody could drive is not passed on, unless the page insists: it also puts a stuck cab back on the road. */
   at(id: string, spot: unknown) {

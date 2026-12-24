@@ -53,7 +53,8 @@ html, body { margin: 0; height: 100%; background: #0d1016; overflow: hidden; fon
 .help:hover, .help[aria-expanded="true"] { background: rgba(10,14,22,.94); }
 .hint { display: grid; gap: 6px; justify-items: end; opacity: 0; translate: 10px 0; transition: opacity .4s, translate .4s cubic-bezier(.2,.8,.2,1); }
 .hint.on { opacity: 1; translate: 0 0; }
-.hint span { max-width: 320px; line-height: 1.35; text-wrap: balance; }
+.hint span { display: flex; align-items: baseline; max-width: 340px; background: rgba(10,14,22,.92); line-height: 1.35; text-wrap: balance; } /* the words stand beside the key, also in the second row */
+.hint kbd { flex: none; }
 .hint span:not(:has(kbd)) { padding-left: 13px; }
 .allkeys { position: absolute; right: 22px; top: 58px; display: none; gap: 9px; padding: 16px 22px 17px 18px; background: rgba(10,14,22,.94); border-radius: 4px; font-size: 14px; font-weight: 500; z-index: 3; pointer-events: auto; cursor: pointer; }
 .playing .allkeys.on { display: grid; }
@@ -384,9 +385,10 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 .playing:has(.talkbar.on) .sub { bottom: 76px; }
 .hold { display: flex; align-items: center; border: 0; border-radius: 4px; padding: 7px 16px 7px 11px; background: rgba(10,14,22,.78); color: #fff; text-align: left; font: 500 14px/1.25 var(--text); cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .hold b { display: block; font-size: 15px; font-weight: 600; }
-.hold b small { display: block; font-size: 12.5px; font-weight: 500; }
 [data-state="listening"] .hold { background: var(--cab); color: var(--ink); text-shadow: none; box-shadow: 0 0 0 calc(2px + var(--loud, 0) * 11px) rgba(242,176,8,.38); transition: box-shadow .09s linear; }
-[data-state="listening"] .hold kbd { border-color: var(--ink); }
+[data-state="pass"] .hold { background: var(--cab); color: var(--ink); text-shadow: none; } /* like the ticket in the menu, and to be seen on any street */
+[data-state="pass"] .hold b { white-space: nowrap; }
+:is([data-state="listening"], [data-state="pass"]) .hold kbd { border-color: var(--ink); }
 .hold em { font: 700 20px/1 var(--cond); font-variant-numeric: tabular-nums; color: var(--cab); margin-left: 13px; }
 .hold em:empty { display: none; }
 .hold em.top { background: var(--cab); color: var(--ink); border-radius: 3px; padding: 3px 7px 2px; }

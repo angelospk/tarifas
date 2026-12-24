@@ -1,12 +1,13 @@
 // A pass, bought in the middle of a shift: the same pages as behind the menu, over the street. Meanwhile the cab stands and the passenger waits, and afterwards the ride goes on with somebody who hears what one says.
+import { buy } from '../ui/pay.js';
 import { Sheets } from '../ui/sheet.js';
 
 const LONG = 10 * 60e3; // milliseconds: for as long as this whoever pays is there, however still. What they do in Stripe's form we do not see
 
 export class Shop {
-  /** root: where the pages go, over everything in it. buy(what, from, sheets, more): as in till.js. */
-  constructor(game, root, buy) {
-    Object.assign(this, { g: game, buy });
+  /** root: where the pages go, over everything in it. */
+  constructor(game, root) {
+    this.g = game;
     this.sheets = new Sheets(root, { set inert(on) { for (const e of root.children) if (!e.matches('.sheet, .veil')) e.inert = on; } }, () => this.shut());
   }
   /** at: what they have pressed, which is also what the page grows out of. */
@@ -16,14 +17,15 @@ export class Shop {
     let rested = false;
     const card = (hud.card = {
       holds: true, // nothing goes on in the cab until it is closed
-      close: () => this.sheets.back(),
+      close: () => (this.sheets.e ? this.sheets.back() : this.shut()), // the page may still be on its way
       /** Whoever steps on the gas has seen enough, but not of a payment. What was held down when it opened does not count. */
       free: (driving) => (!driving ? (rested = true) : rested && this.sheets.kind !== 'till' && card.close()),
     });
     record.note('shop', { at, ride: !!fares.ride });
     const { sale } = await import('../ui/sale.js').catch(() => ({}));
+    if (hud.card !== card) return; // and they have not waited for it
     if (!sale) return (hud.card = null), hud.toast('Δεν άνοιξε. Δοκιμάστε ξανά σε λίγο.');
-    sale('talk', from, this.sheets, talk.can, (id) => record.use(id), (what, b) => ((this.since = performance.now()), this.buy(what, b, this.sheets, { on: 'Πίσω στο ταξί', then: () => this.hears(), late: () => this.hears(), renew: true })));
+    sale('talk', from, this.sheets, talk.can, (id) => record.use(id), (what, b) => ((this.since = performance.now()), buy(hud, what, b, this.sheets, { on: 'Πίσω στο ταξί', then: () => this.hears(), late: () => this.hears(), renew: true })));
   }
   /** They have a pass now: time for the microphone. */
   async hears() {

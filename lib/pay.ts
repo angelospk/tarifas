@@ -101,8 +101,8 @@ export async function claim(what: string, player: string): Promise<'ok' | 'wait'
   const id = /^cs_[a-z]+_\w{10,250}$/.test(what) ? what : null, code = id ? null : read(what);
   if (!id && !code) return 'unknown';
   const which = id ? eq(passes.id, id) : or(eq(passes.code, code!), eq(passes.mine, code!));
-  if (id && !(await (await db()).select({ id: passes.id }).from(passes).where(which)).length) {
-    if (!sells()) return 'unknown';
+  if (!(await (await db()).select({ id: passes.id }).from(passes).where(which)).length) {
+    if (!id || !sells()) return 'unknown'; // before anybody else has to wait for it, below
     const s = await stripe().checkout.sessions.retrieve(id).catch((e) => {
       if (e instanceof Stripe.errors.StripeInvalidRequestError) return null; // there is no such payment
       throw e;
@@ -133,6 +133,7 @@ export async function hear(text: string, signature: string) {
   const e = stripe().webhooks.constructEvent(text, signature, key('STRIPE_WEBHOOK_SECRET'));
   if (e.type === 'checkout.session.completed' || e.type === 'checkout.session.async_payment_succeeded') return void (await grant(e.data.object));
   if (e.type !== 'charge.refunded' && e.type !== 'charge.dispute.created') return;
+  if (e.type === 'charge.dispute.created' && e.data.object.status.startsWith('warning_')) return; // their bank only asks, and we still have the money
   const payment = name(e.data.object.payment_intent);
   if (payment) await revoke(payment);
 }

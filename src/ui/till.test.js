@@ -9,11 +9,11 @@ Object.assign(globalThis, {
   document: { createElement: part, body: { classList: { add() {} } }, head: { append: (e) => head(e), appendChild: (e) => e } }, matchMedia: () => ({ matches: false }), addEventListener() {},
   location: Object.assign(new URL('http://localhost/'), { assign: (to) => gone.push(to) }), ResizeObserver: class { constructor(f) { tall = f; } observe() {} disconnect() {} }, window: { Stripe: (key) => form(key) },
 });
-const { till } = await import('./till.js');
+const { till } = await import('./till.js'), { buy } = await import('./pay.js');
 
 /** One visit to the till. start: what the server says to the first question, back: and what it says of the payment. broken: Stripe has no form for us. */
-function visit({ start = { id: 'cs_1', secret: 's', key: 'pk_test_x' }, back = 'wait', broken = false } = {}) {
-  const asked = [], notes = [], v = { asked, notes, got: 0, late: 0, then: 0, dropped: 0, sheets: { show: () => (v.e = part()), back: () => v.sheets.left(), left() { const { gone } = this; this.gone = null; gone?.(); } } };
+function visit({ start = { id: 'cs_1', secret: 's', key: 'pk_test_x' }, back = 'wait', broken = false, deaf = 0 } = {}) {
+  const asked = [], notes = [], v = { asked, notes, got: 0, late: 0, then: 0, dropped: 0, sheets: { show: () => (v.sheets.e = v.e = part()), back: () => v.sheets.left(), left() { const { gone } = this; this.gone = null; this.e = null; gone?.(); } } };
   gone.length = 0;
   globalThis.fetch = async (at, { body }) => {
     asked.push([at, JSON.parse(body)]);
@@ -21,11 +21,22 @@ function visit({ start = { id: 'cs_1', secret: 's', key: 'pk_test_x' }, back = '
     return Response.json(JSON.parse(body).here ? start : { url: 'https://stripe.example/' });
   };
   form = (key) => ({ createEmbeddedCheckoutPage: async (o) => (broken && assert.fail('no such session'), assert.equal(await o.fetchClientSecret(), 's'), (v.key = key), (v.complete = o.onComplete), { mount: () => (v.up = true), destroy: () => v.dropped++ }) });
-  v.over = till(4, null, v.sheets, { on: 'Πίσω στο ταξί', then: () => v.then++, note: (is) => void notes.push(is), paid: async () => (v.got++, { paid: { until: Date.now() + 4 * 3600e3, code: 'AEHK-3479' } }), late: () => v.late++ });
+  v.over = till(4, null, v.sheets, { on: 'Πίσω στο ταξί', then: () => v.then++, note: (is) => void notes.push(is), paid: async () => (v.got++ < deaf ? null : { paid: { until: Date.now() + 4 * 3600e3, code: 'AEHK-3479' } }), late: () => v.late++ });
   return v;
 }
 const soon = () => new Promise((ok) => setTimeout(ok, 5)), page = (v) => v.e.children['.page'];
 
+test('where Stripe is neither let through nor refused, they go to its page after a while', async (t) => {
+  const was = head;
+  head = () => {};
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const v = visit();
+  t.mock.timers.tick(8000);
+  t.mock.timers.reset();
+  await soon();
+  head = was;
+  assert.deepEqual([gone, v.notes, v.e], [['https://stripe.example/'], ['blocked'], undefined]);
+});
 test('whoever pays gets the pass on the same page, and the button leads back', async () => {
   const v = visit({ back: 'ok' });
   await soon();
@@ -49,6 +60,38 @@ test('whoever thinks better of it is back where they were, and what they paid fo
     assert.deepEqual([v.got, v.late, v.dropped, v.notes.at(-1), gone], [got, got, 1, 'closed', []]);
   }
 });
+test('nobody is told that the pass is theirs before the game knows of it', async () => {
+  const v = visit({ back: 'ok', deaf: 1 });
+  await soon();
+  v.complete();
+  await soon();
+  assert.match(page(v).innerHTML, /Μια στιγμή/);
+  await new Promise((ok) => setTimeout(ok, 1600));
+  assert.match(page(v).innerHTML, /AEHK-3479/);
+  assert.deepEqual([v.got, v.asked.length], [2, 2]);
+});
+test('whoever closes the page before the form is there stays where they are', async () => {
+  for (const start of [undefined, { url: 'https://stripe.example/' }]) {
+    const v = visit({ start });
+    v.sheets.e = part();
+    assert.deepEqual([await v.over, v.e, v.notes, gone], ['', undefined, [], []]);
+  }
+});
+test('the menu can sell before the game is there', async () => {
+  let hears;
+  const hud = { heard: new Promise((ok) => (hears = ok)) }, v = visit({ back: 'ok' }), told = [], e = [];
+  v.sheets.left();
+  const sheets = { show: () => (e.push(part()), e[0]), left() {} };
+  void buy(hud, 4, null, sheets);
+  await soon(), await soon();
+  v.complete();
+  await soon();
+  assert.match(e[0].children['.page'].innerHTML, /Μια στιγμή/);
+  Object.assign(hud, { onTill: (is) => told.push(is), onPaid: async (renew) => (told.push(renew), { paid: { code: 'AEHK-3479' } }) }), hears();
+  await soon();
+  assert.match(e[0].children['.page'].innerHTML, /AEHK-3479/);
+  assert.deepEqual(told, ['open', 'paid', undefined, 'pass']);
+});
 test('without a form there is still the page at Stripe', async () => {
   const url = visit({ start: { url: 'https://stripe.example/' } });
   await soon();
@@ -56,5 +99,9 @@ test('without a form there is still the page at Stripe', async () => {
   const no = visit({ broken: true });
   await soon();
   assert.deepEqual([gone, no.notes], [['https://stripe.example/'], ['open', 'failed', 'away']]);
+  const other = visit();
+  form = () => assert.fail('not with this key');
+  await soon();
+  assert.deepEqual([gone, other.notes], [['https://stripe.example/'], ['open', 'failed', 'away']], 'it breaks at once');
   assert.equal(await visit({ start: { error: 'full' } }).over, 'Αυτή τη στιγμή δεν χωράει κανέναν άλλο η πόλη, ούτε όποιον πληρώνει. Δοκιμάστε σε λίγο.');
 });

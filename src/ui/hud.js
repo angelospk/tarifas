@@ -73,7 +73,7 @@ export class Hud {
   /** In the same place, for somebody whom no passenger hears: what it takes, and one press opens the page about it (game/shop.js). price: null when the moment is over. */
   offers(price) {
     this.mic(price ? 'pass' : null, 'Enter');
-    if (price) this.tk.querySelector('.hold b').innerHTML = `Απαντήστε <small>με πάσο, από ${price}</small>`;
+    if (price) this.tk.querySelector('.hold b').innerHTML = `Απαντήστε με πάσο, από ${price}`;
   }
   /** What there is to buy with the Enter key, and how it is counted: whatever says so on the page at this moment. Null for nothing. */
   get shop() {

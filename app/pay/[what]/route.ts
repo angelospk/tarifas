@@ -9,6 +9,7 @@ import { secret } from '@/lib/keys';
 import { wanted } from '@/lib/passes';
 import { checkout, claim, hear, sells, testing } from '@/lib/pay';
 import { settled } from '@/lib/settings';
+import { why } from '@/lib/why';
 
 const json = (v: object, status = 200) => Response.json(v, { status, headers: { 'cache-control': 'no-store' } });
 
@@ -20,7 +21,7 @@ async function hook(req: Request) {
     await hear(text, signature);
     return json({ ok: true });
   } catch (e) {
-    console.warn('[pay] hook:', (e as Error).message.split('\n')[0]);
+    console.warn('[pay] hook:', why(e));
     return json({ error: 'failed' }, 400);
   }
 }
@@ -39,17 +40,22 @@ export async function POST(req: Request, { params }: RouteContext<'/pay/[what]'>
       if (!sells() || (dry() && !testing())) return json({ error: 'closed' }, 503); // nor for passengers who cannot talk
       const { fine = false, hours, here } = z.object({ fine: z.literal(true).optional(), hours: z.number().optional(), here: z.literal(true).optional() }).safeParse(await req.json().catch(() => null)).data || {}, pass = wanted(fine, hours);
       if (!pass || (fine && !(await settled()).fine)) return json({ error: 'gone' }, 410);
+      if (await crowded(req.headers, 'till')) return json({ error: 'enough' }, 429); // each is a page at Stripe, and a place kept in the city
       const room = await reserve(player);
       if (!room) return json({ error: room === false ? 'full' : 'closed' }, 503); // nobody pays for a city that has no room for them
       return json(await checkout(player, pass, here)); // here: on a page of ours. A page from before that knew none says nothing of it
     }
     if (what === 'back') {
       const q = z.object({ id: z.string().max(300) }).safeParse(await req.json());
-      return q.success ? json({ is: await claim(q.data.id, player) }) : json({ is: 'unknown' });
+      if (!q.success) return json({ is: 'unknown' });
+      if (await crowded(req.headers, 'code', 0)) return json({ error: 'enough' }, 429); // somebody is guessing
+      const is = await claim(q.data.id, player);
+      if (is === 'unknown') await crowded(req.headers, 'code');
+      return json({ is });
     }
     return json({ error: 'no such thing' }, 404);
   } catch (e) {
-    console.warn('[pay]', what, (e as Error).message.split('\n')[0]);
+    console.warn('[pay]', what, why(e));
     return json({ error: 'failed' }, 502);
   }
 }

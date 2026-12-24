@@ -5,6 +5,7 @@ import { answers, logs, players, prompts, rides, sessions, usage, type Note } fr
 import { db } from './db';
 import { note } from './events';
 import { count, crowded, today } from './guard';
+import { why } from './why';
 
 export const Log = z.object({ visit: z.uuid(), items: z.array(z.tuple([z.number(), z.string().max(20), z.unknown()])).min(1).max(600) });
 const LONGEST = 24_000; // letters, for one report
@@ -21,7 +22,7 @@ export async function keep({ visit, items }: z.infer<typeof Log>, headers: Heade
     const seen = items.map((i) => Insta.safeParse(i).data?.[2]).filter((i) => !!i);
     await count(Object.fromEntries(seen.map(({ at, opened }) => [`insta:${at}${opened ? ':opened' : ''}`, 1]))); // each once, however often it is in there
   } catch (e) {
-    console.warn('[log]', (e as Error).message);
+    console.warn('[log]', why(e));
   }
 }
 

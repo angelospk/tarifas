@@ -86,10 +86,11 @@ export class Licence {
     if (this.paying) return;
     this.paying = what;
     this.paint();
-    this.line.say({ t: 'pay' });
+    this.line.say({ t: 'pay', on: true });
     this.g.record.note('pay', this.last.place);
     this.wrong = await this.buy(what, this.door.till(what), (this.sheets ??= new Sheets(this.door.e.parentNode, this.door.e)));
     this.paying = null;
+    this.line.say({ t: 'pay', on: false }); // their turn may come again
     this.queued();
   }
   /** They have a code: out of the queue and into the city. Says what is wrong with it, if anything is. */
@@ -134,7 +135,7 @@ export class Licence {
       return g.clock.heard(m.now), g.others.hear(m), door.cabs(m.cabs);
     }
     if (m.t === 'set') return (this.licences = m.licences), this.more(m.radio || 0);
-    if (m.t === 'up') return clearTimeout(this.cutT), clearTimeout(this.lateT), this.state === 'calling' && door.calling(), g.hud.cut(false), this.extra?.again();
+    if (m.t === 'up') return clearTimeout(this.cutT), clearTimeout(this.lateT), this.state === 'calling' && door.calling(), g.hud.cut(false), this.paying && this.line.say({ t: 'pay', on: true }), this.extra?.again();
     if (m.t === 'down') return this.down();
     if (m.t === 'warn') return g.hud.warn(m.secs);
     if (m.t === 'wait') {

@@ -39,12 +39,20 @@ export async function start(what, here) {
   const r = await fetch('pay/start', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...(what === 'fine' ? { fine: true } : { hours: what }), ...(here && { here }) }) }).catch(() => null), v = (await r?.json().catch(() => null)) || {};
   return v.url || v.secret ? v : { wrong: WRONG[v.error] || 'Η πληρωμή δεν άνοιξε. Δοκιμάστε ξανά σε λίγο.' };
 }
-/** Leaves for Stripe's page. If that cannot be: says why. */
-export async function leave(what) {
+/** Leaves for Stripe's page. If that cannot be: says why. still(): whether they want to, by the time we know where it is. */
+export async function leave(what, still = () => true) {
   const { url, wrong } = await start(what);
+  if (!still()) return '';
   if (wrong) return wrong;
   go(url);
   return new Promise(() => {}); // on the way
+}
+/** Pays for a pass on a page over whatever is open (till.js). The menu is up before the game is: that hears of it as soon as it listens. renew: they are in the city already, which has to hear of it. */
+export async function buy(hud, what, from, sheets, { renew, ...more } = {}) {
+  const was = sheets.e, { till } = await import('./till.js').catch(() => ({}));
+  if (sheets.e !== was) return ''; // closed meanwhile
+  if (!till) return leave(what, () => sheets.e === was);
+  return till(what, from, sheets, { ...more, note: (is, also) => void hud.heard.then(() => hud.onTill(is, also)), paid: () => hud.heard.then(() => hud.onPaid(renew)) });
 }
 export function go(url) {
   addEventListener('pageshow', (e) => e.persisted && location.reload()); // the browser's own way back shows this page as it was left

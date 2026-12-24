@@ -134,7 +134,7 @@ deploy() {
   docker ps -q | xargs -r docker update --cpu-shares 10240 > /dev/null || true # who plays comes first: building takes what the processors have left
   docker build -q -f deploy/Dockerfile --build-arg SITE_URL="$SITE_URL" --build-arg BUILD_SHA="$web" -t "tarifas:$web" .
   tested
-  # Payments: with a new key, or a new address, Stripe is told where to send word of them, and gives us the secret for it. If that fails the game goes online without.
+  # Payments: with a new key, or a new address, Stripe is told where to send word of them, and gives us the secret for it. If that fails the game goes online with what there was before.
   stripe=$(sed -n 's/^STRIPE_SECRET_KEY=//p' "$SRV/env")
   made=$(printf '%s %s' "$stripe" "$SITE_URL" | sha256sum | cut -c1-16)
   if [ -n "$stripe" ] && [ "$made" != "$(cat "$SRV/stripe" 2> /dev/null)" ]; then
@@ -144,7 +144,7 @@ deploy() {
       printf 'STRIPE_WEBHOOK_SECRET=%s\n' "$hook" >> "$SRV/env"
       echo "$made" > "$SRV/stripe"
       say "payments are on"
-    else say "payments are off: Stripe did not accept the key"; fi
+    else say "Stripe did not accept the key: payments stay as they were"; fi
   fi
   # The city has a version of its own: whatever it is made of, and what it is told
   city=$({ git ls-tree -r HEAD server lib db/schema.ts package-lock.json deploy/Dockerfile deploy/compose.yaml \

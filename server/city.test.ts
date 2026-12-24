@@ -268,7 +268,7 @@ test('nobody pays for a place that others are about to pay for, of whom one in f
   c.city.join('a0', undefined, pass('a')); // has paid
   assert.deepEqual([c.state('a0'), c.city.reserve('c')], ['offer', false]);
   c.city.take('a0');
-  c.wait(601); // the others have thought better of it
+  c.wait(31 * 60 + 1); // the others have thought better of it
   assert.equal(c.city.reserve('c'), true);
   c.city.join('d', undefined, pass('d')), c.city.take('d');
   assert.deepEqual([c.state('d'), c.city.reserve('e')], ['drive', false]);
@@ -376,6 +376,24 @@ test('whoever goes to pay keeps the place for ten minutes, and after paying is i
   assert.equal(c.last('b', 'offer')?.licence, 21);
   c.city.pay('d'), c.city.lost('d'), c.wait(601);
   assert.equal(c.state('d'), undefined);
+});
+test('whoever pays on our own page is not offered anything behind it, and is first again when they come back', () => {
+  const c = open(1);
+  c.drive('a');
+  c.city.join('b'), c.city.join('d'), c.city.pay('b', true), c.city.leave('a');
+  assert.deepEqual([c.state('b'), c.state('d')], ['wait', 'offer']);
+  c.wait(60);
+  c.city.pay('b', false), c.city.leave('d');
+  assert.equal(c.state('b'), 'offer');
+  c.city.take('b'), c.city.join('e'), c.city.pay('e', true), c.wait(601), c.city.leave('b'); // has fallen asleep over it
+  assert.equal(c.state('e'), 'offer');
+});
+test('those who never pay do not close the till for the others, and whoever has a pass needs no other place', () => {
+  const c = open(1);
+  for (let i = 0; i < 2000; i++) c.city.reserve(`x${i}`);
+  assert.equal(c.city.reserve('p'), true);
+  for (let i = 0; i < EXTRA; i++) c.city.join(`p${i}`, undefined, { until: c.t + DAY, which: `w${i}` });
+  assert.deepEqual([c.city.reserve('q'), c.city.reserve('p0')], [false, true]);
 });
 test('while the radio is off nothing that is sent mentions it', () => {
   const c = open();

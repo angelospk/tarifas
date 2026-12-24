@@ -77,11 +77,36 @@ test('Stripe is believed when the signature fits, and nobody else', async () => 
   assert.equal(await left(F), 0);
   await hear(done, sign(done));
   assert.equal(await left(F), 24);
+  const asks = say('charge.dispute.created', { payment_intent: 'pi_3', status: 'warning_needs_response' });
+  await hear(asks, sign(asks)); // their bank wants to know what this was: the money is still here
+  assert.equal(await left(F), 24);
   const some = say('charge.refunded', { payment_intent: 'pi_3', refunded: false }), all = say('charge.refunded', { payment_intent: 'pi_3', refunded: true });
   await hear(some, sign(some)); // the hours that were left: they are over
   assert.equal(await left(F), 0);
   await hear(all, sign(all));
   assert.equal(await left(F), 0);
+});
+test('the city hears of a code that is good, and not of every guess', async () => {
+  let heard = 0;
+  const { $client } = (await db()) as unknown as { $client: { listen(on: string, f: () => void): Promise<() => Promise<void>> } }, over = await $client.listen('city', () => void heard++);
+  assert.deepEqual([await claim('AAAA-AAAC', A), await claim('nonsense', A), heard], ['unknown', 'unknown', 0]);
+  await claim('cs_test_somepayment2', B);
+  await new Promise((ok) => setTimeout(ok, 20));
+  assert.equal(heard, 1);
+  await over();
+});
+test('one house is one address, however many of the long ones it has', async () => {
+  const { home, crowded } = await import('./guard');
+  assert.deepEqual(['1.2.3.4', '::ffff:1.2.3.4', '2A02:587:0a::1', '2a02:587:a:0:ffff:1:2:3', '2a02:587:a:1::1', '::1', 'local'].map(home), ['1.2.3.4', '1.2.3.4', '2a02:587:a:0', '2a02:587:a:0', '2a02:587:a:1', '0:0:0:0', 'local']);
+  const from = (n: number) => new Headers({ 'x-forwarded-for': `2a02:587:b:1::${n.toString(16)}` });
+  for (let i = 0; i < 151; i++) assert.equal(await crowded(from(i), 'code', 0), false), await crowded(from(i), 'code');
+  assert.equal(await crowded(from(999), 'code', 0), true);
+});
+test('the log hears what went wrong, and not about whom', async () => {
+  const { why } = await import('./why');
+  const e = Object.assign(new Error('Failed query: select 1 where id = $1\nparams: cs_live_secret'), { cause: new Error('connection reset') });
+  assert.equal(why(e), 'connection reset (Failed query: select 1 where id = $1)');
+  assert.deepEqual([why(new Error('no')), why('no'), why(undefined)], ['no', 'no', 'undefined']);
 });
 test('whoever has paid is answered as long as the pass has some left', async () => {
   const from = new Headers({ 'x-forwarded-for': '1.2.3.4' }), C = '00000000-0000-4000-8000-00000000000c';

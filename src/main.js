@@ -31,7 +31,7 @@ import { Door } from './ui/door.js';
 import { APPLE, BELOW, FEW, HELD, HELP, LEAN, LEVEL, LEVELS, lower, restart } from './level.js';
 import { lighter } from './world/lean.js';
 import { TOUCH, Touch, hold } from './ui/touch.js';
-import { leave } from './ui/pay.js';
+import { buy } from './ui/pay.js';
 import { Clock } from './game/clock.js';
 import { Licence } from './game/licence.js';
 import { OnAir } from './game/onair.js';
@@ -244,6 +244,14 @@ hud.onCode = async (text) => {
   if (!wrong) hud.talks(fares.talk.can);
   return wrong;
 };
+hud.onTill = (is, more) => record.note('till', { is, ...more });
+hud.onPaid = async (renew) => {
+  const was = fares.talk.can, can = await (fares.talk.ready = fares.talk.look(true));
+  if (can === was) return null; // nobody answered: it is asked again
+  hud.talks(can);
+  if (renew) licence.line.renew();
+  return can;
+};
 hud.hears();
 hud.onAllow = () => (sound.start(), fares.talk.allow());
 hud.onQuiet = () => fares.talk.without();
@@ -357,21 +365,7 @@ async function send() {
   if (!hud.card) return kit.receipt(hud, slip, (what, more) => record.note(what, more));
 }
 hud.onSend = () => send();
-/** Pays for a pass on a page over whatever is open (ui/till.js). what: 'fine', or for how many hours. renew: they are in the city already, which has to hear of it. */
-const buy = (hud.onBuy = async (what, from, sheets, { renew, ...more } = {}) => {
-  const { till } = await import('./ui/till.js').catch(() => ({}));
-  if (!till) return leave(what);
-  return till(what, from, sheets, {
-    ...more, note: (is, more) => record.note('till', { is, ...more }),
-    paid: async () => {
-      const can = await (fares.talk.ready = fares.talk.look(true));
-      hud.talks(can);
-      if (renew) licence.line.renew();
-      return can;
-    },
-  });
-});
-const shop = new Shop(game, root, buy);
+const shop = new Shop(game, root);
 /** With thumbs the page to pay takes all of the screen, and the bank's app what memory there is. */
 const covered = () => TOUCH && [shop.sheets, hud.mn?.sheets].some((s) => s?.e && s.kind === 'till');
 /** The page about the pass, over the street. */
@@ -501,7 +495,7 @@ const licence = (game.licence = new Licence(game, door, {
     traffic.anew(), people.anew();
   },
   on: () => (record.car ? (playing = true) : begin(picked)),
-  buy: (what, from, sheets) => buy(what, from, sheets, { on: 'Στην πόλη', renew: true }),
+  buy: (what, from, sheets) => buy(hud, what, from, sheets, { on: 'Στην πόλη', renew: true }),
   off: () => ((playing = false), last.keep(), map.toggle(false), sound.horn(false), fares.talk.release()),
 }));
 function enter(again) {

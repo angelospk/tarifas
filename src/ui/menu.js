@@ -5,7 +5,7 @@ import { restarted } from '../level.js';
 import { CREST, bare, el, esc, euro, keyList } from './bits.js';
 import { dots } from './cabs.js';
 import { codeForm } from './code.js';
-import { euros, till } from './pay.js';
+import { buy, euros, till } from './pay.js';
 import { Sheets } from './sheet.js';
 import { TOUCH } from './touch.js';
 import { DEAF, beforehand, chrome, sentWord } from './where.js';
@@ -212,7 +212,7 @@ export class Menu {
       b.classList.add('opens');
       const { sale } = (await (this.shop ??= import('./sale.js').catch(() => (this.shop = null)))) || {};
       b.classList.remove('opens');
-      sale?.(b.classList.contains('fine') ? 'fine' : 'talk', b, this.sheets, this.can, (id) => this.hud.onUse?.(id), (what, from) => this.hud.onBuy(what, from, this.sheets));
+      sale?.(b.classList.contains('fine') ? 'fine' : 'talk', b, this.sheets, this.can, (id) => this.hud.onUse?.(id), (what, from) => buy(this.hud, what, from, this.sheets));
     };
   }
 
