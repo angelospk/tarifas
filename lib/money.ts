@@ -1,0 +1,49 @@
+// What came in and what it cost, day by day, for /admin. Days are Athens days, amounts are euros. Nothing here is from the books of a bank: it follows from what was sold and used, and from the prices below.
+import { sql } from 'drizzle-orm';
+import { rows } from './db';
+import { today } from './guard';
+
+/** Dollars per million tokens. claude is Opus 5.6, haiku is Haiku 5.5; write and read are what goes into the cache and what comes out of it. */
+const PRICE = { 'claude-in': 4, 'claude-write': 5, 'claude-read': 0.2, 'claude-out': 20, 'haiku-in': 0.1, 'haiku-write': 0.125, 'haiku-read': 0.01, 'haiku-out': 0.5 };
+const VOICE = 40; // dollars per million letters, for eleven_v4_turbo
+/** Dollars for an hour of listening: every answer is written down twice, by scribe_v3_live and by scribe_v3, both with words to look out for. How long somebody spoke is only in the notes, so it follows from what they said: 14 letters for a second with the key down (518 times on 24 December 2026). */
+const EAR = 0.22 + 0.2 + 2 * 0.05, PACE = 14;
+/** Dollars a month for the machine that everything runs on. */
+export const SERVER = 32;
+/** Dollars for one euro. The European Central Bank had 1.0695 on 24 December 2026. */
+export const RATE = 1.07;
+/** Of every payment: the VAT that is in the price, which Stripe pays for us (that of Greece: hardly anybody buys from elsewhere), and what Stripe keeps, 1.5% for the card and 3.5% for being the seller (lib/pay.ts). */
+export const VAT = 0.24, FEE = { each: 0.25, part: 0.05 };
+
+/** The letters that drivers said, by day, to go with the counts in `usage`. */
+export const heard = sql`select (created_at at time zone 'Europe/Athens')::date as day, 'said:letters' as key, sum(length(text))::int as n from answers where not typed group by 1`;
+/** What Claude and ElevenLabs took, in dollars. used: the counts of a day, by key. */
+export const spent = (used: Record<string, number>) => ({
+  claude: Object.entries(PRICE).reduce((sum, [what, price]) => sum + ((used['used:' + what] || 0) * price) / 1e6, 0),
+  voice: ((used['used:voice-letters'] || 0) * VOICE) / 1e6 + ((used['said:letters'] || 0) / PACE / 3600) * EAR,
+});
+
+/** paid: what players paid, without what went back to them. voice: ElevenLabs, for speaking and for listening. */
+export type Day = { day: string; sold: number; paid: number; vat: number; stripe: number; claude: number; voice: number; server: number; profit: number };
+/** since: the first day of which we know anything. Those before it cost nothing here, but only because nobody has counted. */
+export async function money(days: number): Promise<{ list: Day[]; since: string | null }> {
+  const [sales, used, [{ since }]] = await Promise.all([
+    rows<{ day: string; sold: number; cents: number }>(sql`
+      select to_char(d, 'YYYY-MM-DD') as day, count(p.id)::int as sold, coalesce(sum(p.cents), 0)::int as cents from generate_series(${today} - ${days - 1}::int, ${today}, interval '1 day') d
+      left join passes p on p.kind = 'paid' and p.refunded_at is null and (p.created_at at time zone 'Europe/Athens')::date = d::date group by d order by d`),
+    rows<{ day: string; key: string; n: number }>(sql`select to_char(day, 'YYYY-MM-DD') as day, key, n from (select day, key, n from usage where key like 'used:%' union all ${heard}) u where day > ${today} - ${days}::int`),
+    rows<{ since: string | null }>(sql`
+      select to_char(least((select min(day) from usage where key like 'used:%'), (select min((created_at at time zone 'Europe/Athens')::date) from passes where kind = 'paid')), 'YYYY-MM-DD') as since`),
+  ]);
+  const by = Map.groupBy(used, (u) => u.day), machine = (SERVER * 12) / 365 / RATE;
+  return {
+    since,
+    list: sales.map(({ day, sold, cents }) => {
+      const dollars = spent(Object.fromEntries((by.get(day) || []).map((u) => [u.key, u.n]))), paid = cents / 100;
+      const vat = paid - paid / (1 + VAT), stripe = sold * FEE.each + paid * FEE.part, claude = dollars.claude / RATE, voice = dollars.voice / RATE, server = since && day >= since ? machine : 0;
+      return { day, sold, paid, vat, stripe, claude, voice, server, profit: paid - vat - stripe - claude - voice - server };
+    }),
+  };
+}
+/** All of them together. */
+export const total = (list: Day[]) => list.reduce((a, b) => (Object.fromEntries(Object.entries(a).map(([k, v]) => [k, k === 'day' ? '' : +v + +b[k as keyof Day]])) as Day), { day: '', sold: 0, paid: 0, vat: 0, stripe: 0, claude: 0, voice: 0, server: 0, profit: 0 });

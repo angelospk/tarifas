@@ -84,9 +84,9 @@ One droplet, Docker Compose, four containers, and twice as many of `web` and `ci
 - top under 5 or 10 minutes: «σε λιγότερο από 5 λεπτά»
 - otherwise «σε 10 με 20 λεπτά», in steps of 5, updated every 15 seconds
 
-It is a pure function, `server/eta.ts`. In simulated evenings it is right 7 to 9 times out of 10, because the range is rounded outwards. What was promised and what happened goes into the table `waits`, and `/admin` shows how often it was right.
+It is a pure function, `server/eta.ts`. In simulated evenings it is right 7 to 9 times out of 10, because the range is rounded outwards. What was promised and what happened goes into the table `waits`, and `/admin/city` shows how often it was right.
 
-Every minute the city also notes in the table `crowd` how many drive, with a code and without, and how many wait. `/admin` draws it (`lib/crowd.ts`). For the time before that table it goes by the shifts and by `waits`, so there the queue is only those who got in.
+Every minute the city also notes in the table `crowd` how many drive, with a code and without, and how many wait. `/admin/players` draws it (`lib/crowd.ts`). For the time before that table it goes by the shifts and by `waits`, so there the queue is only those who got in.
 
 ## Paying to be in at once
 
@@ -199,7 +199,9 @@ The waiting room is the same screen with the place, the ETA and a live map of th
 
 A tab «Πόλη»: licences (1 to 50; fewer than are driving throws nobody out), how many drive and wait, and who is driving, with a button that takes the licence away. The web asks the city for that with signed requests (`lib/city.ts`), which do not get in from outside. The same way «Ραδιόφωνο» asks how many radios are on, and has an advert played at once. With the radio come its switch, off by default, and a button that takes it from one driver; with the ETA, how good it was.
 
-A tab «Χάρτης»: the paper map of the game (`src/ui/overview.js`) with every cab, its number, which way it drives, how fast and whether it has a passenger, and with the markets, the marches and the trams. Only the cabs are asked for, every two seconds while somebody looks (`/admin/cabs`): the city has them at hand, and the rest follows from its clock. A click anywhere lets an admin start a shift there, in another tab (`src/game/sent.js`). The place goes through the browser's storage and not in a link, which would soon be everybody's. For the city it is a driver like any other, with a licence or a code.
+Below them the map: the paper one of the game (`src/ui/overview.js`) with every cab, its number, which way it drives, how fast and whether it has a passenger, and with the markets, the marches and the trams. Only the cabs are asked for, every two seconds while somebody looks (`/admin/cabs`): the city has them at hand, and the rest follows from its clock. A click anywhere lets an admin start a shift there, in another tab (`src/game/sent.js`). The place goes through the browser's storage and not in a link, which would soon be everybody's. For the city it is a driver like any other, with a licence or a code.
+
+Whether the drivers talk to each other is on the first page (`talk` in `lib/events.ts`): how many different ones spoke, by day and by hour, how many of them on more than one day, and how many minutes had two or more in them. Nobody writes down what they say.
 
 One new table, `settings (key, value)`. A change reaches the city server at once through Postgres `LISTEN`.
 

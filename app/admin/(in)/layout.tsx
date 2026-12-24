@@ -2,7 +2,7 @@ import { requireAdmin } from '@/lib/admin';
 import { settled } from '@/lib/settings';
 import { leave } from '../actions';
 import { Listen } from './listen';
-import { Tabs } from './tabs';
+import { Pages, Tabs } from './tabs';
 
 export default async function Inside({ children }: { children: React.ReactNode }) {
   await requireAdmin();
@@ -14,6 +14,7 @@ export default async function Inside({ children }: { children: React.ReactNode }
         <Tabs />
         <form action={leave}><button>Έξοδος</button></form>
       </header>
+      <Pages />
       <main className="page">{children}</main>
       {!!radio && <Listen />}
     </>

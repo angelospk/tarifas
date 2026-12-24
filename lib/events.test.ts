@@ -8,7 +8,7 @@ import { eq, sql } from 'drizzle-orm';
 import type { Note } from '../db/schema';
 
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '', SESSION_SECRET: 'geheim'.repeat(8) });
-const { db, rows } = await import('./db'), { events, logs, players, sessions } = await import('../db/schema'), { found, met } = await import('./events'), { keep } = await import('./log'), { forget } = await import('./play');
+const { db, rows } = await import('./db'), { events, logs, players, sessions } = await import('../db/schema'), { found, met, talk } = await import('./events'), { keep } = await import('./log'), { forget } = await import('./play');
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, FIRST = '0023_events';
 const NOTES: Note[] = [
@@ -66,4 +66,27 @@ test('players are counted once, by day and by what they did', async () => {
 test('whoever has everything deleted is gone from here too', async () => {
   await forget(id(1));
   assert.deepEqual((await rows<{ n: number }>(sql`select count(*)::int as n from events where what = 'check'`))[0].n, 1);
+});
+test('who speaks on the wireless, and whether somebody answers', async () => {
+  const d = await db(), who = (n: number) => id(20 + n), noon = (back: number, minutes: number) => sql`((now() at time zone 'Europe/Athens')::date - ${back}::int + interval '12 hours' + ${minutes}::int * interval '1 minute') at time zone 'Europe/Athens'` as never;
+  await d.delete(events);
+  const none = await talk(7);
+  assert.deepEqual([none.since, none.people, none.heard, none.again, none.days.length, none.hours.length, none.days.every((x) => !x.people && !x.minutes)], [null, 0, 0, 0, 7, 24, true]);
+  await d.insert(players).values([1, 2, 3].map((n) => ({ id: who(n) })));
+  await d.insert(sessions).values([1, 2, 3].map((n) => ({ visit: who(n), playerId: who(n) })));
+  let t = 0;
+  const said = (n: number, at: unknown, how = 'spoke') => ({ visit: who(n), t: ++t, what: 'air', how, at: at as never });
+  await d.insert(events).values([
+    said(1, noon(2, 1)), said(1, noon(2, 2)), said(2, noon(2, 3)), // one stretch of five minutes with an answer
+    said(1, noon(2, 11)), said(2, noon(2, 16)), // two stretches, each with one who speaks alone
+    said(1, noon(1, 1)), said(3, noon(1, 1), 'heard'), // whoever hears does not speak
+    said(2, noon(9, 1)), // before the week
+  ]);
+  const { since, people, heard, again, days, hours } = await talk(7);
+  assert.deepEqual([people, heard, again, days.length, !!since], [2, 1, 1, 7, true]);
+  assert.deepEqual(days.slice(-3).map((x) => [x.people, x.times, x.minutes]), [[2, 5, 5], [1, 1, 0], [0, 0, 0]]);
+  await d.insert(events).values([said(3, sql`now()`), said(1, sql`now()`)]);
+  const now = await talk(7);
+  assert.deepEqual([now.hours.length, now.hours.at(-1)!.people, now.hours.at(-1)!.times, now.days.at(-1)!.minutes, now.people, now.again], [24, 2, 2, 5, 3, 1]);
+  assert.ok(hours.every((h) => h.people <= h.times));
 });

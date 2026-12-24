@@ -137,7 +137,7 @@ export const seat = (player: string, p: Paid) => seal(`${p.until} ${p.id} ${p.fi
 
 export type Sale = { id: string; fine: boolean; at: Date; until: Date; cents: number; refunded: boolean };
 const BOUGHT = eq(passes.kind, 'paid');
-/** For /admin: the last ones, and how much in the last 30 days, without what went back. */
+/** For get_city (lib/mcp.ts): the last ones, and how much in the last 30 days, without what went back. */
 export async function sales() {
   const d = await db();
   const [[sum], last] = await Promise.all([

@@ -1,12 +1,10 @@
-// The numbers on the first page of /admin. Days are Athens days.
+// The numbers about players in /admin. Days are Athens days.
 import { sql } from 'drizzle-orm';
 import { rows } from './db';
 import { today } from './guard';
+import { heard, spent } from './money';
 
 const day = (col: string) => sql.raw(`(${col} at time zone 'Europe/Athens')::date`);
-/** Dollars per million tokens. claude is Opus 5.6, haiku is Haiku 5.5; write and read are what goes into the cache and what comes out of it. */
-const PRICE = { 'claude-in': 4, 'claude-write': 5, 'claude-read': 0.2, 'claude-out': 20, 'haiku-in': 0.1, 'haiku-write': 0.125, 'haiku-read': 0.01, 'haiku-out': 0.5 };
-const VOICE = 40; // dollars per million letters, for eleven_v4_turbo
 
 type Totals = { players: number; fresh: number; shifts: number; hours: number; median: number; paid: number; answers: number; score: number | null; back: number | null };
 
@@ -27,13 +25,22 @@ async function totals(from: number, to: number): Promise<Totals> {
   return r;
 }
 
+/** How many played on each of the last days, and for how long. */
+export const daily = (days: number) => rows<{ day: string; players: number; minutes: number }>(sql`
+  select to_char(d, 'YYYY-MM-DD') as day, count(distinct s.player_id)::int as players, round(coalesce(sum(s.seconds), 0) / 60.0)::int as minutes
+  from generate_series(${today} - ${days - 1}::int, ${today}, interval '1 day') d left join sessions s on ${day('s.started_at')} = d::date group by d order by d`);
+
+/** What today's conversations took. claude, voice, each: in dollars. */
+export async function answered() {
+  const used = await rows<{ key: string; n: number }>(sql`select 'said' as key, count(*)::int as n from answers where ${day('created_at')} = ${today} union all select key, n from (${heard}) h where day = ${today} union all select key, n from usage where day = ${today} and (key like 'used:%' or key like 'all:%' or key like 'friend:%:turn')`), u = Object.fromEntries(used.map((r) => [r.key, r.n])), { claude, voice } = spent(u);
+  return { answers: u.said || 0, own: u['all:own-turn'] || 0, friends: used.reduce((sum, r) => sum + (r.key.startsWith('friend:') ? r.n : 0), 0), claude, voice, each: u.said ? (claude + voice) / u.said : null, letters: u['used:voice-letters'] || 0 };
+}
+
 export async function stats(days: number) {
   const recent = (col: string) => sql`${day(col)} > ${today} - ${days}::int`;
-  const [now, before, daily, steps, hours, machines, countries, asked, used, played] = await Promise.all([
+  const [now, before, byDay, steps, hours, machines, countries, asked, talks, played] = await Promise.all([
     totals(days, 0), totals(days * 2, days),
-    rows<{ day: string; players: number; minutes: number }>(sql`
-      select to_char(d, 'YYYY-MM-DD') as day, count(distinct s.player_id)::int as players, round(coalesce(sum(s.seconds), 0) / 60.0)::int as minutes
-      from generate_series(${today} - ${days - 1}::int, ${today}, interval '1 day') d left join sessions s on ${day('s.started_at')} = d::date group by d order by d`),
+    daily(days),
     rows<{ opened: number; started: number; boarded: number; spoke: number; paid: number }>(sql`
       with s as (select id from sessions where ${recent('started_at')})
       select (select coalesce(sum(n), 0) from usage where key = 'open' and day > ${today} - ${days}::int)::int as opened, (select count(*) from s)::int as started,
@@ -48,7 +55,7 @@ export async function stats(days: number) {
     rows<{ country: string | null; players: number }>(sql`
       select country, count(distinct p.id)::int as players from players p join sessions s on s.player_id = p.id where ${recent('s.started_at')} group by country order by 2 desc limit 6`),
     questions(days),
-    rows<{ key: string; n: number }>(sql`select 'said' as key, count(*)::int as n from answers where ${day('created_at')} = ${today} union all select key, n from usage where day = ${today} and (key like 'used:%' or key like 'all:%' or key like 'friend:%:turn')`),
+    answered(),
     rows<{ bin: number; n: number; median: number; long: number }>(sql`
       with p as (select sum(seconds) / 60.0 as m from sessions where ${recent('started_at')} group by player_id)
       select width_bucket(m, array[1, 2, 5, 10, 20, 40]::numeric[])::int as bin, count(*)::int as n,
@@ -56,11 +63,9 @@ export async function stats(days: number) {
       from p group by 1`),
   ]);
   const time = ['Κάτω από 1 λεπτό', '1–2 λεπτά', '2–5 λεπτά', '5–10 λεπτά', '10–20 λεπτά', '20–40 λεπτά', 'Πάνω από 40 λεπτά'].map((at, i) => ({ at, n: played.find((r) => r.bin === i)?.n || 0 }));
-  const u = Object.fromEntries(used.map((r) => [r.key, r.n]));
-  const claude = Object.entries(PRICE).reduce((sum, [what, price]) => sum + ((u['used:' + what] || 0) * price) / 1e6, 0), voice = ((u['used:voice-letters'] || 0) * VOICE) / 1e6;
   return {
-    now, before, daily, steps: steps[0], hours, machines, countries, asked, time: { bins: time, median: played[0]?.median || 0, long: played[0]?.long || 0 },
-    today: { answers: u.said || 0, own: u['all:own-turn'] || 0, friends: used.reduce((sum, r) => sum + (r.key.startsWith('friend:') ? r.n : 0), 0), claude, voice, each: u.said ? (claude + voice) / u.said : null, letters: u['used:voice-letters'] || 0 },
+    now, before, daily: byDay, steps: steps[0], hours, machines, countries, asked, time: { bins: time, median: played[0]?.median || 0, long: played[0]?.long || 0 },
+    today: talks,
   };
 }
 
