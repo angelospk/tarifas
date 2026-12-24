@@ -119,10 +119,13 @@ export class Traffic extends Flow {
     if (this.shared && (this.quiet += dt) > CUT) this.alone(true); // the city's numbers stay known, in case it was only us
     if (this.shared) this.glide(dt);
     else {
-      const me = Object.assign(this.me, { x: player.x, z: player.z, h: player.h, gaze: player.gaze, fresh: !this.started }), drivers = [me];
-      this.fill(drivers, hour);
-      if (!this.started) for (let k = 240; k; k--) (this.time = time - k / 20), this.step(1 / 20, drivers, wet);
+      const me = Object.assign(this.me, { x: player.x, z: player.z, h: player.h, gaze: player.gaze }), drivers = [me];
+      if (!this.started) (me.fresh = true), (me.tried = 0), (this.early = 240);
       this.started = true;
+      // at first only some of them in each picture, and then the twelve seconds that they have been driving already: all at once would hold the page up
+      (this.rush = 100), (this.turns = 40), (this.until = me.fresh ? performance.now() + 20 : Infinity);
+      this.fill(drivers, hour);
+      if (!me.fresh) for (const end = performance.now() + 20; this.early > 0 && performance.now() < end; this.early--) (this.time = time - this.early / 20), this.step(1 / 20, drivers, wet);
       this.time = time;
       this.step(dt, drivers, wet);
     }

@@ -1,5 +1,6 @@
 // Street life: what an Athenian expects to pass on the way, and what the city does once it has heard your stories.
 import { U } from '../world/materials.js';
+import { atOnce } from '../breathe.js';
 import { CAB, Puffs, printSheet, streetMaterial, Things } from './kit.js';
 import { models } from './models.js';
 import { Folk } from './folk.js';
@@ -29,21 +30,37 @@ export class Street {
     this.g = g;
     this.clock = g.clock;
     this.k = SHARE[quality] ?? 1;
-    this.today();
+    this.quality = quality;
     this.t = this.frame = 0;
-    this.things = new Things(g.scene, streetMaterial(g.mats, printSheet()), { ...models(g.city.lamp.head), fir: fir(), ...guardModels() }, Math.round(1100 * this.k), g.vehicles.blobMat, g.city);
+  }
+  /** Everything of it, in steps, before anything else. */
+  *build() {
+    const { g, quality } = this;
+    this.today();
+    const print = printSheet();
+    yield;
+    this.things = new Things(g.scene, streetMaterial(g.mats, print), { ...(yield* models(g.city.lamp.head)), fir: fir(), ...(yield* guardModels()) }, Math.round(1100 * this.k), g.vehicles.blobMat, g.city);
+    yield;
     this.puffs = new Puffs(g.scene, g.sky, 150);
     this.folk = new Folk(g.scene, g.people, this.k);
+    yield;
     this.pigeons = new Pigeons(g.scene, g.mats, g.city, this.k);
+    yield;
     this.dusk = new Dusk(g.scene, this.k);
     this.sounds = new Sounds(g.sound);
+    yield;
     this.places = new Places(this);
     this.pigeons.onRise = (f) => this.sounds.wings(...f.homes[f.at]);
+    yield;
     this.wheels = new Wheels(this);
     this.places.stage = new Stage(g, this.places);
     this.omens = new Omens(this, this.places.stage, this.wheels, new Trails(g.scene, g.sky));
+    yield;
     this.closed = new Closed(this, quality);
+    yield* this.closed.build();
     this.guards = new Guards(this);
+    yield;
+    if (this.december) yield* this.feast();
     /** What the driver and the passenger have just seen, newest last: { el, en, theme, at: { x, z, time } }. */
     this.sights = [];
   }
@@ -52,7 +69,14 @@ export class Street {
     const { now } = this.clock;
     this.month = dayAt(now).m - 1; // from 0
     this.december = decked(now);
-    if (this.december && this.places) this.xmas ??= new Xmas(this), this.kalanta ??= new Kalanta(this, this.xmas), this.fireworks ??= new Fireworks(this); // made before they are wanted: at midnight somebody is driving
+    if (this.december && this.closed) atOnce(this.feast()); // made before they are wanted: at midnight somebody is driving
+  }
+  *feast() {
+    this.xmas ??= new Xmas(this);
+    yield;
+    this.kalanta ??= new Kalanta(this, this.xmas);
+    yield;
+    this.fireworks ??= new Fireworks(this);
   }
   /** Call when the driver has told a story; a little later the city proves it. Unknown themes are ignored. */
   omen(theme) { return this.omens.tell(theme); }

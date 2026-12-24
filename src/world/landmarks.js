@@ -6,6 +6,7 @@ import { fit } from './photo.js';
 import { mirrored } from './round.js';
 import { STONE } from './grain.js';
 import { SMALL } from '../level.js';
+import { breathe } from '../breathe.js';
 import { casts, CLOSE, MIDDLE } from './rings.js';
 import { fromSteps } from '../../tools/geo.mjs';
 import more from './more.json'; // those that came after the map: tools/more.mjs
@@ -363,6 +364,7 @@ export async function addLandmarks(scene, mats) {
   }, { relief: [STONE, 1.1, 0.3, 0.3] });
   const list = [], signs = [];
   for (const L of all) {
+    await breathe(); // not between its parts: they all go through one bench
     const S = new Solid();
     for (const p of L.parts) part(S, p, L.win);
     const g = new THREE.BufferGeometry();

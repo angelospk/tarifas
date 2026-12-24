@@ -1,6 +1,6 @@
 // The things themselves. Every model faces +x and stands on y = 0; sizes in metres.
 import * as THREE from 'three';
-import { polygonise } from '../cab/kit.js';
+import { carve, polygonise } from '../cab/kit.js';
 import { Kit } from './kit.js';
 
 const STEEL = 0x9aa0a4, IRON = 0x2a2b2d, WOOD = 0x6b4526, DARK = 0x17181a, METAL = { rough: -0.35 };
@@ -29,7 +29,7 @@ const fur = (plain, chest) => (x, y, z) => {
   return [g * s * c * 0.58, g * s * c * 0.58, g * s * c * 0.58];
 };
 
-function catBody(lie, plain) {
+function* catBody(lie, plain) {
   const k = new Kit(), chest = (x, y, z) => !lie && x > 0.055 && Math.abs(z) < 0.035 && y > 0.1;
   const sdf = lie
     ? flesh([[[-0.12, 0.085, 0], [0.1, 0.09, 0], 0.088, 0.078, 0.05], [[-0.1, 0.06, 0.075], [-0.02, 0.05, 0.085], 0.05, 0.04, 0.05, 1], [[0.08, 0.03, 0.05], [0.17, 0.022, 0.04], 0.028, 0.02, 0.03, 1], [[-0.19, 0.03, 0.02], [-0.16, 0.025, 0.12], 0.022, 0.02, 0.03], [[-0.16, 0.025, 0.12], [0.0, 0.022, 0.15], 0.02, 0.014, 0.02], [[0.08, 0.12, 0], [0.135, 0.165, 0], 0.052, 0.04, 0.04]])
@@ -37,14 +37,14 @@ function catBody(lie, plain) {
       [[-0.055, 0.1, 0], [0.035, 0.25, 0], 0.092, 0.06, 0.05], [[-0.05, 0.075, 0.062], [0.0, 0.07, 0.07], 0.062, 0.045, 0.04, 1], [[0.05, 0.22, 0.03], [0.08, 0.02, 0.027], 0.026, 0.017, 0.03, 1], [[0.075, 0.015, 0.027], [0.1, 0.014, 0.027], 0.018, 0.016, 0.012, 1],
       [[0.0, 0.018, 0.075], [0.06, 0.015, 0.075], 0.022, 0.018, 0.025, 1], [[0.035, 0.26, 0], [0.055, 0.32, 0], 0.052, 0.04, 0.04], [[-0.13, 0.03, 0], [-0.15, 0.022, 0.09], 0.024, 0.02, 0.03], [[-0.15, 0.022, 0.09], [-0.03, 0.02, 0.15], 0.02, 0.019, 0.02], [[-0.03, 0.02, 0.15], [0.07, 0.018, 0.125], 0.019, 0.012, 0.02],
     ]);
-  k.add(polygonise(sdf, [-0.24, -0.012, -0.14], [0.21, 0.39, 0.2], 0.019, fur(plain, chest)), 0xffffff, { rough: 0.95, paint: 1 });
+  k.add(yield* carve(sdf, [-0.24, -0.012, -0.14], [0.21, 0.39, 0.2], 0.019, fur(plain, chest)), 0xffffff, { rough: 0.95, paint: 1 });
   return k.done();
 }
 /** The head on its own, so that it can follow you. Origin at the neck. */
-function catHead(plain) {
+function* catHead(plain) {
   const k = new Kit();
   const sdf = flesh([[[0.0, 0.032, 0], [0.012, 0.03, 0], 0.05, 0.047, 0.03], [[0.03, 0.02, 0.02], [0.035, 0.02, 0.016], 0.026, 0.024, 0.025, 1], [[0.045, 0.014, 0], [0.056, 0.014, 0], 0.02, 0.014, 0.02], [[-0.006, 0.065, 0.032], [-0.01, 0.098, 0.04], 0.021, 0.004, 0.014, 1]]);
-  k.add(polygonise(sdf, [-0.07, -0.04, -0.075], [0.085, 0.12, 0.075], 0.0125, fur(plain, (x, y, z) => x > 0.03 && y < 0.022)), 0xffffff, { rough: 0.95, paint: 1 });
+  k.add(yield* carve(sdf, [-0.07, -0.04, -0.075], [0.085, 0.12, 0.075], 0.0125, fur(plain, (x, y, z) => x > 0.03 && y < 0.022)), 0xffffff, { rough: 0.95, paint: 1 });
   for (const s of [-1, 1]) {
     k.ball(0.044, 0.036, s * 0.0215, 0.009, 0.0105, 0.0105, 0x9db43a, { rough: 0.15, glow: -3 }, 8);
     k.ball(0.0515, 0.036, s * 0.022, 0.003, 0.0085, 0.0035, 0x050505, { rough: 0.1 }, 6);
@@ -53,7 +53,7 @@ function catHead(plain) {
   k.ball(0.069, 0.02, 0, 0.005, 0.004, 0.006, 0x8a4b48, { rough: 0.4 }, 6);
   return k.done();
 }
-function dog(plain) {
+function* dog(plain) {
   // on its belly, chin between the front paws: a dog from every side
   const k = new Kit();
   const sdf = flesh([
@@ -66,7 +66,7 @@ function dog(plain) {
     const g = grain(x * 0.7, y, z), pale = y < 0.045 || (x > 0.47 && y < 0.11) ? 1.5 : 1, dark = !plain && ((y > 0.19 && x < 0.12) || (Math.abs(z) > 0.055 && x > 0.32 && x < 0.41 && y > 0.075)) ? 0.38 : 1;
     return [0.6 * g * pale * dark, 0.6 * g * pale * dark, 0.6 * g * pale * dark];
   };
-  k.add(polygonise(sdf, [-0.6, -0.015, -0.24], [0.66, 0.31, 0.3], 0.033, col), 0xffffff, { rough: 0.95, paint: 1 });
+  k.add(yield* carve(sdf, [-0.6, -0.015, -0.24], [0.66, 0.31, 0.3], 0.033, col), 0xffffff, { rough: 0.95, paint: 1 });
   k.ball(0.59, 0.097, 0, 0.014, 0.013, 0.018, 0x0c0c0c, { rough: 0.3 }, 8);
   for (const s of [-1, 1]) k.box(0.022, 0.006, 0.006, 0.462, 0.142, s * 0.044, 0x120d0a, {});
   k.at(0.265, 0.148, 0, 0, -1.35).ring(0, 0, 0, 0.09, 0.011, 0x2456a6, { rough: 0.5 }, 18); // the collar of the council's dogs
@@ -476,15 +476,42 @@ const mobile = () => new Kit().box(0.009, 0.15, 0.074, 0, 0, 0, 0x0c0d0f, { roug
 /** Slips over a lantern of the street lamps and puts it out. */
 const snuffer = (head) => { const g = head.clone(); for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k); const P = g.attributes.position, c = new THREE.Box3().setFromBufferAttribute(P).getCenter(new THREE.Vector3()); for (let i = 0; i < P.count; i++) P.setXYZ(i, c.x + (P.getX(i) - c.x) * 1.05, c.y + (P.getY(i) - c.y) * 2.4, c.z + (P.getZ(i) - c.z) * 1.15); return g; };
 
-export function models(lampHead) {
-  return {
-    catSit: catBody(false, false), catSitPlain: catBody(false, true), catLie: catBody(true, false), catLiePlain: catBody(true, true), catHead: catHead(false), catHeadPlain: catHead(true), dog: dog(false), dogPlain: dog(true),
-    table: tableOf('coffee'), tavli: tableOf('tavli'), chair: chair(), parasol: parasol(), koulouri: koulouri(), brazier: brazier(), lottery: lottery(),
-    wash0: wash(0), wash1: wash(1), wash2: wash(2), dish: dish(), post: post(), pickup: pickup(),
-    banner1: banner('banner1'), banner2: banner('banner2'), placard1: placard('placard1'), placard2: placard('placard2'), placard3: placard('placard3'), loudhailer: loudhailer(),
-    boat: boat(), garland: garland(),
-    shades: shades(), shirt: shirt(), hat: hat(), moustache: moustache(), newspaper: newspaper(), eyes: eyes(), yellow: card(0xf0c419), red: card(0xd3221c), whistle: whistle(), replay: replay(),
-    lid: lid(), hole: hole(), periscope: periscope(), order: order(), board: board(), lever: lever(), suitcase: suitcase(), machine: machine(), note: note(), ghost: ghost(), shopping: shopping(), saucer: saucer(), hazard: hazard(), star: star(), booth: booth(), handset: handset(), mobile: mobile(),
-    dark: new Kit().add(snuffer(lampHead), 0x24221f, { rough: 0.6 }).done(), lit: new Kit().add(snuffer(lampHead), 0xffd6a0, { glow: 18, rough: 1 }).done(),
+/** All there is of them, in steps. */
+export function* models(lampHead) {
+  const all = {
+    catSit: yield* catBody(false, false), catSitPlain: yield* catBody(false, true), catLie: yield* catBody(true, false), catLiePlain: yield* catBody(true, true), catHead: yield* catHead(false), catHeadPlain: yield* catHead(true), dog: yield* dog(false), dogPlain: yield* dog(true),
   };
+  yield;
+  Object.assign(all, { table: tableOf('coffee'), tavli: tableOf('tavli'), chair: chair(), parasol: parasol() });
+  yield;
+  Object.assign(all, { koulouri: koulouri(), brazier: brazier(), lottery: lottery() });
+  yield;
+  Object.assign(all, { wash0: wash(0), wash1: wash(1), wash2: wash(2), dish: dish() });
+  yield;
+  Object.assign(all, { post: post(), pickup: pickup() });
+  yield;
+  Object.assign(all, { banner1: banner('banner1'), banner2: banner('banner2'), placard1: placard('placard1'), placard2: placard('placard2') });
+  yield;
+  Object.assign(all, { placard3: placard('placard3'), loudhailer: loudhailer() });
+  yield;
+  Object.assign(all, { boat: boat(), garland: garland() });
+  yield;
+  Object.assign(all, { shades: shades(), shirt: shirt(), hat: hat(), moustache: moustache() });
+  yield;
+  Object.assign(all, { newspaper: newspaper(), eyes: eyes(), yellow: card(0xf0c419), red: card(0xd3221c) });
+  yield;
+  Object.assign(all, { whistle: whistle(), replay: replay() });
+  yield;
+  Object.assign(all, { lid: lid(), hole: hole(), periscope: periscope(), order: order() });
+  yield;
+  Object.assign(all, { board: board(), lever: lever(), suitcase: suitcase(), machine: machine() });
+  yield;
+  Object.assign(all, { note: note(), ghost: ghost(), shopping: shopping(), saucer: saucer() });
+  yield;
+  Object.assign(all, { hazard: hazard(), star: star(), booth: booth(), handset: handset() });
+  yield;
+  Object.assign(all, { mobile: mobile() });
+  yield;
+  Object.assign(all, { dark: new Kit().add(snuffer(lampHead), 0x24221f, { rough: 0.6 }).done(), lit: new Kit().add(snuffer(lampHead), 0xffd6a0, { glow: 18, rough: 1 }).done() });
+  return all;
 }

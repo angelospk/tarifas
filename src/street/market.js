@@ -159,9 +159,13 @@ function crates() {
   tray(0, 0, 0, 0.1, 0xb08a5c), tray(0.02, 0.16, 0.01, 0.2, 0xc09a68), tray(-0.01, 0.32, 0, -0.05, 0x3f7a4a), tray(0.05, 0, 0.7, 1.2, 0xb08a5c);
   return k.done();
 }
-export function marketModels(k) {
+export function* marketModels(k) {
   const all = { van: van(), trolley: trolley(), leaves: leaves(), crates: crates() };
-  STALLS.forEach((make, i) => { all['stall' + i] = make(false); if (k > 0.42) all['fine' + i] = make(true); });
+  for (const [i, make] of STALLS.entries()) {
+    yield;
+    all['stall' + i] = make(false);
+    if (k > 0.42) all['fine' + i] = make(true);
+  }
   return all;
 }
 

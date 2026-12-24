@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { watchRings } from './rings.js';
 import { CSM } from 'three/examples/jsm/csm/CSM.js';
 import { LampLight, LAMP_GLSL } from './lamplight.js';
-import { facadeTextures, surfaceTextures, propTextures, leafTexture, noiseTexture, SURF_SCALE } from './textures.js';
+import { noises, facadeTextures, surfaceTextures, propTextures, leafTexture, noiseTexture, SURF_SCALE } from './textures.js';
 import { NEW } from '../look.js';
 import { layer } from './grounds.js';
 import { loadPhotos, photographed, streetSheet, leafPhotos, GROUND_SIZE, WALL_SIZE } from './photo.js';
@@ -88,7 +88,8 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
   watchRings(csm);
   for (const l of csm.lights) l.shadow.normalBias = 0.06;
 
-  const grains = NEW && grainTexture();
+  await noises();
+  const grains = NEW && await grainTexture();
   /** Registers a lit material: cascaded shadows plus an optional shader patch. relief: fine bumps for what has no photograph, see grain.js.
       moves: it does not stand where the last picture had it, so it cannot look itself up there. */
   function lit(name, material, patch, { relief, moves } = {}) {
@@ -166,10 +167,10 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
   }
 
   U.noise.value = noiseTexture();
-  const surface = surfaceTextures(NEW ? photographed : undefined);
+  const surface = await surfaceTextures(NEW ? photographed : undefined);
   const [facade, photo, sheet, sprays] = await Promise.all([facadeTextures(), ...(NEW ? [loadPhotos(surface), streetSheet(), leafPhotos()] : [])]);
   if (photo) Object.assign(surface, photo.ground);
-  const props = propTextures();
+  const props = await propTextures();
   hangAdverts();
 
   const wallUniforms = photo && { tWall: { value: photo.wall.map }, tWallMat: { value: photo.wall.mat }, uWall: { value: WALL_SIZE.map((v) => 1 / v) } };

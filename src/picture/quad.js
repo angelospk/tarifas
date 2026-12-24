@@ -9,9 +9,20 @@ export const LIN = 'float lin(float d){ return clip.x * clip.y / (clip.y - d * (
 /** How far the driver's eyes are open: to the street, and to the cabin. Where nothing is known yet: as they are by nature. */
 export const EYES = 'uniform sampler2D tEyes; vec2 eyes(){ vec2 e = texelFetch(tEyes, ivec2(0), 0).xy; return e.x > .1 && e.x < 10. ? e : vec2(1.); }';
 
+/** All there are, so that their shaders can be asked for beforehand (warm.js). */
+export const quads = [];
+export class Quad extends FullScreenQuad {
+  /** screen: it draws on the page itself, for which the shader is another one. */
+  constructor(material, screen = false) {
+    super(material);
+    this._mesh.userData.screen = screen;
+    quads.push(this._mesh);
+  }
+}
+
 /** A shader over the whole picture. draw(renderer, target) runs it; `u` holds its uniforms. */
 export function pass(uniforms, fragmentShader, more) {
-  const quad = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms, depthTest: false, depthWrite: false, vertexShader: FS, fragmentShader, ...more }));
+  const quad = new Quad(new THREE.ShaderMaterial({ uniforms, depthTest: false, depthWrite: false, vertexShader: FS, fragmentShader, ...more }));
   return { u: uniforms, material: quad.material, draw: (r, target) => (r.setRenderTarget(target), quad.render(r)) };
 }
 

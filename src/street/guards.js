@@ -32,7 +32,11 @@ function steps() {
 const beret = () => new Kit().at(-0.012, 1.715, 0.01, 0, 0.16, 0.14).ball(0, 0, 0, 0.128, 0.05, 0.118, 0x5f9ccb, { rough: 0.9 }, 14).tube([0, -0.035, 0], [0, -0.01, 0], 0.103, 0.107, 0x1f3550, {}, 14).at().done();
 const copcap = () => cap(0x1b2744);
 
-export const guardModels = () => ({ lens: lens(), mike: mike(), phone: phone(), zoom: zoom(), steps: steps(), beret: beret(), copcap: copcap() });
+export function* guardModels() {
+  const all = {};
+  for (const [name, make] of Object.entries({ lens, mike, phone, zoom, steps, beret, copcap })) (all[name] = make()), yield;
+  return all;
+}
 
 // ---------------------------------------------------------------- they are there
 export class Guards {

@@ -10,6 +10,7 @@ import { NEW } from '../look.js';
 import { SMALL } from '../level.js';
 import { ambient } from './ambient.js';
 import { load } from '../files.js';
+import { breathe } from '../breathe.js';
 import { fit } from './photo.js';
 import { FAR } from './gone.js';
 import { LOW } from './known.js';
@@ -56,9 +57,11 @@ export class City {
     this.first = { type: 'init', height: hb, look: NEW, squares: this.q.squares, fine: !SMALL };
     this.workers = [];
     for (let k = Math.min(4, Math.max(2, (navigator.hardwareConcurrency || 4) - 4)); k--; ) this.hire();
-    this.addTerrain(new Uint8Array(cover));
+    await breathe();
+    await this.addTerrain(new Uint8Array(cover));
     this.addBackdrop(new Int16Array(back));
-    this.addSkyline(new Int16Array(far), farIdx);
+    await breathe();
+    await this.addSkyline(new Int16Array(far), farIdx);
   }
 
   // ---------------------------------------------------------------- who builds the pieces
@@ -109,19 +112,19 @@ export class City {
   }
 
   // ---------------------------------------------------------------- far scenery
-  addTerrain(cover) {
+  async addTerrain(cover) {
     const n = HNX * HNZ;
     const pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
     const pal = { 0: 0x8d8678, 1: 0x6d7348, 2: 0x59643a, 3: 0x6f7a55, 4: 0x3d5a63, 5: 0x948b7a, 6: 0x737a55 };
     const c = new THREE.Color();
-    for (let j = 0, k = 0; j < HNZ; j++)
+    for (let j = 0, k = 0; j < HNZ; j++, await breathe())
       for (let i = 0; i < HNX; i++, k++) {
         pos.set([X0 + i * CELL, this.grid[k] - 0.55, Z0 + j * CELL], k * 3);
         c.set(pal[cover[k]] ?? pal[0]).toArray(col, k * 3);
       }
     // in blocks, so that only what lies ahead is drawn
     const B = 50, blocks = [];
-    for (let v = 0; v < HNZ - 1; v += B)
+    for (let v = 0; v < HNZ - 1; v += B, await breathe())
       for (let u = 0; u < HNX - 1; u += B) {
         const nu = Math.min(B, HNX - 1 - u), nv = Math.min(B, HNZ - 1 - v), idx = new Uint32Array(nu * nv * 6);
         let q = 0;
@@ -135,8 +138,13 @@ export class City {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', attr(pos, 3));
     g.setAttribute('color', attr(col, 3));
-    g.setIndex(attr(Uint32Array.from(blocks.flatMap((b) => [...b])), 1));
+    const every = new Uint32Array(blocks.reduce((n, b) => n + b.length, 0));
+    let from = 0;
+    for (const b of blocks) every.set(b, from), (from += b.length);
+    g.setIndex(attr(every, 1));
+    await breathe();
     g.computeVertexNormals();
+    await breathe();
     // under the chunks that are there it sinks, or one would see it in the stairs of the metro
     const mat = this.m.lit('terrain-near', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), (s) => {
       s.uniforms.tMask = { value: this.maskTex };
@@ -154,6 +162,7 @@ export class City {
       const m = new THREE.Mesh(part, mat);
       m.receiveShadow = true;
       this.scene.add(m);
+      await breathe();
     }
   }
 
@@ -184,7 +193,7 @@ export class City {
     this.scene.add(new THREE.Mesh(g, this.m.lit('terrain', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }))));
   }
 
-  addSkyline(data, groups) {
+  async addSkyline(data, groups) {
     for (const k of FAR) data[k * 8 + 6] = -9000; // famous buildings stand there now
     for (let i = 0, k = 0; i < LOW.length; i += 2) data[(k += LOW[i]) * 8 + 5] = LOW[i + 1] * 10;
     const box = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
@@ -220,7 +229,9 @@ export class City {
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .25, side * win * fade);');
     });
     const sides = box.index.array.filter((_, i) => i < 18 || i > 23); // nobody sees the bottoms
-    this.skyline = groups.map(([start, count]) => {
+    const all = [];
+    for (const [start, count] of groups) {
+      await breathe();
       // the largest first, so that far away the small ones can be left out
       const size = (k) => data[k * 8 + 2] * data[k * 8 + 3] * data[k * 8 + 5] ** 2, order = Array.from({ length: count }, (_, k) => start + k).sort((a, b) => size(b) - size(a));
       const g = new THREE.InstancedBufferGeometry();
@@ -241,8 +252,9 @@ export class City {
       const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
       g.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, this.H(cx, cz), cz), Math.hypot(x1 - x0, z1 - z0) / 2 + 120);
       this.scene.add(new THREE.Mesh(g, mat));
-      return { g, count, x: cx, z: cz, r: Math.hypot(x1 - x0, z1 - z0) / 2 };
-    });
+      all.push({ g, count, x: cx, z: cz, r: Math.hypot(x1 - x0, z1 - z0) / 2 });
+    }
+    this.skyline = all;
   }
 
   // ---------------------------------------------------------------- streaming

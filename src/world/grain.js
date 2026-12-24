@@ -1,6 +1,7 @@
 // The fine relief of plain materials: small bumps and dull and shiny spots for everything that comes without a photograph.
 // Painted once at the start, six kinds in one texture: slope xy, roughness, height.
 import * as THREE from 'three';
+import { breathe } from '../breathe.js';
 
 const N = 256;
 export const CAST = 0, WEAVE = 1, METAL = 2, BARK = 3, PEEL = 4, STONE = 5;
@@ -32,22 +33,22 @@ function kinds() {
   ];
 }
 
-export function grainTexture() {
+export async function grainTexture() {
   const list = kinds(), out = new Uint8Array(N * N * 4 * list.length), h = new Float32Array(N * N), clamp = (v) => Math.max(0, Math.min(255, Math.round(v)));
-  list.forEach((f, l) => {
+  for (const [l, f] of list.entries()) {
     const o = l * N * N * 4;
     let sum = 0;
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    for (let y = 0; y < N; y++, await breathe()) for (let x = 0; x < N; x++) {
       const [a, r] = f(x / N, y / N), k = y * N + x;
       h[k] = a;
       out[o + k * 4 + 2] = clamp(r * 255);
       out[o + k * 4 + 3] = clamp(a * 255);
     }
     const slope = (x, y) => [h[y * N + ((x + 1) % N)] - h[y * N + ((x + N - 1) % N)], h[((y + 1) % N) * N + x] - h[((y + N - 1) % N) * N + x]];
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const [a, b] = slope(x, y); sum += a * a + b * b; }
+    for (let y = 0; y < N; y++, await breathe()) for (let x = 0; x < N; x++) { const [a, b] = slope(x, y); sum += a * a + b * b; }
     const k = 0.33 / Math.sqrt(sum / (2 * N * N)); // all kinds equally steep, so that `bump` means the same for each
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) slope(x, y).forEach((v, q) => (out[o + (y * N + x) * 4 + q] = clamp((v * k * 0.5 + 0.5) * 255)));
-  });
+    for (let y = 0; y < N; y++, await breathe()) for (let x = 0; x < N; x++) slope(x, y).forEach((v, q) => (out[o + (y * N + x) * 4 + q] = clamp((v * k * 0.5 + 0.5) * 255)));
+  }
   const t = new THREE.DataArrayTexture(out, N, N, list.length);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.magFilter = THREE.LinearFilter;

@@ -2,6 +2,7 @@
 import { Hash, rnd } from '../../tools/geo.mjs';
 import { load } from '../files.js';
 import { amend } from './doors.js';
+import { atOnce, inSteps } from '../breathe.js';
 import { ROUND, Shut } from './shut.js';
 import { alone, closed, lay } from './tram.js';
 
@@ -13,7 +14,7 @@ export class Nav {
   shut = new Shut(this); // closed streets: none, until somebody says what time it is
   async load() {
     const [g, p] = await Promise.all(['graph', 'places'].map((f) => load(`map/${f}.json`, 'json')));
-    return this.read(g, p);
+    return inSteps(this.reading(g, p));
   }
 
   /** Where the buses stop. A page is in no hurry for that. */
@@ -31,11 +32,16 @@ export class Nav {
   }
   /** graph.json and places.json, already read: tools/robots.mts has no page to fetch them from. */
   read(g, p) {
+    return atOnce(this.reading(g, p));
+  }
+  *reading(g, p) {
     this.names = g.names;
     this.churches = p?.churches || []; // [x, z, how far the walls reach, name]
     this.nodes = g.nodes.map(([x, z, cl, axis]) => ({ x: x / 10, z: z / 10, cl: cl || 0, axis: axis || 0, out: [], hw: 0 }));
     this.hash = new Hash(40);
-    this.edges = g.edges.map(([a, b, cls, name, one, hw, speed, main, lanes, flat, walk, park, sides, own = 0], i) => {
+    this.edges = [];
+    for (const [i, [a, b, cls, name, one, hw, speed, main, lanes, flat, walk, park, sides, own = 0]] of g.edges.entries()) {
+      if (i % 200 === 199) yield;
       const pts = [], cum = [0];
       for (let k = 0; k < flat.length; k += 2) {
         pts.push([flat[k] / 10, flat[k + 1] / 10]);
@@ -53,9 +59,11 @@ export class Nav {
       else if (e.contra !== null) (this.nodes[b].buses ??= []).push({ e, dir: -1, to: a });
       for (const n of a === b ? [a] : [a, b]) (this.nodes[n].all ??= []).push(e);
       if (cls < 6) for (const n of [a, b]) (this.nodes[n].deg = (this.nodes[n].deg || 0) + 1), (this.nodes[n].hw = Math.max(this.nodes[n].hw, e.hw));
-      return e;
-    });
+      this.edges.push(e);
+    }
+    yield;
     this.lights();
+    yield;
     this.trams = this.halts = null;
     lay(g.tram, this);
     this.places = amend(this, p);

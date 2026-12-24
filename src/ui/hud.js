@@ -1,42 +1,12 @@
-import { dots } from './cabs.js';
-import { codeForm } from './code.js';
-import { DRUMS, show } from './drums.js';
-import { restarted } from '../level.js';
-import { TICKET, finer } from './finer.js';
-import { euros, pay, till } from './pay.js';
+import { KEYS, bare, el, esc, euro, keyList } from './bits.js';
+import { Menu } from './menu.js';
 import { hold } from './touch.js';
-import { CHROME, DEAF, beforehand } from './where.js';
-
-const el = (tag, cls, html = '') => {
-  const e = document.createElement(tag);
-  e.className = cls;
-  e.innerHTML = html;
-  return e;
-};
-const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
-const bare = (to) => to.replace(/^(στ[ηο]ν?|στους|στις|στα) /, ''); // a place without its article
-const euro = (v) => v.toFixed(2).replace('.', ',') + ' €';
 
 const BROKEN = {
   much: 'Η συσκευή σας δεν τα βγάζει πέρα με τα γραφικά. Κλείστε άλλες καρτέλες και εφαρμογές και ξαναδοκιμάστε, ή παίξτε από υπολογιστή.',
   flat: 'Ο browser σας δεν δείχνει τρισδιάστατα γραφικά. Ανοίξτε την «επιτάχυνση υλικού» (hardware acceleration) στις ρυθμίσεις του και ξαναδοκιμάστε, ή παίξτε από άλλον browser.',
   net: 'Η πόλη δεν φορτώνει. Δείτε αν έχετε σύνδεση και ξαναδοκιμάστε.',
 };
-const KEYS = [['W A S D', 'Οδήγηση'], ['Κλικ', 'Κοιτάτε γύρω'], ['Space', 'Μιλάτε'], ['T', 'Βέλος, με μισή κούρσα'], ['R', 'Ξανά η διεύθυνση'], ['M', 'Χάρτης'], ['N', 'Ραδιόφωνο, άλλος σταθμός'], ['F', 'Τσιγάρο, και το πετάτε'], ['K', 'Με ή χωρίς φωνές'], ['H', 'Κόρνα'], ['Q E', 'Ματιά στο πλάι'], ['Shift', 'Χειρόφρενο'], ['?', 'Αυτή η λίστα']];
-/** Whose game it is, at the foot of the menu. */
-const MAIL = 'christos.porios@gmail.com', TWITTER = 'christosporios';
-const keyList = () => KEYS.map(([a, b]) => `<span${a === 'Space' ? ' class="with-talk"' : ''}><kbd>${a}</kbd>${b}</span>`).join('');
-
-/** What is wrong with a key, and what to do about it. */
-function wrongKey({ error, why }) {
-  const name = { anthropic: 'της Anthropic', eleven: 'της ElevenLabs' }[error];
-  if (!name) return error === 'enough' ? 'Πολλές δοκιμές για σήμερα. Ξαναδοκιμάστε αύριο.' : 'Δεν μπορέσαμε να τα δοκιμάσουμε. Ξαναπροσπαθήστε σε λίγο.';
-  if (why === 'credit') return `Ο λογαριασμός ${name} δεν έχει credits.`;
-  if (why === 'plan') return `Η συνδρομή ${name} δεν επιτρέπει τις φωνές των πελατών.`;
-  return `Το κλειδί ${name} δεν δουλεύει. Δείτε αν το αντιγράψατε ολόκληρο${error === 'eleven' ? ' και αν επιτρέπει Text to Speech και Speech to Text' : ''}.`;
-}
-
-const LOADS = (was) => (was ? 'Φορτώνει' : 'Φορτώνει η Αθήνα'); // next to the button for a new game there is less room
 
 export class Hud {
   constructor(root) {
@@ -112,124 +82,10 @@ export class Hud {
     this.ad.innerHTML = `${line ? `<b>${esc(line[0])}</b>` : ''}${go ? `<p>«${esc(go[0])}»</p>` : ''}`;
     this.adT = setTimeout(() => this.ad.classList.remove('on'), go ? 16000 : 9000);
   }
-  /** For the menu: whether anybody can talk now, why not and for how long, and with whose keys. cents: what it costs to be in at once. fine: the dearer pass, if they can have it (finer.js). paid: { until, code, link, free, and of the dearer one fine (until when) and name }. told: what went wrong with a payment or a code.
-      apart: only those with a pass, a friend's link or keys of their own talk. The others drive for nothing, and the menu offers them the rest. */
-  talks({ think, full, own, friend, stale, opens, wait, cents, fine, paid, told, air, apart }) {
-    const m = this.root.querySelector('.menu'), plain = !!apart && !think;
-    this.plain(plain);
-    if (!m) return;
-    m.classList.add('told');
-    this.says(plain, !!paid);
-    this.onAir?.(air, m);
-    clearInterval(this.waitT);
-    m.classList.toggle('mute', !think && !full && !plain);
-    m.classList.toggle('shut', !!full);
-    m.classList.toggle('mine', !!own);
-    m.classList.toggle('sale', !!cents && !DEAF);
-    m.classList.toggle('two', !!fine && !!cents && plain && !DEAF); // both passes are on offer
-    m.classList.toggle('up', !!fine && !cents && !DEAF); // they have a plain pass, and can have the dearer one
-    finer(m, !DEAF && fine, !!paid);
-    if (cents) for (const e of m.querySelectorAll('.price')) e.textContent = euros(cents);
-    m.querySelector('.stub').hidden = !paid?.code;
-    m.querySelector('.stub b').textContent = paid?.code || '';
-    m.querySelector('.code').hidden = !!paid || DEAF;
-    this.pass = paid;
-    let pal = '';
-    if (paid?.name && paid.until - paid.fine > 60e3) pal = `Έχετε το ${paid.name} ως ${till(paid.fine)}, και παίζετε ως ${till(paid.until)}.`; // a plain one goes on after it
-    else if (paid) pal = `${paid.name ? `Έχετε το ${paid.name}` : paid.free ? 'Ο κωδικός σας ισχύει' : 'Έχετε πληρώσει'}: παίζετε ως ${till(paid.until)}, ${think ? 'με κουβέντα και ' : ''}χωρίς ουρά.`;
-    else if (told) pal = told;
-    else if (friend && think) pal = apart ? 'Έχετε κλειδί φίλου: οι πελάτες σάς ακούν και απαντούν.' : 'Έχετε κλειδί φίλου: παίζετε και όταν είναι κλειστά.';
-    else if (stale) pal = 'Το κλειδί του συνδέσμου δεν ισχύει πια.';
-    m.querySelector('.pal').textContent = pal;
-    m.querySelector('.own summary').textContent = own ? 'Παίζετε με δικά σας κλειδιά' : full ? 'Παίξτε τώρα, με δικά σας κλειδιά' : 'Δικά σας κλειδιά';
-    if (full) this.shut(m, full, opens, wait);
-  }
-  /** Closed: why, until when, and a clock that counts down to it. wait: in seconds, by the server's clock, or null if nobody knows. */
-  shut(m, full, opens, wait) {
-    const [head, why] = m.querySelectorAll('.shutter h2, .shutter p'), clock = m.querySelector('.clock'), known = wait != null;
-    clock.hidden = !known;
-    if (!known) {
-      head.textContent = full === 'dry' ? 'Κλείσαμε για λίγο' : 'Κλειστά προς το παρόν';
-      why.textContent = full === 'dry' ? 'Τα credits μας για τις κουβέντες τελείωσαν. Δοκιμάστε ξανά αργότερα.' : 'Οι κουβέντες με τους πελάτες είναι κλειστές.';
-      return;
-    }
-    const end = Date.now() + wait * 1000, hour = `στις ${opens > 12 ? opens - 12 : opens}`, part = opens > 12 ? 'το απόγευμα' : 'το πρωί';
-    const day = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Europe/Athens' });
-    const time = (timeZone) => new Date(end).toLocaleTimeString('el', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone }), here = time();
-    why.textContent = {
-      you: `Για σήμερα τα είπατε όλα. ${hour[0].toUpperCase() + hour.slice(1)} έχετε νέες κουβέντες.`,
-    }[full] || `Κάθε μέρα ${hour} ανοίγουν δωρεάν κουβέντες, κοινές για όλους τους ταρίφες, μέχρι να τελειώσουν.`;
-    if (here !== time('Europe/Athens')) why.textContent += ` Στη δική σας ώρα: ${here}.`;
-    const tick = () => {
-      const left = Math.max(0, Math.round((end - Date.now()) / 1000));
-      const says = left ? `Ανοίγει ξανά ${day(Date.now()) === day(end) ? 'σήμερα' : 'αύριο'} ${hour} ${part}` : 'Ανοίγουμε…';
-      if (head.textContent !== says) head.textContent = says;
-      show(clock, left);
-      clock.setAttribute('aria-label', `Ανοίγει σε ${Math.floor(left / 3600)} ώρες και ${Math.floor((left / 60) % 60)} λεπτά`);
-      if (left) return;
-      clearInterval(this.waitT);
-      setTimeout(open, Math.random() * 3000); // not everybody in the same instant
-    };
-    const drives = (can) => can?.think || can?.apart || can?.paid; // with conversations or, when they are for those with a pass, without
-    const open = async () => {
-      if (!m.isConnected || !m.classList.contains('shut')) return; // with keys of their own they did not wait
-      const can = await this.onOpen?.();
-      if (drives(can) || can?.full) this.talks(can);
-      else setTimeout(open, 15_000); // no answer: the page stays as it is and asks again
-    };
-    this.waitT = setInterval(tick, 1000);
-    clearInterval(this.earlyT);
-    this.earlyT = setInterval(async () => { // it may open before its time
-      if (!m.isConnected || !m.classList.contains('shut')) return clearInterval(this.earlyT);
-      if (document.hidden || Date.now() > end - 90_000) return;
-      const can = await this.onOpen?.();
-      if (drives(can)) this.talks(can);
-      else this.onAir?.(can?.air, m);
-    }, 60_000);
-    tick();
-  }
-  /** The buttons for paying, and the code that one gets for it. */
-  till(m) {
-    for (const b of m.querySelectorAll('.pay')) b.onclick = async () => {
-      b.disabled = true;
-      const wrong = await pay(b.classList.contains('fine'));
-      for (const e of m.querySelectorAll('.wrong')) e.textContent = wrong;
-      if (wrong) b.disabled = false;
-    };
-    const c = m.querySelector('.stub button'), says = c.textContent;
-    c.onclick = async () => {
-      const ok = await navigator.clipboard?.writeText(this.pass.code).then(() => true, () => false);
-      if (!ok) return void prompt('Ο κωδικός σας:', this.pass.code);
-      c.textContent = 'Αντιγράφηκε';
-      setTimeout(() => (c.textContent = says), 3000);
-    };
-    m.querySelector('.fast').after(codeForm(async (text) => {
-      await this.heard;
-      const wrong = await this.onCode(text);
-      return wrong || void m.querySelector('.stub').scrollIntoView({ block: 'nearest' });
-    }));
-  }
-  /** The form for the driver's own keys. */
-  own(m) {
-    const f = m.querySelector('.own form'), says = f.querySelector('[role=status]'), b = f.querySelector('.save');
-    const send = async (keys, button) => {
-      const was = button.textContent;
-      button.disabled = true;
-      button.textContent = keys ? 'Δοκιμάζονται…' : 'Βγαίνουν…';
-      await this.heard;
-      const wrong = await this.onKeys(keys);
-      button.disabled = false;
-      button.textContent = was;
-      says.textContent = wrong ? wrongKey(wrong) : '';
-      if (wrong) return f.elements[wrong.error]?.focus();
-      f.reset();
-      m.querySelector('.own').open = false;
-    };
-    f.onsubmit = (e) => {
-      e.preventDefault();
-      send({ anthropic: f.anthropic.value.trim(), eleven: f.eleven.value.trim() }, b);
-    };
-    f.querySelector('.drop').onclick = (e) => send(null, e.currentTarget);
+  /** What the server says about talking and about passes (menu.js). */
+  talks(can) {
+    this.plain(!!can.apart && !can.think);
+    this.mn?.talks(can);
   }
   /** Where the passenger wants to go, on a sticky note, with the button for the lost. */
   job(dest, lost, free) {
@@ -336,8 +192,7 @@ export class Hud {
   }
   /** Every key, over the road, until the same key or Esc. */
   help(on = !this.hp.classList.contains('on')) {
-    const m = this.root.querySelector('.menu:not(.off) details');
-    if (m) return void (m.open = on === false ? false : !m.open);
+    if (this.mn) return this.mn.help();
     this.hp.classList.toggle('on', on);
     this.kb.firstChild.setAttribute('aria-expanded', on);
   }
@@ -358,123 +213,19 @@ export class Hud {
       ${r.rank ? `<p class="rank"><b>${r.rank.el}</b><br>${r.rank.what}</p>` : ''}${!r.rank && r.next ? `<p class="next">${r.next.fares === 1 ? 'Μία καλή κούρσα' : `${r.next.fares} καλές κούρσες`} ακόμη για «${r.next.el}»</p>` : ''}`;
   }
 
-  /** The last shift in the menu: what was earned, and where it stopped. */
-  old({ money, stars, rank, spot }) {
-    const mean = stars.length ? stars.reduce((a, b) => a + b, 0) / stars.length : 5, { ride } = spot || {};
-    const where = spot?.street ? `${spot.street}.` : '';
-    const rider = ride ? ` Μέσα περιμένει ${ride.p.woman ? 'μια πελάτισσα' : 'ένας πελάτης'} για ${bare(ride.dest.el)}.` : '';
-    return `<div class="old"><p><b>Η βάρδια σας</b><strong>${euro(money)}</strong><span>★ ${mean.toFixed(1).replace('.', ',')}</span><span>${esc(rank)}</span></p>
-      ${where || rider ? `<p>${esc((where + rider).trim())}</p>` : ''}
-      <p class="wipe">Ξεκινάτε από την αρχή. Η παλιά βάρδια σβήνεται μόλις πατήσετε το κουμπί.</p></div>`;
-  }
-  /** was: the shift to go back to, or null. start(again). */
+  /** The first page. was: the shift to go back to, or null. start(again). */
   menu(start, was) {
-    const m = el('div', 'menu', `
-      <div class="panel">
-        <div class="about"><h1 aria-label="Ταρίφας"><span>ΤΑΡΙ</span><span>ΦΑΣ</span></h1>
-        <p class="lead">Οδηγείτε ταξί στην αληθινή Αθήνα, χωρίς GPS. <span class="with-talk">Οι πελάτες διψάνε για τη γνώση σας: όσο πιο τρελή η ιστορία, τόσο μεγαλύτερο το τιπ.</span><span class="no-talk">Τα άλλα ταξί τα οδηγούν παίκτες.</span></p>
-        <ul class="tales with-talk"><li><q>Δεν ξέρω, δεν ασχολούμαι.</q><b>×0</b></li><li><q>Χθες ένας μουστακαλής μού έπιασε το μπούτι!</q><b>×3</b></li></ul></div>
-        <div class="set">
-        <p class="pal" role="status"></p>
-        <div class="stub" hidden><span>Κωδικός για άλλη συσκευή</span><b></b><button>Αντιγραφή</button></div>
-        <section class="shutter"><div role="status"><h2></h2><p></p></div><div class="clock" role="timer">${DRUMS}</div>
-          <div class="now"><button class="pay">Παίξτε τώρα, με <span class="price"></span></button><p>Μπαίνετε αμέσως και παίζετε όσο θέλετε, για 24 ώρες. <a href="/oroi" target="_blank">Όροι</a></p>${TICKET}<p class="wrong" role="status"></p></div></section>
-        ${was ? this.old(was) : ''}
-        ${DEAF ? `<a class="go with-talk" href="${esc(CHROME)}">Άνοιγμα στον Chrome</a>` : ''}
-        <div class="begin"><button class="go start" disabled>${LOADS(was)}…</button>${was ? '<button class="other" disabled></button>' : ''}</div>
-        <button class="other dumb" hidden disabled>Οδηγήστε χωρίς κουβέντα</button>
-        <p class="need" role="status"></p>
-        <p class="nokeys">Η κουβέντα είναι κλειστή προς το παρόν. Μπορείτε όμως να οδηγήσετε.</p>
-        <section class="offer"><button class="pay ticket"><span><b>Οδηγήστε με κουβέντα</b><i><span>Μιλάτε στο μικρόφωνο και οι πελάτες απαντούν. </span>Όσο πιο τρελή η ιστορία, τόσο μεγαλύτερο το τιπ.</i></span><em><span class="price"></span><small>24 ώρες</small><small>χωρίς ουρά</small></em>
-          <span class="tells"><span><q>Δεν ξέρω, δεν ασχολούμαι.</q><strong><span>τιπ </span>×0</strong></span><span><q>Ένας μουστακαλής μού έπιασε το μπούτι!</q><strong><span>τιπ </span>×3</strong></span></span></button>${TICKET}<p class="wrong" role="status"></p></section>
-        <div class="more"><details class="how"><summary>Πώς παίζεται</summary>
-          <p>Κάποιος σηκώνει το χέρι στο πεζοδρόμιο; Σταματήστε κοντά του και θα μπει.</p>
-          <p class="with-talk"><span class="for-keys">Κρατήστε το <kbd>Space</kbd></span><span class="for-touch">Πατήστε «Μιλήστε»</span> και πείτε του μια ιστορία.</p>
-          <p>Χαθήκατε; <span class="with-talk">Ρωτήστε τον πελάτη, ή πατήστε</span><span class="no-talk">Πατήστε</span> <span class="for-keys"><kbd>T</kbd></span><span class="for-touch">«Βέλος ως εκεί»</span> και ακολουθήστε το βέλος, με μισή κούρσα. Στην πρώτη είναι δωρεάν.</p>
-          <p class="all for-keys">${keyList()}</p></details>
-        <details class="fast with-talk"><summary>Χωρίς ουρά, με <span class="price"></span></summary>
-          <p>Μπαίνετε αμέσως, όσοι κι αν περιμένουν. Η άδεια μένει δική σας και αν λείψετε, και οι κουβέντες σας δεν σταματούν όταν τελειώνουν οι δωρεάν της ημέρας. <a href="/oroi" target="_blank">Όροι</a></p>
-          <button class="pay">Πληρωμή <span class="price"></span> για 24 ώρες</button>${TICKET}<p class="wrong" role="status"></p></details>
-        <details class="own"><summary>Δικά σας κλειδιά</summary><form method="post" action="/talk/keys">
-          <div class="enter"><p>Θέλει λογαριασμό με credits στην Anthropic και στην ElevenLabs. Πληρώνετε εκεί όσα λέτε: γύρω στο 1,5 σεντ η απάντηση, συν τη φωνή.</p>
-          <label for="k-anthropic">Κλειδί Anthropic</label> <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">Πού το βρίσκω</a>
-          <input id="k-anthropic" name="anthropic" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…" required>
-          <label for="k-eleven">Κλειδί ElevenLabs</label> <a href="https://elevenlabs.io/app/settings/api-keys" target="_blank" rel="noreferrer">Πού το βρίσκω</a>
-          <input id="k-eleven" name="eleven" type="password" autocomplete="off" spellcheck="false" placeholder="sk_…" required>
-          <button class="save">Αποθήκευση</button></div>
-          <button type="button" class="drop">Βγάλτε τα κλειδιά μου</button>
-          <p role="status"></p>
-          <p class="small">Μένουν κρυπτογραφημένα στον browser σας για 30 μέρες. Εμείς δεν τα κρατάμε.</p></form></details></div>
-        <p class="kept"><span class="with-talk">Όσα λέτε στους πελάτες γράφονται σε κείμενο και τα κρατάμε. </span><a href="/aporrito" target="_blank">Τι κρατάμε</a> <a class="no-talk" href="/oroi" target="_blank">Όροι</a></p>
-        <p class="me"><a href="mailto:${MAIL}">${MAIL}</a> <a href="https://x.com/${TWITTER}" target="_blank" rel="me noopener">Twitter</a></p></div>
-      </div>
-      <figure class="others" hidden><figcaption></figcaption><div class="athens"></div></figure>`);
-    this.root.append(m);
-    this.others(m);
-    this.own(m);
-    this.till(m);
-    const b = m.querySelector('.start'), need = m.querySelector('.need'), other = was && m.querySelector('.other'), dumb = m.querySelector('.dumb');
-    if (DEAF) m.querySelector('.lead').after(need); // the first thing to know
-    let again = !!was, go = '', free = false;
-    const choose = () => {
-      m.classList.toggle('again', again);
-      go = again ? 'Συνέχεια' : free ? 'Οδηγήστε δωρεάν' : 'Ξεκινήστε τη βάρδια';
-      if (other) other.textContent = again ? 'Νέο παιχνίδι' : 'Παλιά βάρδια';
-    };
-    choose();
-    /** Whether they will talk decides what the button promises, and whether there is a word about the microphone. */
-    this.says = (plain, paid) => {
-      free = plain && !paid;
-      choose();
-      if (fit && !b.disabled) b.textContent = go;
-      if (!need.classList.contains('no')) need.textContent = [restarted && 'Τα γραφικά ζορίστηκαν και ξαναφόρτωσαν πιο ελαφριά.', !plain && beforehand()].filter(Boolean).join(' ');
-    };
-    let fit = false; // there is a game to go to. Nobody leaves the menu before: they would sit in the dark, with buttons that work
-    const off = () => {
-      if (!fit) return;
-      m.classList.add('off');
-      setTimeout(() => m.remove(), 700);
-      this.root.classList.add('playing');
-      start(again);
-    };
-    b.onclick = async () => {
-      b.disabled = true;
-      if (other) other.disabled = true;
-      b.textContent = this.root.classList.contains('plain') ? 'Μια στιγμή…' : 'Περιμένει το μικρόφωνο…';
-      const why = await this.onAllow?.();
-      if (why) {
-        need.textContent = why;
-        need.classList.add('no');
-        dumb.hidden = false;
-        b.disabled = false;
-        if (other) other.disabled = false;
-        b.textContent = go;
-        return;
-      }
-      off();
-    };
-    dumb.onclick = () => (this.onQuiet?.(), off());
-    if (other) other.onclick = () => {
-      again = !again;
-      choose();
-      b.disabled = dumb.disabled = true;
-      fit = false;
-      this.progress(0);
-      this.onAgain?.(again);
-    };
-    this.ready = () => {
-      this.readyAt ??= Math.round(performance.now());
-      if (other) other.disabled = false;
-      b.disabled = dumb.disabled = false;
-      fit = true;
-      b.textContent = go;
-      b.focus({ preventScroll: true });
-    };
-    this.progress = (p) => {
-      if (!b.disabled) return;
-      b.textContent = `${LOADS(was)}… ${Math.round(p * 100)}%`;
-      b.style.setProperty('--done', `${Math.round(p * 100)}%`);
-    };
+    this.mn = new Menu(this, (again) => ((this.mn = null), start(again)), was);
+  }
+  progress(p) {
+    this.mn?.progress(p);
+  }
+  ready() {
+    this.readyAt ??= Math.round(performance.now());
+    this.mn?.ready();
+  }
+  slow(on) {
+    this.mn?.slow(on);
   }
   /** The microphone gives no sound: a card with room for the bar that shows it. Null when it is over. shut: they close it themselves. */
   deaf(shut) {
@@ -492,23 +243,6 @@ export class Hud {
     const b = el('div', 'broken', `<p>${BROKEN[why]}</p><button class="go">Ξανά</button>`);
     b.lastChild.onclick = () => location.reload();
     this.root.append(b);
-  }
-  /** Loading stands still. It may still get on, so this only says what may help. */
-  slow(on) {
-    const b = this.root.querySelector('.menu .start');
-    if (!on || !b) return void this.held?.remove();
-    b.parentElement.after((this.held ??= el('p', 'held', 'Κάτι κρατάει τη φόρτωση. Αν δεν προχωρήσει, κλείστε VPN και ad blocker για αυτή τη σελίδα ή δοκιμάστε από άλλο δίκτυο, και ξαναφορτώστε την.')));
-  }
-  /** Who else is driving, as long as the menu is there. The server keeps it to itself while they are only one or two. */
-  async others(m) {
-    if (!document.hidden) {
-      const { n, cabs, now } = await fetch('live').then((r) => r.json()).catch(() => ({ n: 0, cabs: [] })), f = m.querySelector('.others');
-      if (now) this.onTime?.(now);
-      f.hidden = !n;
-      f.firstChild.textContent = `Παίζουν τώρα ${n} ταρίφες`;
-      f.lastChild.innerHTML = dots(cabs).map((d) => `<i style="left:${d.x}%;top:${d.y}%">${d.n > 1 ? d.n : ''}</i>`).join('');
-    }
-    setTimeout(() => m.isConnected && this.others(m), 30_000);
   }
 }
 

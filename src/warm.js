@@ -4,6 +4,8 @@
 // every shape of the city at once, sixty megabytes, and a third of the iPads took their graphics back within a second of it.
 import * as THREE from 'three';
 import { SMALL } from './level.js';
+import { breathe } from './breathe.js';
+import { quads } from './picture/quad.js';
 
 const DRAWN = (o) => o.isMesh || o.isPoints || o.isLine || o.isSprite;
 const breath = (ms) => new Promise((go) => setTimeout(go, ms));
@@ -29,23 +31,44 @@ export async function done(gl) {
 /** worlds: [target, scene, camera] each; draw() makes one full picture, mirrors and shadows included. late(): the card has not said that the shaders are done. */
 export async function warmUp(renderer, worlds, draw, late) {
   const end = breath(LONG).then(() => true); // it may never say so. Then we draw all the same: at worst the page stands still until they are
+  const lots = [[worlds[0][0], quads.filter((q) => !q.userData.screen), worlds[0][2]], [null, quads.filter((q) => q.userData.screen), worlds[0][2]]];
   for (const [target, scene, camera] of worlds) {
-    renderer.setRenderTarget(target);
-    if (await Promise.race([renderer.compileAsync(scene, camera), end]) === true) late?.(); // side by side, away from the page
+    const all = [];
+    scene.traverse((o) => DRAWN(o) && all.push(o));
+    lots.push([target, all, camera, scene]);
+  }
+  for (const [target, all, camera, scene] of lots) {
+    const waits = [];
+    // side by side, away from the page. Only to ask for them takes a second: so not for everything at once
+    for (let i = 0; i < all.length; i += 12) {
+      const some = all.slice(i, i + 12), list = { traverse: (f) => some.forEach(f), traverseVisible() {} };
+      renderer.setRenderTarget(target);
+      waits.push(renderer.compileAsync(list, camera, scene ?? list));
+      renderer.setRenderTarget(null);
+      await breathe();
+    }
+    if (await Promise.race([Promise.all(waits), end]) === true) late?.();
+    // what each of them is made of is asked for one by one, or the first picture does it for all of them
+    for (const m of new Set(all.flatMap((o) => o.material))) {
+      const p = renderer.properties.get(m).currentProgram;
+      if (p?.isReady()) p.getUniforms(), p.getAttributes();
+      await breathe();
+    }
     steps.n++;
   }
   // pictures by themselves: they would come with the first thing that wears them, several at once
   for (const [, scene] of worlds) {
     const all = new Set();
     scene.traverse((o) => DRAWN(o) && [o.material].flat().forEach((m) => all.add(m)));
-    for (const m of all) for (const t of pictures(renderer, m)) await give(renderer, t);
+    for (const m of all) for (const t of pictures(renderer, m)) await breathe(), await give(renderer, t);
   }
   // cards finish a shader the first time it draws: a few materials at a time, in sight or not
-  const lots = new Map();
-  for (const [, scene] of worlds) scene.traverse((o) => DRAWN(o) && !lots.has(o.material) && lots.set(o.material, o));
-  const first = [...lots.values()];
+  const by = new Map();
+  for (const [, scene] of worlds) scene.traverse((o) => DRAWN(o) && !by.has(o.material) && by.set(o.material, o));
+  const first = [...by.values()];
   for (let i = 0; i < first.length; i += 2) {
     await done(renderer.getContext());
+    await breathe();
     const some = new Set(first.slice(i, i + 2)), kept = [];
     for (const [, scene] of worlds) scene.traverse((o) => {
       if (!DRAWN(o)) return;
@@ -86,6 +109,7 @@ async function handOver(renderer, worlds) {
     lot.children.forEach((o, i) => (o.frustumCulled = culled[i]));
     lot.children = [];
     await done(renderer.getContext());
+    await breathe();
   };
   for (const [, scene, camera] of worlds) {
     // the city goes on arriving meanwhile

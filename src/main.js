@@ -36,6 +36,7 @@ import { Last, recall, revive } from './game/last.js';
 import { Tips } from './game/tips.js';
 import { Record } from './game/record.js';
 import { done, steps, warmUp } from './warm.js';
+import { breathe, hushed, inSteps } from './breathe.js';
 import { Street } from './street/index.js';
 import { Smoke } from './cab/smoke.js'; // smoking
 import { Cross } from './cab/cross.js';
@@ -51,6 +52,7 @@ const stats = { ms: 16 }, record = new Record(stats); // first of all, so that i
 const root = document.getElementById('ui');
 const hud = new Hud(root);
 const was = recall(); // the shift to go back to, if there is one
+hud.onUse = (what) => record.use(what);
 hud.menu((again) => enter(again), was);
 // what the menu says depends on whether they will talk, and the city takes a while to load. Whoever brings a pass will, and hands it in after that
 if (/[?&](k|pay|code)=/.test(location.search)) hud.talks({ think: true });
@@ -69,6 +71,8 @@ try {
 } catch (e) {
   await stuck('flat', 'picture', e);
 }
+// asked for now, while the card has nothing to do: later the page would stand still until it has finished what it has
+for (const n of ['KHR_parallel_shader_compile', 'WEBGL_multi_draw', 'WEBGL_clip_cull_distance', 'EXT_color_buffer_float', 'EXT_color_buffer_half_float', 'OES_texture_float_linear']) renderer.extensions.has(n);
 renderer.toneMapping = THREE.AgXToneMapping;
 {
   const gl = renderer.getContext(), more = gl.getExtension('WEBGL_debug_renderer_info');
@@ -101,6 +105,7 @@ if (view.eyes) view.eyes.onBlind = () => record.fault('picture', 'not a number')
 const sky = new Sky(renderer, scene, mats.csm);
 view.sky = sky;
 const cabin = new Cabin(view);
+await inSteps(cabin.build());
 view.glass = cabin.glass;
 view.resize();
 
@@ -111,23 +116,32 @@ await got(Promise.all([city.init(), nav.load()]));
 nav.shut.set(clock.moment);
 if (NEW) ambient.init(renderer, city.grid, sky);
 const vehicles = new Vehicles(mats);
+await inSteps(vehicles.build());
 city.parked = (...a) => vehicles.parked(...a);
 city.lods.push(...vehicles.parkedLods(scene, Q.near));
+await breathe();
 const traffic = new Traffic(scene, city, nav, vehicles, clock, Q.traffic, Q.cars, 120, camera);
+await inSteps(traffic.opening());
 const others = new Others(clock, { len: vehicles.len[0], paint: TAXI });
+await breathe();
 const people = new People(scene, mats, city, nav, Q.people);
 people.traffic = traffic; // they look before they cross ...
 traffic.people = people; // ... and drivers stop for them
 people.seat(cabin.scene);
 people.setRider(null);
 const landmarks = (city.landmarks = await got(addLandmarks(scene, mats)));
+await breathe();
 addMonuments(scene, city, mats, landmarks);
+await breathe();
 city.dressing = dressSyntagma(scene, city, mats);
 city.dressing.glows.push(...dressOmonoia(scene, city, mats));
+await breathe();
 const metro = await got(addMetro(scene, city, mats, nav));
 city.lods.push(metro);
+await breathe();
 const trams = (people.trams = new Trams(scene, city, mats, nav));
 const signals = new Signals(scene, city, mats);
+await breathe();
 const weather = new Weather(scene, city, nav, clock);
 const car = new Car(city, nav);
 car.len = 4.6;
@@ -143,7 +157,9 @@ const game = { record, city, nav, car, traffic, others, people, weather, cabin, 
 const fares = (game.fares = new Fares(game));
 record.look = () => fares.now;
 const street = (game.street = new Street({ scene, camera, mats, vehicles, sky, ...game }, LEVEL));
+await inSteps(street.build());
 const smoke = (cabin.smoker = new Smoke(game)); // smoking: now and then the driver lights one, and on F
+await breathe();
 const cross = (cabin.crosser = new Cross(game, smoke.fingers));
 const better = new Better(game, view); // the finer cab, for those with the pass
 hud.stats(fares);
@@ -399,7 +415,7 @@ function watch(ms) {
 }
 
 function frame(now) {
-  if (!view.due(now)) return;
+  if (!view.due(now) || (!wasReady && (hushed() || now - then < 70))) return; // while it loads the menu comes first
   const dt = Math.min((now - then) / 1000, 0.06);
   if (!wasReady) watch(now - then);
   stats.ms += (now - then - stats.ms) * 0.05;
@@ -484,7 +500,7 @@ function tick(dt, now) {
     wheelAngle: car.steer * 5.2 * (1 + Math.abs(car.v) * 0.05), accel: car.accel, lateral: car.lateral, rain: weather.rain, quat: car.quat,
     sunlit, travel: car.travel, speed: Math.abs(car.v), onWipe: () => playing && sound.wipe(),
   }, sky);
-  better.update(dt);
+  better.update(dt, hud.mn?.shown === 'fine');
   smoke.update(dt, playing); // smoking: after the cabin, before the sounds
   cross.update(dt, playing);
   if (now - dialAt > 50) {
@@ -510,6 +526,9 @@ function tick(dt, now) {
   view.render(dt, mirror);
   if (playing && Math.abs(car.v) < 0.05) view.eyes?.check(renderer, now);
 }
+await breathe();
+sky.set(clock.hour, weather.cover); // its first light takes a while, and so does the first picture
+await breathe();
 renderer.setAnimationLoop(frame);
 
 if (DEBUG) {

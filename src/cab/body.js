@@ -25,7 +25,7 @@ const fold = (x) => lerp(0.47, 0.33, sm(1, 2.2, x)); // where its pressed crease
 const lipX = (z) => 1.108 - z * z * 0.19; // rear edge, following the glass
 const crown = (z) => 0.034 * (Math.abs(z) / 0.7) ** 2.3;
 /** Height of the painted top at a place on the bonnet or a wing. */
-const deck = (x, z) => {
+export const deck = (x, z) => {
   const a = Math.abs(z), t = x - 1.1, c = fold(x), out = Math.max(0, a - 0.79);
   const top = 0.938 - 0.018 * t - 0.025 * t * t - crown(Math.min(a, 0.76)), flat = sm(1.3, 2, x); // the pressing fades out towards the nose
   // raised middle; the wings swell a little, then roll over; at the back they climb to the waist of the doors
@@ -64,7 +64,7 @@ function wing(s) {
   return skin(rows);
 }
 
-export function buildBody(cab, { add, facing }) {
+export function* buildBody(cab, { add, facing }) {
   const S = cab.scene, M = cab.mat;
   /** Outside parts: they catch the cabin's shadow but never throw one into it. */
   const out = (geo, mat, ...at) => {
@@ -73,6 +73,7 @@ export function buildBody(cab, { add, facing }) {
     return m;
   };
 
+  yield;
   // ---------------------------------------------------------------- glass
   cab.softMats = [M.glassSeal];
   cab.window = { value: 0 }; // how far the driver's window is open, from 0 to 1
@@ -94,6 +95,7 @@ export function buildBody(cab, { add, facing }) {
   };
   const Z = (a, n) => Array.from({ length: n }, (_, i) => lerp(-a, a, i / (n - 1)));
 
+  yield;
   // ---------------------------------------------------------------- bonnet, wings, scuttle
   out(bonnet(), M.paint);
   for (const s of [-1, 1]) {
@@ -131,6 +133,7 @@ export function buildBody(cab, { add, facing }) {
     pane(skin(Array.from({ length: 9 }, (_, r) => Array.from({ length: 9 }, (_, c) => onSide(s, 0.88, -0.42, 0.185, -0.4, c / 8, r / 8)))), false, s < 0 ? cab.window : SHUT);
     pane(skin(Array.from({ length: 9 }, (_, r) => Array.from({ length: 9 }, (_, c) => onSide(s, -0.5, -1.32, -0.48, -1.05, c / 8, r / 8)))), false);
 
+    yield;
     // ---------------------------------------------------------------- windscreen pillar
     // trim with a flat face and rolled edges, an inch proud of the glass on either side
     const lip = [], weather = [];
@@ -159,6 +162,7 @@ export function buildBody(cab, { add, facing }) {
 
     door(s, add, M);
 
+    yield;
     // ---------------------------------------------------------------- middle and rear pillars, belt
     add(sweep(curve([[-0.46, 0.9, s * 0.768], [-0.455, 1.15, s * 0.703], [-0.44, 1.41, s * 0.585]], 18), (t) => oval(lerp(0.06, 0.054, t), 0.019, 26, 0.45), [0, 0, 1]), M.pillar);
     for (const [u, x0, x1, t0, t1] of [[1, 0.88, -0.42, 0.185, -0.4], [0, -0.5, -1.32, -0.48, -1.05]])
@@ -178,6 +182,7 @@ export function buildBody(cab, { add, facing }) {
     // side trim from the back door round behind the bench, or the street shows between them
     add(skin([0.965, 0.945, 0.9, 0.6, 0.27].map((y, r) => curve([[-1.33, 0.722], [-1.4, 0.72], [-1.52, 0.69], [-1.76, 0.6]].map(([x, z]) => [x, y, s * (z + [0.03, 0.008, 0, 0.004, 0.02][r])]), 10))), M.lower);
 
+    yield;
     // ---------------------------------------------------------------- outside mirror
     const mg = new THREE.Group(), th = s * (s < 0 ? 0.3 : 0.52);
     mg.position.set(0.69, 1.005, s * 0.945);
@@ -197,6 +202,7 @@ export function buildBody(cab, { add, facing }) {
   }
   roof(cab, add, M);
 
+  yield;
   // ---------------------------------------------------------------- shell that keeps daylight out
   add(rbox(2.9, 0.03, 1.56), M.carpet, -0.35, 0.2, 0);
   for (const z of [-0.41, 0.41]) add(rbox(0.52, 0.012, 0.42, 0.006), M.rubber, 0.4, 0.222, z);

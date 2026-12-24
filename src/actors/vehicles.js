@@ -145,13 +145,23 @@ export const KINDS = ['sedan', 'hatch', 'van'];
 export class Vehicles {
   constructor(mats) {
     this.mats = mats;
-    this.geo = KINDS.map((k) => body(SHAPES[k], 3));
-    this.near = KINDS.map((k) => body(SHAPES[k], 2));
-    this.mid = KINDS.map((k) => body(SHAPES[k], 1));
-    this.far = KINDS.map((k) => body(SHAPES[k], 0)); // light mesh for the thousands of parked cars
     this.len = KINDS.map((k) => SHAPES[k].len);
-    this.goods = [3, 2, 1].map((level) => body(GOODS, level));
-    this.big = Object.fromEntries(Object.entries(HEAVY).map(([k, make]) => [k, [2, 1, 0].map(make)]));
+  }
+  /** Their shapes and what they wear, in steps. */
+  *build() {
+    const { mats } = this;
+    function* each(list, make) {
+      const all = [];
+      for (const one of list) all.push(make(one)), yield;
+      return all;
+    }
+    this.geo = yield* each(KINDS, (k) => body(SHAPES[k], 3));
+    this.near = yield* each(KINDS, (k) => body(SHAPES[k], 2));
+    this.mid = yield* each(KINDS, (k) => body(SHAPES[k], 1));
+    this.far = yield* each(KINDS, (k) => body(SHAPES[k], 0)); // light mesh for the thousands of parked cars
+    this.goods = yield* each([3, 2, 1], (level) => body(GOODS, level));
+    this.big = {};
+    for (const [k, make] of Object.entries(HEAVY)) this.big[k] = yield* each([2, 1, 0], make);
     this.steel = heavyMaterial(mats);
     // roof signs, eleven by eleven: the word, the numbers of the licences (up to LAST in lib/settings.ts), and what a police car says
     const c = document.createElement('canvas'), x = c.getContext('2d');

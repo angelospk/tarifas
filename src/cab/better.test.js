@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Better } from './better.js';
 import { Car, TUNES } from './drive.js';
+import { DRIVES } from '../ui/sale.js';
 
 const FLAT = { H: () => 0, rocks: null, around: () => [] }, NONE = { gas: 0, brake: 0, steer: 0 };
 const road = (tune) => Object.assign(new Car(FLAT, null), { tune: TUNES[tune] });
@@ -29,6 +30,11 @@ test('the finer cab is a tenth better at everything, and no more than that', () 
     for (const [what, k] of Object.entries(more)) assert.ok(k > 1.05 && k < 1.18, `${what}, wet ${wet}: ${k.toFixed(3)}`);
     assert.ok(b.top < 45, 'far below what the city lets pass, 70 metres a second'); // FASTEST in server/city.ts
   }
+});
+
+test('the page that sells it says what is true', () => {
+  const cabs = ['plain', 'fine'].map((tune) => drive(tune));
+  assert.deepEqual(DRIVES, { pull: cabs.map((c) => +c.pull.toFixed(1)), top: cabs.map((c) => Math.round(c.top * 3.6)), stop: cabs.map((c) => +c.stop.toFixed(1)) });
 });
 
 test('everybody else drives what they have always driven', () => {
@@ -77,6 +83,24 @@ test('it comes at once, and goes only when the cab stands and nobody sits in it'
   assert.equal(seen.told, 'over', 'and says why');
   g.fares.talk.can.paid.fine = 9e9, better.update(0.016), await soon(); // bought again
   assert.deepEqual([...seen].slice(-2), [false, true], 'made only once');
+});
+
+test('behind its page in the menu the cab has everything, and goes back without a word', async () => {
+  const { g, seen, better } = game();
+  better.update(0.016, true), await soon();
+  assert.deepEqual([...seen], ['fetched', 'made', true]);
+  better.update(0.016, true), await soon();
+  assert.equal(better.on, true);
+  better.update(0.016, false), await soon();
+  assert.equal(better.on, false);
+  assert.equal(g.car.tune, TUNES.plain);
+  assert.equal(seen.told, undefined, 'nothing has ended: they never had it');
+  g.fares.talk.can = { paid: { until: 9e9, fine: 5000 } }; // bought after a look at it
+  better.update(0.016, true), await soon();
+  better.update(0.016, false), await soon();
+  assert.equal(better.on, true);
+  g.clock.now = 5000, better.update(0.016), await soon();
+  assert.equal(seen.told, 'over');
 });
 
 test('what does not arrive is asked for again later, and the cab drives well meanwhile', async (t) => {
