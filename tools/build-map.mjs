@@ -16,6 +16,7 @@ import { gentle, streetsOf } from './gentle.mjs';
 import * as G from './geo.mjs';
 import { landmarks as modelled, MODELLED } from './landmarks.mjs';
 import { famous as recognisable } from './famous.mjs';
+import { SEASIDE } from './seaside.mjs';
 import { busLanes, treeKind, treeOf } from './streets.mjs';
 import { lights } from './lights.mjs';
 import { churches } from './churches.mjs';
@@ -183,7 +184,7 @@ const H = G.makeHeight(heights, GRID);
 log('terrain: Syntagma', H(0, 0).toFixed(0), 'm; Lycabettus', H(G.toX(23.7437), G.toZ(37.9819)).toFixed(0), 'm; Acropolis', H(G.toX(23.7266), G.toZ(37.9715)).toFixed(0), 'm');
 
 // ---------------------------------------------------------------- buildings
-const NO_WALLS = new Set(['roof', 'column', 'ruins', 'construction', 'greenhouse', 'no', 'carport', 'canopy']);
+const NO_WALLS = new Set(['roof', 'column', 'ruins', 'construction', 'greenhouse', 'no', 'carport', 'canopy', 'ship', 'submarine']);
 function cleanRing(r) {
   let out = r.filter((p, i) => {
     const q = r[(i + r.length - 1) % r.length];
@@ -659,7 +660,7 @@ const part = (grid) => (SOUTH ? S.part(grid, GRID) : grid);
 fs.writeFileSync(path.join(OUT, 'height.bin'), Buffer.from(Int16Array.from(part(heights), (h) => Math.round(h * 10)).buffer));
 if (process.env.DUMP) fs.writeFileSync(process.env.DUMP, JSON.stringify(buildings.map((b) => [b.id, b.rings[0].flat().map((v) => +v.toFixed(1)), +b.height.toFixed(1), +H(b.cx, b.cz).toFixed(1)])));
 modelled(els, buildings, { stitch, P, H, file: path.join(OUT, 'landmarks.json'), log });
-recognisable(buildings, { H, file: path.join(OUT, 'landmarks.json'), log });
+recognisable(buildings, { H, file: path.join(OUT, 'landmarks.json'), log, list: SOUTH ? SEASIDE : undefined });
 if (SOUTH) S.others(path.join(OUT, 'landmarks.json'), was('landmarks.json'), log);
 if (quick) process.exit(0);
 const fresh = SOUTH ? ((there) => ([x, z]) => !there.some((c) => Math.hypot(c[0] - x, c[1] - z) < 60))(was('places.json').churches) : () => true;

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { toX, toZ, rnd, noise, Hash } from '../../tools/geo.mjs';
 import { ROCKS } from '../../tools/rocks.mjs';
+import { fence } from './landmarks.js';
 import { mirrored } from './round.js';
 import { STONE } from './grain.js';
 
@@ -119,7 +120,7 @@ function addRocks(scene, city, mats, modelled) {
   // the car cannot drive into them, nor into those buildings that the map's own outlines leave open
   city.rocks = new Hash(12);
   const wall = (w) => city.rocks.insert(Math.min(w[0], w[2]), Math.min(w[1], w[3]), Math.max(w[0], w[2]), Math.max(w[1], w[3]), w);
-  for (const m of modelled) for (const w of m.userData.solid || []) wall([...w, m.position.y + 8]);
+  fence(modelled, city.rocks);
   for (const r of Object.values(ROCKS)) {
     const segs = [], m = new THREE.Mesh(crag(r, city.H, segs), rock);
     m.castShadow = m.receiveShadow = true;

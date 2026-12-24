@@ -140,6 +140,10 @@ function part(S, [min, top, shape, rh, dir, across, wall, roof, flat, look], win
     }
   }
   if (min > 50 && !skew) S.flat(rings, y0, -1, wall);
+  else if (min > 50) {
+    const id = earcut(outer.flat()), n = [0, -1, 0], at = (i) => [outer[i][0], y0 + high(outer[i]), outer[i][1]];
+    for (let i = 0; i < id.length; i += 3) S.tri(at(id[i]), at(id[i + 1]), at(id[i + 2]), n, n, n, wall);
+  }
   if (shape === 0 && !skew) return S.flat(rings, y1, 1, roof);
   const face = (a, b, c) => {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
@@ -192,8 +196,8 @@ function part(S, [min, top, shape, rh, dir, across, wall, roof, flat, look], win
 }
 const lerp = (a, b, t) => a + (b - a) * t;
 
-/** The names on the famous buildings: one picture with all the words, one small quad each. */
-function lettering(signs, mats) {
+/** The names on the famous buildings: one picture with all the words, one small quad each. old: the material that others have left. */
+function lettering(signs, mats, old) {
   const W = 2048, R = 96, rows = [], can = document.createElement('canvas'), g = can.getContext('2d'), font = (s) => (s ? '600 66px Georgia, "Times New Roman", serif' : '700 66px "Helvetica Neue", Arial, sans-serif'), seen = new Map();
   let x = 0, y = 0;
   for (const [, s] of signs) {
@@ -239,19 +243,20 @@ function lettering(signs, mats) {
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geo.setAttribute('glow', new THREE.Float32BufferAttribute(glow, 1));
   geo.setIndex(idx);
-  const m = new THREE.Mesh(geo, mats.lit('lettering', new THREE.MeshStandardMaterial({ map, transparent: true, depthWrite: false, roughness: 0.6, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), (s) => {
+  const ink = old ?? mats.lit('lettering', new THREE.MeshStandardMaterial({ map, transparent: true, depthWrite: false, roughness: 0.6, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float glow; varying float vGlow;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = glow;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight; varying float vGlow;')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * uNight * (.12 + vGlow * 1.2);');
-  }));
+  });
+  ink.map = map;
+  const m = new THREE.Mesh(geo, ink);
   m.name = 'lettering';
   m.receiveShadow = true;
   return m;
 }
 
-export async function addLandmarks(scene, mats) {
-  const all = [...(await load('map/landmarks.json', 'json')).filter((l) => !more.some((m) => m.name === l.name && Math.hypot(m.x - l.x, m.z - l.z) < 60)), ...more];
-  const mat = mats.lit('landmark', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82 }), (s) => {
+const stone = (mats) =>
+  mats.lit('landmark', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82 }), (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 wall; varying vec3 vW; varying vec3 vM; varying vec3 vNo;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvM = position; vW = wall; vNo = normal;');
     s.fragmentShader = s.fragmentShader
@@ -363,32 +368,62 @@ export async function addLandmarks(scene, mats) {
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += (diffuseColor.rgb * vec3(1., .74, .42) * vColor.a * (vW.z > 3.5 ? .62 : max(0., .75 - .018 * vM.y)) + fPane * fLit * (vW.z > 3.5 ? vec3(.34, .215, .095) : vec3(.5, .34, .16))) * uNight;');
     s.grainLess = '1. - fPane';
   }, { relief: [STONE, 1.1, 0.3, 0.3] });
-  const list = [], signs = [];
-  for (const L of all) {
-    await breathe(); // not between its parts: they all go through one bench
-    const S = new Solid();
-    for (const p of L.parts) part(S, p, L.win);
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(P.slice(0, S.size * 3), 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(N.slice(0, S.size * 4), 4, true));
-    g.setAttribute('color', new THREE.BufferAttribute(C.slice(0, S.size * 4), 4, true));
-    g.setAttribute('wall', new THREE.BufferAttribute(W.slice(0, S.size * 3), 3));
-    g.computeBoundingSphere();
-    const m = new THREE.Mesh(g, mat);
-    m.position.set(L.x, L.y, L.z);
-    m.name = L.name;
-    m.userData.solid = L.solid;
-    m.userData.seen = L.seen;
-    m.receiveShadow = true;
-    if (SMALL && L.seen) casts(m, CLOSE | MIDDLE); // a phone does without the shadows of small ones far away
-    else m.castShadow = true;
-    m.matrixAutoUpdate = false;
-    m.updateMatrix();
-    scene.add(mirrored(m));
-    list.push(m);
-    if (L.signs) for (const s of L.signs) signs.push([L, s]);
+
+/** All of them that are there just now: those of the centre from the start, those of the southern suburbs only as long as the suburbs are (../south.js). */
+export class Landmarks {
+  constructor(scene, mats) {
+    Object.assign(this, { scene, mats, list: [], stone: stone(mats), ink: null });
   }
-  if (LEAN) void (async () => { for (const m of list) await ladder(m); })(); // one after the other: a copy of them all would be large
-  if (signs.length) scene.add(lettering(signs, mats));
-  return list;
+  /** Adds what it puts up to `up`, one by one, for `drop`. */
+  async raise(all, up = []) {
+    const { scene } = this, signs = [];
+    for (const L of all) {
+      await breathe(); // not between its parts: they all go through one bench
+      const S = new Solid();
+      for (const p of L.parts) part(S, p, L.win);
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(P.slice(0, S.size * 3), 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(N.slice(0, S.size * 4), 4, true));
+      g.setAttribute('color', new THREE.BufferAttribute(C.slice(0, S.size * 4), 4, true));
+      g.setAttribute('wall', new THREE.BufferAttribute(W.slice(0, S.size * 3), 3));
+      g.computeBoundingSphere();
+      const m = new THREE.Mesh(g, this.stone);
+      m.position.set(L.x, L.y, L.z);
+      m.name = L.name;
+      m.userData.solid = L.solid;
+      m.userData.seen = L.seen;
+      m.receiveShadow = true;
+      if (SMALL && L.seen) casts(m, CLOSE | MIDDLE); // a phone does without the shadows of small ones far away
+      else m.castShadow = true;
+      m.matrixAutoUpdate = false;
+      m.updateMatrix();
+      scene.add(mirrored(m));
+      up.push(m), this.list.push(m);
+      if (L.signs) for (const s of L.signs) signs.push([L, s]);
+    }
+    if (LEAN) void (async () => { for (const m of up.slice()) if (m.parent) await ladder(m); })(); // one after the other: a copy of them all would be large
+    if (!signs.length) return;
+    const names = lettering(signs, this.mats, this.ink);
+    this.ink = null;
+    scene.add(names);
+    up.push(names);
+  }
+  drop(up) {
+    for (const m of up) {
+      this.scene.remove(m), m.geometry.dispose();
+      if (m.name === 'lettering') m.material.map.dispose(), (this.ink = m.material);
+      else this.list.splice(this.list.indexOf(m), 1);
+    }
+  }
+}
+/** The lines round them that a cab does not get over, where the map's own outlines leave them open. */
+export function fence(up, walls) {
+  for (const m of up) for (const [ax, az, bx, bz] of m.userData.solid || []) walls.insert(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz), [ax, az, bx, bz, m.position.y + 8]);
+  return walls;
+}
+/** Those of the centre. */
+export async function addLandmarks(scene, mats) {
+  const all = new Landmarks(scene, mats), old = await load('map/landmarks.json', 'json');
+  await all.raise([...old.filter((l) => !more.some((m) => m.name === l.name && Math.hypot(m.x - l.x, m.z - l.z) < 60)), ...more]);
+  return all;
 }

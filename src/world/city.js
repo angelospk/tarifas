@@ -15,6 +15,7 @@ import { breathe } from '../breathe.js';
 import { fit } from './photo.js';
 import { FAR } from './gone.js';
 import { LOW } from './known.js';
+import { fence } from './landmarks.js';
 import { mirrored } from './round.js';
 
 const attr = (a, n, norm = false) => new THREE.BufferAttribute(a, n, norm);
@@ -85,8 +86,8 @@ export class City {
 
   // ---------------------------------------------------------------- the southern suburbs, see ../south.js
   /** The files of the south are here: its hills, its houses far away, and where its pieces are. */
-  async join({ height, index, cover, far, groups }) {
-    const south = { grid: Float32Array.from(new Int16Array(height), (h) => h / 10), meshes: [], was: [], message: { type: 'south', height } };
+  async join({ height, index, cover, far, groups, landmarks }) {
+    const south = { grid: Float32Array.from(new Int16Array(height), (h) => h / 10), meshes: [], landmarks: [], was: [], message: { type: 'south', height } };
     south.H = makeHeight(south.grid, SOUTH);
     for (const w of this.workers) w.say(south.message);
     this.south = south;
@@ -98,6 +99,9 @@ export class City {
     this.addSea();
     south.meshes.push(...this.scene.children.slice(had).filter((o) => o.userData.south));
     this.sink(true);
+    await this.landmarks.raise(landmarks, south.landmarks);
+    south.walls = fence(south.landmarks, new Hash(12));
+    this.sx = undefined; // which of them are seen from here
   }
   part() {
     const { south } = this;
@@ -107,6 +111,7 @@ export class City {
     for (const [k, was] of south.was) this.sheet(k, was);
     for (const m of south.meshes) this.scene.remove(m), m.geometry.dispose();
     this.skyline = this.skyline.filter((s) => !south.meshes.some((m) => m.geometry === s.g));
+    this.landmarks.drop(south.landmarks);
     this.sink(false);
   }
   /** From now on another sheet has this piece, or none. */
@@ -406,8 +411,8 @@ export class City {
         const share = Math.min(1, full / Math.max(1, Math.hypot(s.x - x, s.z - z) - s.r));
         s.g.instanceCount = Math.ceil(s.count * (LEAN ? Math.max(0.03, share ** 2) : Math.max(0.18, share)));
       }
-      // a palace goes with the houses round it; a tower, or what stands on a hill, is seen from everywhere; of the newer ones we know from how far
-      for (const m of this.landmarks || []) { const { seen } = m.userData, d = Math.hypot(m.position.x - x, m.position.z - z); m.visible = seen ? d < Math.min(full, seen) : m.position.y > 140 || m.name === 'Χίλτον' || d < full; }
+      // a palace goes with the houses round it; a tower, or what stands on a hill, is seen from everywhere; of the newer ones we know from how far (9999: everywhere)
+      for (const m of this.landmarks?.list || []) { const { seen } = m.userData, d = Math.hypot(m.position.x - x, m.position.z - z); m.visible = seen ? d < (seen < 9999 ? Math.min(full, seen) : seen) : m.position.y > 140 || m.name === 'Χίλτον' || d < full; }
     }
     const dist = (i, j) => {
       const dx = Math.max(X0 + i * CHUNK - x, 0, x - X0 - (i + 1) * CHUNK), dz = Math.max(Z0 + j * CHUNK - z, 0, z - Z0 - (j + 1) * CHUNK);

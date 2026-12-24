@@ -165,7 +165,7 @@ export class Car {
         pz += nz * depth;
       };
       // walls belong to the square their building's middle is in, and a stadium reaches far out of it
-      const walls = [this.city.rocks, this.city.south?.rocks];
+      const { rocks, south } = this.city, walls = [rocks, south?.rocks, south?.walls];
       for (const ch of this.city.around(px, pz, 170)) walls.push(ch.walls), ch.rails && walls.push(ch.rails);
       for (const W of walls)
         for (const w of W?.query(px - R, pz - R, px + R, pz + R) || []) {

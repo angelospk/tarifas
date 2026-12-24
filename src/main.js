@@ -186,7 +186,7 @@ shaders();
 const landmarks = (city.landmarks = await got(addLandmarks(scene, mats)));
 await breathe();
 shaders();
-addMonuments(scene, city, mats, landmarks);
+addMonuments(scene, city, mats, landmarks.list);
 await breathe();
 city.dressing = await inSteps(dressSyntagma(scene, city, mats));
 await breathe();
