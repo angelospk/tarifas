@@ -257,8 +257,8 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
           return cell < .42 ? 1 : 2;
         }
         /** What you see through a window: a box of a room, traced per pixel. */
-        vec4 room(vec2 f, vec3 v, float id, bool shop, bool office) {
-          float D = shop ? 1.7 : office ? 2.4 : 1.15;
+        vec4 room(vec2 f, vec3 v, float id, bool shop, bool office, bool lobby) {
+          float D = shop ? 1.7 : lobby ? 1.6 : office ? 2.4 : 1.15;
           vec2 side = step(0., v.xy);
           vec2 txy = (side - f) / (v.xy + (side * 2. - 1.) * 1e-4);
           float tz = D / max(v.z, .02), t = min(tz, min(txy.x, txy.y));
@@ -266,6 +266,21 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
           vec3 wall = mix(mix(vec3(.66, .58, .46), vec3(.62, .64, .62), h21(vec2(id, 3.))), vec3(.60, .44, .36), step(.8, h21(vec2(id, 4.))));
           vec3 c = wall;
           vec2 q = t >= tz ? p.xy : p.zy;
+          if (lobby) {
+            // a bank, a showroom, a foyer: panelling washed with light from above, a desk with somebody's lamp on it, a plant, a polished floor
+            vec3 clad = h21(vec2(id, 14.)) < .5 ? vec3(.36, .22, .13) : vec3(.50, .46, .40), spots = 2.6 * vec3(smoothstep(.26, .12, length(fract(p.xz * vec2(5., 3.)) - .5)));
+            float wide = fract(q.x * 6.), wash = .35 + .9 * smoothstep(.1, 1., q.y) * (.55 + .45 * cos((q.x * 5. - .5) * 6.283));
+            c = clad * wash * (.55 + .45 * smoothstep(.0, .05, wide) * smoothstep(1., .95, wide));
+            if (t >= txy.y) c = side.y > .5 ? vec3(.62, .60, .56) + spots : vec3(.20, .18, .16) + .22 * spots;
+            else if (t >= tz) {
+              float at = .34 + .32 * h21(vec2(id, 15.)); vec2 d = abs(q - vec2(at, .56));
+              c = mix(c, vec3(.86, .84, .78) * 1.3, step(d.x, .15) * step(d.y, .035)); // the name on the wall
+              c = mix(c, vec3(.10, .08, .07) + .5 * step(.245, q.y), step(abs(q.x - at), .23) * step(q.y, .26));
+              float leaf = length((q - vec2(at > .5 ? .13 : .87, .32)) * vec2(1.5, 1.) + .035 * sin(q.yx * 90.));
+              c = mix(c, vec3(.07, .15, .05) * (.7 + 2. * q.y), step(leaf, .15)); c = mix(c, vec3(.55, .5, .44), step(abs(q.x - (at > .5 ? .13 : .87)), .05) * step(q.y, .17));
+            }
+            return vec4(c, p.z);
+          }
           if (t >= txy.y) c = side.y > .5 ? vec3(.8, .78, .74) + (office ? 1.6 * step(.72, fract(p.x * 3.)) * step(.3, fract(p.z * 2.)) : 0.) : mix(vec3(.30, .2, .13), vec3(.5, .47, .42), step(.5, h21(vec2(id, 6.))));
           else if (shop) {
             // shelves of goods, a counter below, posters above
@@ -485,14 +500,14 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
           #endif
           fNormal = normalize(vWN + T * nn.x * 1.2 + vec3(0., 1., 0.) * nn.y * 1.2);
           float lit = h21(cell * 3.17 + seed * 2.3);
-          bool shop = layer == 7 || layer == 15, hall = layer == 9 || layer == 22, office = layer == 6 || layer == 18 || layer == 21 || layer == 12;
+          bool shop = layer == 7 || layer == 15, hall = layer == 9 || layer == 22, office = layer == 6 || layer == 18 || layer == 21 || layer == 12, lobby = layer == 17 || layer == 21;
           float on = step(lit, hall ? .85 : shop ? .8 : layer == 17 || layer == 21 ? .7 : office ? .3 : uAwake); // 17, 21: the big panes of banks and showrooms
           vec3 lamp = shop ? mix(vec3(1., .76, .48), vec3(.86, .95, 1.), step(.55, h21(cell + 9.))) * .8 : office ? mix(vec3(1., .84, .62), vec3(.86, .95, 1.), step(.45, h21(cell.yy + 5.))) * .6 : mix(vec3(1., .6, .26), vec3(1., .86, .64), h21(cell + 4.)) * 1.2;
           float kind = h21(cell * 2.3 + seed + 40.); // kitchens have a white tube, and now and then only the television is on
           if (!shop && !office && !hall) lamp = kind < .2 ? vec3(.92, 1., .94) : kind > .93 ? vec3(.36, .52, 1.) * .8 : lamp;
           lamp *= hall ? .7 : mix(shop || office ? .18 : .4, 1., pow(h21(cell * 1.7 + 21.), 1.5));
           if (fPane > .01) {
-            vec4 in3 = near > 0. ? room(f, normalize(v), fId * 97., shop, office) : vec4(.42, .36, .29, .7);
+            vec4 in3 = near > 0. ? room(f, normalize(v), fId * 97., shop, office, lobby) : vec4(.42, .36, .29, .7);
             #ifdef PHOTO
               // rooms are lit by what comes in at the window; shops keep their lamps on all day
               vec3 dayIn = ambK > .5 ? ambientE(vWN) * .3183 * (shop ? .5 : .6) : vec3((shop ? .15 : .26) * uDay);
@@ -879,7 +894,9 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
       .replace('#include <map_fragment>', `
         vec4 t = vLayer == 12 ? texture(tAds, vec3(vB, float(vAd))) : texture(tProp, vec3(vB, float(vLayer)));
         if (vLayer == 15 || vLayer == ${layer(-1, !SMALL)}) t.a = min(1., t.a * 1.7); // aerials and railings are thin, and from the street they would be lost
-        diffuseColor = vec4(t.rgb * vTint * (.82 + .3 * texture2D(tNoise, vec2(vWP.x + vWP.z, vWP.y) * .07).r), t.a);
+        vec3 dye = vTint;
+        if (vLayer == 3) dye = mix(vec3(.78, .74, .64), vTint, smoothstep(.72, .98, t.a)), t.a = 1.; // every second stripe of an awning is plain cloth
+        diffuseColor = vec4(t.rgb * dye * (.82 + .3 * texture2D(tNoise, vec2(vWP.x + vWP.z, vWP.y) * .07).r), t.a);
         #ifdef PHOTO
           if (vLayer == 0) {
             // slabs and ledges are cast concrete, painted things only a little dirty

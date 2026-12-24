@@ -16,7 +16,7 @@ const c = (h) => new THREE.Color(h);
 const KEYS = [
   [-18, c(0x050a16), c(0x141a28), c(0x8fa6d8), 0.2, 0.7, 1.4],
   [-9, c(0x091226), c(0x20263c), c(0x8fa6d8), 0.2, 0.7, 1.35],
-  [-4, c(0x17264c), c(0x8a5a58), c(0xd08a72), 0.05, 0.6, 1.12],
+  [-4, c(0x17264c), c(0x655a72), c(0xd08a72), 0.05, 0.6, 1.12],
   [0, c(0x35507f), c(0xe0946a), c(0xff8f4d), 0.8, 0.8, 1.15],
   [5, c(0x4a74a6), c(0xf0bd8c), c(0xffa45c), 4.0, 0.9, 1.1],
   [14, c(0x4580bd), c(0xdcd4c2), c(0xffd7a8), 5.4, 0.95, 1.0],
@@ -30,10 +30,11 @@ export class Sky {
     this.scene = scene;
     this.csm = csm;
     this.sun = new THREE.Vector3(0, 1, 0);
+    this.dusk = { value: 0 }; // 1 while the sun stands on the horizon
     this.uniforms = {
       zenith: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, sunCol: { value: new THREE.Color() },
       sunDir: { value: this.sun }, cover: { value: 0 }, night: U.night, tNoise: U.noise, time: U.time, glow: { value: 1 },
-      tCloud: { value: null }, dim: { value: 1 }, tEyes: U.eyes,
+      tCloud: { value: null }, dim: { value: 1 }, tEyes: U.eyes, dusk: this.dusk,
     };
     if (NEW) cloudPhoto().then((t) => ((this.uniforms.tCloud.value = t), (this.lastElev = 999)));
     const mat = new THREE.ShaderMaterial({
@@ -41,13 +42,25 @@ export class Sky {
       vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * vec4(mat3(modelViewMatrix) * position, 1.); gl_Position.z = gl_Position.w * .99999; }',
       fragmentShader: /* glsl */ `
         uniform vec3 zenith, horizon, sunCol, sunDir; uniform float night, time, glow, cover; uniform sampler2D tNoise; varying vec3 vD;
-        ${NEW ? '#define PHOTO\n uniform sampler2D tCloud; uniform float dim; ' + EYES : ''}
+        ${NEW ? '#define PHOTO\n uniform sampler2D tCloud; uniform float dim, dusk; ' + EYES : ''}
         float hash(vec3 p){ p = fract(p * .3183 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
         void main(){
           vec3 d = normalize(vD);
           float up = max(d.y, 0.);
           vec3 col = mix(horizon, zenith, pow(smoothstep(0., .75, up), .55));
           float s = max(dot(d, sunDir), 0.);
+          #ifdef PHOTO
+          float west = 0., rose = 0.;
+          if (dusk > .01) {
+            // what Athens was called violet-crowned for: gold low in the west, rose above it, and in the east a pink belt over the blue shadow of the earth
+            float side = dot(normalize(d.xz + 1e-5), normalize(sunDir.xz)), away = smoothstep(.25, -.75, side) * dusk, lum = dot(mix(horizon, zenith, .3), vec3(.3, .5, .2));
+            west = pow(side * .5 + .5, 3.) * dusk; rose = smoothstep(.02, .2, up) * smoothstep(.62, .2, up);
+            col = mix(col, vec3(1.9, .62, .16) * lum, west * .85 * exp(-up * 7.));
+            col = mix(col, vec3(1.55, .62, .74) * lum, (west * .6 + .07 * dusk) * rose * (.3 + .7 * glow));
+            col = mix(col, vec3(1.42, .78, 1.02) * lum, away * .75 * smoothstep(.03, .14, up) * smoothstep(.42, .16, up));
+            col = mix(col, vec3(.62, .64, 1.06) * lum, away * .7 * smoothstep(.13, .02, up));
+          }
+          #endif
           col += sunCol * (pow(s, 6.) * .10 + pow(s, 60.) * .28) * glow;
           col += sunCol * smoothstep(.99985, .99995, s) * 40. * glow * step(0., d.y);
           #ifdef PHOTO
@@ -58,6 +71,7 @@ export class Sky {
             vec3 k = textureGrad(tCloud, q, gx, gy).rgb; float b = k.g * k.g * 2.4;
             vec3 white = vec3(dot(mix(horizon, zenith, .35), vec3(.3, .5, .2)));
             vec3 cc = (white * vec3(.95, .98, 1.06) * (.35 + .62 * b) + sunCol * glow * .34 * b) * (1. - .93 * night) + vec3(.03, .024, .02) * night;
+            cc += dusk * (vec3(.62, .20, .10) * west + vec3(.13, .05, .07)) * (.3 + .7 * glow) * (.25 + .75 * b); // lit from below
             col = mix(col, mix(cc, horizon * 1.1, .55 * smoothstep(.2, .0, d.y)), k.r * .94 * (1. - cover));
           }
           #else
@@ -133,6 +147,7 @@ export class Sky {
     u.sunCol.value.lerpColors(A[3], B[3], t);
     u.glow.value = THREE.MathUtils.smoothstep(elev, -7, 1) * (1 - 0.97 * cover);
     u.cover.value = cover;
+    this.dusk.value = THREE.MathUtils.smoothstep(elev, -10, -3) * (1 - THREE.MathUtils.smoothstep(elev, 3, 14)) * (1 - cover);
     // lights come on earlier under heavy cloud
     U.night.value = Math.max(1 - THREE.MathUtils.smoothstep(elev, -5, 4), cover * 0.75 * (1 - THREE.MathUtils.smoothstep(elev, 4, 24)));
     U.awake.value = awake(hour);
