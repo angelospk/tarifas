@@ -42,6 +42,7 @@ export const GUIDE = {
     out: 'the driver told the passenger to get out. near: close enough to the destination to be paid', 'put out': 'and they did, far from it, without paying: the ride as it ended',
     paid: 'the ride as it ended. stuck: seconds at lights and in queues, left: metres to go, unmarked: no verdict came', tip: 'a hint was shown', late: 'a recording took so many ms to arrive; unheard: the talk had moved on by then', unspoken: 'a line of so many letters was only shown, there is no recording of it', radio: 'station', fault: 'something broke. where stuck: nothing had loaded for 45 seconds, and at what it stood',
     advert: 'one on the car radio. whole: from its first word on; share: how much of it nobody talked over',
+    streets: 'somebody paid, and on so many streets the driver has been, on all shifts together',
     kalanta: 'children sang at the window. yes: let them; coin: euros it cost, left: drove off in the middle',
     away: 'the page was hidden, and in the middle of what. stage: it was still loading, and this part of it', back: 'and looked at again', gone: 'closed. alone: seconds without a passenger',
   },
