@@ -2,7 +2,7 @@
 // grade -> enlarged and sharpened for the screen. Which of these a machine gets is in level.js.
 import * as THREE from 'three';
 import { U } from './world/materials.js';
-import { lower } from './level.js';
+import { lower, SMALL } from './level.js';
 import { Pace } from './picture/pace.js';
 import { NEW } from './look.js';
 import { ambient } from './world/ambient.js';
@@ -375,7 +375,7 @@ export class View {
     const [W, H] = q.mirror || [768, 232];
     this.rear = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 2 });
     this.rearCab = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4 }); // seats and passenger, for the inside mirror only
-    this.rearCam = new THREE.PerspectiveCamera(17, 768 / 232, 0.05, 420);
+    this.rearCam = new THREE.PerspectiveCamera(17, 768 / 232, 0.05, SMALL ? 240 : 420);
     this.rearCabCam = this.rearCam.clone();
     if (q.fine) (this.motion = new Motion()), (this.rebuild = new Rebuild());
     if (q.blur) this.blur = new Blur();

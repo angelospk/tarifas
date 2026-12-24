@@ -5,7 +5,8 @@ import { load } from '../files.js';
 import { fit } from './photo.js';
 import { mirrored } from './round.js';
 import { STONE } from './grain.js';
-import { SMALL } from '../level.js';
+import { LEAN, SMALL } from '../level.js';
+import { ladder } from './lean.js';
 import { breathe } from '../breathe.js';
 import { casts, CLOSE, MIDDLE } from './rings.js';
 import { fromSteps } from '../../tools/geo.mjs';
@@ -387,6 +388,7 @@ export async function addLandmarks(scene, mats) {
     list.push(m);
     if (L.signs) for (const s of L.signs) signs.push([L, s]);
   }
+  if (LEAN) void (async () => { for (const m of list) await ladder(m); })(); // one after the other: a copy of them all would be large
   if (signs.length) scene.add(lettering(signs, mats));
   return list;
 }
