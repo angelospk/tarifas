@@ -136,6 +136,12 @@ test('whoever does not get near 30 has less to draw, and then less again, and no
     assert.ok(often(card(50, 10, 8)) > 1), assert.equal(often(card(20, 8, 8)), 0);
   }
 });
+test('nor is one left alone that makes 30 a second only every other time, as some laptops did for whole shifts', () => {
+  for (const q of [PHONE, MEDIUM, HIGH]) for (const seed of [1, 2, 3]) {
+    const often = (needs) => drive({ q, most: 1, beat: 16.67, needs, jumpy: 1.3, seed }).thinned;
+    assert.ok(often(card(34, 8, 8)) > 0), assert.equal(often(card(24, 6, 6)), 0);
+  }
+});
 test('a phone that shows no more than 30 by itself loses nothing', () => {
   const r = drive({ q: PHONE, most: 1, beat: 33.3, needs: card(10, 6, 4) });
   between(r.fps, 29.5, 30.5, 'fps'), between(r.scale, 0.99, 1, 'scale'), assert.equal(r.thinned, 0);

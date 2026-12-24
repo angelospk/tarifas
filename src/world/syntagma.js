@@ -3,10 +3,12 @@ import * as THREE from 'three';
 import { STONE as MASONRY, WEAVE } from './grain.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { U } from './materials.js';
+import { SMALL } from '../level.js';
 import { place, TOMB } from '../street/drill.js';
 import { monument } from './tomb.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const ROUND = SMALL ? [8, 6] : [12, 8]; // a globe the size of a football, a hundred times: every shift begins in front of them
 
 /** Collects simple solids with a colour each, in a frame turned by `yaw` around (x, z). */
 class Kit {
@@ -112,9 +114,9 @@ export function* dressSyntagma(scene, city, mats) {
     for (let k = 0; k < 3; k++) {
       const t = k * 2.094, c = Math.cos(t) * 0.5, s = Math.sin(t) * 0.5;
       L.tube([0, 3.25, 0], [c, 3.42, s], 0.02, 0.02, IRON, m, 6);
-      globes.push(new THREE.SphereGeometry(0.17, 14, 10).translate(x + c, y + 3.6, z + s));
+      globes.push(new THREE.SphereGeometry(0.17, ...ROUND).translate(x + c, y + 3.6, z + s));
     }
-    globes.push(new THREE.SphereGeometry(0.19, 14, 10).translate(x, y + 4.12, z));
+    globes.push(new THREE.SphereGeometry(0.19, ...ROUND).translate(x, y + 4.12, z));
     glows.push(x, y, z, 3.9, 5.2, 3.9, 2.4);
   };
   for (let k = 0; k < 10; k++) post(fx + Math.cos(k * 0.628 + 0.3) * 15, fz + Math.sin(k * 0.628 + 0.3) * 15);

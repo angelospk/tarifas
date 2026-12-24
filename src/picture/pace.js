@@ -76,8 +76,9 @@ export class Pace {
       this.screen = Math.min(beat, this.slowest);
     }
     if (this.q.slow) this.cools(mean);
-    // ten seconds of this, with all that was tried meanwhile, and the next visit is too far away: people leave. After that twice as long, to see what it did
-    this.heavy = mean > (this.q.slow ? 40 : 45) ? this.heavy + 1 : Math.min(0, this.heavy);
+    // ten seconds more of this than of anything better, with all that was tried meanwhile, and the next visit is too far away: people leave. After that
+    // twice as long, to see what it did. An even 30 a second is 33 ms, and one that now makes it and now misses it is at 40 or so and never slow for long
+    this.heavy += mean > 38 ? 1 : this.heavy > 0 ? -1 : 0;
     // and half the width and height is better than ten pictures a second, see coarser()
     if (this.heavy === 15) this.on.thin?.(), (this.heavy = -15), (this.least = Math.min(this.least, 0.5));
     if (this.check) this.recheck(mean);
