@@ -2,10 +2,11 @@
 // Only what one would not find out alone, or miss: a button that is in sight needs no line, and every key is in the list under «?».
 // Whatever the driver already uses is never explained, and nothing is said twice.
 
-// el: with a keyboard, touch: with thumbs (without a line there is no tip for them), when: only if it is of use now
+// el: with a keyboard, touch: with thumbs (without a line there is no tip for them), when: only if it is of use now, first: also on the first ride of all, which has its own signs
 const TIPS = [
   { id: 'sideways', touch: 'Με το κινητό στο πλάι βλέπετε περισσότερο δρόμο', when: () => innerHeight > innerWidth }, // an iPhone does not turn the page by itself
   { id: 'look', key: 'Κλικ', el: 'Κοιτάτε γύρω με το ποντίκι', touch: 'Σύρετε το δάχτυλο για να κοιτάξετε γύρω' },
+  { id: 'way', key: 'Space', el: 'Ρωτήστε τον πελάτη «από πού πάμε;»', touch: 'Πατήστε «Μιλήστε» και ρωτήστε «από πού πάμε;»', first: true, when: ({ fares: { ride, talk } }) => talk.on && !talk.plain && ride?.t > 25 && !ride.asks },
   { id: 'address', key: 'R', el: 'Ακούτε ξανά πού πάτε', touch: 'Πατήστε το χαρτάκι για να ακούσετε ξανά πού πάτε', when: (g) => g.fares.ride?.t > 25 },
   { id: 'radio', key: 'N', el: 'Ραδιόφωνο' },
   { id: 'map', key: 'M', el: 'Χάρτης' },
@@ -20,7 +21,7 @@ const PUSHES = 8, HELP = 25, JAM = 75, ROOM = 4; // seconds of such gas in one p
 export class Tips {
   constructor(game, touch) {
     this.g = game;
-    this.list = touch ? TIPS.filter((t) => t.touch).map((t) => ({ id: t.id, el: t.touch, when: t.when })) : TIPS.filter((t) => t.el);
+    this.list = touch ? TIPS.filter((t) => t.touch).map((t) => ({ ...t, key: undefined, el: t.touch })) : TIPS.filter((t) => t.el);
     this.wait = FIRST;
     this.pushed = 0;
     this.touch = !!touch;
@@ -42,9 +43,9 @@ export class Tips {
   }
   update(dt) {
     const { fares, first, hud } = this.g;
-    if (first.on || (this.wait -= dt) > 0 || hud.busy || fares.talk.busy || fares.hush > 0 || fares.queue.length || fares.state === 'paying' || fares.state === 'leaving') return;
-    const tip = this.list.find((t) => !this.told.has(t.id) && !this.seen[t.id] && (!t.when || t.when(this.g)));
-    if (!tip) return (this.wait = 5);
+    if ((this.wait -= dt) > 0 || hud.busy || fares.talk.busy || fares.hush > 0 || fares.queue.length || fares.state === 'paying' || fares.state === 'leaving') return;
+    const tip = this.list.find((t) => (t.first || !first.on) && !this.told.has(t.id) && !this.seen[t.id] && (!t.when || t.when(this.g)));
+    if (!tip) return (this.wait = first.on ? 20 : 5);
     this.told.add(tip.id);
     this.g.record.note('tip', tip.id);
     this.seen[tip.id] = (this.seen[tip.id] || 0) + 1;

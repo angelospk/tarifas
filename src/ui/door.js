@@ -109,18 +109,16 @@ export class Door {
     });
     this.buy(sale);
   }
-  /** The licence, and what there is to know about the city. short: they have read it before. more: another page follows. plain: they do not talk to the passengers. */
-  offer(licence, licences, short, more, until, code, plain) { // until: when their pass ends, and the code of it
-    const mine = until && code && `Ο κωδικός σας είναι <b>${code}</b>. Με αυτόν παίζετε και από άλλη συσκευή.`;
+  /** The licence, for whoever comes with a pass or out of the queue. until: when their pass ends, and the code of it. plain: they do not talk to the passengers. short: they have read it before. */
+  offer(licence, until, code, plain, short) {
     this.show('offer', {
-      sign: licence, head: until ? `Η άδειά σας είναι η ${licence}, ως ${till(until)}.` : licences === 1 ? 'Η πόλη έχει μία δωρεάν άδεια ταξί, και είναι δική σας.' : `Η πόλη έχει ${licences} δωρεάν άδειες ταξί. Η δική σας είναι η ${licence}.`,
-      says: short ? [mine] : [
-        '<b>Όλα τα ταξί</b> που βλέπετε τα οδηγούν άλλοι παίκτες, αυτή τη στιγμή. Στην οροφή έχουν την άδειά τους, και στον χάρτη βλέπετε πού βρίσκονται. Τα υπόλοιπα αυτοκίνητα είναι του παιχνιδιού.',
-        !plain && 'Όσα λέτε στους πελάτες <b>δεν τα ακούν</b> οι άλλοι οδηγοί.',
-        until ? 'Οδηγείτε όσο θέλετε. Με τον κωδικό σας <b>η άδεια μένει δική σας</b> και αν λείψετε. Αν κλείσετε τη σελίδα, ξαναμπαίνετε αμέσως.' : 'Οδηγείτε όσο θέλετε. Μόνο όταν περιμένει κόσμος, η άδεια περνάει στον επόμενο αν λείψετε 3 λεπτά.',
-        mine,
+      sign: licence, head: until ? `Η άδειά σας είναι η ${licence}, ως ${till(until)}.` : `Ήρθε η σειρά σας. Η άδειά σας είναι η ${licence}.`,
+      says: [
+        until ? !short && 'Μένει δική σας και αν λείψετε.' : 'Αν λείψετε 3 λεπτά και περιμένει κόσμος, περνάει στον επόμενο.',
+        !plain && !short && 'Όσα λέτε στους πελάτες δεν τα ακούν οι άλλοι οδηγοί.',
+        until && code && `Ο κωδικός σας είναι <b>${code}</b>. Με αυτόν παίζετε και από άλλη συσκευή.`,
       ],
-      go: more ? 'Συνέχεια' : 'Πάμε',
+      go: 'Πάμε',
     });
   }
   /** A page with a choice on it, of whatever has been switched on. */

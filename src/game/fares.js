@@ -415,16 +415,14 @@ export class Fares {
 
   /** Where the raised hand is; and, after a while without one, a call from the dispatcher. */
   waving(p, ahead, d, dt) {
-    const { hud, car, nav, touch } = this.g, here = p && this.comes(p, d);
+    const { hud, car, first, nav } = this.g, here = p && this.comes(p, d);
     this.sees = p && (ahead || here) ? p : null;
     if (this.sees) {
-      const right = -(p.x - car.x) * Math.sin(car.h) + (p.z - car.z) * Math.cos(car.h) > 0, m = Math.round(d / 10) * 10;
+      const at = -(p.x - car.x) * Math.sin(car.h) + (p.z - car.z) * Math.cos(car.h) > 0 ? 'δεξιά' : 'αριστερά';
       this.empty = 0;
-      const how = this.done || touch ? '' : ', με το S';
-      hud.prompt(here ? `Σταματήστε εδώ${how}. Θα έρθει ο πελάτης` : `Κάποιος κάνει νόημα ${right ? 'δεξιά' : 'αριστερά'}, στα ${m} μέτρα`);
-      return;
+      return hud.prompt(first.on ? first.line(here ? 'here' : at) : here ? 'Σταματήστε εδώ. Θα έρθει ο πελάτης' : `Κάποιος κάνει νόημα ${at}`);
     }
-    hud.prompt('');
+    hud.prompt(first.on ? first.line('') : '');
     this.empty += dt;
     if (this.empty < this.level.call || !this.hail.length) return;
     this.empty = -this.level.call / 2;
@@ -434,9 +432,11 @@ export class Fares {
     const [k] = this.closest(h.x, h.z), rel = this.bearing(h.x, h.z);
     this.say(`Κέντρο: πελάτης ${bare(st[0])}, κοντά ${k[0]}. ${rel[0]}.`, `Dispatch: passenger on ${bareEn(st[1] || st[0])}, near ${k[1]}. ${rel[1]}.`, 'base');
   }
-  /** A shift begins: the map says where the cab stands. */
+  /** A shift begins: the map says where the cab stands. Not to somebody new, who has nowhere to go yet: for them it is only marked on it. */
   whereabouts() {
-    const { car, map, nav } = this.g, [k, d] = this.closest(car.x, car.z), at = nav.nearest(car.x, car.z, 40, (e) => e.main && e.name), st = at && nav.names[at.e.name][0];
+    const { car, first, map, nav } = this.g;
+    if (first.on) return map.start(car);
+    const [k, d] = this.closest(car.x, car.z), at = nav.nearest(car.x, car.z, 40, (e) => e.main && e.name), st = at && nav.names[at.e.name][0];
     const known = d < 900 || !st;
     map.begin({ x: car.x, z: car.z, h: car.h }, ['Είστε', known ? `${d < 150 ? '' : 'κοντά '}${k[0]}` : `στην οδό ${bare(st)}`, known && st ? `στην οδό ${bare(st)}` : '']);
   }
