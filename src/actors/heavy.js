@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { PEEL } from '../world/grain.js';
+import { spent } from '../world/photo.js';
 import { curve, puff, rbox, skin, sm, soften } from '../cab/kit.js';
 import { AMBER, dress, rail } from './coat.js';
 
@@ -114,7 +115,7 @@ function letters() {
     if (no) (x.font = '800 54px "Arial Narrow", Arial'), (x.textAlign = 'left'), x.fillText(no, X + 12, Y, 100);
     (x.font = `${no ? 700 : 800} 44px "Arial Narrow", Arial`), (x.textAlign = 'center'), x.fillText(to, X + (no ? 312 : 256), Y, no ? 380 : 480);
   });
-  const t = new THREE.CanvasTexture(c);
+  const t = spent(new THREE.CanvasTexture(c));
   t.anisotropy = 8;
   return t;
 }

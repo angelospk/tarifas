@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { trams } from '../game/tram.js';
 import { SMALL } from '../level.js';
 import { Build, buildMaterial, Frame, GRANITE, GRASS, IRON, PLAIN, SHEET, STEEL, Works } from './build.js';
-import { fit } from './photo.js';
+import { fit, spent } from './photo.js';
 import { inRoad } from './rails.js';
 import { CLOSE, MIDDLE } from './rings.js';
 
@@ -93,7 +93,7 @@ export function board(T) {
     g.fillStyle = '#fff', g.strokeStyle = '#222', g.lineWidth = 2;
     for (const [px, py] of [[96, 24], [87, 42], [78, 60], [59, 82], [40, 104], [30, 124], [20, 144]]) g.beginPath(), g.arc(px, py, 5, 0, 7), g.fill(), g.stroke();
   });
-  const t = new THREE.CanvasTexture(fit(c));
+  const t = spent(new THREE.CanvasTexture(fit(c)));
   t.colorSpace = THREE.SRGBColorSpace, t.anisotropy = 8;
   /** A piece of a cell, all as parts of 0 to 1: u to the right, v up. */
   const at = (name, u, v) => { const [x, y, w, h] = cells.get(name); return [(x + 1 + (w - 2) * u) / N, 1 - (y + h - 1 - (h - 2) * v) / N]; };

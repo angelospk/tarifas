@@ -97,6 +97,17 @@ export function loadPhotos(painted) {
   return { ground, wall, full: Promise.all([a, b]) };
 }
 
+/** Nobody draws on this picture any more: once the card has it, the browser's own copy can go. Phones count that against the page as well. */
+export function spent(t) {
+  t.onUpdate = () => {
+    const { image } = t;
+    t.onUpdate = null;
+    if (image.close) image.close();
+    else image.width = image.height = 0;
+  };
+  return t;
+}
+
 async function picture(name, colour) {
   const b = await createImageBitmap(await load(`photo/${name}.avif`, 'blob'), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
   const t = new THREE.Texture(fit(b));
@@ -105,7 +116,7 @@ async function picture(name, colour) {
   t.anisotropy = 8;
   if (colour) t.colorSpace = THREE.SRGBColorSpace;
   t.needsUpdate = true;
-  return t;
+  return spent(t);
 }
 
 /** Clouds from a photographed sky: r how solid, g how bright (square root). One turn across, horizon to zenith. */

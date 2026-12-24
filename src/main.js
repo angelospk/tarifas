@@ -36,6 +36,7 @@ import { First } from './game/first.js';
 import { Follow } from './game/follow.js';
 import { Last, recall, revive } from './game/last.js';
 import { Tips } from './game/tips.js';
+import { Streets } from './game/streets.js';
 import { Record } from './game/record.js';
 import { done, steps, warmUp } from './warm.js';
 import { breathe, hushed, inSteps } from './breathe.js';
@@ -108,8 +109,9 @@ renderer.debug.onShaderError = (gl, program, ...shaders) => {
 let front = 0, began = Infinity; // since when the page is in sight, and the game ready
 document.addEventListener('visibilitychange', () => (front = performance.now()));
 canvas.addEventListener('webglcontextlost', () => {
-  const now = performance.now();
+  const now = performance.now(), { textures, geometries } = renderer.info.memory;
   record.fault('picture', 'context lost');
+  record.note('lost', { stage, ready: began < Infinity && Math.round((now - began) / 1000), textures, geometries });
   // phones take it from a page left in the background. Otherwise this was too much for the machine.
   if (document.hidden) document.addEventListener('visibilitychange', restart, { once: true });
   else if ((front && now - front < 5000) || lower() || now - began > 30_000) restart();
@@ -181,6 +183,7 @@ const beam = new THREE.SpotLight(0xffecd0, 0, 70, 0.52, 0.7, 0.9);
 scene.add(beam, beam.target);
 
 const game = { record, city, nav, car, traffic, others, people, weather, cabin, sound, hud, clock, map, touch: TOUCH };
+const known = (game.streets = map.known = new Streets(game));
 const fares = (game.fares = new Fares(game));
 record.look = () => ({ ...fares.now, ...(began === Infinity && { stage }) });
 const street = (game.street = new Street({ scene, camera, mats, vehicles, sky, ...game }, LEVEL));
@@ -434,6 +437,7 @@ function load() {
 /** again: the old shift goes on. Otherwise a new one starts from nothing. */
 function begin(again) {
   if (!again) fares.reset(), first.reset(), last.clear(), hud.stats(fares);
+  if (!again && was) known.forget();
   record.start({ touch: !!TOUCH, quality: LEVEL, hour: clock.hour, weather: weather.rain > 0.1 ? 'rain' : 'dry', loadMs: hud.readyAt || 0 }, car);
   playing = true;
   hud.keys();
@@ -525,7 +529,7 @@ function tick(dt, now) {
   signals.update(traffic.time, car.x, car.z);
   trams.update(dt, car, traffic.time, sound, traffic.shared ? traffic.lag / 1000 : 0);
   metro.trains.update(car.x, car.z, traffic.time);
-  if (playing) fares.update(dt), map.here || (first.update(dt), tips.update(dt), follow.update(dt, game)), last.update(dt), record.tick(dt, Math.abs(car.v) * dt);
+  if (playing) fares.update(dt), map.here || (first.update(dt), tips.update(dt), follow.update(dt, game)), last.update(dt), known.update(dt), record.tick(dt, Math.abs(car.v) * dt);
   people.update(dt, car, weather.rain);
   licence.update();
   map.update(others.all);

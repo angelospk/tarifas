@@ -4,13 +4,13 @@ import * as THREE from 'three';
 
 let worker, last = 0;
 const asked = new Map();
-/** The corners that are left for each of the errors (metres), or null. */
-function ask(g, errors, near) {
+/** out: the corners that are left for each of the errors (metres). apart: and in left, only what those corners need. Or null. */
+function ask(g, errors, near, apart) {
   const all = {};
-  for (const [k, { array, itemSize, normalized, isInstancedBufferAttribute: apart }] of Object.entries(g.attributes)) if (!apart) all[k] = { array, itemSize, normalized };
+  for (const [k, { array, itemSize, normalized, isInstancedBufferAttribute: each }] of Object.entries(g.attributes)) if (!each) all[k] = { array, itemSize, normalized };
   return new Promise((ok) => {
     const id = ++last, end = setTimeout(() => done({ id }), 20e3);
-    const done = ({ id, out }) => (clearTimeout(end), asked.delete(id), ok(out ?? null));
+    const done = (said) => (clearTimeout(end), asked.delete(id), ok(said.out ? said : null));
     asked.set(id, done);
     try {
       if (!worker) {
@@ -18,7 +18,7 @@ function ask(g, errors, near) {
         worker.onmessage = ({ data }) => (data.error && console.warn('[thin]', data.error), asked.get(data.id)?.(data));
         worker.onerror = () => [...asked].forEach(([id, f]) => f({ id }));
       }
-      worker.postMessage({ id, all, index: g.index?.array ?? null, errors, near });
+      worker.postMessage({ id, all, index: g.index?.array ?? null, errors, near, apart });
     } catch (e) {
       console.warn('[thin]', e.message);
       done({ id });
@@ -26,6 +26,10 @@ function ask(g, errors, near) {
   });
 }
 const attr = (index, g) => new THREE.BufferAttribute(g.attributes.position.count < 65536 ? new Uint16Array(index) : index, 1);
+/** Nobody reads it again: once the card has it, our own copy can go. */
+export function once(g) {
+  for (const a of [...Object.values(g.attributes), g.index]) a?.onUpload(function () { this.array = null; });
+}
 const size = (g) => (g.index ?? g.attributes.position).count / 3;
 const plain = (g) => !g.groups.length && g.drawRange.count === Infinity && Object.values(g.attributes).every((a) => a.array && !a.isInterleavedBufferAttribute && (a.isInstancedBufferAttribute || a.usage === THREE.StaticDrawUsage));
 
@@ -34,8 +38,8 @@ export async function lighter(root, error) {
   const all = new Set();
   root.traverse((o) => o.isMesh && !o.material.isShaderMaterial && size(o.geometry) > 300 && plain(o.geometry) && all.add(o.geometry));
   await Promise.all([...all].map(async (g) => {
-    const out = await ask(g, [error]);
-    if (out?.[0].length) g.setIndex(attr(out[0], g));
+    const index = (await ask(g, [error]))?.out[0];
+    if (index?.length) g.setIndex(attr(index, g));
   }));
 }
 
@@ -43,23 +47,24 @@ export async function lighter(root, error) {
 export async function lighterBatch(mesh, models, ids, error) {
   await Promise.all(Object.entries(models).map(async ([k, g]) => {
     if (size(g) < 200 || !g.index || !plain(g)) return;
-    const out = await ask(g, [error]);
-    if (out?.[0].length) mesh.setGeometryAt(ids[k], g.clone().setIndex(attr(out[0], g)));
+    const index = (await ask(g, [error]))?.out[0];
+    if (index?.length) mesh.setGeometryAt(ids[k], g.clone().setIndex(attr(index, g)));
   }));
 }
 
 const STEPS = [[0, 0.03], [110, 0.15], [430, 0.6], [1300, 2]]; // from so many metres on, so many metres of error: about a pixel of a phone
 const LOOSE = { normal: 4, color: 1, wall: 4 };
-/** A building that is seen from afar: the further away, the fewer. */
+/** A building that is seen from afar: the further away, the fewer. Nobody may read its corners afterwards. */
 export async function ladder(m) {
-  const g = m.geometry;
-  if (size(g) < 800) return;
-  const out = await ask(g, STEPS.map(([, e]) => e), LOOSE);
+  const g = m.geometry, { out, left } = (size(g) >= 800 && (await ask(g, STEPS.map(([, e]) => e), LOOSE, true))) || {};
   if (!out) return;
   const index = new Uint32Array(out.reduce((n, a) => n + a.length, 0)), from = [];
   let n = 0;
   for (const a of out) index.set(a, n), from.push([n, a.length]), (n += a.length);
+  g.dispose(); // if it has been drawn already, the card lets go of the old corners
+  for (const [k, a] of Object.entries(left)) g.setAttribute(k, new THREE.BufferAttribute(a.array, a.itemSize, a.normalized));
   g.setIndex(attr(index, g));
+  once(g);
   const at = g.boundingSphere.center.clone().add(m.position), r = g.boundingSphere.radius;
   const pick = (camera) => {
     const d = at.distanceTo(camera.position) - r;
