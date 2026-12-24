@@ -1,6 +1,6 @@
 #!/bin/bash
 # Puts this checkout online, next to what is there, and nobody notices. The droplet runs it for every new commit (`follow`, in deploy/first-boot.sh).
-#   deploy/up.sh        builds it, starts it, and sends everybody there once it is healthy. Until then, and if it never is, the old one goes on
+#   deploy/up.sh        fetches it, or builds it, starts it, and sends everybody there once it is healthy. Until then, and if it never is, the old one goes on
 #   deploy/up.sh back   goes back to what was online before. Once more, and it is forward again
 #   deploy/up.sh tidy   stops what is not online. Comes by itself an hour after a change: until then open pages still get their files from it
 # A version whose tests fail does not go online. If it has to: UNTESTED=1 deploy/up.sh
@@ -132,7 +132,10 @@ fetch() { # <version>
   [ "$SITE_URL" = https://www.tarifas.cab ] || return 1 # it is built for one address
   for _ in {1..20}; do
     if docker pull -q "$from" > /dev/null 2>&1; then
-      docker tag "$from" "tarifas:$1" || return 1
+      docker build -q -t "tarifas:$1" - > /dev/null <<< "FROM $from
+USER root
+RUN node tools/keys.mjs
+USER node" || return 1
       docker rmi "$from" > /dev/null # only the name
       return 0
     fi

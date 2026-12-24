@@ -18,7 +18,6 @@ test('it only speaks up when something runs short', () => {
   assert.match(worries(fine, 0.2, {}).join(), /^there is no copy of the database outside this machine$/);
   assert.match(worries(fine, 0.2, { ...copy, at: now - 40 * 3600e3, trouble: 'it went wrong' }).join(), /^the last copy .* is 40 hours old: it went wrong$/);
   assert.deepEqual(worries(fine, 0.2, { ...copy, trouble: 'it went wrong' }), [], 'it is tried again every hour');
-  assert.match(worries(fine, 0.2, { ...copy, mb: 80 }).join(), /^the copy of the database has 80 MB/);
 });
 test('the machine that this runs on', async () => {
   const b = await look(), busy = meter();

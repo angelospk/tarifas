@@ -125,7 +125,7 @@ export const TOOLS: Record<string, Tool> = {
   }),
   get_server: tool({
     title: 'The machine', reads: true,
-    about: 'How the server that the game runs on is doing: memory, swap, processors and disk now and over the last 1, 7 or 30 days, how big the database is and when it was last copied to somewhere else, and under `look_at` what is running short. No `look_at`: all is well. While a new version is built, after every push, the processors are busy for a few minutes: the calm minutes show what the game alone takes.',
+    about: 'How the server that the game runs on is doing: memory, swap, processors and disk now and over the last 1, 7 or 30 days, how big the database is and when it was last copied to somewhere else, and under `look_at` what is running short. No `look_at`: all is well. New versions are built at GitHub. If the server ever has to build one itself, the processors are busy for a few minutes: the calm minutes show what the game alone takes.',
     takes: z.strictObject({ days: z.union([z.literal(1), z.literal(7), z.literal(30)]).default(1).describe('How far back the history goes') }),
     async run({ days }) {
       const busy = meter(), [b, { cpu, calm }, list, base, copy] = await Promise.all([look(), lately(), past(days as Range), weight(), copied(), new Promise((ok) => setTimeout(ok, 1000))]), wrong = worries(b, cpu, copy);
@@ -135,7 +135,7 @@ export const TOOLS: Record<string, Tool> = {
         memory: of(b.memory, b.memoryOf), swap: of(b.swap, b.swapOf), disk: of(b.disk, b.diskOf),
         processors: { count: b.processors, busy_percent_now: percent(busy()), busy_percent_last_15_minutes: percent(cpu), busy_percent_in_calm_minutes_of_the_last_hour: percent(calm) },
         on_for_days: n1(b.hours / 24), this_web_server_mb: Math.round(process.memoryUsage().rss / 2 ** 20),
-        database: { mb: n1(base.mb), biggest_tables: base.tables.map((t) => [t.name, n1(t.mb)]), nightly_copy_elsewhere: { last: when(copy.at), ...brief({ mb: copy.mb, trouble: copy.trouble, key_for_github: copy.key }) } },
+        database: { mb: n1(base.mb), biggest_tables: base.tables.map((t) => [t.name, n1(t.mb)]), nightly_copy_elsewhere: { last: when(copy.at), ...brief({ mb: copy.mb, trouble: copy.trouble }) } },
         history: { minutes_per_row: RANGES[days as Range], columns: ['from', 'processors % on average', 'processors % in the busiest minute', 'most memory mb', 'most swap mb', 'most disk mb', 'most driving'], rows: list.map((m) => [when(m.from), percent(m.cpu), percent(m.peak), m.memory, m.swap, m.disk, m.driving]) },
       };
     },
