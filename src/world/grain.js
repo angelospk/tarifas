@@ -60,13 +60,15 @@ export async function grainTexture() {
 }
 
 /** Lays one kind over a shader in the thing's own space, so that it goes along with cars and coats. size: metres to a repeat. bump: how
-    steep. rough: how far shine varies. */
+    steep. rough: how far shine varies. Cars and buses send place and normal along already (vLoc, vNor). Once is enough: a browser need not take more than
+    15 rows of four numbers from one half of a shader to the other, gl_FragCoord included, and the buses had 16. On 24 Dec 2026 a Firefox refused a shader for that. */
 export function grain(s, texture, [kind, size, bump, rough]) {
-  const n = (v) => Number(v).toFixed(4);
+  const n = (v) => Number(v).toFixed(4), sent = /varying vec3 vLoc; varying vec3 vNor;/.test(s.vertexShader);
+  const sends = sent ? '#define vGP vLoc\n#define vGN vNor\n' : 'varying vec3 vGP, vGN;';
   s.uniforms.tGrain = { value: texture };
-  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGP, vGN;').replace('#include <project_vertex>', 'vGP = position; vGN = normal;\n#include <project_vertex>');
+  if (!sent) s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${sends}`).replace('#include <project_vertex>', 'vGP = position; vGN = normal;\n#include <project_vertex>');
   s.fragmentShader = s.fragmentShader
-    .replace('#include <common>', '#include <common>\nprecision highp sampler2DArray; uniform sampler2DArray tGrain; varying vec3 vGP, vGN; vec4 grainM = vec4(0., 0., 0., .5); // slope in its own space, roughness')
+    .replace('#include <common>', `#include <common>\n${sends} precision highp sampler2DArray; uniform sampler2DArray tGrain; vec4 grainM = vec4(0., 0., 0., .5); // slope in its own space, roughness`)
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       if (!(dot(normal, normal) > .5)) normal = normalize(vViewPosition); // some models have slivers without a direction
       {
