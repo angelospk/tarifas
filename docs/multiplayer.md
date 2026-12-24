@@ -160,7 +160,7 @@ In Greek it is **ο ασύρματος**. «Ραδιόφωνο» is already the 
   1. ElevenLabs writes them down (`scribe_v3`, $0.20 an hour).
   2. Jev says how likely each of the three is. Below 0.15 that is the end of it, and nearly everything is.
   3. Otherwise Claude Haiku decides, in doubt for the driver, with what others said just before. Its reason is for the admin.
-  4. The driver reads which strike it was and for what. The third within 7 days takes them off the air for 7 days: they still hear it. What they say in the minute after a strike brings no second one. All these numbers are at the top of `lib/moderate.ts`, and what the two are asked is in `lib/talk/referee.ts`.
+  4. A sign covers most of the driver's screen until they put it away: which strike it was, and for what. Their cab stands at once and stays where it is meanwhile, so nobody crashes because of it. The third within 7 days takes them off the air for 7 days: they still hear it. What they say in the minute after a strike brings no second one. All these numbers are at the top of `lib/moderate.ts`, and what the two are asked is in `lib/talk/referee.ts`.
 
   It goes on behind the conversation, some seconds later: nothing that is said is ever held back. If one of them does not answer, nobody gets a strike, and the transcript says why.
 - **The transcript is deleted after 48 hours** (`talks`), whether the check is on or not. Of a strike only who, when and what kind stay, until it no longer counts. It is in no copy of the database, in no export and in no log. An admin reads it in `/admin/wireless`, takes a strike back, or lets somebody speak again; Claude does the same with `read_wireless`, `forgive_strike` and `silence_driver`, and tries out made-up lines with `try_moderation`.

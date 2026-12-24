@@ -31,6 +31,16 @@ const LOOKS = `
 .door[data-look=choice] .sign { padding: .2em .5em .24em; border-radius: 5px; background: #d3281c; color: #fff; font-size: 34px; letter-spacing: .02em; box-shadow: 0 0 60px rgba(211,40,28,.65); }
 .door[data-look=choice] .says b { color: #ff8a7d; }
 @media (max-height: 520px) { .door[data-look=choice] .sign { font-size: 21px; } }
+/* a strike: a sign as in the old buses, over most of the street */
+.scold { position: fixed; inset: 0; z-index: 18; display: grid; place-items: center; padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); background: rgba(10,14,22,.62); }
+.scold > div { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(12px, 3.4vmin, 34px); width: min(1180px, 100%); height: min(760px, 100%); padding: clamp(18px, 5vmin, 56px); border: clamp(5px, 1.1vmin, 11px) solid #fffdf4; border-radius: 20px; outline: 3px solid #16150f; background: #d3281c; color: #fff; font-family: Commissioner, "Avenir Next", "Helvetica Neue", Arial, sans-serif; text-align: center; animation: scold .22s cubic-bezier(.2,1.5,.4,1); }
+.scold h2 { margin: 0; font-size: clamp(30px, min(11.4vw, 13vh), 104px); line-height: 1.06; font-weight: 800; letter-spacing: -.015em; text-wrap: balance; }
+.scold p { margin: 0; max-width: 46em; font-size: clamp(14px, 2.5vmin, 21px); line-height: 1.4; font-weight: 600; text-wrap: balance; }
+.scold button { min-height: 46px; padding: 10px 30px 11px; border: 0; border-radius: 5px; background: #fffdf4; color: #16150f; font: inherit; font-size: 18px; font-weight: 700; cursor: pointer; transition: opacity .2s; }
+.scold button:disabled { opacity: .35; cursor: default; }
+.scold button:focus-visible { outline: 3px solid #ffc400; outline-offset: 3px; }
+@keyframes scold { from { transform: scale(.9); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .scold > div { animation: none; } }
 .menu .ear-to button { position: relative; display: flex; align-items: center; gap: 8px; padding: 7px 13px 8px 11px; border: 0; background: rgba(10,14,22,.84); color: #fff; font-size: 14px; line-height: 1.15; font-weight: 700; white-space: nowrap; cursor: pointer; transition: background .15s, color .15s; }
 .menu .ear-to button::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #8a919d; }
 .menu .ear-to button::after { content: ''; position: absolute; inset: -9px; } /* small to look at, not for a thumb */
@@ -44,6 +54,9 @@ const LOOKS = `
 @keyframes on-air { to { transform: scale(1.5); } }
 @media (prefers-reduced-motion: reduce) { .menu .ear-to button::before { animation: none !important; } }
 `;
+const READ = 1200; // milliseconds before the sign can be put away: a key or a thumb was perhaps already on its way down
+/** The small line on the sign. */
+export const strike = ({ n, of, days, kind }) => (n < of ? `Προειδοποίηση ${n} από ${of} για όσα είπατε στον ασύρματο: ${WRONG[kind]}. Στην ${of}η δεν μιλάτε για ${days} μέρες.` : `${of}η προειδοποίηση για όσα είπατε στον ασύρματο: ${WRONG[kind]}. Για ${days} μέρες ακούτε, αλλά δεν μιλάτε.`);
 const saved = () => {
   try {
     return JSON.parse(localStorage.getItem(STORE)) || {};
@@ -185,7 +198,7 @@ export class Ear extends Listener {
 export default class Wireless {
   /** seat: the Licence. since: when an admin switched it on. */
   constructor(seat, since) {
-    Object.assign(this, { seat, g: seat.g, since, on: false, asked: true });
+    Object.assign(this, { seat, g: seat.g, since, on: false, asked: true, sign: null });
     const was = saved();
     if (was.since === since) (this.asked = false), (this.want = was.on), (this.told = !!was.checked);
     this.css = document.head.appendChild(Object.assign(document.createElement('style'), { textContent: LOOKS }));
@@ -206,6 +219,7 @@ export default class Wireless {
       if (ev.code === 'KeyL') this.turn(!this.on); // beside K, which does the same for the passenger's voice. On X, where it was, the indicator is
     });
     listen('keyup', (ev) => ev.code === 'KeyC' && this.release());
+    window.addEventListener('keydown', (ev) => this.sign && ev.stopImmediatePropagation(), { signal: this.life.signal, capture: true }); // while the sign is there no key does anything in the game
     listen('blur', () => this.release());
     listen('pointerdown', (ev) => (ev.preventDefault(), (this.finger = ev.pointerId), this.press()), this.key);
     for (const up of ['pointerup', 'pointercancel']) listen(up, (ev) => ev.pointerId === this.finger && ((this.finger = null), this.release()));
@@ -218,7 +232,8 @@ export default class Wireless {
   close() {
     this.stop();
     this.life.abort();
-    for (const e of [this.e, this.css, this.help]) e.remove();
+    for (const e of [this.e, this.css, this.help, this.sign]) e?.remove();
+    this.sign = null;
     this.speaker?.into.disconnect();
   }
 
@@ -280,8 +295,8 @@ export default class Wireless {
   hear(m) {
     const { hud } = this.g;
     if (m.t === 'busy') return this.drop(), this.click(0.12), hud.toast('Μιλάει άλλος. Περιμένετε να τελειώσει.', 2.2);
-    if (m.t === 'quiet') return this.drop(), hud.toast(`Σας έκλεισαν τον ασύρματο για ${m.secs > 129600 ? `${Math.round(m.secs / 86400)} μέρες` : m.secs > 5400 ? `${Math.round(m.secs / 3600)} ώρες` : m.secs > 90 ? `${Math.ceil(m.secs / 60)} λεπτά` : 'ένα λεπτό'}. Ακούτε, αλλά δεν μιλάτε.`, 7);
-    if (m.t === 'strike') return this.g.record.use('air strike'), hud.toast(m.n < m.of ? `Ασύρματος, προειδοποίηση ${m.n} από ${m.of}: ${WRONG[m.kind]}. Στην ${m.of}η δεν μιλάτε για ${m.days} μέρες.` : `Ασύρματος, ${m.of}η προειδοποίηση: ${WRONG[m.kind]}. Για ${m.days} μέρες ακούτε, αλλά δεν μιλάτε.`, 11);
+    if (m.t === 'quiet') return this.drop(), this.sign || hud.toast(`Σας έκλεισαν τον ασύρματο για ${m.secs > 129600 ? `${Math.round(m.secs / 86400)} μέρες` : m.secs > 5400 ? `${Math.round(m.secs / 3600)} ώρες` : m.secs > 90 ? `${Math.ceil(m.secs / 60)} λεπτά` : 'ένα λεπτό'}. Ακούτε, αλλά δεν μιλάτε.`, 7);
+    if (m.t === 'strike') return this.scold(strike(m));
     if (m.licence === null) {
       if (this.mine) this.drop(true);
       else if (this.theirs) this.click(0.18, this.left), this.heard();
@@ -300,6 +315,22 @@ export default class Wireless {
       this.click(0.1);
     }
     this.show();
+  }
+  /** Over most of the screen, until they have put it away. They were driving, and now they see nothing: the cab stands at once, and stays where it is (main.js asks for `sign`). A cab that stands runs into nobody. */
+  scold(text) {
+    const { car, record } = this.g;
+    record.use('air strike');
+    void this.release();
+    this.sign?.remove();
+    Object.assign(car, { v: 0, side: 0, yaw: 0 });
+    const e = (this.sign = Object.assign(document.createElement('div'), { className: 'scold', innerHTML: '<div role="alertdialog" aria-modal="true" aria-labelledby="scold" aria-describedby="scold-why"><h2 id="scold">Παρακαλώ να μιλάτε όμορφα στους συναδέλφους</h2><p id="scold-why"></p><button disabled>Εντάξει</button></div>' }));
+    const b = e.querySelector('button');
+    e.querySelector('p').textContent = text;
+    b.onclick = () => (e.remove(), (this.sign = null));
+    document.body.append(e);
+    if (document.pointerLockElement) document.exitPointerLock(); // the mouse is needed here
+    this.click(0.3);
+    setTimeout(() => ((b.disabled = false), b.focus()), READ);
   }
   /** A tenth of a second of somebody. */
   sound(piece) {

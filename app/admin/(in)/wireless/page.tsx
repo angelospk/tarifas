@@ -37,10 +37,10 @@ export default async function Page({ searchParams }: PageProps<'/admin/wireless'
       </div>
       <div className="forms">
         <form className="form" action={moderate}>
-          <h2>Έλεγχος με AI <span className="soft">{w.moderate ? 'ανοιχτός' : 'κλειστός'}</span></h2>
-          <p className="soft">{w.moderate ? '' : 'Αν τον ανοίξετε: '}Ό,τι λένε οι οδηγοί γράφεται σε κείμενο και το ελέγχει AI. Οι βρισιές περνάνε. Προειδοποίηση φέρνουν μόνο η επίθεση σε παίκτη, το μίσος και οι ακραίες χυδαιότητες. Στην {STRIKES}η μέσα σε {SPAN} μέρες ο οδηγός δεν μιλάει για {OFF} μέρες, αλλά ακούει. Το κείμενο σβήνεται σε {KEEP} ώρες. Ήχος δεν κρατιέται.</p>
+          <h2>Έλεγχος με AI <span className="soft">{w.moderate ? 'ενεργός' : 'ανενεργός'}</span></h2>
+          <p className="soft">{w.moderate ? '' : 'Αν τον ενεργοποιήσετε: '}Ό,τι λένε οι οδηγοί γράφεται σε κείμενο και το ελέγχει AI. Οι βρισιές περνάνε. Προειδοποίηση φέρνουν μόνο η επίθεση σε παίκτη, το μίσος και οι ακραίες χυδαιότητες. Στην {STRIKES}η μέσα σε {SPAN} μέρες ο οδηγός δεν μιλάει για {OFF} μέρες, αλλά ακούει. Το κείμενο σβήνεται σε {KEEP} ώρες. Ήχος δεν κρατιέται.</p>
           <input type="hidden" name="to" value={w.moderate ? 'off' : 'on'} />
-          <button className={w.moderate ? 'plain' : 'go'}>{w.moderate ? 'Κλείστε τον' : 'Ανοίξτε τον'}</button>
+          <button className={w.moderate ? 'plain' : 'go'}>{w.moderate ? 'Απενεργοποίηση ελέγχου' : 'Ενεργοποίηση ελέγχου'}</button>
         </form>
       </div>
       {w.off.length > 0 && (
@@ -62,7 +62,7 @@ export default async function Page({ searchParams }: PageProps<'/admin/wireless'
       <section id="said">
         <h2>Τι ειπώθηκε <span className="soft">τις τελευταίες {KEEP} ώρες</span></h2>
         {player && <p>Μόνο όσα είπε ένας παίκτης. <Link href="/admin/wireless#said">Δείξτε όλα</Link></p>}
-        {w.talks.length ? <ul className="list">{w.talks.map((t) => <Said key={t.id} t={t} all />)}</ul> : <p className="soft">{w.on ? 'Τίποτα ακόμα.' : 'Τίποτα. Γράφεται μόνο όσο ο έλεγχος είναι ανοιχτός.'}</p>}
+        {w.talks.length ? <ul className="list">{w.talks.map((t) => <Said key={t.id} t={t} all />)}</ul> : <p className="soft">{w.on ? 'Τίποτα ακόμα.' : 'Τίποτα. Γράφεται μόνο όσο ο έλεγχος είναι ενεργός.'}</p>}
       </section>
       {(page > 0 || w.further) && <nav className="pick">{page > 0 && <Link href={to({ page: page > 1 ? String(page - 1) : '' })}>Νεότερα</Link>}{w.further && <Link href={to({ page: String(page + 1) })}>Παλιότερα</Link>}</nav>}
     </>
