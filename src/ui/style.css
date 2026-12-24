@@ -633,9 +633,10 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 .touch .job.on ~ .first { top: 158px; }
 .touch .playing:has(.arrow.on):has(.advice.on) .first { visibility: hidden; }
 @media (orientation: portrait) {
-  .touch .job.on ~ .first { top: 262px; } /* under the advice, and under the arrow */
-  .touch .playing:has(.arrow.on) .first { top: 298px; }
+  .touch .first { top: auto !important; bottom: 128px; } /* over the dashboard: anywhere higher it hides the road from whoever drives for the first time */
 }
+/* and in the window of another app there is less of everything */
+@media (orientation: portrait) and (max-height: 600px) { .touch .sub { bottom: 212px !important; font-size: 16px; } }
 
 /* the black screen between the menu and the street */
 .door { --cab: #ffc400; --ink: #16150f; --text: Commissioner, "Avenir Next", "Helvetica Neue", Arial, sans-serif; position: fixed; inset: 0; z-index: 15; display: grid; place-items: center; padding: max(28px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left)); overflow-y: auto; background: #0b0b0a; color: #f3eee0; font-family: var(--text); visibility: hidden; opacity: 0; transition: opacity .7s, visibility 0s .7s; pointer-events: auto; }
