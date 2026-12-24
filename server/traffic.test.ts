@@ -50,7 +50,8 @@ test('rather fewer cars than late ones', () => {
   assert.ok(less < 1 && less > 0.6 && least > 0.3 && least < 0.4, `${less}, ${least}`); // little by little, and never none
   assert.equal(work(10, 2000), 1);
   const count = (thin: number) => { const { s } = run([driver('a', 73, 40)], 5, (s) => (s.flow.thin = thin)); return s.flow.cars.length; };
-  assert.ok(count(0.4) < count(1) * 0.7);
+  const all = (thin: number) => [1, 2, 3, 4, 5].reduce((n) => n + count(thin), 0); // one street alone has from 106 to 133 cars, by chance: too few for the line below 1 time in 36
+  assert.ok(all(0.4) < all(1) * 0.7);
 });
 test('two who are side by side see the same cars in the same places', () => {
   const { s, pages: [a, b] } = run([driver('a', 73, 40), driver('b', 130, 60)], 30);

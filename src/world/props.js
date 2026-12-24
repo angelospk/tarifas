@@ -212,18 +212,20 @@ export function treeKinds(fine) {
 }
 
 const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+/** White in every corner: it is the material that has the colour. */
+const plain = (g) => g.setAttribute('color', new THREE.Uint8BufferAttribute(new Uint8Array(g.attributes.position.count * 3).fill(255), 3, true));
 
 /** Lamp: arm reaches along +x over the road. */
 export function lampGeometry() {
   const pole = new THREE.CylinderGeometry(0.05, 0.085, 7, 8).translate(0, 3.5, 0);
   const arm = new THREE.CylinderGeometry(0.035, 0.045, 1.7, 6).rotateZ(-Math.PI / 2 + 0.16).translate(0.8, 7.1, 0);
-  return { metal: mergeGeometries([pole, arm, box(0.62, 0.1, 0.24, 1.8, 7.22, 0)]), head: box(0.5, 0.03, 0.18, 1.8, 7.155, 0) };
+  return { metal: plain(mergeGeometries([pole, arm, box(0.62, 0.1, 0.24, 1.8, 7.22, 0)])), head: box(0.5, 0.03, 0.18, 1.8, 7.155, 0) };
 }
 
 /** The same light on the wall of a narrow street, clear of the balconies. */
 export function bracketGeometry() {
   const arm = new THREE.CylinderGeometry(0.026, 0.034, 1.62, 6).rotateZ(-Math.PI / 2 + 0.14).translate(0.8, 5.62, 0);
-  return { metal: mergeGeometries([arm, box(0.03, 0.34, 0.12, 0.015, 5.5, 0), box(0.5, 0.09, 0.2, 1.72, 5.74, 0)]), head: box(0.4, 0.03, 0.15, 1.72, 5.68, 0) };
+  return { metal: plain(mergeGeometries([arm, box(0.03, 0.34, 0.12, 0.015, 5.5, 0), box(0.5, 0.09, 0.2, 1.72, 5.74, 0)])), head: box(0.4, 0.03, 0.15, 1.72, 5.68, 0) };
 }
 
 /** Traffic lights facing +x (towards arriving drivers), in the grey and dark green of Athens. The arm reaches one metre along +z and is
@@ -248,9 +250,9 @@ export function signalGeometry() {
   };
   const lens = (y) => new THREE.CircleGeometry(0.125, 16).rotateY(Math.PI / 2).translate(X + 0.108, y, 0);
   return {
-    post: mergeGeometries([new THREE.CylinderGeometry(0.052, 0.06, 3.48, 8).translate(0, 1.74, 0), new THREE.CylinderGeometry(0.085, 0.1, 0.3, 8).translate(0, 0.15, 0)]),
-    mast: mergeGeometries([new THREE.CylinderGeometry(0.075, 0.105, 5.9, 8).translate(0, 2.95, 0), new THREE.CylinderGeometry(0.13, 0.15, 0.35, 8).translate(0, 0.17, 0)]),
-    arm: new THREE.CylinderGeometry(0.045, 0.065, 1, 7).rotateX(Math.PI / 2).translate(0, 5.72, 0.5),
+    post: plain(mergeGeometries([new THREE.CylinderGeometry(0.052, 0.06, 3.48, 8).translate(0, 1.74, 0), new THREE.CylinderGeometry(0.085, 0.1, 0.3, 8).translate(0, 0.15, 0)])),
+    mast: plain(mergeGeometries([new THREE.CylinderGeometry(0.075, 0.105, 5.9, 8).translate(0, 2.95, 0), new THREE.CylinderGeometry(0.13, 0.15, 0.35, 8).translate(0, 0.17, 0)])),
+    arm: plain(new THREE.CylinderGeometry(0.045, 0.065, 1, 7).rotateX(Math.PI / 2).translate(0, 5.72, 0.5)),
     head: mergeGeometries([
       coloured(box(0.18, 0.94, 0.33, X, 2.95, 0), GREEN), coloured(box(0.01, 0.9, 0.29, X + 0.093, 2.95, 0), BLACK),
       ...[2.52, 3.38].map((y) => coloured(box(X, 0.05, 0.06, X / 2, y, 0), 0x5f6568)), ...Y.flatMap(hood),
