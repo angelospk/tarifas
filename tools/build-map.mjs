@@ -831,6 +831,7 @@ await shareStations(cuttings(rails, els.values()), deep);
   log('metro', all.stations.length, 'stations,', sum('ents'), 'stairs,', sum('lifts'), 'lifts,', sum('signs'), 'signs, in the open', all.open.map((o) => o.name + ' ' + o.runs.map((r) => (r[1] - r[0]) * 4 + 'm').join('+')).join(', '), 'and', railLines.reduce((n, r) => n + r.length - 1, 0) * 8, 'm of railway');
 }
 // then the stops of the buses, clear of those stairs and of the tram. Trees, lamps and all the rest have to leave room for them
+let calling; // what stops.json says
 {
   const near = beside(eHash), laid = new Map([...bins.values()].flatMap((c) => c.edges.map((e) => [e.i, e]))), areas = new Map(), halts = [];
   const ends = ({ i }) => { const e = laid.get(i), z = e.len > ZEBRA; return [e.ta + (e.sa && z ? 4.8 : 0.8), e.tb + (e.sb && z ? 4.8 : 0.8)]; };
@@ -848,7 +849,7 @@ await shareStations(cuttings(rails, els.values()), deep);
   if (SOUTH) for (const s of halts) if (s.roof) s.n += S.SHELTERS; // the centre has fewer than that
   for (const s of halts) bin(s.x, s.z, s.x, s.z, 'halts', s);
   const reach = halts.filter((s) => edges[s.e].main);
-  fs.writeFileSync(path.join(OUT, 'stops.json'), JSON.stringify(reach.map((s) => [s.e, s.side, dm(s.d), dm(s.x), dm(s.z), +s.roof, s.name, s.lines.join(' ')])));
+  calling = reach.map((s) => [s.e, s.side, dm(s.d), dm(s.x), dm(s.z), +s.roof, s.name, s.lines.join(' ')]);
   log('bus stops', halts.length, 'of', asked.length, 'with a shelter', roofs, 'of', asked.filter((s) => s.roof).length, 'on streets one can drive along', reach.length);
 }
 
@@ -893,6 +894,8 @@ const sides = paths.map((P, i) => {
 });
 log('pavement for people', (walkable / wanted * 100).toFixed(1) + '% of street sides');
 const whole = graph(sides);
-fs.writeFileSync(path.join(OUT, 'graph.json'), JSON.stringify(SOUTH ? S.sheetOf(whole, base) : whole));
-if (SOUTH) log('of the centre, different now:', S.sheetOf(whole, base).now.edges.length, 'streets,', S.sheetOf(whole, base).now.nodes.length, 'junctions');
+const said = SOUTH ? S.sheetOf(whole, base) : whole;
+fs.writeFileSync(path.join(OUT, 'graph.json'), JSON.stringify(said));
+fs.writeFileSync(path.join(OUT, 'stops.json'), JSON.stringify(SOUTH ? S.newStops(calling, was('stops.json'), said) : calling));
+if (SOUTH) log('of the centre, different now:', said.now.edges.length, 'streets,', said.now.nodes.length, 'junctions');
 

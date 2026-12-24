@@ -3,6 +3,7 @@
 // now that ended before, and a few of those were cut at a new junction. Everything that is changed is written down first, so that it can be put back.
 import { SOUTHERN, placed } from './doors.js';
 import { junction, span } from './nav.js';
+import { calls } from './lines.js';
 import { extend } from './tram.js';
 
 const WEST = -4170, NORTH = 750, EDGE = 2930; // metres: from here on something is different when they are there (south.test.js)
@@ -62,6 +63,7 @@ export function* join(nav, g, p, halts) {
     for (const k in more) (nav.south.places[k] = nav.places[k].length), more[k].forEach((v) => nav.places[k].push(v));
   }
   if (p) nav.towns = p.towns;
+  if (halts) nav.lines = calls(halts);
   if (halts && nav.halts) serve(nav, halts);
   if (g.tram && nav.trams) {
     yield;
@@ -86,7 +88,7 @@ export function part(nav) {
   for (const [k, l] of halts || []) l ? nav.halts.set(k, l) : nav.halts.delete(k);
   nav.stops = stops;
   nav.trams?.cut();
-  nav.south = nav.towns = null;
+  nav.south = nav.towns = nav.lines = null;
   return nav;
 }
 

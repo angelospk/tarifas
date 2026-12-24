@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { atOnce } from '../breathe.js';
 import { momentOf } from './clock.js';
-import { Flow } from './flow.js';
+import { central } from '../../tools/geo.mjs';
+import { BUS, Flow, TROLLEY } from './flow.js';
+import { FROM, LINES } from './lines.js';
 import { Nav } from './nav.js';
 import { Shut, MARCHES, MARKETS } from './shut.js';
 import { away, join, other, part } from './south.js';
@@ -184,4 +186,24 @@ test('a tram that was held up in the south is late, does not run into another on
     drive(T, t, 3600, () => [], apart);
     assert.equal(T.late.size, 0, `line ${line}: still late`);
   }
+});
+
+test('a bus in the south shows a line that stops nearby, and one in the centre none of those', () => {
+  const nav = joined(), flow = new Flow(nav, 0), rows = read('south/stops'), seen = new Set(), away = [], all = (n) => rows.filter((r) => r[7].split(' ').includes(n)).map((r) => [r[3] / 10, r[4] / 10]);
+  assert.ok(LINES.length <= 32, 'there is no room for more of them on the picture (src/actors/heavy.js)');
+  const where = new Map(LINES.map((l) => [l, all(l.split(' ')[0])]));
+  for (const [l, at] of where) assert.ok(at.length > 3, `${l} has no stops`);
+  for (const [kind, wired] of [[BUS, false], [TROLLEY, true]]) for (const e of nav.edges) for (const dir of [1, -1]) {
+    if (!(e.i % 3) || !flow.fits(e, dir, wired)) continue;
+    const [x, z] = nav.at(e, e.len / 2), look = flow.looks(kind, x, z, 777);
+    if (central(x, z)) { assert.ok(look < FROM); continue; }
+    const line = LINES[look - FROM], far = Math.min(...where.get(line).map(([a, b]) => Math.hypot(a - x, b - z)));
+    assert.equal(line.split(' ')[0].endsWith('*'), wired), seen.add(line);
+    away.push(far);
+  }
+  away.sort((p, q) => p - q);
+  assert.ok(away[Math.floor(away.length * 0.9)] < 500 && away.at(-1) < 2000, `${away[Math.floor(away.length * 0.9)]} and up to ${away.at(-1)} m from its stops`);
+  assert.ok(seen.size > LINES.length - 4, `${seen.size} of ${LINES.length}: not ${LINES.filter((l) => !seen.has(l))}`);
+  part(nav);
+  assert.equal(new Flow(nav, 0).looks(BUS, -8000, 3000, 777), 777 % FROM);
 });

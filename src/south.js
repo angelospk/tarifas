@@ -3,6 +3,7 @@
 import { load } from './files.js';
 import { inSteps } from './breathe.js';
 import { away, join, other, part, serve } from './game/south.js';
+import { letter } from './actors/heavy.js';
 import { ambient } from './world/ambient.js';
 
 const AHEAD = 800, LEAVE = 2200; // metres further than one can see: they come at the one distance and go at the other
@@ -40,6 +41,7 @@ export class South {
     await city.join({ height, index, cover, far, groups });
     ambient.join(city.south.grid);
     await people.trams.join();
+    letter(true);
     streets.changed(), fares.changed();
     this.here = true;
     if (!nav.south.halts) this.halts = halts;
@@ -51,6 +53,7 @@ export class South {
     this.coming = null;
     ambient.join(null);
     people.trams.part();
+    letter(false);
     city.part();
     part(nav);
     void inSteps(traffic.renew(gone));

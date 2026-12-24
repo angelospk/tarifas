@@ -1,5 +1,7 @@
 // How the traffic of Athens drives. Every car follows a lane, then a curve through the junction, then the next lane.
 // No picture in here: the city server runs one of these for everybody (server/traffic.ts), and a page its own one while it has no city.
+import { central } from '../../tools/geo.mjs';
+import { FROM, lookOf } from './lines.js';
 import { lightState } from './nav.js';
 import { takes } from './check.js';
 import { ASKED } from './tram.js';
@@ -599,6 +601,12 @@ export class Flow {
     const u = Math.random();
     return { kind: u < 0.45 ? 0 : u < 0.78 ? 1 : 2 };
   }
+  /** The looks of a bus or a trolley say which line it is on. any: one of the thousand looks there are. */
+  looks(kind, x, z, any) {
+    if (kind !== BUS && kind !== TROLLEY) return any;
+    const { lines } = this.nav;
+    return lines && !central(x, z) ? lookOf(lines, x, z, kind === TROLLEY) : any % FROM;
+  }
   /** spots: only there, see rim. */
   spawn(player, drivers, start, hour = 12, spots = null) {
     const nav = this.nav, { list, cum, sum } = spots || this.survey(player), at = [0, 0, 0, 0], fast = !start && player.v > FAST;
@@ -621,7 +629,7 @@ export class Flow {
       if (this.full(e, dir, k) > 0.5) continue;
       const L = this.lane(e, dir, k), s = clamp(l, len / 2 + 1, L.len - len / 2 - 1);
       if (L.len < len + 4) continue;
-      const c = this.make(L, s, { look: v, eager: 0.8 + Math.random() * 0.34, think: Math.random(), free, ...o });
+      const c = this.make(L, s, { look: this.looks(o.kind, x, z, v), eager: 0.8 + Math.random() * 0.34, think: Math.random(), free, ...o });
       if (long(o.kind)) c.eager = 0.75;
       if (this.watched(c.x, c.z, drivers, start && player)) continue;
       if (this.around(c.x, c.z).some((o) => Math.hypot(o.x - c.x, o.z - c.z) < (o.len + len) / 2 + 7) || this.cabs.some((o) => Math.hypot(o.x - c.x, o.z - c.z) < len / 2 + 11.5)) continue;

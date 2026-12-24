@@ -117,6 +117,12 @@ export function sheetOf(full, base) {
   };
 }
 
+/** Those of the stops that the centre does not have already. Its streets that are different now begin with none (serve in src/game/south.js). */
+export function newStops(all, base, { now }) {
+  const at = ([e, side, d]) => [e, side, d].join(), had = new Set(base.map(at)), fresh = new Set(now.edges.map(([i]) => i));
+  return all.filter((s) => fresh.has(s[0]) || !had.has(at(s)));
+}
+
 /** The sea, as one ring round all of it and the islands in it. The coast is one long line from Keratsini to Voula; it is closed far away. */
 export function sea(raw, P) {
   const elements = JSON.parse(fs.readFileSync(path.join(raw, 'coast.json'), 'utf8')).elements, lines = elements.filter((e) => e.tags?.natural === 'coastline').map((e) => e.geometry.map(P));
