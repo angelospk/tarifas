@@ -60,25 +60,26 @@ export async function grainTexture() {
 }
 
 /** Lays one kind over a shader in the thing's own space, so that it goes along with cars and coats. size: metres to a repeat. bump: how
-    steep. rough: how far shine varies. A shader that hands over `position` and `normal` as they are gives their names in `grainAt`: a
-    machine may allow no more than fifteen such values, and the buses were over it with these two twice. */
+    steep. rough: how far shine varies. Cars and buses send place and normal along already (vLoc, vNor). Once is enough: a browser need not take more than
+    15 rows of four numbers from one half of a shader to the other, gl_FragCoord included, and the buses had 16. On 24 Dec 2026 a Firefox refused a shader for that. */
 export function grain(s, texture, [kind, size, bump, rough]) {
-  const n = (v) => Number(v).toFixed(4), [at, to] = s.grainAt || ['vGP', 'vGN'], own = s.grainAt ? '' : ' varying vec3 vGP, vGN;';
+  const n = (v) => Number(v).toFixed(4), sent = /varying vec3 vLoc; varying vec3 vNor;/.test(s.vertexShader);
+  const sends = sent ? '#define vGP vLoc\n#define vGN vNor\n' : 'varying vec3 vGP, vGN;';
   s.uniforms.tGrain = { value: texture };
-  if (own) s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${own}`).replace('#include <project_vertex>', 'vGP = position; vGN = normal;\n#include <project_vertex>');
+  if (!sent) s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${sends}`).replace('#include <project_vertex>', 'vGP = position; vGN = normal;\n#include <project_vertex>');
   s.fragmentShader = s.fragmentShader
-    .replace('#include <common>', `#include <common>\nprecision highp sampler2DArray; uniform sampler2DArray tGrain;${own} vec4 grainM = vec4(0., 0., 0., .5); // slope in its own space, roughness`)
+    .replace('#include <common>', `#include <common>\n${sends} precision highp sampler2DArray; uniform sampler2DArray tGrain; vec4 grainM = vec4(0., 0., 0., .5); // slope in its own space, roughness`)
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       if (!(dot(normal, normal) > .5)) normal = normalize(vViewPosition); // some models have slivers without a direction
       {
         float away = smoothstep(${n(60 * Math.sqrt(size))}, ${n(14 * Math.sqrt(size))}, length(vViewPosition));
         if (away > 0.) {
-          vec3 w = pow(abs(${to}) + 1e-3, vec3(4.)), p = ${at} * ${n(1 / size)}; w /= w.x + w.y + w.z;
+          vec3 w = pow(abs(vGN) + 1e-3, vec3(4.)), p = vGP * ${n(1 / size)}; w /= w.x + w.y + w.z;
           vec4 a = texture(tGrain, vec3(p.zy, ${n(kind)})), b = texture(tGrain, vec3(p.xz, ${n(kind)})), c = texture(tGrain, vec3(p.xy, ${n(kind)}));
           a.xy = a.xy * 2. - 1.; b.xy = b.xy * 2. - 1.; c.xy = c.xy * 2. - 1.;
           grainM = vec4((w.x * vec3(0., a.y, a.x) + w.y * vec3(b.x, 0., b.y) + w.z * vec3(c.xy, 0.)) * away, mix(.5, dot(w, vec3(a.z, b.z, c.z)), away));
           vec3 gx = dFdx(vViewPosition), gy = dFdy(vViewPosition), r1 = cross(gy, normal), r2 = cross(normal, gx); float det = dot(gx, r1);
-          vec3 g = sign(det) * (dot(grainM.xyz, dFdx(${at})) * r1 + dot(grainM.xyz, dFdy(${at})) * r2) * ${n(bump)} GRAIN_LESS;
+          vec3 g = sign(det) * (dot(grainM.xyz, dFdx(vGP)) * r1 + dot(grainM.xyz, dFdy(vGP)) * r2) * ${n(bump)} GRAIN_LESS;
           g /= max(abs(det), 1e-14); g = normal + g / max(1., length(g));
           float l = dot(g, g); if (l > 1e-3 && l < 9.) normal = g / sqrt(l); // slivers seen edge-on give no number at all
         }
