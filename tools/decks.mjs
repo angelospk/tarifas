@@ -7,13 +7,13 @@ import { Decks, liftAt, onStreet, ROOM } from '../src/game/decks.js';
 import { KINDS } from '../src/world/spans.js';
 
 const NONE = 0.02, LOW = 0.25; // metres up or down that nobody sees, and that need no wall
-const DEEP = 2.9, OPEN = 3.2, HIGH = 7.8; // metres: of two roads over each other each is in another of the BANDS between these. No roof begins where a cab would touch it
+const DEEP = 3.1, OPEN = 3.2, HIGH = 7.8; // metres: of two roads over each other each is in another of the BANDS between these. No roof begins where a cab would touch it
 const BANDS = [[-99, -DEEP], [-DEEP, -NONE], [NONE, OPEN], [OPEN, HIGH], [HIGH, 99]], [PIT, CUT, RAMP, ...DECKS] = BANDS.keys();
 const EDGE = 0.35, WALL = 0.3, SLAB = 0.9, ROOF = 0.5, KERB = 0.14; // metres: asphalt beyond the lanes, walls, how thick a deck is, and the ground over a tunnel
 const EVERY = 24; // metres between pillars
 const GAP = 12; // metres: a shorter gap between two roofs of a tunnel is closed
 const SHORT = 6; // metres: a shorter piece of ground between two ramps goes with them
-const ROOMY = 2.4; // metres under the beginning of a roof
+const ROOMY = 2.6; // metres under the beginning of a roof
 const WEDGE = 1.5, ISLAND = 150; // metres and square metres: half of a gap that is closed up there, and the largest hole
 const TALL = 3.9; // metres that a road has to be down to have a pavement over it
 const TILED = 2.45, STRIPE = 0.24, LAMPS = [10, 5, 0.62, 0.13]; // metres: tiles in a tunnel and the blue band on them; its lamps: one every so many, how long, how far to the side (as a share), and half as wide
