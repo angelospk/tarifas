@@ -8,10 +8,10 @@ const HIGH = { sharp: 8.3e6 }, MEDIUM = {};
 const card = (always, street, all) => (scale) => always + street * scale ** 0.8 + all * scale * scale;
 const dice = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
-/** beat: ms between two pictures that the screen can show. page: ms that the page needs for one. shake: how wrong the times are that it is told. hot: how many times slower a card gets that is given no rest. fuller: the same for everybody, in the course of the first minute. Gives the last minute of three. */
-function drive({ q = HIGH, scale = 1, most = 1.333, beat, page = 4, needs, shake = 0, hot = 1, fuller = 1 }) {
-  const kept = [], pace = new Pace(q, scale, { rescale: () => (extra = 60), keep: (k) => kept.push(k), lower: () => (lowered = true), thin: () => thinned++ }), rnd = dice(1), done = [0, 0], log = [];
-  let t = 0, free = 0, ready = 0, then = 0, extra = 0, lowered = false, thinned = 0, heat = 0;
+/** beat: ms between two pictures that the screen can show. page: ms that the page needs for one. shake: how wrong the times are that it is told. hot: how many times slower a card gets that is given no rest. fuller: the same for everybody, in the course of the first minute. jumpy: how much more or less it is from one second to the next, as streets go by. Gives the last minute of three. */
+function drive({ q = HIGH, scale = 1, most = 1.333, beat, page = 4, needs, shake = 0, hot = 1, fuller = 1, jumpy = 1, seed = 1 }) {
+  const kept = [], pace = new Pace(q, scale, { rescale: () => (extra = 60), keep: (k) => kept.push(k), lower: () => (lowered = true), thin: () => thinned++ }), rnd = dice(seed), street = dice(seed + 99), done = [0, 0], log = [];
+  let t = 0, free = 0, ready = 0, then = 0, extra = 0, lowered = false, thinned = 0, heat = 0, turn = 0, much = 1;
   pace.upTo(most);
   while (t < 18e4) {
     // the page is ready for the next one, and the card is not more than two behind
@@ -23,7 +23,8 @@ function drive({ q = HIGH, scale = 1, most = 1.333, beat, page = 4, needs, shake
     const p = page * (0.9 + 0.2 * rnd()) + extra;
     extra = 0;
     free = t + p;
-    const from = Math.max(t + p * 0.4, ready), work = needs(pace.scale) * (0.95 + 0.1 * rnd()) * (1 + (fuller - 1) * Math.min(1, t / 6e4)) * (1 + (hot - 1) * Math.min(1, Math.max(0, heat * 4 - 2.4)));
+    if (t > turn) (turn = t + 1000), (much = jumpy ** (street() * 2 - 1));
+    const from = Math.max(t + p * 0.4, ready), work = much * needs(pace.scale) * (0.95 + 0.1 * rnd()) * (1 + (fuller - 1) * Math.min(1, t / 6e4)) * (1 + (hot - 1) * Math.min(1, Math.max(0, heat * 4 - 2.4)));
     heat += (work / (from + work - ready) - heat) * (1 - Math.exp((ready - from - work) / 2e4)); // the share of the last twenty seconds or so in which it had work
     ready = from + work;
     done.push(ready), done.shift();
@@ -79,6 +80,13 @@ test('where the page is what takes long, or the screen shows only 30 a second, n
 test('where the streets fill up while it gives up pixels, it does not take them all back', () => {
   for (const q of [MEDIUM, { slow: 34 }]) {
     const r = drive({ q, most: 1, beat: 16.67, needs: card(14, 10, 14), fuller: 2.2 });
+    between(r.sharp, 0, 0.1, 'share of the time at full sharpness, after the first half minute');
+  }
+});
+
+test('nor where the streets are now full and now empty', () => {
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    const r = drive({ q: { slow: 34 }, most: 1, beat: 16.67, needs: card(30, 30, 90), jumpy: 1.6, seed });
     between(r.sharp, 0, 0.1, 'share of the time at full sharpness, after the first half minute');
   }
 });

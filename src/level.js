@@ -31,21 +31,28 @@ function known() {
     return null;
   }
 }
-/** Graphics built into the processor, or ten years old. On the full picture they gave 3 to 10 pictures a second. The newest from Intel gave 25 to 30, and get the middle one. */
-function byCard() {
+/** What the graphics card calls itself. Null: there is none. */
+function card() {
   const gl = document.createElement('canvas').getContext('webgl2');
-  if (!gl) return 'high';
+  if (!gl) return null;
   const plain = String(gl.getParameter(gl.RENDERER)), more = /^WebKit/.test(plain) && gl.getExtension('WEBGL_debug_renderer_info');
-  const card = more ? String(gl.getParameter(more.UNMASKED_RENDERER_WEBGL)) : plain;
+  const name = more ? String(gl.getParameter(more.UNMASKED_RENDERER_WEBGL)) : plain;
   gl.getExtension('WEBGL_lose_context')?.loseContext();
-  if (/Intel.*(HD|UHD|Iris)|Radeon(\(TM\))? (Graphics|R[4-9]\b|Vega)|SwiftShader|llvmpipe|Basic Render/i.test(card)) return 'low';
-  return /Intel(?!.*\bArc.* [AB]\d{3}\b)/i.test(card) ? 'medium' : 'high';
+  return name;
 }
+/** Graphics built into the processor, or ten years old. On the full picture they gave 3 to 10 pictures a second. The newest from Intel gave 25 to 30, and get the middle one. */
+export function byCard(name) {
+  if (/Intel.*(HD|UHD|Iris)|Radeon(\(TM\))? (Graphics|R[4-9]\b|Vega)|SwiftShader|llvmpipe|Basic Render/i.test(name)) return 'low';
+  return /Intel(?!.*\bArc.* [AB]\d{3}\b)/i.test(name) ? 'medium' : 'high';
+}
+/** The chips of cheaper and older Android phones. On 24 Dec 2026 an Adreno 618 gave 7 pictures a second, a Mali-G68 17, and a Mali-G615 MC2 no more than that with less to draw. */
+export const byChip = (name) => (/Adreno \(TM\) ([1-5]\d\d|6[0-3]\d|64[2-4]|702)\b|Mali-(T\d|G[35]\d\b|G68\b|G7[12]\b|G76 MC4|G61[05] MC[1-4]\b)|PowerVR/i.test(name) ? 'light' : 'phone');
 const asked = new URLSearchParams(location.search).get('q');
 function first() {
   // an iPad with a keyboard says that it is a Mac with a mouse, but no Mac can be touched
-  if (TOUCH || (navigator.maxTouchPoints > 1 && /Mac|iPad/.test(navigator.platform))) return 'phone';
-  return byCard();
+  // An iPhone does not say which one it is, and is not to be bothered for nothing while it loads
+  if (TOUCH || (navigator.maxTouchPoints > 1 && /Mac|iPad/.test(navigator.platform))) return /Android/.test(navigator.userAgent) ? byChip(card()) : 'phone';
+  return byCard(card());
 }
 export const LEVEL = LEVELS[asked] ? asked : known() || first();
 
