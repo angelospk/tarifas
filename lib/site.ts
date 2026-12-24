@@ -15,6 +15,7 @@ export function shared(title: string, description: string, path: string, picture
     title, description,
     applicationName: NAME,
     alternates: { canonical: path },
+    robots: { 'max-image-preview': 'large' }, // Google may show the picture beside a result, and not only a stamp of it
     openGraph: { type: 'website', locale: 'el_GR', siteName: NAME, title, description, url: path, images: [picture] },
     twitter: { card: 'summary_large_image', title, description, images: [picture] },
   };
