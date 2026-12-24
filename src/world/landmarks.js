@@ -5,6 +5,7 @@ import { load } from '../files.js';
 import { fit } from './photo.js';
 import { mirrored } from './round.js';
 import { STONE } from './grain.js';
+import more from './more.json'; // those that came after the map: tools/more.mjs
 
 const linear = new Float32Array(256).map((_, i) => Math.round(255 * Math.min(1, new THREE.Color().setRGB(i / 255, 0, 0, THREE.SRGBColorSpace).r)));
 
@@ -237,7 +238,7 @@ function lettering(signs, mats) {
 }
 
 export async function addLandmarks(scene, mats) {
-  const all = await load('map/landmarks.json', 'json');
+  const all = [...(await load('map/landmarks.json', 'json')).filter((l) => !more.some((m) => m.name === l.name && Math.hypot(m.x - l.x, m.z - l.z) < 60)), ...more];
   const mat = mats.lit('landmark', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82 }), (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 wall; varying vec3 vW; varying vec3 vM; varying vec3 vNo;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvM = position; vW = wall; vNo = normal;');
@@ -364,6 +365,7 @@ export async function addLandmarks(scene, mats) {
     m.position.set(L.x, L.y, L.z);
     m.name = L.name;
     m.userData.solid = L.solid;
+    m.userData.seen = L.seen;
     m.castShadow = m.receiveShadow = true;
     m.matrixAutoUpdate = false;
     m.updateMatrix();

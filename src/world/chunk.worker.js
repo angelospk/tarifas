@@ -4,6 +4,7 @@ import { X0, Z0, CHUNK, CELL, makeHeight, rnd, TINTS, tintIndex } from '../../to
 import { load as fetched } from '../files.js';
 import { bayOf, trade, lookOf, pick, paintBoard, paintBlade, paintCross, paintPlate, paintWay, PLATES, shine } from './signs.js';
 import { busStops } from './stops.js';
+import { GONE } from './gone.js';
 import { PICTURES, within, forsaken, works, flats, lived, rooftop, sideWalls, scaffold, recess } from './houses.js';
 
 const KERB = 0.14;
@@ -15,6 +16,7 @@ async function load(i, j) {
   const k = i + '_' + j;
   if (files.has(k)) return files.get(k);
   const c = await fetched(`map/c/${k}.bin`, 'arrayBuffer', unpack);
+  c.gone = GONE[k];
   files.set(k, c);
   if (files.size > 120) files.delete(files.keys().next().value);
   return c;
@@ -170,6 +172,9 @@ function* readBuildings(c) {
       for (let i = 0; i < n; i++, p += 3) ring.push([B[p] * Q, B[p + 1] * Q, B[p + 2] & 3, B[p + 2] >> 2]); // x, z, sort of wall, how busy the street before it is
       b.rings.push(ring);
     }
+    // a famous building stands here by now (more.json): of the house on the map only the walls that stop a car are left
+    const g = c.gone?.find(([seed]) => seed === b.seed);
+    if (g) (b.style = 6), (b.height = g[1]);
     yield b;
   }
 }

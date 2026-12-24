@@ -58,6 +58,8 @@ function archway(F, u, r, v0, v1, spring, top, col, { n = 12, ring = 0.5, trim, 
   }
 }
 
+export { archway, balcony, crown, flag, gable, hoods };
+
 // ---------------------------------------------------------------- Syntagma
 /** The Athens Plaza: rows of concrete tubs in front of drawn curtains, and a blind white stair tower on the corner. */
 export function plaza(S, ring) {

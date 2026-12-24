@@ -11,6 +11,7 @@ import { SMALL } from '../level.js';
 import { ambient } from './ambient.js';
 import { load } from '../files.js';
 import { fit } from './photo.js';
+import { FAR } from './gone.js';
 import { mirrored } from './round.js';
 
 const attr = (a, n, norm = false) => new THREE.BufferAttribute(a, n, norm);
@@ -183,6 +184,7 @@ export class City {
   }
 
   addSkyline(data, groups) {
+    for (const k of FAR) data[k * 8 + 6] = -9000; // famous buildings stand there now
     const box = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
     const mat = this.m.lit('skyline', new THREE.MeshStandardMaterial({ roughness: 0.85 }), (s) => {
       s.uniforms.tMask = { value: this.maskTex };
@@ -270,7 +272,7 @@ export class City {
       const full = this.q.skyline || 2200;
       for (const s of this.skyline) s.g.instanceCount = Math.ceil(s.count * Math.min(1, Math.max(0.18, full / Math.max(1, Math.hypot(s.x - x, s.z - z) - s.r))));
       // a palace goes with the houses round it; a tower, or what stands on a hill, is seen from everywhere
-      for (const m of this.landmarks || []) m.visible = m.position.y > 140 || m.name === 'Χίλτον' || Math.hypot(m.position.x - x, m.position.z - z) < full;
+      for (const m of this.landmarks || []) m.visible = m.position.y > 140 || m.name === 'Χίλτον' || Math.hypot(m.position.x - x, m.position.z - z) < Math.min(full, m.userData.seen || full);
     }
     const dist = (i, j) => {
       const dx = Math.max(X0 + i * CHUNK - x, 0, x - X0 - (i + 1) * CHUNK), dz = Math.max(Z0 + j * CHUNK - z, 0, z - Z0 - (j + 1) * CHUNK);

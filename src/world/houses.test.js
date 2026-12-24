@@ -12,7 +12,7 @@ globalThis.OffscreenCanvas ??= class { getContext() { return ctx; } transferToIm
 globalThis.fetch = async (u) => new Response(fs.readFileSync(new URL(`../../public${new URL(u, 'http://x').pathname}`, import.meta.url)));
 const { work } = await import('./chunk.worker.js'), ask = (m) => new Promise((ok) => work(m, ok));
 const height = fs.readFileSync(new URL('../../public/map/height.bin', import.meta.url)), start = (fine) => ask({ type: 'init', height: new Uint8Array(height).buffer, look: true, squares: 3, fine });
-const PIECES = [[24, 32], [18, 17], [22, 23], [18, 26]]; // Pangrati, Patision, Kolonaki, Plaka
+const PIECES = [[24, 32], [18, 17], [20, 25], [22, 23], [18, 26]]; // Pangrati, Patision, Kolonaki, Lycabettus with its theatre alone, Plaka
 
 test('the houses with bricked up windows are the ones with bushes on the roof', () => {
   const sum = text('./materials.js').match(/if \(style == 1 && (mod\(seed.*?< [\d.]+)\) age/)[1], shader = new Function('seed', 'mod', `return ${sum}`), mod = (a, b) => a - b * Math.floor(a / b);
@@ -38,7 +38,7 @@ test('arcades, scaffolds and open ground floors stop no car: what is solid is th
       assert.ok(!base.error && !detail.error, base.error || detail.error);
       for (const m of [base.r.bld, detail.r.props]) {
         assert.ok(m.pos.every(Number.isFinite) && (m.uv || m.pos).every(Number.isFinite));
-        assert.ok(m.idx.reduce((a, k) => Math.max(a, k), 0) < m.pos.length / 3);
+        assert.ok(m.idx.reduce((a, k) => Math.max(a, k), -1) < m.pos.length / 3);
       }
       const top = detail.r.props.lay.reduce((a, k) => Math.max(a, k), 0);
       assert.ok(top <= (fine ? PICTURES.scaffold : PICTURES.advert), `picture ${top}`); // the smaller machines have no more than that
