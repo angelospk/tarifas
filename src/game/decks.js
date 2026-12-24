@@ -6,6 +6,7 @@ import { CELL } from '../../tools/geo.mjs';
 export const ROOM = 2.5; // metres between two who are not in each other's way
 const STEP = 1.6; // metres: a road that is further above or below one's own is another road
 const RIM = 0.6; // metres of a deck beside the asphalt
+const BESIDE = 3, UP = 0.3; // metres: how far such a road can reach beside its lanes, for somebody who is at least so high or low already
 
 /** Whether one of them is on a bridge that the other one is under. */
 export const apart = (a, b) => Math.abs((a.deck || 0) - (b.deck || 0)) > ROOM;
@@ -58,14 +59,15 @@ export class Decks {
   at(x, z, was = 0) {
     const list = this.near(x, z);
     if (!list) return 0;
-    let sum = 0, all = 0;
+    let sum = 0, all = 0, next = BESIDE, there = 0;
     for (const e of list) {
-      const [d, s] = onStreet(e, x, z), w = e.hw + RIM + 0.1 - d;
-      if (w <= 0) continue;
-      const h = liftAt(e, s);
-      if (Math.abs(h - was) < STEP) (sum += h * w), (all += w);
+      const [d, s] = onStreet(e, x, z), w = e.hw + RIM + 0.1 - d, h = liftAt(e, s);
+      if (Math.abs(h - was) > STEP) continue;
+      if (w > 0) (sum += h * w), (all += w);
+      else if (-w < next) (next = -w), (there = h);
     }
     if (all) return sum / all;
+    if (next < BESIDE && Math.abs(was) > UP) return there; // between two lanes, or where a road becomes narrower (tools/decks.mjs)
     return Math.abs(was) > STEP ? was : 0;
   }
   /** Keeps up with somebody who moves. hint: how high they are said to be, if anybody has said so. */
