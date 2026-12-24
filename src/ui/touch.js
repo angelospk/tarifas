@@ -3,6 +3,8 @@
 import { ahead, gentle, turned } from './thumb.js';
 
 export const TOUCH = matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).has('touch');
+/** Whether the phone's own list of apps and people takes this file. */
+export const sends = (file) => !!TOUCH && !!navigator.canShare?.({ files: [file] });
 if (TOUCH) document.body.classList.add('touch');
 
 /** Goes on hearing from a finger that slides off the button. Browsers refuse while the pointer is locked. */
