@@ -10,6 +10,14 @@ http://localhost:5999 {
 # Web and city each have two places, blue and green. {args[0]} is the web that is online, {args[1]} the one before it, {args[2]} the city:
 # deploy/up.sh writes them into the file `now` and has this read again, which cuts nobody off.
 (game) {
+	# What anybody sends is read as a whole, and without an end to it that would fill the memory. The biggest that a page sends is a report of 60,000 letters, and from /admin an advert for the radio
+	@strangers not path /admin /admin/*
+	request_body @strangers {
+		max_size 256KiB
+	}
+	request_body {
+		max_size 3MiB
+	}
 	handle /city {
 		reverse_proxy {args[2]}:5181 {
 			stream_close_delay 48h # who is in the city stays there when only the web changes. Without this every change here would cut them off
