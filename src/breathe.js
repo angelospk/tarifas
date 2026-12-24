@@ -16,7 +16,7 @@ if (globalThis.window?.addEventListener) for (const n of ['pointerdown', 'keydow
 
 /** To be awaited in long work, as often as one likes: it only stops when there has been enough of it. */
 export async function breathe() {
-  if (performance.now() - since < SLICE) return;
+  if (performance.now() - since < SLICE || !globalThis.window) return; // the tests have no page, and nobody waits
   if (!port) { // and no timer: those crawl in a background tab
     const c = new MessageChannel();
     c.port1.onmessage = () => waiting.shift()();

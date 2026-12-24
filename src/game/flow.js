@@ -136,6 +136,10 @@ export class Flow {
   }
 
   // ---------------------------------------------------------------- paths
+  /** These streets are no longer here (pieces.js). */
+  forget(gone) {
+    for (const [key, p] of this.pieces) if ([p.e, p.from?.e, p.to?.e].some((e) => gone.has(e))) this.pieces.delete(key);
+  }
   /** How far before a node the lane ends and the turning curve begins. */
   trim(e, n) {
     const N = this.nav.nodes[n];
@@ -355,6 +359,7 @@ export class Flow {
     return this.open.has(id(e, dir)) && !this.dead?.[0].has(id(e, dir));
   }
   *opening() {
+    if (this.nav.open) return void Object.assign(this, { open: this.nav.open, far: this.nav.far }); // worked out when the map was cut into pieces: no page has all of it
     const on = new Map(), open = new Set();
     let n = 0;
     for (const e of this.nav.edges) {
@@ -377,8 +382,8 @@ export class Flow {
   /** A street has just closed or opened: whoever is on the way into it takes another one, and whoever stands at the kerb in it has to go. */
   detour() {
     const { shut } = this.nav;
-    if (shut.turn === this.turned) return;
-    this.turned = shut.turn;
+    if (shut.turn === this.turned && this.nav.grown === this.grown) return;
+    (this.turned = shut.turn), (this.grown = this.nav.grown); // on a page streets come and go
     if (!shut.edges.size) return void (this.dead = this.outs = null);
     this.leads(shut.on[0].way[0].e, 1), this.reach(shut.on[0].way[0].e, 1); // works them all out, if nobody has asked yet
     this.dead = [this.blind((k) => this.open.has(k), (e, dir) => this.goes(e, dir)), ...[0, 1].map((w) => this.blind((k) => this.far[w].get(k) > 0, (e, dir) => this.rides(e, dir, w)))];

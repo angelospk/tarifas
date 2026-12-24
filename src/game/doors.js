@@ -74,9 +74,9 @@ export function amend(nav, p) {
   for (const [x, z] of GUARDED) { const hit = nav.nearest(x, z, 12, (e) => e.cls === 6); if (hit) hit.e.main = 0; }
   if (!p?.famous) return p;
   const famous = p.famous.filter((f) => !unrecorded(f[1])), dm = (v) => Math.round(v * 10);
-  for (const [to, en, street, x, z, px, pz, off, walk] of [...DOORS, ...PLACES]) {
+  for (const [to, en, street, x, z, px, pz, ...more] of [...DOORS, ...PLACES]) {
     const hit = nav.nearest(x, z, 25, (e) => e.main && is(e, street));
-    if (hit) famous.push([to, en, dm(hit.x), dm(hit.z), hit.e.i, dm(px), dm(pz), off, walk]);
+    if (hit) famous.push([to, en, dm(hit.x), dm(hit.z), hit.e.i, dm(px), dm(pz), ...more]);
   }
   return { ...p, famous };
 }

@@ -86,7 +86,7 @@ class Closing {
 
 /** The bits of a street from the place a to the place b, in this order: [{ e, dir }]. */
 function trace(nav, name, a, b) {
-  const all = nav.edges.filter((e) => nav.names[e.name]?.[0] === name && e.cls < 5), near = ([x, z]) => all.flatMap((e) => [e.a, e.b]).reduce((p, q) => (Math.hypot(nav.nodes[q].x - x, nav.nodes[q].z - z) < Math.hypot(nav.nodes[p].x - x, nav.nodes[p].z - z) ? q : p));
+  const all = nav.edges.filter((e) => e && nav.names[e.name]?.[0] === name && e.cls < 5), near = ([x, z]) => all.flatMap((e) => [e.a, e.b]).reduce((p, q) => (Math.hypot(nav.nodes[q].x - x, nav.nodes[q].z - z) < Math.hypot(nav.nodes[p].x - x, nav.nodes[p].z - z) ? q : p));
   const from = near(a), to = near(b), came = new Map([[from, null]]), queue = [from];
   while (queue.length && !came.has(to)) {
     const n = queue.shift();
@@ -99,6 +99,9 @@ function trace(nav, name, a, b) {
   for (let l = came.get(to); l; l = came.get(l.n)) way.unshift({ e: l.e, dir: l.dir });
   return way;
 }
+
+/** Every street that is closed on some day. */
+export const closing = (nav) => [...MARKETS, ...MARCHES].flatMap(([name, , ax, az, bx, bz]) => trace(nav, name, [ax, az], [bx, bz]).map((l) => l.e));
 
 /** What is closed at the moment. One for a map: `nav.shut`. */
 export class Shut {

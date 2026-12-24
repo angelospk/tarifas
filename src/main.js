@@ -19,6 +19,7 @@ import { Car } from './cab/drive.js';
 import { straighten } from './cab/help.js';
 import { X0, Z0, NCX, NCZ, CHUNK } from '../tools/geo.mjs';
 import { Nav } from './game/nav.js';
+import { Pieces } from './game/pieces.js';
 import { Fares } from './game/fares.js';
 import { status } from './game/talk.js';
 import { LOUDEST, Sound, USUAL_VOLUME, castFor } from './game/audio.js';
@@ -57,7 +58,7 @@ const Q = LEVELS[LEVEL];
 Q.held = HELD;
 
 // all at once, and not each when its turn comes: first what the most has to be made of, and last what one can drive without
-early([...['height.bin', 'index.json', 'cover.bin', 'graph.json', 'places.json', 'landmarks.json', 'rail.json', 'backdrop.bin', 'far.json'].map((f) => 'map/' + f), ...(NEW ? PHOTOS : []), 'map/far.bin']);
+early(['pieces/first.json', ...['height.bin', 'index.json', 'cover.bin', 'landmarks.json', 'rail.json', 'backdrop.bin', 'far.json'].map((f) => 'map/' + f), ...(NEW ? PHOTOS : []), 'map/far.bin']);
 
 const stats = { ms: 16, page: 0, draw: 0, calls: 0, triangles: 0 }, record = new Record(stats); // first of all, so that it hears of it when the rest does not start
 const root = document.getElementById('ui');
@@ -83,14 +84,22 @@ const clock = new Clock(undefined, DATE); // the city's: the hour, the weather, 
 hud.onTime = (now) => DATE || clock.heard(now);
 
 /** How much of the start is behind us: what has come down, the streets nearby, and the graphics card. Each by about as long as it takes. */
-const share = () => 0.35 * arriving.share + 0.03 * Math.min(5, Object.keys(took).length) + 0.1 * streets + 0.4 * steps.share;
-let streets = 0;
+const share = () => 0.35 * arriving.share + 0.03 * Math.min(5, Object.keys(took).length) + 0.1 * nearby + 0.4 * steps.share;
+let nearby = 0;
 const meter = setInterval(() => hud.progress(Math.min(0.99, share())), 200);
 
 const canvas = document.getElementById('view');
 /** The page cannot become a game: it says so, and nothing further down runs. */
 const stuck = (why, where, e) => (record.fault(where, e), hud.broken(why), new Promise(() => {}));
 const got = (loading) => loading.catch((e) => stuck('net', 'loading', e));
+/** The streets where the shift begins: on Amalias, or where it stopped. */
+const AMALIAS = { x: 73, z: 40 }, nav = new Nav(), pieces = new Pieces(nav);
+pieces.onMissed = (e) => record.fault('loading', e);
+/** Nothing stops a cab where the map ends, and out there no street would ever load: such a shift goes on from the last streets, on the way back into town. */
+const M = 250, X1 = X0 + NCX * CHUNK - M, Z1 = Z0 + NCZ * CHUNK - M, inside = (x, z) => x > X0 + M && x < X1 && z > Z0 + M && z < Z1;
+const inTown = ({ x, z }) => (inside(x, z) ? { x, z } : { x: Math.min(Math.max(x, X0 + M), X1), z: Math.min(Math.max(z, Z0 + M), Z1), side: 1500 });
+const streets = pieces.begin(was?.spot ? inTown(was.spot) : AMALIAS, was?.spot?.ride?.dest);
+streets.catch(() => {}); // heard further down
 let renderer;
 try {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -153,10 +162,9 @@ const shaders = () => APPLE || (ahead(renderer, view.cab, cabin.scene, cabin.cam
 shaders();
 
 const city = new City(scene, mats, Q);
-const nav = new Nav();
 city.onMissed = (e) => record.fault('loading', e.split('\n')[0]);
 next('map');
-await got(Promise.all([city.init(), nav.load()]));
+await got(Promise.all([city.init(), streets]));
 next('city');
 shaders();
 nav.tell(clock.moment);
@@ -169,6 +177,7 @@ await breathe();
 shaders();
 const traffic = new Traffic(scene, city, nav, vehicles, clock, Q.traffic, Q.cars, 120, camera);
 await inSteps(traffic.opening());
+pieces.onGone = (gone) => traffic.forget(gone);
 const others = new Others(clock, { len: vehicles.len[0], paint: TAXI });
 await breathe();
 const people = new People(scene, mats, city, nav, Q.people);
@@ -207,9 +216,9 @@ const car = new Car(city, nav);
 car.len = 4.6;
 const sound = new Sound();
 sound.report = (what, more) => (what === 'fault' ? record.fault(more.where, more.why) : record.note(what, more));
-const map = new PaperMap(root, nav);
+const map = new PaperMap(root, nav, pieces);
 
-const game = { record, city, nav, car, traffic, others, people, weather, cabin, sound, hud, clock, map, touch: TOUCH };
+const game = { record, city, nav, pieces, car, traffic, others, people, weather, cabin, sound, hud, clock, map, touch: TOUCH };
 const known = (game.streets = map.known = new Streets(game));
 const fares = (game.fares = new Fares(game));
 record.look = () => ({ ...fares.now, ...(began === Infinity && { stage }) });
@@ -279,14 +288,13 @@ game.free = (by) => {
 };
 /** A new shift starts in Syntagma: on Amalias, the square to the left and Parliament to the right. */
 function atSyntagma() {
-  onRoad(nav.nearest(73, 40, 60, (q) => q.main && /Αμαλίας/.test(nav.names[q.name]?.[0]) && !nav.shut.off(q)) || nav.nearest(0, 0, 200, (q) => q.main && !nav.shut.off(q)));
+  onRoad(nav.nearest(AMALIAS.x, AMALIAS.z, 60, (q) => q.main && /Αμαλίας/.test(nav.names[q.name]?.[0]) && !nav.shut.off(q)) || nav.nearest(0, 0, 200, (q) => q.main && !nav.shut.off(q)));
 }
-/** Nothing stops a cab where the map ends, and out there no street would ever load: such a shift goes on from the last streets, on the way back into town. */
+/** See `inTown`. */
 function backInTown(x, z) {
-  const M = 250, X1 = X0 + NCX * CHUNK - M, Z1 = Z0 + NCZ * CHUNK - M, inside = (x, z) => x > X0 + M && x < X1 && z > Z0 + M && z < Z1;
   if (inside(x, z)) return false;
   const back = (e) => { const [ex, ez, dx, dz] = nav.at(e, e.len / 2, 1); return e.main && inside(ex, ez) && ex * dx + ez * dz < 0; };
-  const road = nav.nearest(Math.min(Math.max(x, X0 + M), X1), Math.min(Math.max(z, Z0 + M), Z1), 1500, back);
+  const from = inTown({ x, z }), road = nav.nearest(from.x, from.z, 1500, back);
   if (road) onRoad(road);
   return !!road;
 }
@@ -458,10 +466,8 @@ let picked = null; // in the menu: whether the old shift goes on
 const door = new Door(root);
 const licence = (game.licence = new Licence(game, door, {
   move(spot) {
-    if (spot.road) startAt(spot.road);
-    else asItWas(spot);
-    load();
-    traffic.anew(), people.anew();
+    const { road } = spot;
+    void go(road ? { x: road[1], z: road[2] } : spot, () => (road ? startAt(road) : asItWas(spot), traffic.anew(), people.anew()));
   },
   on: () => (record.car ? (playing = true) : begin(picked)),
   off: () => ((playing = false), last.keep(), map.toggle(false), sound.horn(false), fares.talk.release()),
@@ -475,9 +481,16 @@ function enter(again) {
   ear?.close?.();
   licence.open(again ? was.spot : undefined);
 }
-/** Another place, which has to load first. */
-function load() {
+/** To another place, which has to load first: its streets, so that `place` can put the cab onto one, and then the city around it. */
+let going = 0, goes = 0; // which move it is, or 0 when it is over; and how many there have been
+async function go(spot, place) {
+  const mine = (going = ++goes);
   wasReady = false;
+  if (began < Infinity) for (const o of [hud, licence]) o.progress(0);
+  while (!(await pieces.stand(inTown(spot), spot.ride?.dest).then(() => true, () => false))) await new Promise((ok) => setTimeout(ok, 2000)); // without them there is no way on
+  if (going !== mine) return; // somewhere else after all
+  place();
+  going = 0;
   city.most = 1;
 }
 /** again: the old shift goes on. Otherwise a new one starts from nothing. */
@@ -499,9 +512,7 @@ function goOn() {
 }
 /** The other choice in the menu. */
 hud.onAgain = (again) => {
-  if (!again || !was.spot) atSyntagma();
-  else asItWas(was.spot);
-  load();
+  void (again && was.spot ? go(was.spot, () => asItWas(was.spot)) : go(AMALIAS, atSyntagma));
 };
 
 // ---- frame
@@ -557,10 +568,11 @@ function tick(dt, now) {
   if (playing) for (const h of car.hits) sound.crash(h.force), record.hit(h, car, input), h.by && licence.ran(h);
   if (car.kerb) sound.kerb(car.kerb), (car.kerb = 0);
   city.update(car.x, car.z, dt, playing ? 1 : 3);
-  if (!wasReady) {
+  if (wasReady) pieces.update(car, !playing || fares.ride || fares.bound);
+  else if (!going) {
     const near = [...city.chunks.values()].filter((c) => c.detail === 'on').length;
     city.most = Math.max(city.most || 1, city.pending);
-    streets = Math.max(streets, 1 - city.pending / city.most);
+    nearby = Math.max(nearby, 1 - city.pending / city.most);
     if (began < Infinity) for (const o of [hud, licence]) o.progress(Math.min(0.99, 1 - city.pending / city.most)); // another place, for which the rest is there
     if (warm && near >= Math.max(1, Math.floor(Q.detail / 80)) && city.pending < 3) { // in the middle of a block a phone needs no other
       wasReady = true;
@@ -573,7 +585,7 @@ function tick(dt, now) {
       if (!door.open) hud.ready(), record.note('ready', took);
       licence.ready();
       void bringRest?.(worlds()).then(() => record.note('whole', { ms: Math.round(performance.now() - now) })), (bringRest = null);
-      void nav.loadStops();
+      if (!pieces.calm) void Promise.allSettled([pieces.rest(), map.fetch(map.about(car)), known.recall()]);
       if (Q !== LEVELS.least) people.passenger.load().catch((e) => record.fault('loading', e.message));
     }
   }

@@ -1,0 +1,178 @@
+// The streets, the junctions and the addresses in pieces, so that a page has only what is near it, however large the map gets. tools/pieces.mjs cuts them
+// from public/map when the site is built, and works out there what nobody can know who has only a part: the lights, how wide a junction is, where a street leads.
+//   first.json    what is needed from the first moment and all over town: the index, the tram, the famous places, and the streets that are closed at times
+//   wide/x_z      the avenues and through streets, and the longest of the others. With them alone one finds the way almost anywhere
+//   side/x_z      side streets and footpaths
+//   doors/x_z     addresses that passengers ask for
+//   sights.json   all other places with a name, and the churches: needed only once somebody drives
+// Every street, junction and name keeps the number that it has in graph.json, so a page and the city server mean the same one.
+import { inSteps } from '../breathe.js';
+import { load } from '../files.js';
+
+/** Metres: how large the squares are, and from where on a street counts as long. A street is in the square of its middle. */
+export const SIZE = { wide: 2000, side: 1000, doors: 1000 }, LONG = 500;
+/** What has to be here before anybody drives, what comes round a cab after that, and what a passenger's destination needs. In metres, by kind: a street of up to `LONG` can reach a quarter of a kilometre into the next square. */
+export const START = { wide: 900, side: 500 }, ROUND = { wide: 7000, side: 1000 }, THERE = { wide: 900, side: 500 }, ALONG = { side: 250 };
+const KEEP = 700, STEP = 50, AGAIN = 5000; // metres further off at which a piece goes again; metres driven, or ms, between two looks at what is needed
+const WORK = 2; // ms of a picture's time to put in what has come
+
+/** The square of a place. Syntagma is in the middle of one, not at a corner of four. */
+export const square = (kind, x, z) => [x, z].map((v) => Math.floor(Math.round(v) / SIZE[kind] + 0.5)).join('_');
+/** Numbers that were written down as the steps from one to the next, and back. */
+export const toSteps = (l) => l.map((v, k) => (k ? v - l[k - 1] : v));
+const sums = (l) => { let n = 0; return l.map((v) => (n += v)); };
+/** The names that a file brings, each under its number. */
+const names = (nav, [numbers, el, en]) => sums(numbers).map((n, k) => ((nav.names[n] ??= [el[k], en[k]]), n));
+
+/** The streets of a file, one at a time, as they stand in graph.json: [number, what street() of nav.js takes]. For the columns see `pack` in tools/pieces.mjs. */
+export function* rows(nav, t) {
+  const at = sums(t.n), X = sums(t.x), Z = sums(t.z), own = sums(t.i), called = names(nav, t.names);
+  let p = 0, q = 0;
+  for (const [k, i] of own.entries()) {
+    const a = t.a[k], b = a + t.b[k], flat = [X[a], Z[a]], sides = t.has[k] ? [0, 0, 0, 0, 0, 0, 0, 0] : 0;
+    for (let n = t.bends[k]; n--; ) flat.push(flat.at(-2) + t.p[p++], flat.at(-1) + t.p[p++]);
+    flat.push(X[b], Z[b]);
+    for (const m of [0, 1]) if (t.has[k] & (1 << m)) for (let n = 0; n < 4; n++) sides[m * 4 + n] = t.sides[q++];
+    yield [i, [at[a], at[b], t.cls[k], called[t.name[k]], t.one[k], t.hw[k], t.speed[k], t.main[k], t.lanes[k], flat, t.walk[k], t.park[k], sides, t.own[k]]];
+  }
+}
+/** Puts them into the network, with all that Nav and Flow would have worked out about them from the whole map. all: the streets, to be taken out again. */
+function* enter(nav, t, all) {
+  const X = sums(t.x), Z = sums(t.z), own = sums(t.i), key = (k, back) => (back ? -1 - own[k] : own[k]), stops = new Map();
+  const N = X.map((x, k) => ({ x: x / 10, z: Z[k] / 10, cl: 0, axis: 0, out: [], hw: t.w[k] / 10, all: [], ...(t.deg[k] && { deg: t.deg[k] }) }));
+  for (const [k, cl, axis, cross, split] of t.lights) Object.assign(N[k], { cl, axis, cross: !!cross, ...(split && { split }) });
+  sums(t.n).forEach((n, k) => (nav.nodes[n] ??= N[k]));
+  for (const [k, dir, s, cl, ph] of t.stops) (stops.get(own[k]) ?? stops.set(own[k], {}).get(own[k]))[dir] = { s, cl, ph };
+  yield;
+  for (const [i, row] of rows(nav, t)) {
+    const e = nav.street(i, row);
+    if (stops.has(i)) e.stop = stops.get(i);
+    all.push(nav.link(e));
+    yield;
+  }
+  t.open.forEach((bits, k) => { for (const back of [0, 1]) if (bits & (1 << back)) nav.open.add(key(k, back)); });
+  t.far.forEach(([steps, back, metres], wired) => sums(steps).forEach((k, n) => nav.far[wired].set(key(k, back[n]), metres[n])));
+  for (const [k, back, s, x, z, sort] of t.halts) (nav.halts.get(key(k, back)) ?? nav.halts.set(key(k, back), []).get(key(k, back))).push({ s: back ? nav.edges[own[k]].len - s / 10 : s / 10, x: x / 10, z: z / 10, bus: !!(sort & 1), wired: !!(sort & 2) });
+  nav.grown++;
+}
+function* leave(nav, all) {
+  for (const e of all) {
+    nav.unlink(e);
+    for (const key of [e.i, -1 - e.i]) for (const m of [nav.open, ...nav.far, nav.halts]) m.delete(key);
+    yield;
+  }
+  nav.grown++;
+}
+
+/** Which pieces of the network are here. It fills an empty Nav and keeps it filled. */
+export class Pieces {
+  /** get: reads one of the files. */
+  constructor(nav, get = (k) => load(`pieces/${k}.json`, 'json')) {
+    Object.assign(this, { nav, get, here: new Map(), work: [], holds: new Map(), calm: false, next: 0, x: NaN, z: NaN });
+    this.onMissed = () => {}; // (why)
+    this.onGone = () => {}; // (a set of streets)
+  }
+  /** Before there is a game: see `stand`. */
+  async begin(spot, ride) {
+    const { nav } = this, first = await this.get('first');
+    this.index = { wide: new Set(first.index.wide), side: new Set(first.index.side), doors: first.index.doors };
+    nav.begin(first);
+    await inSteps(enter(nav, first.streets, []));
+    await this.stand(spot, ride);
+    return nav;
+  }
+  /** What has to be here before a shift can begin in a place. ride: where a passenger wants to go from there, if one sits in the cab already. */
+  stand({ x, z, ...far }, ride) {
+    const way = ride && { x: (x + ride.x) / 2, z: (z + ride.z) / 2, w: Math.abs(x - ride.x) / 2, h: Math.abs(z - ride.z) / 2, wide: 0 };
+    return Promise.all([this.hold('start', [{ x, z, ...START, ...far }]), this.hold('ride', ride && [...this.along(ride), way])]);
+  }
+  /** All the rest that has no place, once somebody drives. From now on nothing is allowed to hold up a picture. */
+  async rest() {
+    this.calm = true;
+    const { nav } = this, t = await this.get('sights');
+    names(nav, t.names);
+    (nav.places.landmarks = t.landmarks), (nav.churches = t.churches);
+  }
+
+  /** The pieces that some places need. spots: each { x, z, wide, side } with how many metres around it, and { w, h } if it is no point but a box so many metres to each side. */
+  round(spots, more = 0) {
+    const out = new Set();
+    for (const { x, z, w = 0, h = 0, ...far } of spots) for (const kind of ['wide', 'side']) if (kind in far) {
+      const S = SIZE[kind], r = far[kind] + more, from = (v, u) => Math.floor((v - u - r) / S + 0.5), to = (v, u) => Math.floor((v + u + r) / S + 0.5), off = (v, u, i) => Math.max(0, Math.abs(v - i * S) - S / 2 - u);
+      for (let i = from(x, w); i <= to(x, w); i++) for (let j = from(z, h); j <= to(z, h); j++) if (this.index[kind].has(`${i}_${j}`) && Math.hypot(off(x, w, i), off(z, h, j)) <= r) out.add(`${kind}/${i}_${j}`);
+    }
+    return out;
+  }
+  /** Keeps what these places need until somebody says something else under the same name, or nothing. The promise is kept when it is all here, and broken if it cannot be had. */
+  hold(name, spots) {
+    if (spots) this.holds.set(name, spots);
+    else this.holds.delete(name);
+    this.look();
+    const all = Promise.all([...this.round(spots || [])].map((k) => this.here.get(k).there));
+    all.catch(() => {});
+    return all;
+  }
+  look() {
+    const all = [...this.holds.values()].flat(), stay = this.round(all, KEEP);
+    for (const k of this.round(all)) if (!this.here.has(k)) this.here.set(k, this.fetch(k));
+    for (const [k, piece] of this.here) if (!stay.has(k)) this.here.delete(k), (piece.gone = true), piece.in && this.do(leave(this.nav, piece.all)).then(() => this.onGone(new Set(piece.all)));
+  }
+  fetch(k) {
+    const piece = { all: [], in: false, gone: false };
+    piece.there = this.get(k).then((t) => !piece.gone && ((piece.in = true), this.do(enter(this.nav, t, piece.all))), (e) => {
+      if (!piece.gone) this.here.delete(k), this.onMissed(e.message); // the next look asks for it again
+      throw e;
+    });
+    piece.there.catch(() => {});
+    return piece;
+  }
+  /** One after the other, so that nothing is taken out before it is in, and a little at a time. */
+  do(steps) {
+    return new Promise((done) => {
+      this.work.push([steps, done]);
+      if (this.work.length === 1) void this.pump();
+    });
+  }
+  async pump() {
+    while (this.work.length) {
+      const [steps, done] = this.work[0], from = performance.now();
+      let over = false;
+      if (!this.calm) await inSteps(steps), (over = true);
+      else while (performance.now() - from < WORK && !(over = steps.next().done));
+      if (over) done(), this.work.shift();
+      else await new Promise((go) => { const t = setTimeout(go, 100); requestAnimationFrame(() => (clearTimeout(t), go())); }); // in the background there are no pictures
+    }
+  }
+
+  /** Once a picture: what a cab needs, and with it what its ride does. */
+  update({ x, z }, ride) {
+    const now = performance.now();
+    if (!ride && this.holds.has('ride')) this.hold('ride', null);
+    if (Math.hypot(x - this.x, z - this.z) < STEP && now < this.next) return;
+    Object.assign(this, { x, z, next: now + AGAIN });
+    this.holds.delete('start');
+    this.hold('cab', [{ x, z, ...ROUND }]);
+  }
+
+  /** What a ride needs: the streets round its end, and the side streets along the way, as far as it is known without them. */
+  along({ x, z }, legs = []) {
+    return [{ x, z, ...THERE }, ...legs.map(({ e }) => ({ x: e.pts[0][0], z: e.pts[0][1], ...ALONG }))];
+  }
+
+  /** Addresses in one square between so many metres from here, any of them as likely as any other in town, as in places.json, and at the end of each the class of its street. big: only those in through streets. */
+  async doors(x, z, [least, most], big) {
+    const S = SIZE.doors, all = this.index.doors.map(([k, some, every]) => { const [i, j] = k.split('_').map(Number), d = Math.hypot(i * S - x, j * S - z); return [k, d > least && d < most ? (big ? some : every) : 0]; });
+    let n = Math.random() * all.reduce((s, [, m]) => s + m, 0);
+    const [k] = all.find(([, m]) => m && (n -= m) < 0) || [];
+    if (!k) return [];
+    const t = await this.get(`doors/${k}`), called = names(this.nav, t.names), [X, Z, E] = [t.x, t.z, t.e].map(sums);
+    return t.no.map((no, k) => [called[t.name[k]], no, X[k], Z[k], E[k], X[k] + t.px[k], Z[k] + t.pz[k], k < t.big ? 3 : 4]);
+  }
+  /** Shows somebody the streets of a file, each made as Nav makes them, without putting them into the network. */
+  async read(k, see) {
+    const [kind, at] = k.split('/'), { nav } = this;
+    if (at && !this.index[kind].has(at)) return;
+    const t = await this.get(k);
+    await this.do((function* () { for (const row of rows(nav, t.streets ?? t)) yield see(nav.street(...row)); })());
+  }
+}

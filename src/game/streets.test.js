@@ -9,7 +9,8 @@ const { Nav } = await import('./nav.js'), { Streets, read, write } = await impor
 const [g, p] = await Promise.all(['graph', 'places'].map(async (f) => JSON.parse(await readFile(new URL(`../../public/map/${f}.json`, import.meta.url), 'utf8'))));
 const nav = new Nav().read(g, p);
 
-const game = () => ({ nav, car: { x: 0, z: 0, h: 0, v: 9 }, record: { note() {} } });
+const pieces = { read: async (k, see) => void (k === 'first' && nav.edges.forEach(see)) }; // of which this one has it all
+const game = () => ({ nav, pieces, car: { x: 0, z: 0, h: 0, v: 9 }, record: { note() {} } });
 /** Along the middle of a street, or across it. */
 const drive = (st, e, turn = 0) => { const [x, z, dx, dz] = nav.at(e, e.len / 2); Object.assign(st.g.car, { x, z, h: Math.atan2(dz, dx) + turn }), st.update(1); };
 const some = (n) => { const seen = new Set(); return nav.edges.filter((e) => e.main && e.name && e.cls < 5 && e.len > 40 && !seen.has(e.name) && seen.add(e.name)).filter((e) => { const [x, z] = nav.at(e, e.len / 2); return nav.nearest(x, z, 9, (q) => q.main && q.cls < 6).e === e; }).slice(0, n); };
@@ -24,15 +25,17 @@ test('a street is known once one has driven along it, not across it', () => {
   st.g.car.v = -9, drive(st, e, Math.PI), assert.equal(st.fresh.size, 1);
   assert.equal(st.on.size, 0, 'the map does not show it before somebody has paid: it would say where the cab is');
   st.settle(), assert.equal(st.n, 1);
-  assert.ok(st.on.has(e));
+  assert.ok(st.on.has(st.key(e)));
 });
-test('they are still known on another day, with a map whose numbers have changed', () => {
+test('they are still known on another day, with a map whose numbers have changed', async () => {
   const st = new Streets(game()), all = some(60);
+  await st.recall();
   for (const e of all) drive(st, e);
   st.save(); // the page is closed in the middle of a ride
   const again = new Streets(game());
+  assert.equal(again.ready, false), await again.recall();
   assert.equal(again.on.size, st.on.size + st.fresh.size), st.settle(), assert.equal(again.n, st.n);
-  for (const e of all) assert.ok(again.on.has(e));
+  for (const e of all) assert.equal(again.on.get(st.key(e)).i, e.i);
   assert.ok(kept['tarifas-streets'].length < 60 * 5 + 40);
   st.forget(), assert.equal(new Streets(game()).n, 0);
   assert.ok(st.of > 3500);

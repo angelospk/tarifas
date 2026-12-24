@@ -8,6 +8,7 @@ COPY tools/pack.mjs tools/
 COPY public/map public/map
 RUN node tools/pack.mjs
 COPY . .
+RUN node tools/pieces.mjs && node tools/pack.mjs pieces
 ARG SITE_URL BUILD_SHA
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 RUN SITE_URL=$SITE_URL BUILD_SHA=$BUILD_SHA npx next build && rm -rf .next/cache
