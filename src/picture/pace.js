@@ -30,7 +30,7 @@ export function even(beat) {
 
 export class Pace {
   /** q: the level, see level.js. scale: how fine to begin with; 1 is what the level says. on: rescale() after the scale has changed,
-      keep(scale) for the next visit, lower() when this level is too much for the machine. */
+      keep(scale) for the next visit, lower() when this level is too much for the machine, thin() when there should be less in the picture right now, and then less again. */
   constructor(q, scale, on) {
     Object.assign(this, { q, scale, on });
     this.most = 1; // how far up the scale may go: as many pixels as the screen has
@@ -42,6 +42,7 @@ export class Pace {
     // good ones before the next step up, how large it is, where the last one came from, what share of the pictures was late there, and where the way down began
     Object.assign(this, { wait: 6, step: 1.16, tried: 0, before: 0, from: null });
     Object.assign(this, { calm: 3, trial: 0, miss: 0 }); // the same for every picture the screen could show, instead of every second
+    Object.assign(this, { tired: -4, heavy: 0 }); // slow ones in a row: for a phone, see cools(), and for less in the picture. The first seconds are slow for other reasons
   }
 
   /** How far up it may go now: the window has another size. */
@@ -69,10 +70,15 @@ export class Pace {
     this.span = 0;
     if (this.gaps.length > 40) {
       const beat = rhythm(this.gaps);
-      if (this.every > 1 && beat > this.screen * 1.4) this.every = 1; // another screen, or it misses every second one by itself
+      if (this.every > 1 && !this.q.slow && beat > this.screen * 1.4) this.every = 1; // another screen, or it misses every second one by itself
       if (beat < 17.5) this.slowest = 16.7;
       this.screen = Math.min(beat, this.slowest);
     }
+    if (this.q.slow) this.cools(mean);
+    // ten seconds of this, with all that was tried meanwhile, and the next visit is too far away: people leave. After that twice as long, to see what it did
+    this.heavy = mean > (this.q.slow ? 40 : 45) ? this.heavy + 1 : Math.min(0, this.heavy);
+    if (this.heavy === 15) this.on.thin?.(), (this.heavy = -15);
+    if (this.check) this.recheck(mean);
     if (this.rest-- > 0) return;
     // twenty seconds more of this than of anything better: next time with less in it
     this.hard = Math.max(0, this.hard + (mean > (this.q.slow ? 50 : 40) ? 1 : -1));
@@ -109,11 +115,25 @@ export class Pace {
     return ++this.miss < 3 || calm();
   }
 
+  /** A phone that draws as fast as it can does not keep that up. On 24 Dec 2026 iPhones went from 60 pictures a second to between 15 and 25 within a
+      minute, wherever they were, most likely from the heat, and those that never show more than 30 kept their 30 for the whole shift. So at the first
+      sign of it, or from the start where q.held says so, an even 30 or so until the page closes, which leaves time to rest in between. */
+  cools(mean) {
+    const n = Math.floor(34 / this.screen);
+    if (this.every === 1) {
+      this.tired = mean > 19 ? this.tired + 1 : 0;
+      if (n > 1 && (this.tired === 4 || this.q.held)) Object.assign(this, { every: n, good: 0, bad: 0, tried: 0 });
+      return;
+    }
+    this.every = Math.max(2, n); // the screen may have been taken for a slower one
+  }
+
   /** Milliseconds a picture may take. Down to four fifths nobody misses the pixels, so there the aim is 70 pictures a second, or all that
       the screen can show; below that, 54. */
   goal(scale) {
     const beat = this.screen * this.every * 1.12;
-    return this.q.slow || (this.choice ? beat : Math.max(beat, scale > 0.8 ? 14.5 : 18.6));
+    if (this.q.slow) return Math.max(this.q.slow, this.every > 1 ? beat : 0);
+    return this.choice ? beat : Math.max(beat, scale > 0.8 ? 14.5 : 18.6);
   }
   rescale(scale) {
     Object.assign(this, { scale, good: 0, bad: 0, rest: 1 });
@@ -131,8 +151,9 @@ export class Pace {
       return this.rescale(back);
     }
     if (!this.from) this.from = { scale: this.scale, mean };
-    else if (this.scale < this.from.scale * 0.85 && mean > this.from.mean * 0.95) {
-      // it is not the picture that holds things up
+    else if (!this.sure && this.scale < this.from.scale * 0.85 && mean > this.from.mean * 0.95) {
+      // it is not the picture that holds things up, or so it seems
+      this.check = { scale: this.scale, mean, sum: 0, n: 0 };
       this.rescale(this.from.scale);
       this.from = null;
       this.rest = 90;
@@ -143,6 +164,18 @@ export class Pace {
     const next = Math.max(least, this.scale * step);
     if (next < this.scale - 0.01) this.rescale(next);
   }
+  /** Back at all the pixels, because fewer did not help. But a street that fills up, or a phone that gets hot, looks just the same: on 24 Dec 2026 14 of 16
+      slow machines took a fifth longer or more for a picture with all the pixels than with fewer. So: is it as fast as it was before? */
+  recheck(mean) {
+    const c = this.check;
+    if (++c.n < 3) return; // the first ones after a change are slow anyway
+    c.sum += mean;
+    if (c.n < 8) return;
+    this.check = null;
+    if (c.sum / 6 < c.mean * 1.1) return;
+    Object.assign(this, { sure: true, slowest: 16.7 });
+    this.rescale(c.scale);
+  }
   finer(mean, late) {
     this.bad = 0;
     if (++this.good === 6) {
@@ -150,7 +183,7 @@ export class Pace {
       this.from = null;
       this.on.keep(this.scale); // the next visit starts from here
     }
-    if (this.every > 1 && this.scale >= 1 && this.good >= this.calm) return (this.every = 1), (this.trial = 2);
+    if (this.every > 1 && !this.q.slow && this.scale >= 1 && this.good >= this.calm) return (this.every = 1), (this.trial = 2);
     const was = this.scale, sharp = this.q.sharp;
     let up = was * (sharp ? this.step : 1.08);
     for (const to of [1, this.most]) if (was < to && up > to * (sharp ? 0.96 : 1)) up = to;

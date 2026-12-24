@@ -19,7 +19,7 @@ export const LEVELS = {
   // and twice: whatever it takes to drive at all
   least: { squares: 5, mirror: [256, 77], pixelRatio: 0.75, most: 0.35e6, screen: 0.7e6, msaa: 0, shadow: 512, radius: 240, detail: 80, traffic: 16, cars: 24, people: 6, near: 16, close: 20, skyline: 500, slow: 40, tile: 256, sheet: 512 },
 };
-const BELOW = { high: 'medium', medium: 'low', low: 'light', phone: 'light', light: 'least' };
+export const BELOW = { high: 'medium', medium: 'low', low: 'light', phone: 'light', light: 'least' };
 const STORE = 'tarifas-level', KEEP = 14 * 86400e3;
 
 /** What this machine could take the last time, for two weeks. */
@@ -56,6 +56,8 @@ export const SMALL = LEVEL === 'phone' || LIGHT;
 export const APPLE = SMALL && /iP(hone|ad|od)|Mac/.test(globalThis.navigator?.platform);
 // An iPhone needs half a minute for all its shaders on a first visit. Half of them wait only for those of the first picture, to see how they take it (24 Dec 2026)
 export const FEW = APPLE && Math.random() < 0.5;
+// No iPhone kept 60 pictures a second for more than a minute. Half of them are held to 30 from the start and half at the first sign (picture/pace.js), to see which does them more good (24 Dec 2026)
+export const HELD = SMALL && /iPhone|iPod/.test(globalThis.navigator?.platform) && Math.random() < 0.5;
 /** Whose card chokes on triangles before it does on pixels: the same shapes with fewer of them. */
 export const LEAN = SMALL || LEVEL === 'low';
 
