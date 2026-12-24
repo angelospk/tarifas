@@ -1,6 +1,6 @@
 // A small sum, and somebody is in the city at once and for a day, whether it is open to everybody or not, and the passengers listen and answer, whether they do so for everybody or not. The money is Stripe's business: here is only who has paid and until when.
 // There is a second pass, dearer and finer (src/game/fine.js): the same for longer, and a better cab for as long as its own hours last.
-import { and, desc, eq, getTableColumns, gt, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, getTableColumns, gt, isNull, or, sql } from 'drizzle-orm';
 import Stripe from 'stripe';
 import { passes, usage } from '../db/schema';
 import * as FINE from '../src/game/fine.js';
@@ -79,11 +79,11 @@ export async function revoke(payment: string) {
 }
 
 /** Somebody comes back from Stripe, or types in a code: from now on the pass is in this browser and nowhere else. The code that the menu shows brings everything they have there, any other only its own hours.
-    ok: it is theirs. wait: Stripe does not have the money yet. over: it was good once. */
+    ok: it is theirs. wait: Stripe does not have the money yet. over: it was good once. taken: a prize, and somebody else was first. */
 export async function claim(what: string, player: string): Promise<'ok' | 'wait' | 'over' | 'taken' | 'unknown'> {
   const id = /^cs_[a-z]+_\w{10,250}$/.test(what) ? what : null, code = id ? null : read(what);
   if (!id && !code) return 'unknown';
-  const which = id ? eq(passes.id, id) : eq(passes.code, code!);
+  const which = id ? eq(passes.id, id) : or(eq(passes.code, code!), eq(passes.mine, code!));
   if (id && !(await (await db()).select({ id: passes.id }).from(passes).where(which)).length) {
     if (!sells()) return 'unknown';
     const s = await stripe().checkout.sessions.retrieve(id).catch((e) => {
@@ -98,7 +98,10 @@ export async function claim(what: string, player: string): Promise<'ok' | 'wait'
     if (!p) return 'unknown';
     if (p.refundedAt || (p.until && +p.until <= now)) return 'over';
     if (p.until && p.playerId === player) return 'ok';
-    if (p.until && p.kind === 'prize') return 'taken'; // everybody has seen it: whoever came second would throw the first out of the cab
+    if (p.kind === 'prize' && p.code === code) { // many have seen it: whoever came second would throw the first out of the cab
+      if (p.until) return 'taken';
+      await t.update(passes).set({ mine: make() }).where(eq(passes.id, p.id)); // and the first can still take it to another device
+    }
     const has = await row(t, player, now), theirs = p.until ? await row(t, p.playerId, now) : [], it = theirs.find((o) => o.id === p.id);
     // the hours of a code that was given begin with the first who types it in. One without a player is from somebody who had everything about them deleted, before those stayed together
     const come = !it ? [own(p, p.until ? +p.until - now : p.hours * HOUR)] : main(theirs) === it ? theirs : [it];

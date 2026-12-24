@@ -172,8 +172,14 @@ test('a code that many see stays with the first who types it in, also after its 
   assert.deepEqual([await claim(made, A), await left(A)], ['ok', [48, 48]]);
   assert.deepEqual([await claim(made, B), await left(B), await left(A)], ['taken', [0, 0], [48, 48]]);
   assert.equal(await claim(made, A), 'ok'); // the same browser, once more
-  await later(A, 49);
-  assert.deepEqual([await claim(made, B), await claim(made, A)], ['over', 'over']);
+  // the menu shows A another code, that nobody else has seen, and with it the prize moves like any other pass
+  const theirs = (await held(A))!.code!;
+  assert.notEqual(theirs, made);
+  assert.deepEqual([await claim(theirs, B), await left(B), await left(A)], ['ok', [48, 48], [0, 0]]);
+  assert.deepEqual([(await held(B))!.code, await claim(made, B), await claim(made, A)], [theirs, 'ok', 'taken']);
+  assert.ok((await everyCode()).some((c) => c.code === made) && !(await everyCode()).some((c) => c.code === theirs), 'the panel shows the one that was given away');
+  await later(B, 49);
+  assert.deepEqual([await claim(made, A), await claim(made, B), await claim(theirs, A)], ['over', 'over', 'over']);
 });
 test('a row from before there were two is a plain one', async () => {
   const A = player(), d = await db();
