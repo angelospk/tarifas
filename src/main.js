@@ -539,7 +539,7 @@ function enter(again) {
   ear?.close?.();
   licence.open(again ? was.spot : undefined);
 }
-const later = [() => pieces.rest(), () => known.recall()]; // what comes once, as soon as somebody can drive
+const unhurried = [() => pieces.rest(), () => known.recall()]; // what comes once, as soon as somebody can drive
 /** The map has changed since this page was opened, and the streets that the cab needs now are only to be had together with the new one: the page starts over, and the shift goes on
     from the menu. Not twice in a row: whatever is wrong then, this does not help. */
 function renew() {
@@ -730,7 +730,7 @@ function tick(dt, now) {
       pieces.calm = landmarks.calm = city.far.calm = true;
       city.sx = NaN; // what else one sees from here can come now
       void map.fetch(map.about(car));
-      for (const work of later.splice(0)) void sure(work, (e) => record.fault('loading', e));
+      for (const work of unhurried.splice(0)) void sure(work, (e) => record.fault('loading', e));
       if (Q !== LEVELS.least) people.passenger.load().catch((e) => record.fault('loading', e.message));
     }
   }
