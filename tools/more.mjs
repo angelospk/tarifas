@@ -161,7 +161,8 @@ function polytechnic(S, own) {
 // ---------------------------------------------------------------- Irodou Attikou
 /** The Presidential Mansion, Ernst Ziller 1897: three storeys, nine windows wide, quoins at the corners and four Ionic columns at the door. */
 function presidential(S, [b]) {
-  const q = b.rings[0], c = mid(q), F = S.face(q[3], q[0], c), wall = 0xf0e2bd, quoin = 0xd8bf95, A = 1.2, B = 6.6, C = 11.6, top = 14.6, bay = 4.95;
+  // the front stands back from the map's outline, so that porch and steps are inside it: the drive goes past right along that line
+  const R = b.rings[0], c = mid(R), line = S.face(R[3], R[0], c), back = (p) => [p[0] - line.n[0] * 3.5, p[1] - line.n[1] * 3.5], q = [back(R[0]), R[1], R[2], back(R[3])], F = S.face(q[3], q[0], c), wall = 0xf0e2bd, quoin = 0xd8bf95, A = 1.2, B = 6.6, C = 11.6, top = 14.6, bay = 4.95;
   S.flood = 0.5;
   S.prism(grow(q, 0.2), 0, A, 0xd9d2c2), S.prism(q, A, B, wall, { pat: [NEO, bay, B - A], from: A }), S.prism(q, B, C, wall, { pat: [NEO, bay, C - B], from: B }), S.prism(q, C, top, WHITE, { pat: [OFFICE, bay / 1.4, top - C], from: C });
   for (const y of [B, C]) S.prism(grow(q, 0.2), y - 0.22, y + 0.12, WHITE);
@@ -172,10 +173,9 @@ function presidential(S, [b]) {
     for (const u of [bay / 2, E.L - bay / 2]) balcony(E, u - 1.3, u + 1.3, B + 0.35, { stone: true, col: WHITE });
   }
   const m = F.L / 2;
-  // not as deep as it is in truth: the drive goes past right in front of it
-  portico(F, m - 5, m + 5, 4, { v: 1.5, r: 0.38, y0: A, y1: 5.7, gable: 0, steps: 4, col: WHITE });
+  portico(F, m - 5, m + 5, 4, { v: 1.4, r: 0.38, y0: A, y1: 5.7, gable: 0, steps: 4, col: WHITE });
   F.S.prism(F.quad(m - 5.2, m + 5.2, 0, 2.1), 7, 8.05, WHITE, { pat: [ARCHES, 0.42, 1.05], from: 7, lit: 0, holes: [F.quad(m - 4.8, m + 4.8, 0.02, 1.7)] }), F.box(m - 5.2, m + 5.2, 1.65, 2.15, 8.05, 8.2, WHITE);
-  S.block(F.quad(m - 5.6, m + 5.6, 0, 2.6));
+  for (const [a, z] of [[0.3, m - 5.8], [m + 5.8, F.L - 0.3]]) F.box(a, z, 2.9, 3.3, 0, 0.5, 0xd9d2c2), F.box(a, z, 1.9, 2.9, 0, 1.1, 0x4c6a3a); // a clipped hedge, and the kerb of its bed
   light(F, m, 2, A + 0.1, 5, { v: 0.05, frame: WHITE, door: true, glass: 0x4a3626, flat: true, rim: 0.3 });
   flag(F, m, -4, top + 1.5, 'gr', 5);
 }

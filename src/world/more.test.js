@@ -57,7 +57,7 @@ test('no wall that came with a famous building stands where a car could drive be
     const x = a + ((c - a) * k) / 8, z = b + ((d - b) * k) / 8;
     for (const e of nav.edges) for (let i = 1; i < e.pts.length; i++) {
       const [p, q] = [e.pts[i - 1], e.pts[i]], vx = q[0] - p[0], vz = q[1] - p[1], t = Math.max(0, Math.min(1, ((x - p[0]) * vx + (z - p[1]) * vz) / (vx * vx + vz * vz || 1)));
-      assert.ok(e.cls === 6 || Math.hypot(x - p[0] - vx * t, z - p[1] - vz * t) > e.hw + 1, `${l.name} ${x} ${z}`); // a drive in a garden may go round the porch
+      assert.ok(Math.hypot(x - p[0] - vx * t, z - p[1] - vz * t) > e.hw + 0.5, `${l.name} ${x} ${z}`);
     }
   }
 });
