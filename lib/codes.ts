@@ -58,3 +58,19 @@ export async function everyCode(most = 500): Promise<Code[]> {
     is: p.refundedAt ? 'gone' : !p.until ? 'new' : +p.until > Date.now() ? 'good' : 'over',
   }));
 }
+
+/** What a player drives with. kind, name, fine, until: of the pass they are using now; without one they drive for nothing. bought: the cents they have paid for passes so far, also for those that are over, without what went back to them. */
+export type Holder = { now: { kind: Kind; name: string | null; fine: boolean; until: number } | null; bought: number };
+/** Of these players, those who have or had one. */
+export async function holders(players: string[]): Promise<Map<string, Holder>> {
+  const all = new Map<string, Holder>();
+  if (!players.length) return all;
+  const list = await (await db()).select({ ...getTableColumns(passes), fine: FINER }).from(passes).where(and(inArray(passes.playerId, players), isNull(passes.refundedAt))).orderBy(passes.until);
+  for (const p of list) {
+    const h = all.get(p.playerId!) || { now: null, bought: 0 }, until = +(p.until || 0);
+    if (p.kind === 'paid') h.bought += p.cents;
+    if (!h.now && until > Date.now()) h.now = { kind: p.kind as Kind, name: p.name, fine: p.fine, until }; // they stand one after the other, and the first that is not over is the one in use
+    all.set(p.playerId!, h);
+  }
+  return all;
+}

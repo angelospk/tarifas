@@ -96,6 +96,7 @@ test('the pages that only show something', async () => {
   assert.deepEqual([st.on_the_road.list, carols.what, carols.players, carols.times, carols.what_they_did.rows, carols.by_day.rows[0].slice(1)], [[], 'carols', 1, 3, [['coin', 1, 2], ['no', 1, 1]], [1, 3]]);
   const now = await good('get_city');
   assert.deepEqual([now.waiting, now.drivers[0].driver, now.drivers[0].taxi, now.payments.euros], [2, '00000000', 7, 3]);
+  assert.deepEqual([now.drivers[0].pass, now.drivers[0].paid_euros, now.drivers[0].finer], ['bought', 3, undefined]);
   const ago = (minutes: number) => new Date(Math.floor(Date.now() / 60_000 - minutes) * 60_000), noted = (cpu: number, disk: number) => ({ cpu, memory: 1500, swap: 10, disk });
   await (await db()).insert(s.box).values([{ at: ago(2), ...noted(0.5, 20_000) }, { at: ago(1), ...noted(0.25, 20_001), city: 410, busy: 0.24, late: 95 }, { at: ago(5 * 1440), ...noted(1, 9000) }]);
   await (await db()).insert(s.crowd).values({ at: ago(2), free: 9, paid: 2, waiting: 0 });

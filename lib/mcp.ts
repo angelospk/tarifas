@@ -12,7 +12,7 @@ import { MOST as PANELS, SHELTERS, spread } from '../src/world/posters.js';
 import { KEPT, adverts, light, picture, takeDown } from './ads';
 import { copied, full, lately, look, meter, past, weight, worries } from './box';
 import { onAir, putOut, state } from './city';
-import { SPANS, allow as allowPass, drop as dropPass, everyCode, link, shown } from './codes';
+import { SPANS, allow as allowPass, drop as dropPass, everyCode, holders, link, shown } from './codes';
 import { CLAUDE, HOME, holder, stranger, type Who } from './connect';
 import { left, short } from './credits';
 import { RANGES, history, type Range } from './crowd';
@@ -108,15 +108,16 @@ export const TOOLS: Record<string, Tool> = {
   }),
   get_city: tool({
     title: 'The city now', reads: true,
-    about: 'Who is driving right now and where, how many wait in the queue, the settings of the city, how often the waiting time that was promised came true, the last payments, and how full the server is (more in get_server). Gives the short name of each driver that silence_driver and expel_driver want.',
+    about: 'Who is driving right now and where, who of them has paid (pass: `bought`, or the kind of free code that they drive with now; paid_euros: for all passes so far, also those that are over), how many wait in the queue, the settings of the city, how often the waiting time that was promised came true, the last payments, and how full the server is (more in get_server). Gives the short name of each driver that silence_driver and expel_driver want.',
     takes: z.strictObject({}),
     async run() {
-      const [s, city, eta, sold, b, last, copy, voice] = await Promise.all([settled(), state(), guesses(), sales(), look(), lately(), copied(), left()]), wrong = [...worries(b, last, copy), ...short(voice)];
+      const [s, city, eta, sold, b, last, copy, voice] = await Promise.all([settled(), state(), guesses(), sales(), look(), lately(), copied(), left()]), wrong = [...worries(b, last, copy), ...short(voice)], has = await holders(city?.drivers.map((d) => d.id) || []);
+      const pass = (id: string) => { const h = has.get(id), now = h?.now; return { pass: now && (now.kind === 'paid' ? 'bought' : now.kind), finer: now?.fine, pass_until: when(now?.until), paid_euros: h?.bought ? euro(h.bought) : null }; };
       return {
         settings: { free_licences: s.licences, free_licences_at_most: MOST, finer_pass_for_sale: s.fine, prices: [...PLAIN, DEAR].map((p) => ({ pass: p.fine ? FINER : 'plain', euros: euro(p.cents), hours: p.hours })), driver_radio: !!s.radio, southern_suburbs: s.south, minutes_between_radio_breaks: s.breaks },
         ...(city ? {
           waiting: city.waiting, driving: city.drivers.length,
-          drivers: city.drivers.map((d) => ({ driver: d.id.slice(0, 8), taxi: d.licence, since: when(d.since), at_metres_east_and_south_of_syntagma: d.at, ...brief({ with_code: d.paid, lost_connection: d.away, not_at_the_wheel: d.idle, radio_on: d.radio, silenced: d.quiet }) })),
+          drivers: city.drivers.map((d) => ({ driver: d.id.slice(0, 8), taxi: d.licence, since: when(d.since), at_metres_east_and_south_of_syntagma: d.at, ...brief({ with_code: d.paid, ...pass(d.id), lost_connection: d.away, not_at_the_wheel: d.idle, radio_on: d.radio, silenced: d.quiet }) })),
         } : { city: CITY }),
         promised_waiting_time_was_right: `${eta.right} of ${eta.n} in 30 days`,
         server: { ...(wrong.length && { look_at: wrong }), memory_percent: full(b.memory, b.memoryOf), swap_percent: full(b.swap, b.swapOf), disk_percent: full(b.disk, b.diskOf), processors_percent_last_15_minutes: last.cpu === null ? null : full(last.cpu, 1), processors_percent_in_calm_minutes_of_the_last_hour: last.calm === null ? null : full(last.calm, 1) },
