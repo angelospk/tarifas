@@ -20,6 +20,7 @@ export const STATIONS = [
 ];
 /** Decibels, as tools/voice-pack.py measures them: what the recordings are at, and what live voices arrive at. */
 const LEVEL = -17, LIVE = { anna: -37 }, USUAL = -20;
+const MASTER = 0.7;
 const SAID = 1.6; // how loud the passenger is
 export const LOUDEST = 10, USUAL_VOLUME = 7; // the radio's own volume: from 0 to LOUDEST, and where it stands until somebody touches it
 const VOLUME = 'tarifas-volume'; // kept in the browser
@@ -78,10 +79,25 @@ export class Sound {
   report() {} // (what, more): something for the record
   start() {
     if (this.ctx) return this.ctx.resume();
-    const A = (this.ctx = new AudioContext());
+    const A = new AudioContext();
+    this.build(A);
+    this.loadVoices();
+    // a call or a locked screen stops the sound on phones
+    const wake = () => !document.hidden && A.state !== 'running' && A.resume().catch(() => {});
+    A.addEventListener('statechange', wake);
+    document.addEventListener('visibilitychange', wake);
+    for (const what of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(what, wake); // an iPhone takes only the end of a touch for a wish
+    // on iPhones only the buttons at the side change the volume of the radio. It looks changed at first
+    const a = new Audio();
+    a.volume = 0.5;
+    setTimeout(() => (this.fixedVolume = a.volume !== 0.5), 300);
+  }
+  /** All that sounds go through. A: also one that plays nothing and only writes down, for a film (src/clip/mix.js). */
+  build(A) {
+    this.ctx = A;
     this.out = A.createDynamicsCompressor();
     this.master = A.createGain();
-    this.master.gain.value = 0.7;
+    this.master.gain.value = MASTER;
     this.street = A.createGain(); // everything but the voices
     this.out.connect(this.street).connect(this.master).connect(A.destination);
     // the passenger: evened out and kept under the ceiling, so that every word is louder than the street
@@ -117,16 +133,10 @@ export class Sound {
     this.skid = this.loop('bandpass', 1050, 5);
     this.town = this.loop('lowpass', 190, 0.4);
     this.town.gain.value = 0.05;
-    this.loadVoices();
-    // a call or a locked screen stops the sound on phones
-    const wake = () => !document.hidden && A.state !== 'running' && A.resume().catch(() => {});
-    A.addEventListener('statechange', wake);
-    document.addEventListener('visibilitychange', wake);
-    for (const what of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(what, wake); // an iPhone takes only the end of a touch for a wish
-    // on iPhones only the buttons at the side change the volume of the radio. It looks changed at first
-    const a = new Audio();
-    a.volume = 0.5;
-    setTimeout(() => (this.fixedVolume = a.volume !== 0.5), 300);
+  }
+  /** When whatever comes next is to be heard. at: set by a film, which knows all of it beforehand. */
+  get now() {
+    return this.at ?? this.ctx.currentTime;
   }
   loop(type, f, q) {
     const A = this.ctx, s = A.createBufferSource(), b = A.createBiquadFilter(), g = A.createGain();
@@ -144,7 +154,7 @@ export class Sound {
   }
   update(car, gas, rain, wet) {
     if (!this.ctx) return;
-    const t = this.ctx.currentTime, set = (p, v) => p.setTargetAtTime(v, t, 0.06);
+    const t = this.now, set = (p, v) => p.setTargetAtTime(v, t, 0.06);
     const f = 26 + car.rpm * 21, sp = Math.abs(car.v);
     for (const { o, m } of this.osc) set(o.frequency, f * m * 1.5);
     set(this.eng.gain, (0.05 + 0.055 * gas + car.rpm * 0.009) * car.tune.noise);
@@ -160,7 +170,7 @@ export class Sound {
   }
   burst(freq, q, dur, vol, type = 'bandpass', to = freq) {
     if (!this.ctx) return;
-    const A = this.ctx, t = A.currentTime, s = A.createBufferSource(), b = A.createBiquadFilter(), g = A.createGain();
+    const A = this.ctx, t = this.now, s = A.createBufferSource(), b = A.createBiquadFilter(), g = A.createGain();
     s.buffer = this.noise;
     b.type = type;
     b.Q.value = q;
@@ -173,7 +183,7 @@ export class Sound {
   }
   tone(freq, dur, vol, type = 'sine', when = 0, dest = this.out) {
     if (!this.ctx) return;
-    const A = this.ctx, t = A.currentTime + when, o = A.createOscillator(), g = A.createGain();
+    const A = this.ctx, t = this.now + when, o = A.createOscillator(), g = A.createGain();
     o.type = type;
     o.frequency.value = freq;
     g.gain.setValueAtTime(0, t);
@@ -281,7 +291,7 @@ export class Sound {
   /** The radio's, whatever it plays. However loud they like it, it does not drown anybody who speaks. */
   get loud() {
     const { knob } = this, under = Math.min(1, knob);
-    return this.listening ? 0.02 * under : this.speaking || this.aired ? 0.06 * under : 0.38 * knob;
+    return this.paused ? 0 : this.listening ? 0.02 * under : this.speaking || this.aired ? 0.06 * under : 0.38 * knob;
   }
   /** The station's: during an advert there is nothing left of it. */
   level() {
@@ -289,7 +299,7 @@ export class Sound {
   }
   /** Where the page cannot turn a station down it has to go. */
   get silent() {
-    return !!(this.listening || ((this.speaking || this.aired || this.low > 0.5) && this.fixedVolume));
+    return !!(this.paused || this.listening || ((this.speaking || this.aired || this.low > 0.5) && this.fixedVolume));
   }
   /** Nobody talks over the radio. */
   get clear() {
@@ -353,7 +363,7 @@ export class Sound {
   }
   mix() {
     if (!this.ctx) return;
-    const t = this.ctx.currentTime, { listening, speaking, aired } = this;
+    const t = this.now, { listening, speaking, aired } = this;
     this.street.gain.setTargetAtTime(listening ? 0.2 : aired ? 0.4 : speaking ? 0.5 : 1, t, 0.06);
     this.said.gain.setTargetAtTime(aired ? SAID * 0.25 : SAID, t, 0.08);
     if (this.live) (this.live.volume = this.level()), (this.live.muted = this.silent);
@@ -489,9 +499,9 @@ export class Sound {
   }
   /**
    * Speaks a line and returns how long it takes.
-   * outside: how near somebody in the street is, 0 to 1, heard through the glass; or 'soft': a small sound while the driver talks.
+   * outside: how near somebody in the street is, 0 to 1, heard through the glass; or 'soft': a small sound while the driver talks. keep: a list that gets what is played (tape.js).
    */
-  say(text, who, outside) {
+  say(text, who, outside, keep) {
     if (!this.ctx || this.mute) return 0;
     const list = this.clips(text, who), soft = outside === 'soft';
     if (!outside) this.hushNow();
@@ -520,6 +530,7 @@ export class Sound {
         s.start(t);
         t += b.duration + 0.1;
         turn.on.push(s);
+        keep?.push(b);
       }
       turn.end = t;
       if (turn.live) return; // a live voice carries on from here
@@ -538,9 +549,9 @@ export class Sound {
   }
   /**
    * A voice that is still being made: raw sound arrives in pieces and plays without gaps, after whatever is being said now.
-   * who: whose voice it is. onstart gets the seconds until the first piece is heard; `done` settles when it has all been said or was cut off, and then `lost` says whether something else had cut it off.
+   * who: whose voice it is. onstart gets the seconds until the first piece is heard; `done` settles when it has all been said or was cut off, and then `lost` says whether something else had cut it off. keep: as for `say`.
    */
-  stream(rate, who, onstart) {
+  stream(rate, who, onstart, keep) {
     if (this.turn?.live) this.hushNow(); // what is left of the one before would take this one with it when it ends
     const A = this.ctx, turn = (this.turn ??= { on: [] }), even = ((this.levels ??= {})[who] ??= new Leveller(who));
     even.line();
@@ -565,6 +576,7 @@ export class Sound {
         s.start(t);
         turn.end = t + b.duration;
         turn.on.push(s);
+        keep?.push(b);
         left++;
         s.onended = () => (left--, over());
       },
@@ -579,6 +591,13 @@ export class Sound {
       this.turn = null;
     }
     this.duck(false);
+  }
+  /** Nothing of the game is heard while its driver watches the film of the ride. */
+  pause(on) {
+    if (!this.ctx) return;
+    this.paused = on;
+    this.master.gain.setTargetAtTime(on ? 0 : MASTER, this.now, 0.05);
+    this.mix();
   }
   quiet(on) {
     this.mute = on;
