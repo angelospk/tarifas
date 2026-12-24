@@ -108,7 +108,7 @@ export const TOOLS: Record<string, Tool> = {
   }),
   get_city: tool({
     title: 'The city now', reads: true,
-    about: 'Who is driving right now and where, who of them has paid (pass: `bought`, or the kind of free code that they drive with now; paid_euros: for all passes so far, also those that are over), how many wait in the queue, the settings of the city, how often the waiting time that was promised came true, the last payments, and how full the server is (more in get_server). Gives the short name of each driver that silence_driver and expel_driver want.',
+    about: 'Who is driving right now and where, who of them has paid (pass: `bought`, or the kind of free code that they drive with now; paid_euros: for all passes so far, also those that are over), how many wait in the queue, how many other cars there are (with too much to do for the server they become fewer by themselves, not slower), the settings of the city, how often the waiting time that was promised came true, the last payments, and how full the server is (more in get_server). Gives the short name of each driver that silence_driver and expel_driver want.',
     takes: z.strictObject({}),
     async run() {
       const [s, city, eta, sold, b, last, copy, voice] = await Promise.all([settled(), state(), guesses(), sales(), look(), lately(), copied(), left()]), wrong = [...worries(b, last, copy), ...short(voice)], has = await holders(city?.drivers.map((d) => d.id) || []);
@@ -117,6 +117,7 @@ export const TOOLS: Record<string, Tool> = {
         settings: { free_licences: s.licences, free_licences_at_most: MOST, finer_pass_for_sale: s.fine, prices: [...PLAIN, DEAR].map((p) => ({ pass: p.fine ? FINER : 'plain', euros: euro(p.cents), hours: p.hours })), driver_radio: !!s.radio, minutes_between_radio_breaks: s.breaks },
         ...(city ? {
           waiting: city.waiting, driving: city.drivers.length,
+          ...(city.traffic && { other_cars: { now: city.traffic.cars, percent_of_the_usual_number: full(city.traffic.thin, 1) } }),
           drivers: city.drivers.map((d) => ({ driver: d.id.slice(0, 8), taxi: d.licence, since: when(d.since), at_metres_east_and_south_of_syntagma: d.at, ...brief({ with_code: d.paid, ...pass(d.id), lost_connection: d.away, not_at_the_wheel: d.idle, radio_on: d.radio, silenced: d.quiet }) })),
         } : { city: CITY }),
         promised_waiting_time_was_right: `${eta.right} of ${eta.n} in 30 days`,
