@@ -5,7 +5,7 @@ import { fetchPass, go, leave, start, till as until } from './pay.js';
 import { TOUCH, Touch } from './touch.js';
 
 const FROM = 'https://js.stripe.com/endive/stripe.js'; // it has to come from there
-const LATE = 8e3, SLOW = 12e3, UP = 160; // milliseconds without a word from there, and they go to Stripe's page. The same without a form, and we say what else there is. Pixels: lower than that it is none, but its empty frame is as high at once
+const LATE = 8e3, SLOW = 12e3, UP = 160; // milliseconds without a word from there, and they go to Stripe's page. The same without a form, and we say what else there is. Pixels: lower than that it is none, but its empty frame is as high at once. The form in it makes it as high as it needs, often before the whole frame has loaded
 const AGAIN = [0, 1500, 3000, 6000], ONCE = [0, 4000]; // milliseconds before each time we ask for what they have paid for, and when they have closed the page
 
 const LOOKS = `
@@ -50,13 +50,14 @@ export async function till(what, from, sheets, { on = 'Εντάξει', then, no
   const [page, form, says, other] = ['.page', '.form', '[role=status]', '.else button'].map((s) => e.querySelector(s)), began = performance.now(), secs = () => Math.round((performance.now() - began) / 100) / 10;
   const wide = TOUCH && !!document.fullscreenElement; // the keyboard and the bank's own page need the phone as it is
   if (wide) document.exitFullscreen().catch(() => {});
-  let form_, loaded = false, px = 0, up = false, done = false, open = true;
+  let form_, loaded = false, empty = 0, px = 0, up = false, done = false, open = true;
   note('open');
   const drop = () => (form_?.destroy(), (form_ = null));
   const slow = setTimeout(() => (note('slow'), (says.textContent = 'Αργεί να ανοίξει. Μπορείτε να πληρώσετε και στη σελίδα της Stripe.')), SLOW);
   const look = () => {
     px = form.offsetHeight || px;
-    if (up || !loaded || px < UP) return;
+    if (px >= UP) empty ||= px;
+    if (up || px < UP || (!loaded && px === empty)) return;
     up = true;
     clearTimeout(slow);
     says.textContent = '';
