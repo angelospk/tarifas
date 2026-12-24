@@ -1,6 +1,6 @@
 // How somebody gets from the menu to the street: a licence from the city server, or a place in its queue until one is free. And how they lose it.
 import { FLAG } from '../actors/others.js';
-import { pay } from '../ui/pay.js';
+import { Sheets } from '../ui/sheet.js';
 import { Line } from './line.js';
 import { trams } from './tram.js';
 import { CARS, unpack } from './wire.js';
@@ -19,9 +19,9 @@ const read = () => {
 };
 
 export class Licence {
-  /** move(spot): takes the cab somewhere else, which has to load. on(): the shift begins. off(): it stops for now. */
-  constructor(game, door, { move, on, off }) {
-    Object.assign(this, { g: game, door, move, on, off });
+  /** move(spot): takes the cab somewhere else, which has to load. on(): the shift begins. off(): it stops for now. buy(what, from, sheets): pays, and says why if that cannot be. */
+  constructor(game, door, { move, on, off, buy }) {
+    Object.assign(this, { g: game, door, move, on, off, buy });
     this.state = 'out'; // calling, wait, offer, drive
     this.licences = 20;
     this.said = this.alive = this.struck = 0;
@@ -75,10 +75,9 @@ export class Licence {
     const { extra } = this;
     if (this.state === 'out') return this.open();
     if (this.state === 'wait') return also && extra?.tune(!extra.on);
-    if (this.state === 'offer' && extra?.asked && !this.page2) return (this.page2 = true), this.paint();
-    if (extra?.asked) extra.choose(!also);
     if (this.state === 'offer') return this.take();
-    this.door.close(); // read in the middle of a shift
+    if (extra?.asked) extra.choose(!also); // read in the middle of a shift
+    this.door.close();
     extra?.begin();
   }
   /** Goes to pay, to be in at once. what: 'fine', or for how many hours. The city keeps the place in the queue meanwhile. */
@@ -86,11 +85,11 @@ export class Licence {
     if (this.paying) return;
     this.paying = what;
     this.paint();
-    this.line.say({ t: 'pay' });
+    this.line.say({ t: 'pay', on: true });
     this.g.record.note('pay', this.last.place);
-    this.wrong = await pay(what);
-    if (!this.wrong) return; // on the way
+    this.wrong = await this.buy(what, this.door.till(what), (this.sheets ??= new Sheets(this.door.e.parentNode, this.door.e)));
     this.paying = null;
+    this.line.say({ t: 'pay', on: false }); // their turn may come again
     this.queued();
   }
   /** They have a code: out of the queue and into the city. Says what is wrong with it, if anything is. */
@@ -114,18 +113,21 @@ export class Licence {
       localStorage.setItem(STORE, '1');
     } catch {}
   }
+  /** Has just pressed the button, and there is nothing to read: only whoever comes with a pass gets its code, once, and a look at the microphone. */
+  get knows() {
+    return !this.waited && (!this.g.fares.talk.can.paid || !!read());
+  }
   /** Where they are going has loaded, or is about to. */
   ready() {
     this.loaded = true;
     if (this.state !== 'offer') return;
     this.door.ready();
-    if (!this.waited && read() && (!this.since || (this.extra && !this.extra.asked))) this.take(); // knows all this, and has just pressed the button
   }
   progress(p) {
     this.loaded = false;
     this.done = p;
     if (this.state === 'drive') this.door.loading(p);
-    else if (this.state === 'offer' && !(this.extra?.asked && !this.page2)) this.door.progress(p);
+    else if (this.state === 'offer') this.door.progress(p);
   }
 
   hear(m) {
@@ -135,7 +137,7 @@ export class Licence {
       return g.clock.heard(m.now), g.others.hear(m), door.cabs(m.cabs);
     }
     if (m.t === 'set') return (this.licences = m.licences), this.more(m.radio || 0);
-    if (m.t === 'up') return clearTimeout(this.cutT), clearTimeout(this.lateT), this.state === 'calling' && door.calling(), g.hud.cut(false), this.extra?.again();
+    if (m.t === 'up') return clearTimeout(this.cutT), clearTimeout(this.lateT), this.state === 'calling' && door.calling(), g.hud.cut(false), this.paying && this.line.say({ t: 'pay', on: true }), this.extra?.again();
     if (m.t === 'down') return this.down();
     if (m.t === 'warn') return g.hud.warn(m.secs);
     if (m.t === 'wait') {
@@ -188,13 +190,12 @@ export class Licence {
   }
   /** The black screen anew, with whatever there is to say now. */
   paint() {
-    const { door, extra } = this, { talk } = this.g.fares, first = this.state === 'offer' && !(extra?.asked && (this.page2 ||= !!read()));
-    talk.check(first ? door.ear : null); // time to see whether the microphone works
+    const { door, extra } = this, { talk } = this.g.fares, offer = this.state === 'offer';
+    talk.check(offer && !this.knows ? door.ear : null); // time to see whether the microphone works
     if (this.state === 'wait') return door.waiting(this.last, this.licences, extra?.waiting, this.sale, !!talk.can.paid);
-    if (this.state !== 'offer') return;
-    if (!first) door.choice(extra.page);
-    else door.offer(this.offered, this.licences, !!read(), extra?.asked, this.paid, talk.can.paid?.code, talk.plain);
-    if (!this.loaded && !(extra?.asked && !this.page2)) door.progress(this.done || 0);
+    if (!offer || this.knows) return;
+    door.offer(this.offered, this.paid, talk.can.paid?.code, talk.plain, !!read());
+    if (!this.loaded) door.progress(this.done || 0);
     door.hurry(this.left);
   }
   queued() {
@@ -215,6 +216,7 @@ export class Licence {
       this.paint();
       if (!this.moved) this.go(this.at || { road: spawn });
       if (this.waited) g.sound.toot(0), door.call(true);
+      if (this.knows) return this.take();
       if (this.loaded) this.ready();
     }
     door.hurry(this.left);

@@ -3,7 +3,7 @@ import { file } from '../files.js';
 import { CREST, euro } from './bits.js';
 import { either, lasts } from '../game/lasts.js';
 import { TICKET, finer } from './finer.js';
-import { euros, pay } from './pay.js';
+import { euros } from './pay.js';
 
 /** How the two cabs drive, the plain one first: seconds from 0 to 50, km/h at most, metres from 50 to standing. As measured in src/cab/better.test.js. */
 export const DRIVES = { pull: [4.2, 3.7], top: [117, 132], stop: [10.7, 9.6] };
@@ -18,7 +18,7 @@ const REPLIES = [
 ];
 const PLAY = '<svg class="play" viewBox="0 0 24 24" aria-hidden="true"><path class="go" d="M7 4.5v15l13-7.5Z"/><path class="on" d="M4 9.5v5M8.5 5v14M13 8v8M17.5 3.5v17M22 9.5v5"/></svg>';
 
-/** What people ask themselves before they press it. The next page is Stripe's, and shows whichever of these the browser has. */
+/** What people ask themselves before they press it. The next page has Stripe's form, and shows whichever of these the browser has. */
 const HOW = 'Με κάρτα, Apple Pay ή Google Pay, μία φορά. Δεν είναι συνδρομή.';
 const TERMS = '<a href="/oroi" target="_blank">Όροι</a>';
 /** passes: with more than one, each has a button that says how long it lasts, and pressing it is the choice. also: what stands under them. */
@@ -159,8 +159,8 @@ const LOOKS = `
 `;
 let looks;
 
-/** Opens one of them out of the button `from`. can: what the server says. plain in it: the passengers do not answer them. use(what): counts. */
-export function sale(kind, from, sheets, can, use) {
+/** Opens one of them out of the button `from`. can: what the server says. plain in it: the passengers do not answer them. use(what): counts. buy(what, from): the way to pay, and says why if there is none. */
+export function sale(kind, from, sheets, can, use, buy) {
   looks ??= document.head.appendChild(Object.assign(document.createElement('style'), { textContent: LOOKS }));
   const e = sheets.show(kind, from, PAGES[kind](can)), fine = kind === 'fine', all = [...e.querySelectorAll('.pay')], wrong = e.querySelector('.wrong'), to = e.querySelector('.to, .ticket');
   if (!fine) finer(e, can.fine);
@@ -173,12 +173,12 @@ export function sale(kind, from, sheets, can, use) {
     for (const o of all) o.disabled = true;
     wrong.textContent = '';
     b.firstChild.textContent = all.length > 1 ? 'Ανοίγει…' : 'Ανοίγει η πληρωμή…';
-    wrong.textContent = await pay(fine ? 'fine' : +hours);
-    if (!wrong.textContent) return; // on the way
+    wrong.textContent = await buy(fine ? 'fine' : +hours, b);
+    if (!wrong.textContent) return; // they have paid, or thought better of it, and this page is gone
     for (const o of all) o.disabled = false;
     b.firstChild.textContent = was;
   };
-  if (to) to.onclick = () => (hush(), sale(fine ? 'talk' : 'fine', to, sheets, can, use));
+  if (to) to.onclick = () => (hush(), sale(fine ? 'talk' : 'fine', to, sheets, can, use, buy));
   if (!fine) talk(e, use);
 }
 

@@ -32,6 +32,7 @@ import { Door } from './ui/door.js';
 import { APPLE, BELOW, FEW, HELD, HELP, LEAN, LEVEL, LEVELS, lower, restart } from './level.js';
 import { lighter } from './world/lean.js';
 import { TOUCH, Touch, hold } from './ui/touch.js';
+import { buy } from './ui/pay.js';
 import { Clock } from './game/clock.js';
 import { Licence } from './game/licence.js';
 import { OnAir } from './game/onair.js';
@@ -39,6 +40,7 @@ import { First } from './game/first.js';
 import { Follow } from './game/follow.js';
 import { Last, recall, revive } from './game/last.js';
 import { Tips } from './game/tips.js';
+import { Shop } from './game/shop.js';
 import { Streets } from './game/streets.js';
 import { Record } from './game/record.js';
 import { ahead, BEHIND, done, steps, warmUp } from './warm.js';
@@ -66,7 +68,8 @@ let stage = 'pictures'; // what the start is waiting for ...
 const took = { ...(MBPS < 1e6 && { mbps: +MBPS.toFixed(1) }) }; // ... and how many ms each of them has taken
 let since = performance.now();
 const next = (to) => ((took[stage] = Math.round(performance.now() - since)), (since = performance.now()), (stage = to));
-record.look = () => ({ stage }); // whoever leaves before there is a game: where it stood
+const silent = () => arriving.turns && { silent: arriving.turns };
+record.look = () => ({ stage, ...silent() }); // whoever leaves before there is a game: where it stood
 const hud = new Hud(root);
 const was = recall(); // the shift to go back to, if there is one
 hud.onUse = (what) => record.use(what);
@@ -215,7 +218,7 @@ const map = new PaperMap(root, nav);
 const game = { record, city, nav, car, traffic, others, people, weather, cabin, sound, hud, clock, map, touch: TOUCH };
 const known = (game.streets = map.known = new Streets(game));
 const fares = (game.fares = new Fares(game));
-record.look = () => ({ ...fares.now, ...(began === Infinity && { stage }) });
+record.look = () => ({ ...fares.now, ...(began === Infinity && { stage, ...silent() }) });
 const street = (game.street = new Street({ scene, camera, mats, vehicles, sky, ...game }, LEVEL));
 shaders();
 await inSteps(street.build());
@@ -243,6 +246,14 @@ hud.onCode = async (text) => {
   if (!wrong) hud.talks(fares.talk.can);
   return wrong;
 };
+hud.onTill = (is, more) => record.note('till', { is, ...more });
+hud.onPaid = async (renew) => {
+  const was = fares.talk.can, can = await (fares.talk.ready = fares.talk.look(true));
+  if (can === was) return null; // nobody answered: it is asked again
+  hud.talks(can);
+  if (renew) licence.line.renew();
+  return can;
+};
 hud.hears();
 hud.onAllow = () => (sound.start(), fares.talk.allow());
 hud.onQuiet = () => fares.talk.without();
@@ -253,12 +264,19 @@ const answer = (hud.onAnswer = (i) => street.kalanta?.answer(i) || fares.answer(
 {
   // the talk button works with a finger or the mouse as well
   const b = hud.tk.querySelector('.hold');
+  let to = null, late;
+  const open = () => (clearTimeout(late), to && browse(to), (to = null));
   b.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     hold(b, e);
-    fares.talk.press(TOUCH);
+    if (!(to = hud.shop)) fares.talk.press(TOUCH);
   });
-  for (const n of ['pointerup', 'pointercancel']) b.addEventListener(n, () => fares.talk.release(true));
+  for (const n of ['pointerup', 'pointercancel']) b.addEventListener(n, () => {
+    if (!to) return fares.talk.release(true);
+    if (n === 'pointerup') late = setTimeout(open, 350); // with the other thumb on the wheel there is no click
+    else to = null;
+  });
+  b.addEventListener('click', open); // and with one, not before it: it would press whatever has opened under the finger
   b.addEventListener('contextmenu', (e) => e.preventDefault());
 }
 traffic.onHonk = others.onHorn = (c) => sound.toot(Math.hypot(c.x - car.x, c.z - car.z));
@@ -353,6 +371,17 @@ async function send(paper) {
   if (!hud.card) return kit.receipt(hud, slip, (what, more) => record.note(what, more));
 }
 hud.onSend = () => send();
+const shop = new Shop(game, root);
+/** With thumbs the page to pay takes all of the screen, and the bank's app what memory there is. */
+const covered = () => TOUCH && [shop.sheets, hud.mn?.sheets].some((s) => s?.e && s.kind === 'till');
+/** The page about the pass, over the street. */
+function browse(from) {
+  if (!playing || door.open || hud.card) return;
+  map.toggle(false);
+  if (gaze.free) setLook(false); // the mouse is needed here
+  void shop.open(from);
+}
+hud.onShop = browse;
 const touch = TOUCH && new Touch(root, { horn: (on) => (tips.used('horn'), sound.horn(on)), map: () => (tips.used('map'), map.toggle()), radio: () => (tips.used('radio'), radioButton()), smoke: light, wheel: (end) => record.use(end ? 'wheel end' : 'wheel') });
 const first = (game.first = new First(game));
 const tips = (game.tips = new Tips(game, touch));
@@ -374,6 +403,7 @@ addEventListener('keydown', (e) => {
   if (hud.card && !/^(Key[WASD]|Arrow.*)$/.test(e.code)) return e.code === 'Escape' ? hud.card.close() : undefined;
   if (map.here && /^(Enter|Space|Key[WASD]|Arrow.*)$/.test(e.code)) return e.preventDefault(), map.toggle(false); // knows where they are, and off they go
   tips.used(e.code);
+  if (e.code === 'Enter' && hud.shop) e.preventDefault(), browse(hud.shop);
   if (e.code === 'KeyH') sound.horn(true);
   if (e.code === 'Space') fares.talk.press();
   if (e.code === 'KeyR') fares.repeat();
@@ -427,7 +457,7 @@ canvas.addEventListener('pointermove', (e) => {
 });
 addEventListener('resize', () => view.resize());
 
-const backOut = (stuck) => touch && touch.back(car.v, stuck);
+const pedals = (stuck) => touch && (touch.back(car.v, stuck), touch.go(first.still && !input.gas));
 function readInput(dt) {
   const on = (...k) => k.some((c) => keys.has(c));
   const pad = navigator.getGamepads?.()[0];
@@ -454,7 +484,7 @@ function readInput(dt) {
     input.ease = fares.talk.state !== 'listening'; // the thumb that gives gas also holds the button to talk
   }
   input.stay = fares.state === 'boarding' || fares.state === 'paying'; // nobody rolls back while somebody is getting in or out
-  input.hand = on('ShiftLeft', 'ShiftRight') || !!pad?.buttons[0]?.pressed;
+  input.hand = on('ShiftLeft', 'ShiftRight') || !!pad?.buttons[0]?.pressed || !!hud.card?.holds;
   const talk = !!pad?.buttons[4]?.pressed;
   if (talk !== !!input.talk) (input.talk = talk) ? fares.talk.press() : fares.talk.release(true);
   gaze.glance = (on('KeyQ') ? 1 : 0) - (on('KeyE') ? 1 : 0);
@@ -471,6 +501,7 @@ const licence = (game.licence = new Licence(game, door, {
     traffic.anew(), people.anew();
   },
   on: () => (record.car ? (playing = true) : begin(picked)),
+  buy: (what, from, sheets) => buy(hud, what, from, sheets, { on: 'Στην πόλη', renew: true }),
   off: () => ((playing = false), last.keep(), map.toggle(false), sound.horn(false), fares.talk.release()),
 }));
 function enter(again) {
@@ -489,7 +520,7 @@ function load() {
 }
 /** again: the old shift goes on. Otherwise a new one starts from nothing. */
 function begin(again) {
-  if (!again) fares.reset(), first.reset(), last.clear(), hud.stats(fares);
+  if (!again) fares.reset(), last.clear(), hud.stats(fares);
   if (!again && was) known.forget();
   record.start({ touch: !!TOUCH, quality: LEVEL, hour: clock.hour, weather: weather.rain > 0.1 ? 'rain' : 'dry', loadMs: hud.readyAt || 0 }, car);
   playing = true;
@@ -642,7 +673,7 @@ function tick(dt, now) {
       const still = document.getElementById('still'); // the picture of a street has done its work
       still?.classList.add('off'), setTimeout(() => still?.remove(), 1300);
       next('drive');
-      if (!door.open) hud.ready(), record.note('ready', took);
+      if (!door.open) hud.ready(), record.note('ready', { ...took, ...silent() });
       licence.ready();
       void bringRest?.(worlds()).then(() => record.note('whole', { ms: Math.round(performance.now() - now) })), (bringRest = null);
       void nav.loadStops();
@@ -656,7 +687,9 @@ function tick(dt, now) {
   signals.update(traffic.time, car.x, car.z);
   trams.update(dt, car, traffic.time, sound, traffic.shared ? traffic.lag / 1000 : 0);
   metro.trains.update(car.x, car.z, traffic.time);
-  if (playing) fares.update(dt), map.here || (first.update(dt), tips.update(dt), backOut(tips.blocked(dt, input.gas)), follow.update(dt, game)), last.update(dt), known.update(dt), record.tick(dt, Math.abs(car.v) * dt);
+  if (playing && !hud.card?.holds) fares.update(dt), map.here || (tips.update(dt), pedals(tips.blocked(dt, input.gas)), follow.update(dt, game));
+  if (playing) last.update(dt), known.update(dt), record.tick(dt, Math.abs(car.v) * dt);
+  if (shop.paying) record.input = performance.now();
   people.update(dt, car, weather.rain);
   licence.update();
   map.update(others.all);
@@ -682,7 +715,7 @@ function tick(dt, now) {
 
   street.update(dt, playing);
   sunlight();
-  if (!warm || (door.open && wasReady)) return; // nobody sees it
+  if (!warm || ((door.open || covered()) && wasReady)) return; // nobody sees it
   renderer.info.reset();
   const from = performance.now();
   view.render(dt, mirror);
@@ -699,7 +732,7 @@ next('street');
 
 if (DEBUG) {
   // Debug handle for testing from the console.
-  window.dbg = { set, took, better, others, trams, metro, licence, door, first, follow, last, was, smoke, record, tips, THREE, renderer, scene, camera, view, city, nav, car, traffic, people, weather, gleam, sky, cabin, fares, clock, input, keys, stats, U, tick, frame, paints: [TAXI, paintOf(40), paintOf(3)], gaze, sound, map, landmarks, street, start: enter };
+  window.dbg = { set, took, better, shop, others, trams, metro, licence, door, first, follow, last, was, smoke, record, tips, THREE, renderer, scene, camera, view, city, nav, car, traffic, people, weather, gleam, sky, cabin, fares, clock, input, keys, stats, U, tick, frame, paints: [TAXI, paintOf(40), paintOf(3)], gaze, sound, map, landmarks, street, start: enter };
 }
 
 shaders();
