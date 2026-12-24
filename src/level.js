@@ -51,6 +51,8 @@ export const LEVEL = LEVELS[asked] ? asked : known() || first();
 /** Phones get smaller pictures: a third of the download and a quarter of the memory. */
 export const LIGHT = LEVEL === 'light' || LEVEL === 'least';
 export const SMALL = LEVEL === 'phone' || LIGHT;
+/** iPhones and iPads: a page gets little memory there, and loses its graphics when it wants too much at once. */
+export const APPLE = SMALL && /iP(hone|ad|od)|Mac/.test(globalThis.navigator?.platform);
 /** Whose card chokes on triangles before it does on pixels: the same shapes with fewer of them. */
 export const LEAN = SMALL || LEVEL === 'low';
 
