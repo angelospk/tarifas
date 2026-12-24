@@ -669,8 +669,7 @@ export class Fares {
     R.arrow = true;
     R.given = given;
     this.g.record.note('arrow', { ...(given && { given }), t: Math.round(R.t), left: Math.round(R.left) });
-    this.g.hud.job(R.dest, false);
-    this.g.hud.toast(`Το βέλος δείχνει τον προορισμό. ${R.first ? 'Στην πρώτη κούρσα είναι δωρεάν.' : 'Η κούρσα πάει μισή.'}`, 4);
+    this.g.hud.job(R.dest, false); // the arrow needs no words, and the note has said what it costs
   }
   /** Turns the arrow, once the camera has: it goes by what is on the screen, also when the driver looks aside. */
   point(camera) {
