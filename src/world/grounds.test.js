@@ -4,12 +4,13 @@ import { test } from 'node:test';
 import { CHUNK, X0, Z0 } from '../../tools/geo.mjs';
 import { DOORS } from '../game/doors.js';
 import { Nav } from '../game/nav.js';
-import { STAFF } from '../street/drill.js';
+import { PALMS, STAFF } from '../street/drill.js';
 import { BOXES, build, groundPictures, LANTERNS, layer, tend, walls } from './grounds.js';
 import { housePictures } from './pictures.js';
+import { foot, statue, STATUES } from './statues.js';
 
 const read = (f) => JSON.parse(readFileSync(new URL(`../../public/map/${f}.json`, import.meta.url), 'utf8')), nav = new Nav().read(read('graph'), read('places'));
-const pieces = [[19, 26], [20, 26], [18, 27], [19, 27], [20, 27], [19, 28], [20, 28], [19, 29], [20, 29]];
+const pieces = [17, 18, 19, 20].flatMap((i) => [26, 27, 28, 29].map((j) => [i, j]));
 const LAYERS = ['asphalt', 'walk', 'ped', 'grass', 'forest', 'pitch', 'water', 'rock', 'ground'];
 /** A piece of the map as the worker has it before it is changed. */
 function piece(i, j) {
@@ -50,9 +51,9 @@ test('nothing that is put up stands in the way of a cab', () => {
 });
 
 test('trees, lanterns, boxes and those on duty do not stand in one another, nor in the way of passengers', () => {
-  const bad = [], things = [...LANTERNS.map(([x, z]) => [x, z, 0.2]), ...BOXES.map(([, x, z]) => [x, z, 0.75]), ...STAFF.map(([, x, z]) => [x, z, 0.3])];
+  const bad = [], things = [...LANTERNS.map(([x, z]) => [x, z, 0.2]), ...BOXES.map(([, x, z]) => [x, z, 0.75]), ...STAFF.map(([, x, z]) => [x, z, 0.3]), ...PALMS.map(([, x, z]) => [x, z, 0.3]), ...STATUES.map(([who, x, z]) => [x, z, foot(who)])];
   for (const [i, j] of pieces) { const c = piece(i, j); tend(c, i, j, true); for (const [x, z, kind] of at(c.s.trees, X0 + i * CHUNK, Z0 + j * CHUNK, 4)) if (kind < 6) things.push([x, z, 0.22]); }
-  const ours = things.slice(0, LANTERNS.length + BOXES.length + STAFF.length);
+  const ours = things.slice(0, LANTERNS.length + BOXES.length + STAFF.length + PALMS.length + STATUES.length);
   for (const a of ours) for (const b of things) if (a !== b && Math.hypot(a[0] - b[0], a[1] - b[1]) < a[2] + b[2]) bad.push([a, b]);
   assert.deepEqual(bad, []);
   const lines = pieces.flatMap(([i, j]) => walls(i, j)), cross = ([ax, az], [bx, bz], [px, pz, qx, qz]) => { const s = (ux, uz, vx, vz, wx, wz) => Math.sign((vx - ux) * (wz - uz) - (vz - uz) * (wx - ux)); return s(ax, az, bx, bz, px, pz) !== s(ax, az, bx, bz, qx, qz) && s(px, pz, qx, qz, ax, az) !== s(px, pz, qx, qz, bx, bz); };
@@ -68,9 +69,22 @@ test('the pictures are where the props look for them, on every level', () => {
   for (const fine of [true, false]) assert.deepEqual([-1, -2, -3].map((p) => layer(p, fine)), [0, 1, 2].map((k) => 15 + housePictures(null, fine).length + k));
   assert.equal(groundPictures(() => 0.5).length, 3);
   for (const fine of [true, false]) {
-    let faces = 0;
+    let faces = 0, most = 0;
     const top = 15 + housePictures(null, fine).length + 2, P = { quad: (a, b, c, d, n, l) => { assert.ok(l >= 0 && l <= top && [...a, ...b, ...c, ...d, ...n].every(Number.isFinite), `picture ${l}`), faces++; }, box: (o, r, n, hr, hn, h, l) => { assert.ok(l >= 0 && [...o, hr, hn, h].every(Number.isFinite)), (faces += 5); } };
-    for (const [i, j] of pieces) for (const g of build(P, i, j, () => 100, fine).glows) assert.ok(Number.isFinite(g));
-    assert.ok(faces > 500 && faces < (fine ? 9000 : 6000), `${faces} faces`);
+    for (const [i, j] of pieces) { faces = 0; for (const g of build(P, i, j, () => 100, fine).glows) assert.ok(Number.isFinite(g)); most = Math.max(most, faces); assert.ok(faces < (fine ? 4000 : 2400), `${i}_${j}: ${faces} faces`); }
+    assert.ok(most > 500);
+  }
+});
+
+test('the statues are closed from every side a driver sees, and stand clear of the road', () => {
+  for (const [who, x, z, h] of STATUES) {
+    assert.ok(kerb(x, z) > foot(who) + 1, `${who}: ${kerb(x, z)} m from the road`);
+    let top = 0;
+    const P = { box: (o, r, n, hr, hn, high) => (top = Math.max(top, o[1] + high)), quad: (a, b, c, d, n) => {
+      const u = [0, 1, 2].map((k) => c[k] - a[k]), v = [0, 1, 2].map((k) => d[k] - b[k]), m = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      assert.ok(m[0] * n[0] + m[1] * n[1] + m[2] * n[2] > -1e-6, `${who} is inside out`), (top = Math.max(top, a[1], c[1]));
+    } };
+    statue(P, who, 0, 0, 0, h, true);
+    assert.ok(top > 2.5 && top < 12, `${who} is ${top} m tall`);
   }
 });
