@@ -94,18 +94,16 @@ class Speaker {
   }
 }
 
-/** On the menu: only to hear it. It has nothing to do with the microphone, and the city does not count us: no licence, no place in the queue. */
-export class Ear {
-  /** gone(): there is no radio any more. */
-  constructor(menu, record, gone) {
-    Object.assign(this, { record, gone, on: false, up: false, theirs: null });
-    this.css = document.head.appendChild(Object.assign(document.createElement('style'), { textContent: LOOKS }));
-    this.e = Object.assign(document.createElement('div'), { className: 'ear-to', innerHTML: '<button><span aria-live="polite"></span></button>' });
-    menu.querySelector('.city').append(this.e);
-    this.e.querySelector('button').onclick = () => this.turn(!this.on);
+/** Only to hear it: on the menu (Ear), and in /admin (app/admin/(in)/listen.tsx). It has nothing to do with the microphone, and the city does not count them: no licence, no place in the queue. */
+export class Listener {
+  constructor() {
+    Object.assign(this, { on: false, up: false, theirs: null });
     this.line = new Line((m) => this.hear(m), (b) => this.on && this.theirs && this.speaker.play(b.slice(1)), 'listen');
-    this.show();
   }
+  /** Something has changed. */
+  show() {}
+  /** There is no radio any more. */
+  gone() {}
   turn(on, why) {
     if (on === this.on) return;
     this.on = on;
@@ -117,20 +115,15 @@ export class Ear {
       this.speaker = new Speaker(this.A, new GainNode(this.A, { gain: 0.7 })); // as loud as in the game
       this.speaker.to.connect(this.A.destination);
       this.line.join();
-      this.record.use('air ear');
     } else {
       this.line.stop();
       this.A.close();
     }
     this.show();
   }
-  close() {
-    this.turn(false);
-    this.e.remove(), this.css.remove();
-  }
   hear(m) {
     if (m.t === 'out') return this.turn(false, 'Ακούνε ήδη πολλοί');
-    if (m.t === 'set' && !m.radio) return this.close(), this.gone();
+    if (m.t === 'set' && !m.radio) return this.turn(false), this.gone();
     if (m.t === 'up' || m.t === 'down') (this.up = m.t === 'up'), (this.theirs = null);
     if (m.t === 'air') {
       if (this.theirs && !m.licence) this.speaker.hiss(0.18);
@@ -138,6 +131,26 @@ export class Ear {
       this.theirs = m.licence;
     }
     this.show();
+  }
+}
+export class Ear extends Listener {
+  constructor(menu, record, gone) {
+    super();
+    this.record = record;
+    this.gone = () => (this.close(), gone());
+    this.css = document.head.appendChild(Object.assign(document.createElement('style'), { textContent: LOOKS }));
+    this.e = Object.assign(document.createElement('div'), { className: 'ear-to', innerHTML: '<button><span aria-live="polite"></span></button>' });
+    menu.querySelector('.city').append(this.e);
+    this.e.querySelector('button').onclick = () => this.turn(!this.on);
+    this.show();
+  }
+  turn(on, why) {
+    if (on && !this.on) this.record.use('air ear');
+    super.turn(on, why);
+  }
+  close() {
+    this.turn(false);
+    this.e.remove(), this.css.remove();
   }
   show() {
     const { e, on } = this, b = e.firstChild, says = b.firstChild;

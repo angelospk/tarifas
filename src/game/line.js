@@ -61,7 +61,7 @@ export class Line {
   }
   /** Only the web can say who we are, whether we may talk also when everybody's conversations are used up, and whether we have paid. */
   async who() {
-    const r = await fetch('talk/join', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}', signal: AbortSignal.timeout?.(RINGS) });
+    const r = await fetch('/talk/join', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}', signal: AbortSignal.timeout?.(RINGS) });
     if (r.status === 429) return this.stop(), this.hear({ t: 'out', why: 'crowd' });
     if (!r.ok) throw new Error('join ' + r.status);
     ({ pass: this.pass, paid: this.paid } = await r.json());
