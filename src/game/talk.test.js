@@ -92,6 +92,25 @@ test('a recording that has just been made is as loud as the others, without the 
   }
   assert.equal(even(new Float32Array(rate), rate), null);
 });
+test('on a phone without a pass the button stands there with every passenger, and gives way to the price', () => {
+  const { t } = set(), seen = [], ride = { ...rider('anna'), person: {} }, see = (secs) => (t.update(secs, 900), seen.at(-1));
+  Object.assign(t.g, { touch: true, first: { on: true }, hud: { ...t.g.hud, mic: (is) => seen.push(is), offers: (price, asked) => seen.push(price && [price, !!asked]), thirst() {}, advice() {} } });
+  t.mic = { open() {} }, t.f.tape = { stop() {} };
+  t.f.ride = ride;
+  assert.equal(see(1), undefined, 'nothing for sale, or an app that gives no microphone');
+  t.can.passes = [{ cents: 120 }];
+  assert.equal(see(1), 'unpaid', 'also on the first ride');
+  t.offers(9);
+  assert.deepEqual(see(5), ['1,20\u00a0€', false]);
+  assert.equal(see(5), 'unpaid', 'and it is back');
+  t.offers(9), t.leave();
+  t.f.ride = null;
+  assert.equal(see(1), null, 'nobody is in the cab');
+  t.f.ride = ride;
+  assert.equal(see(1), 'unpaid', 'the next one has it at once');
+  t.g.touch = false, t.leave();
+  assert.equal(see(1), null, 'with a keyboard there is the space bar');
+});
 test('without a pass there is a way to answer for a few seconds after the question, only where one is for sale', () => {
   const { t, notes } = set(), shown = [], ride = rider('anna');
   Object.assign(t.g, { first: { on: true }, hud: { offers: (price) => shown.push(price) } });
