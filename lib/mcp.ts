@@ -5,11 +5,12 @@ import { eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { prompts } from '../db/schema';
 import { voices as whoSays } from '../src/game/cast.js';
-import { CENTS, HOURS, NAME as FINER } from '../src/game/fine.js';
+import { NAME as FINER } from '../src/game/fine.js';
 import { MOMENTS } from '../src/game/moments.js';
 import { EVERY, LIMIT as LOUD, LONGEST } from '../src/game/onair.js';
 import { MOST as PANELS, SHELTERS, spread } from '../src/world/posters.js';
 import { KEPT, adverts, light, picture, takeDown } from './ads';
+import { full, lately, look, meter, past, weight, worries } from './box';
 import { onAir, putOut, state } from './city';
 import { SPANS, allow as allowPass, drop as dropPass, everyCode, link, shown } from './codes';
 import { CLAUDE, HOME, holder, stranger, type Who } from './connect';
@@ -21,6 +22,7 @@ import { OPENS, gate } from './guard';
 import { live } from './live';
 import { GUIDE, counts, shifts, visits } from './log';
 import { GONE, allowFriend, breaks, change, doors, dropFriend, dropQuestion, eraseRide, everyQuestion, giveCodes, headlines, invent, license, newsroom, playNow, poster, radioAd, saveQuestion, shares, silence, stories, turnQuestion, type Told } from './panel';
+import { DEAR, PLAIN } from './passes';
 import { sales, sells, testing } from './pay';
 import { voiced } from './prompts';
 import { aired, daily, drop as dropAd, radioAdverts, turnOn } from './radio';
@@ -85,18 +87,36 @@ export const TOOLS: Record<string, Tool> = {
   }),
   get_city: tool({
     title: 'The city now', reads: true,
-    about: 'Who is driving right now and where, how many wait in the queue, the settings of the city, how often the waiting time that was promised came true, and the last payments. Gives the short name of each driver that silence_driver and expel_driver want.',
+    about: 'Who is driving right now and where, how many wait in the queue, the settings of the city, how often the waiting time that was promised came true, the last payments, and how full the server is (more in get_server). Gives the short name of each driver that silence_driver and expel_driver want.',
     takes: z.strictObject({}),
     async run() {
-      const [s, city, eta, sold, open] = await Promise.all([settled(), state(), guesses(), sales(), gate()]);
+      const [s, city, eta, sold, open, b, cpu] = await Promise.all([settled(), state(), guesses(), sales(), gate(), look(), lately()]), wrong = worries(b, cpu);
       return {
-        settings: { free_licences: s.licences, free_licences_at_most: MOST, conversations: s.talk ? 'everyone' : 'with_code', game: open === 'open' ? 'open' : open === 'shut' ? `closed by the admin until ${OPENS}:00` : `today's free conversations are used up, more at ${OPENS}:00`, finer_pass_for_sale: s.fine, finer_pass: `${FINER}, ${euro(CENTS)} euros for ${HOURS} hours`, driver_radio: !!s.radio, minutes_between_radio_breaks: s.breaks },
+        settings: { free_licences: s.licences, free_licences_at_most: MOST, conversations: s.talk ? 'everyone' : 'with_code', game: open === 'open' ? 'open' : open === 'shut' ? `closed by the admin until ${OPENS}:00` : `today's free conversations are used up, more at ${OPENS}:00`, finer_pass_for_sale: s.fine, prices: [...PLAIN, DEAR].map((p) => ({ pass: p.fine ? FINER : 'plain', euros: euro(p.cents), hours: p.hours })), driver_radio: !!s.radio, minutes_between_radio_breaks: s.breaks },
         ...(city ? {
           waiting: city.waiting, driving: city.drivers.length,
           drivers: city.drivers.map((d) => ({ driver: d.id.slice(0, 8), taxi: d.licence, since: when(d.since), at_metres_east_and_south_of_syntagma: d.at, ...brief({ with_code: d.paid, lost_connection: d.away, not_at_the_wheel: d.idle, radio_on: d.radio, silenced: d.quiet }) })),
         } : { city: CITY }),
         promised_waiting_time_was_right: `${eta.right} of ${eta.n} in 30 days`,
+        server: { ...(wrong.length && { look_at: wrong }), memory_percent: full(b.memory, b.memoryOf), swap_percent: full(b.swap, b.swapOf), disk_percent: full(b.disk, b.diskOf), processors_percent_last_15_minutes: cpu === null ? null : full(cpu, 1) },
         payments: { last_30_days: sold.n, euros: euro(sold.cents), ...(testing() && { note: 'test key, no real money' }), last: sold.last.map((p) => ({ at: when(p.at), euros: euro(p.cents), good_until: when(p.until), ...brief({ finer: p.fine, refunded: p.refunded }) })) },
+      };
+    },
+  }),
+  get_server: tool({
+    title: 'The machine', reads: true,
+    about: 'How the server that the game runs on is doing: memory, swap, processors and disk now and over the last 1, 7 or 30 days, how big the database is, and under `look_at` what is running short. No `look_at`: all is well. While a new version is built, after every push, the processors are busy for a few minutes.',
+    takes: z.strictObject({ days: z.union([z.literal(1), z.literal(7), z.literal(30)]).default(1).describe('How far back the history goes') }),
+    async run({ days }) {
+      const busy = meter(), [b, cpu, list, base] = await Promise.all([look(), lately(), past(days as Range), weight(), new Promise((ok) => setTimeout(ok, 1000))]), wrong = worries(b, cpu);
+      const of = (used: number, all: number) => ({ used_mb: used, of_mb: all, percent: full(used, all) }), percent = (v: number | null) => v === null ? null : full(v, 1);
+      return {
+        ...(wrong.length && { look_at: wrong }),
+        memory: of(b.memory, b.memoryOf), swap: of(b.swap, b.swapOf), disk: of(b.disk, b.diskOf),
+        processors: { count: b.processors, busy_percent_now: percent(busy()), busy_percent_last_15_minutes: percent(cpu) },
+        on_for_days: n1(b.hours / 24), this_web_server_mb: Math.round(process.memoryUsage().rss / 2 ** 20),
+        database: { mb: n1(base.mb), biggest_tables: base.tables.map((t) => [t.name, n1(t.mb)]) },
+        history: { minutes_per_row: RANGES[days as Range], columns: ['from', 'processors % on average', 'processors % in the busiest minute', 'most memory mb', 'most swap mb', 'most disk mb', 'most driving'], rows: list.map((m) => [when(m.from), percent(m.cpu), percent(m.peak), m.memory, m.swap, m.disk, m.driving]) },
       };
     },
   }),
@@ -201,8 +221,8 @@ export const TOOLS: Record<string, Tool> = {
   read_log: tool({
     title: 'Everything that is kept', reads: true,
     about: `What the file under «Κατεβάστε τα πάντα» has, a part at a time and the oldest first. shifts: every game with what was said, where it got stuck and what broke. visits: the page was opened and no shift was started. counts: by day, what was used. guide: what the notes mean; read it first. The admin can download all of it as one file at ${HOME}/admin/export?days=7.`,
-    takes: z.strictObject({ what: z.enum(['guide', 'shifts', 'visits', 'counts']), days: z.number().int().min(1).max(3650).default(1).describe('1 is today'), after: z.uuid().optional().describe('`next` of the part before'), trail: z.boolean().default(false).describe('Also where the cab was, every five seconds') }),
-    async run({ what, days, after, trail }) {
+    takes: z.strictObject({ what: z.enum(['guide', 'shifts', 'visits', 'counts']), days: z.number().int().min(1).max(3650).default(1).describe('1 is today'), after: z.uuid().optional().describe('`next` of the part before'), minutes: z.number().int().min(1).max(100_000).optional().describe('Only the shifts that started in the last so many minutes, in place of days'), only: z.array(z.string().max(20)).min(1).max(20).optional().describe('Only these notes, such as hit, unspoken and paid, and the rides without what was said: many more shifts fit in a part'), trail: z.boolean().default(false).describe('Also where the cab was, every five seconds') }),
+    async run({ what, days, after, minutes, only, trail }) {
       if (what === 'guide') return GUIDE;
       if (what === 'counts') {
         const by = Map.groupBy(await counts(days), (c) => c.day);
@@ -210,14 +230,15 @@ export const TOOLS: Record<string, Tool> = {
         const rows = [...by].reverse().map(([day, l]) => ({ day, ...Object.fromEntries(l.map((c) => [c.key, c.n])) })).filter((d) => (left -= JSON.stringify(d).length) > 0);
         return { newest_first: rows, ...(rows.length < by.size && { left_out: `${by.size - rows.length} older days` }) };
       }
-      const list: object[] = [], own = (l: { 1: string }[]) => (trail ? l : l.filter((n) => n[1] !== 'trail'));
+      const list: object[] = [], own = (l: { 1: string }[]) => l.filter((n) => (only ? only.includes(n[1]) : trail || n[1] !== 'trail'));
+      const quiet = (l: object[]) => l.map((r) => ({ ...r, answers: undefined, transcript: undefined }));
       let left = LONG, last: string | undefined, next: string | undefined;
-      const from = what === 'shifts' ? shifts(days, after) : visits(days, after);
+      const from = what === 'shifts' ? shifts(days, after, minutes) : visits(days, after);
       for await (const s of from) {
-        const [id, o] = Array.isArray(s) ? [s[0], { ...s[1], notes: own(s[1].notes) }] : [s.id, { ...s, notes: own(s.notes) }];
+        const [id, o] = Array.isArray(s) ? [s[0], { ...s[1], notes: own(s[1].notes) }] : [s.id, { ...s, ...(only && { rides: quiet(s.rides) }), notes: own(s.notes) }];
         let one: object = o, size = JSON.stringify(o).length;
         if (size > LONG) { // one that alone is too much
-          one = { ...o, ...('rides' in o && { rides: o.rides.map(({ answers: _, transcript: __, ...r }) => r) }), notes: o.notes.slice(0, 200), cut: `only 200 of ${o.notes.length} notes, and rides without what was said: read_story has that` };
+          one = { ...o, ...('rides' in o && { rides: quiet(o.rides) }), notes: o.notes.slice(0, 200), cut: `only 200 of ${o.notes.length} notes, and rides without what was said: read_story has that` };
           size = JSON.stringify(one).length;
         }
         if (list.length && size > left) {

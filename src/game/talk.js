@@ -248,6 +248,13 @@ export class Talk {
     u.searchParams.delete('pay'), u.searchParams.delete('code');
     history.replaceState(null, '', u);
   }
+  /** An app keeps the code in the address, for a real browser. There one that many have seen is good for nothing any more, but the one they got for it is. */
+  carry(code) {
+    const u = new URL(location);
+    if (!u.searchParams.has('code')) return;
+    u.searchParams.set('code', code);
+    history.replaceState(null, '', u);
+  }
   /** Somebody has typed in a code. Says what is wrong with it, if anything is. */
   async redeem(text) {
     const { is, says } = await fetchPass(text, true);
@@ -261,6 +268,7 @@ export class Talk {
     this.looked = performance.now();
     return status().then((v) => {
       if (v || !keep) this.can = { ...v, stale: this.stale, told: this.told };
+      if (APP && v?.paid?.code) this.carry(v.paid.code);
       this.g.hud.plain(this.plain);
       return this.can;
     });

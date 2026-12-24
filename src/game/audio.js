@@ -20,6 +20,8 @@ export const STATIONS = [
 /** Decibels, as tools/voice-pack.py measures them: what the recordings are at, and what live voices arrive at. */
 const LEVEL = -17, LIVE = { anna: -37 }, USUAL = -20;
 const SAID = 1.6; // how loud the passenger is
+export const LOUDEST = 10, USUAL_VOLUME = 7; // the radio's own volume: from 0 to LOUDEST, and where it stands until somebody touches it
+const VOLUME = 'tarifas-volume'; // kept in the browser
 const FM = 0.8, HISS = 0.012; // adverts: makes up for what the station's compressor adds, and how much hiss there is
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
@@ -55,10 +57,21 @@ class Leveller {
   }
 }
 
+/** The volume from the last time. Of a radio left at nothing we make the usual: nobody would know why it is silent. */
+function kept() {
+  try {
+    const v = Number(localStorage.getItem(VOLUME));
+    return v >= 1 && v <= LOUDEST ? Math.round(v) : USUAL_VOLUME;
+  } catch {
+    return USUAL_VOLUME;
+  }
+}
+
 export class Sound {
   cast = {}; // for each voice, what there is of it: words to { url, secs }
   low = 0; // how far the station is turned down for an advert, 0 to 1
   spots = new Set(); // those of one break, each with its own volume
+  volume = kept(); // the radio's, which its knob sets; everything else in the cab stays as loud as it is
   report() {} // (what, more): something for the record
   start() {
     if (this.ctx) return this.ctx.resume();
@@ -245,9 +258,26 @@ export class Sound {
     this.lateT = setTimeout(fail, 12000);
     a.play().catch((e) => e.name !== 'AbortError' && fail());
   }
-  /** The radio's, whatever it plays. */
+  /** Whether the car's radio can be heard: it is on, and not turned all the way down. */
+  get tuned() {
+    return this.dialAt >= 0 && this.knob > 0;
+  }
+  /** What the knob does to it: 1 is as loud as it comes. An iPhone leaves stations as they are, and then the rest has to go with them. */
+  get knob() {
+    return this.fixedVolume ? 1 : (this.volume / USUAL_VOLUME) ** 2;
+  }
+  /** Turns the knob, and it stays there for the next shifts. */
+  setVolume(to) {
+    this.volume = Math.min(LOUDEST, Math.max(0, Math.round(to)));
+    try {
+      localStorage.setItem(VOLUME, this.volume);
+    } catch {}
+    this.mix();
+  }
+  /** The radio's, whatever it plays. However loud they like it, it does not drown anybody who speaks. */
   get loud() {
-    return this.listening ? 0.02 : this.speaking || this.aired ? 0.06 : 0.38;
+    const { knob } = this, under = Math.min(1, knob);
+    return this.listening ? 0.02 * under : this.speaking || this.aired ? 0.06 * under : 0.38 * knob;
   }
   /** The station's: during an advert there is nothing left of it. */
   level() {
@@ -295,6 +325,17 @@ export class Sound {
     this.listening = on;
     this.duck(false);
   }
+  /** How loud the passenger speaks at this moment, 0 to 1, for their lips. */
+  mouth() {
+    if (!this.speaking || !this.ctx) return 0;
+    if (!this.ear) this.voice.connect((this.ear = new AnalyserNode(this.ctx, { fftSize: 512 }))), (this.wave = new Float32Array(512));
+    this.ear.getFloatTimeDomainData(this.wave);
+    let sum = 0;
+    for (const v of this.wave) sum += v * v;
+    const now = Math.sqrt(sum / 512);
+    this.loudest = Math.max(now, 0.03, (this.loudest || 0) * 0.998);
+    return now / this.loudest;
+  }
   /** While the passenger speaks the radio and the street go down. */
   duck(on) {
     this.speaking = on;
@@ -312,7 +353,7 @@ export class Sound {
     this.street.gain.setTargetAtTime(listening ? 0.2 : aired ? 0.4 : speaking ? 0.5 : 1, t, 0.06);
     this.said.gain.setTargetAtTime(aired ? SAID * 0.25 : SAID, t, 0.08);
     if (this.live) (this.live.volume = this.level()), (this.live.muted = this.silent);
-    this.radioIn?.gain.setTargetAtTime((listening ? 0 : speaking || aired ? 0.12 : 0.3) * (1 - this.low), t, 0.05);
+    this.radioIn?.gain.setTargetAtTime((listening ? 0 : speaking || aired ? 0.12 * Math.min(1, this.knob) : 0.3 * this.knob) * (1 - this.low), t, 0.05);
     for (const s of this.spots) s.gain.setTargetAtTime(this.fixedVolume ? (this.listening ? 0 : this.loud / 0.38) : this.loud, t, 0.05); // where stations are always at full volume, so is this
   }
 
@@ -349,7 +390,7 @@ export class Sound {
         lp.frequency.value = 3600;
         this.radioIn.connect(hp).connect(lp).connect(this.out);
       }
-      this.radioIn.gain.value = 0.3;
+      this.radioIn.gain.value = 0;
       this.mix();
       this.playing = true;
       this.beat = 0;
@@ -401,12 +442,14 @@ export class Sound {
     const all = (this.cast[who] ??= new Map());
     if (all.get(key(text))?.url !== clip.url) all.set(key(text), clip);
   }
-  /** The recordings that make up a line. Street names are not recorded, so «Εδώ δεξιά στην Σταδίου.» is spoken as «Εδώ δεξιά». */
+  /** The recordings that make up a line. Street names are not recorded, so «Εδώ δεξιά στη Σταδίου, και αμέσως αριστερά.» is spoken as «Εδώ δεξιά, και αμέσως αριστερά». */
   clips(text, who) {
     const all = this.cast[who], out = [];
     for (let rest = key(text); all && rest; ) {
       let n = rest.length;
       while (n > 0 && !(all.has(rest.slice(0, n)) && !/^[\p{L}\d]/u.test(rest.slice(n)))) n--;
+      const name = !n && out.length && /^(στ[ηο]ν?|συνεχίζει η|along|onto|staying on) [^,]+, /.exec(rest)?.[0].length;
+      if (name) { rest = rest.slice(name); continue; }
       if (!n) break;
       out.push(all.get(rest.slice(0, n)));
       rest = rest.slice(n).replace(/^[\s,.;!]+/, '');

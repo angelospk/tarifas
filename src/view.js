@@ -2,7 +2,7 @@
 // grade -> enlarged and sharpened for the screen. Which of these a machine gets is in level.js.
 import * as THREE from 'three';
 import { U } from './world/materials.js';
-import { lower } from './level.js';
+import { lower, SMALL } from './level.js';
 import { Pace } from './picture/pace.js';
 import { NEW } from './look.js';
 import { ambient } from './world/ambient.js';
@@ -113,8 +113,9 @@ class Compose {
   setSize(w, h) {
     this.ao.setSize(Math.ceil(w / 2), Math.ceil(h / 2));
   }
-  render(renderer, street, write) {
-    const v = this.v, q = this.quad.material.uniforms, o = this.occ.material.uniforms;
+  /** The cabin by itself, with the street behind its glass. */
+  cabin(renderer, street) {
+    const v = this.v;
     v.glass.tWorld.value = street.texture;
     renderer.setRenderTarget(v.cab);
     renderer.setClearColor(0x000000, 0);
@@ -123,6 +124,10 @@ class Compose {
     renderer.render(v.cabin, v.cabinCamera);
     renderer.autoClear = true;
     renderer.setClearColor(0x000000, 1);
+  }
+  render(renderer, street, write) {
+    const v = this.v, q = this.quad.material.uniforms, o = this.occ.material.uniforms;
+    this.cabin(renderer, street);
     o.tDepth.value = q.tDepth.value = v.cab.depthTexture;
     o.inv.value.copy(v.cabinCamera.projectionMatrixInverse);
     o.proj.value.copy(v.cabinCamera.projectionMatrix);
@@ -368,7 +373,7 @@ export class View {
     const [W, H] = q.mirror || [768, 232];
     this.rear = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 2 });
     this.rearCab = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4 }); // seats and passenger, for the inside mirror only
-    this.rearCam = new THREE.PerspectiveCamera(17, 768 / 232, 0.05, 420);
+    this.rearCam = new THREE.PerspectiveCamera(17, 768 / 232, 0.05, SMALL ? 240 : 420);
     this.rearCabCam = this.rearCam.clone();
     if (q.fine) (this.motion = new Motion()), (this.rebuild = new Rebuild());
     if (q.blur) this.blur = new Blur();
@@ -452,7 +457,7 @@ export class View {
       if (!cam) continue;
       cam.aspect = w / h;
       // narrow windows get a taller lens so the mirror and pillar stay in sight
-      cam.fov = Math.min(80, Math.max(54, THREE.MathUtils.radToDeg(2 * Math.atan(0.74 / cam.aspect))));
+      cam.fov = Math.min(90, Math.max(54, THREE.MathUtils.radToDeg(2 * Math.atan(0.74 / cam.aspect))));
       cam.updateProjectionMatrix();
     }
   }
@@ -471,7 +476,8 @@ export class View {
     else this.pace.adapt(ms);
   }
 
-  render(dt, hooks) {
+  /** whole: false leaves out all that is worked out on the finished picture (warm.js): what there is to draw has been drawn once, and that is enough there. */
+  render(dt, hooks, whole = true) {
     const r = this.renderer;
     this.frame++;
     if (NEW) roads.draw(r, this.camera.position.x, this.camera.position.z);
@@ -524,6 +530,11 @@ export class View {
     U.reach.value = this.q.contact && this.frame > 2 ? 1 : 0;
     r.render(this.scene, this.camera);
     U.fine.value.set(1, 0);
+    if (!whole) {
+      this.rebuild?.still(this.camera);
+      U.turn.value = 0;
+      return this.compose.cabin(r, this.current);
+    }
     this.motion?.render(r, this.current, this.camera, still);
     this.rebuild?.still(this.camera);
     this.send();

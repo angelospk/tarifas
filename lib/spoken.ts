@@ -12,7 +12,7 @@ import { late } from './talk/answer';
 import { services } from './talk/services';
 import { VOICE } from './talk/voices';
 
-export type Line = { el: string; en: string; tourist: boolean; old: boolean };
+export type Line = { el: string; en: string; tourist: boolean; old: boolean; by?: string[] };
 const FORMAT = 'mp3_44100_64', SECOND = 8000; // bytes
 const AGAIN = 3600e3; // what failed is not tried again, and not paid for again, any sooner
 const KEPT = 2 * 86400e3; // how long a recording stays that nobody plays any more: open pages may still ask for it, and what was switched off may be switched on again

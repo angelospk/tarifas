@@ -4,7 +4,31 @@ export const APP = ua.match(/Twitter|FBAN|FBAV|Instagram|TikTok|musical_ly|Linke
 const ANDROID = /Android/.test(ua), APPLE = /iPhone|iPad/.test(ua);
 /** On Android none of them has ever given it. */
 export const DEAF = /; wv\)/.test(ua);
-export const CHROME = `intent://${location.host}${location.pathname}${location.search}#Intent;scheme=https;package=com.android.chrome;end`;
+/** Opens the same address there, with the code that is in it by now. */
+export const chrome = () => `intent://${location.host}${location.pathname}${location.search}#Intent;scheme=https;package=com.android.chrome;end`;
+
+let from;
+/** Where they came from: the site and the app, the receipt that somebody sent them (lib/share.ts), or a link that we have put somewhere (VIA in lib/site.ts). It leaves the address, so that nobody passes it on. */
+export function came() {
+  if (from) return from;
+  const u = new URL(location), take = (k) => [u.searchParams.get(k)?.slice(0, 20), u.searchParams.delete(k)][0];
+  from = { sent: take('sent'), via: take('via'), fb: !!take('fbclid'), app: APP, from: (document.referrer && new URL(document.referrer).host) || '' };
+  if (from.sent) from.from = letter()?.from || ''; // the page of the receipt was in between
+  if (from.sent || from.via || from.fb) history.replaceState(history.state, '', u);
+  return from;
+}
+/** What the page of that receipt has left here: { stars, from }. */
+function letter() {
+  try {
+    return JSON.parse(sessionStorage.getItem('tarifas-sent'));
+  } catch {}
+}
+/** A word about it. */
+export function sentWord() {
+  const r = letter();
+  if (!r?.stars) return '';
+  return `Σας έστειλαν απόδειξη με ${String(r.stars).replace('.', ',')} ${r.stars === 1 ? 'αστέρι' : 'αστέρια'}. ${r.stars < 4 ? 'Δύσκολα θα τα πάτε χειρότερα.' : 'Τώρα οδηγείτε εσείς.'}`;
+}
 
 /** What the menu says about the microphone before anybody presses the button. known: they have a pass or keys, and know that it is about talking. */
 export function beforehand(known) {

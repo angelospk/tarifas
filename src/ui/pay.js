@@ -14,7 +14,7 @@ const BACK = {
 /** The same for a code that somebody has typed in, or whose link they have opened. */
 const CODE = {
   over: 'Αυτός ο κωδικός δεν ισχύει πια.',
-  taken: 'Σας πρόλαβαν. Αυτόν τον κωδικό τον έχει ήδη άλλος οδηγός.',
+  taken: 'Σας πρόλαβαν. Αυτόν τον κωδικό τον έχει ήδη άλλος οδηγός. Αν είστε εσείς, το μενού εκεί που τον βάλατε γράφει έναν δικό σας, για άλλη συσκευή.',
   unknown: 'Δεν υπάρχει τέτοιος κωδικός. Δείτε τον ξανά, γράμμα γράμμα.',
   enough: WRONG.enough,
   failed: 'Δεν μπορέσαμε να δούμε τον κωδικό. Δοκιμάστε ξανά σε λίγο.',
@@ -26,17 +26,17 @@ export async function fetchPass(what, code) {
   return { is, says: is === 'ok' ? '' : (code ? CODE : BACK)[is] || BACK.failed };
 }
 
-export const euros = (cents) => `${cents % 100 ? (cents / 100).toFixed(2).replace('.', ',') : cents / 100} €`;
-/** «σήμερα στις 23:10», «αύριο στις 9:05», «μεθαύριο στη 1:20». Seldom further away than that: then the date. */
+export const euros = (cents) => `${cents % 100 ? (cents / 100).toFixed(2).replace('.', ',') : cents / 100}\u00a0€`;
+/** «σήμερα στις 23:10», «αύριο στις 9:05», «μεθαύριο στη 1:20». Further away than that: the date. */
 export function till(at, now = Date.now()) {
   const t = new Date(at), midnight = (d) => new Date(d).setHours(0, 0, 0, 0), days = Math.round((midnight(at) - midnight(now)) / 86400e3);
   const hour = `${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')}`;
   return `${['σήμερα', 'αύριο', 'μεθαύριο'][days] || `τις ${t.toLocaleDateString('el', { day: 'numeric', month: 'long' })}`} στ${t.getHours() === 1 ? 'η' : 'ις'} ${hour}`;
 }
 
-/** Leaves for Stripe's page. fine: for the dearer pass. If that cannot be: says why. */
-export async function pay(fine) {
-  const r = await fetch('pay/start', { method: 'POST', headers: { 'content-type': 'application/json' }, body: fine ? '{"fine":true}' : '{}' }).catch(() => null), { url, error } = (await r?.json().catch(() => null)) || {};
+/** Leaves for Stripe's page. what: 'fine' for the dearer pass, or for how many hours of the plain one. If that cannot be: says why. */
+export async function pay(what) {
+  const r = await fetch('pay/start', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(what === 'fine' ? { fine: true } : { hours: what }) }).catch(() => null), { url, error } = (await r?.json().catch(() => null)) || {};
   if (!url) return WRONG[error] || 'Η σελίδα πληρωμής δεν άνοιξε. Δοκιμάστε ξανά σε λίγο.';
   addEventListener('pageshow', (e) => e.persisted && location.reload()); // the browser's own way back shows this page as it was left
   location.assign(url);

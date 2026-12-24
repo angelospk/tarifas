@@ -7,7 +7,7 @@ import { U, lamplight } from './materials.js';
 import { LampLight } from './lamplight.js';
 import { Lod } from './lod.js';
 import { NEW } from '../look.js';
-import { SMALL } from '../level.js';
+import { LEAN, SMALL } from '../level.js';
 import { ambient } from './ambient.js';
 import { load } from '../files.js';
 import { breathe } from '../breathe.js';
@@ -48,9 +48,10 @@ export class City {
 
   async init() {
     const get = (f, as) => load('map/' + f, as);
-    const [hb, index, far, farIdx, cover, back] = await Promise.all([
-      get('height.bin'), get('index.json', 'json'), get('far.bin'), get('far.json', 'json'), get('cover.bin'), get('backdrop.bin'),
-    ]);
+    // the houses of all the city beyond the streets: the largest file of them, and one can drive before it is here
+    const far = Promise.all([get('far.bin'), get('far.json', 'json')]);
+    far.catch(() => {});
+    const [hb, index, cover, back] = await Promise.all([get('height.bin'), get('index.json', 'json'), get('cover.bin'), get('backdrop.bin')]);
     this.grid = Float32Array.from(new Int16Array(hb), (h) => h / 10);
     this.H = makeHeight(this.grid);
     this.exists = new Set(index.map(([i, j]) => i + '_' + j));
@@ -61,7 +62,8 @@ export class City {
     await this.addTerrain(new Uint8Array(cover));
     this.addBackdrop(new Int16Array(back));
     await breathe();
-    await this.addSkyline(new Int16Array(far), farIdx);
+    const fill = this.addSkyline();
+    far.then(([data, groups]) => fill(new Int16Array(data), groups)).catch((e) => this.onMissed?.(e.message));
   }
 
   // ---------------------------------------------------------------- who builds the pieces
@@ -126,12 +128,14 @@ export class City {
     const B = 50, blocks = [];
     for (let v = 0; v < HNZ - 1; v += B, await breathe())
       for (let u = 0; u < HNX - 1; u += B) {
-        const nu = Math.min(B, HNX - 1 - u), nv = Math.min(B, HNZ - 1 - v), idx = new Uint32Array(nu * nv * 6);
-        let q = 0;
-        for (let j = v; j < v + nv; j++)
-          for (let i = u; i < u + nu; i++, q += 6) {
-            const a = j * HNX + i, b = a + 1, d = a + HNX;
-            idx.set([a, d, b, b, d, d + 1], q);
+        const nu = Math.min(B, HNX - 1 - u), nv = Math.min(B, HNZ - 1 - v);
+        let q = 0, lo = 1e9, hi = -1e9;
+        for (let j = v; j <= v + nv; j++) for (let i = u; i <= u + nu; i++) (lo = Math.min(lo, this.grid[j * HNX + i])), (hi = Math.max(hi, this.grid[j * HNX + i]));
+        const s = LEAN && hi - lo < 60 && !(nu % 2 || nv % 2) ? 2 : 1, idx = new Uint32Array((nu * nv * 6) / s ** 2); // every second point will do where there is no hill
+        for (let j = v; j < v + nv; j += s)
+          for (let i = u; i < u + nu; i += s, q += 6) {
+            const a = j * HNX + i, b = a + s, d = a + s * HNX;
+            idx.set([a, d, b, b, d, d + s], q);
           }
         blocks.push(idx);
       }
@@ -193,9 +197,8 @@ export class City {
     this.scene.add(new THREE.Mesh(g, this.m.lit('terrain', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }))));
   }
 
-  async addSkyline(data, groups) {
-    for (const k of FAR) data[k * 8 + 6] = -9000; // famous buildings stand there now
-    for (let i = 0, k = 0; i < LOW.length; i += 2) data[(k += LOW[i]) * 8 + 5] = LOW[i + 1] * 10;
+  /** What comes back puts them there. Until then one lies under the ground, so that their shader is ready with the others. */
+  addSkyline() {
     const box = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
     const mat = this.m.lit('skyline', new THREE.MeshStandardMaterial({ roughness: 0.85 }), (s) => {
       s.uniforms.tMask = { value: this.maskTex };
@@ -229,32 +232,46 @@ export class City {
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .25, side * win * fade);');
     });
     const sides = box.index.array.filter((_, i) => i < 18 || i > 23); // nobody sees the bottoms
-    const all = [];
-    for (const [start, count] of groups) {
-      await breathe();
-      // the largest first, so that far away the small ones can be left out
-      const size = (k) => data[k * 8 + 2] * data[k * 8 + 3] * data[k * 8 + 5] ** 2, order = Array.from({ length: count }, (_, k) => start + k).sort((a, b) => size(b) - size(a));
+    const shape = (A, B) => {
       const g = new THREE.InstancedBufferGeometry();
       g.setIndex(new THREE.BufferAttribute(sides, 1));
       g.setAttribute('position', box.attributes.position);
       g.setAttribute('normal', box.attributes.normal);
-      const A = new Float32Array(count * 4), B = new Float32Array(count * 4);
-      let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
-      for (let k = 0; k < count; k++) {
-        const o = order[k] * 8;
-        for (let i = 0; i < 4; i++) (A[k * 4 + i] = data[o + i]), (B[k * 4 + i] = data[o + 4 + i]);
-        const x = data[o] / 5, z = data[o + 1] / 5;
-        (x0 = Math.min(x0, x)), (x1 = Math.max(x1, x)), (z0 = Math.min(z0, z)), (z1 = Math.max(z1, z));
-      }
       g.setAttribute('iA', new THREE.InstancedBufferAttribute(A, 4));
       g.setAttribute('iB', new THREE.InstancedBufferAttribute(B, 4));
-      g.instanceCount = count;
-      const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-      g.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, this.H(cx, cz), cz), Math.hypot(x1 - x0, z1 - z0) / 2 + 120);
-      this.scene.add(new THREE.Mesh(g, mat));
-      all.push({ g, count, x: cx, z: cz, r: Math.hypot(x1 - x0, z1 - z0) / 2 });
-    }
-    this.skyline = all;
+      return g;
+    };
+    this.skyline = [];
+    const one = new THREE.Mesh(shape(new Float32Array(4), new Float32Array([0, 1, -9000, 0])), mat);
+    one.geometry.instanceCount = 1;
+    one.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, -900, 0), 1);
+    this.scene.add(one);
+    return async (data, groups) => {
+      for (const k of FAR) data[k * 8 + 6] = -9000; // famous buildings stand there now
+      for (let i = 0, k = 0; i < LOW.length; i += 2) data[(k += LOW[i]) * 8 + 5] = LOW[i + 1] * 10;
+      const all = [];
+      for (const [start, count] of groups) {
+        await breathe();
+        // the largest first, so that far away the small ones can be left out
+        const size = (k) => data[k * 8 + 2] * data[k * 8 + 3] * data[k * 8 + 5] ** 2, order = Array.from({ length: count }, (_, k) => start + k).sort((a, b) => size(b) - size(a));
+        const A = new Float32Array(count * 4), B = new Float32Array(count * 4);
+        let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+        for (let k = 0; k < count; k++) {
+          const o = order[k] * 8;
+          for (let i = 0; i < 4; i++) (A[k * 4 + i] = data[o + i]), (B[k * 4 + i] = data[o + 4 + i]);
+          const x = data[o] / 5, z = data[o + 1] / 5;
+          (x0 = Math.min(x0, x)), (x1 = Math.max(x1, x)), (z0 = Math.min(z0, z)), (z1 = Math.max(z1, z));
+        }
+        const g = shape(A, B);
+        g.instanceCount = count;
+        const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+        g.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, this.H(cx, cz), cz), Math.hypot(x1 - x0, z1 - z0) / 2 + 120);
+        this.scene.add(new THREE.Mesh(g, mat));
+        all.push({ g, count, x: cx, z: cz, r: Math.hypot(x1 - x0, z1 - z0) / 2 });
+      }
+      this.skyline = all;
+      this.sx = undefined; // how much of it is seen from here
+    };
   }
 
   // ---------------------------------------------------------------- streaming
@@ -284,7 +301,10 @@ export class City {
     if (!(Math.hypot(x - this.sx, z - this.sz) < 40)) { // the first time as well, when there is no last place yet
       Object.assign(this, { sx: x, sz: z });
       const full = this.q.skyline || 2200;
-      for (const s of this.skyline) s.g.instanceCount = Math.ceil(s.count * Math.min(1, Math.max(0.18, full / Math.max(1, Math.hypot(s.x - x, s.z - z) - s.r))));
+      for (const s of this.skyline) {
+        const share = Math.min(1, full / Math.max(1, Math.hypot(s.x - x, s.z - z) - s.r));
+        s.g.instanceCount = Math.ceil(s.count * (LEAN ? Math.max(0.03, share ** 2) : Math.max(0.18, share)));
+      }
       // a palace goes with the houses round it; a tower, or what stands on a hill, is seen from everywhere; of the newer ones we know from how far
       for (const m of this.landmarks || []) { const { seen } = m.userData, d = Math.hypot(m.position.x - x, m.position.z - z); m.visible = seen ? d < Math.min(full, seen) : m.position.y > 140 || m.name === 'Χίλτον' || d < full; }
     }

@@ -10,6 +10,8 @@ export function dayAt(ms) {
   const t = new Date(ms + ATHENS);
   return { y: t.getUTCFullYear(), m: t.getUTCMonth() + 1, d: t.getUTCDate() };
 }
+/** When it is hot at noon: from May to September. */
+export const hot = (ms) => dayAt(ms).m > 4 && dayAt(ms).m < 10;
 /** The boat and the garlands of Syntagma: all of December, and until the 7th of January. */
 export const decked = (ms) => {
   const { m, d } = dayAt(ms);

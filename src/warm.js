@@ -11,7 +11,7 @@ const DRAWN = (o) => o.isMesh || o.isPoints || o.isLine || o.isSprite;
 const breath = (ms) => new Promise((go) => setTimeout(go, ms));
 const LOT = SMALL ? 5e6 : 24e6; // bytes
 const LONG = 60e3; // ms for all the shaders
-export const steps = { n: 0, deaf: 0 }; // n goes up as long as it gets on. deaf: how many times running the card has not answered
+export const steps = { n: 0, deaf: 0, share: 0 }; // n goes up as long as it gets on. share: how much of the warming up is behind us, 0 to 1. deaf: how many times running the card has not answered
 
 /** Until the card has done all it was told, or two seconds. Some never say so: after three times we do not ask again, or hundreds of lots would take many minutes. */
 export async function done(gl) {
@@ -28,8 +28,9 @@ export async function done(gl) {
   steps.n++;
 }
 
-/** worlds: [target, scene, camera] each; draw() makes one full picture, mirrors and shadows included. late(): the card has not said that the shaders are done. */
-export async function warmUp(renderer, worlds, draw, late) {
+/** worlds: [target, scene, camera] each; draw(whole) makes a picture, mirrors and shadows included: with all that is worked out on the finished one, or without.
+    late(): the card has not said that the shaders are done. next(what): that is what comes now. photos: when the last pictures have arrived. */
+export async function warmUp(renderer, worlds, draw, late, next = () => {}, photos) {
   const end = breath(LONG).then(() => true); // it may never say so. Then we draw all the same: at worst the page stands still until they are
   const lots = [[worlds[0][0], quads.filter((q) => !q.userData.screen), worlds[0][2]], [null, quads.filter((q) => q.userData.screen), worlds[0][2]]];
   for (const [target, scene, camera] of worlds) {
@@ -37,6 +38,8 @@ export async function warmUp(renderer, worlds, draw, late) {
     scene.traverse((o) => DRAWN(o) && all.push(o));
     lots.push([target, all, camera, scene]);
   }
+  const every = lots.reduce((n, [, all]) => n + all.length, 0);
+  let asked = 0;
   for (const [target, all, camera, scene] of lots) {
     const waits = [];
     // side by side, away from the page. Only to ask for them takes a second: so not for everything at once
@@ -55,30 +58,48 @@ export async function warmUp(renderer, worlds, draw, late) {
       await breathe();
     }
     steps.n++;
+    steps.share = (0.5 * (asked += all.length)) / every;
   }
+  next('textures');
+  await photos;
   // pictures by themselves: they would come with the first thing that wears them, several at once
   for (const [, scene] of worlds) {
     const all = new Set();
     scene.traverse((o) => DRAWN(o) && [o.material].flat().forEach((m) => all.add(m)));
-    for (const m of all) for (const t of pictures(renderer, m)) await breathe(), await give(renderer, t);
+    for (const m of all) {
+      for (const t of pictures(renderer, m)) await breathe(), await give(renderer, t);
+      steps.share += 0.075 / all.size;
+    }
   }
-  // cards finish a shader the first time it draws: a few materials at a time, in sight or not
+  next('first');
+  // cards finish a shader the first time it draws: a few at a time, in sight or not, and more of them as long as that goes quickly.
+  // Materials that share a shader and all that the card builds into it need it only once between them: the cabin has sixty, and twenty shaders
   const by = new Map();
-  for (const [, scene] of worlds) scene.traverse((o) => DRAWN(o) && !by.has(o.material) && by.set(o.material, o));
+  for (const [, scene] of worlds) scene.traverse((o) => {
+    if (!DRAWN(o)) return;
+    const m = o.material, id = renderer.properties.get(m).currentProgram?.id, k = id === undefined ? m : [id, m.side, m.shadowSide, m.transparent, m.blending, m.depthTest, m.depthWrite, m.colorWrite, m.alphaToCoverage, m.polygonOffset, m.wireframe, o.type, o.castShadow, o.customDepthMaterial?.uuid].join();
+    if (!by.has(k)) by.set(k, o);
+  });
   const first = [...by.values()];
-  for (let i = 0; i < first.length; i += 2) {
+  for (let i = 0, lot = 2, then = 0; i < first.length; ) {
     await done(renderer.getContext());
     await breathe();
-    const some = new Set(first.slice(i, i + 2)), kept = [];
+    const now = performance.now(), ms = now - then;
+    then = now;
+    if (i) lot = ms < 40 ? Math.min(SMALL ? 4 : 8, lot + 1) : ms > 120 ? Math.max(1, lot >> 1) : lot;
+    const some = new Set(first.slice(i, i + lot)), kept = [];
     for (const [, scene] of worlds) scene.traverse((o) => {
       if (!DRAWN(o)) return;
       kept.push([o, o.layers.mask, o.visible, o.frustumCulled]);
       if (some.has(o)) (o.visible = true), (o.frustumCulled = false);
       else o.layers.mask = 0;
     });
-    draw();
+    draw(!i);
+    i += lot;
+    steps.share = 0.65 + 0.3 * Math.min(1, i / first.length);
     for (const [o, mask, visible, culled] of kept) (o.layers.mask = mask), (o.visible = visible), (o.frustumCulled = culled);
   }
+  next('handover');
   await handOver(renderer, worlds);
 }
 

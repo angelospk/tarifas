@@ -88,6 +88,15 @@ test('the pages that only show something', async () => {
   assert.deepEqual([st.these_days.players, st.these_days.answers, st.questions[0].question, st.in_the_city.rows.length > 10], [1, 3, 'Γιατί δεν σβήνουν τα φώτα;', true]);
   const now = await good('get_city');
   assert.deepEqual([now.waiting, now.drivers[0].driver, now.drivers[0].taxi, now.payments.euros], [2, '00000000', 7, 3]);
+  const ago = (minutes: number) => new Date(Math.floor(Date.now() / 60_000 - minutes) * 60_000), noted = (cpu: number, disk: number) => ({ cpu, memory: 1500, swap: 10, disk });
+  await (await db()).insert(s.box).values([{ at: ago(2), ...noted(0.5, 20_000) }, { at: ago(1), ...noted(0.25, 20_001) }, { at: ago(5 * 1440), ...noted(1, 9000) }]);
+  await (await db()).insert(s.crowd).values({ at: ago(2), free: 9, paid: 2, waiting: 0 });
+  const box = await good('get_server'), rows = box.history.rows as [string, number, number, number, number, number, number | null][];
+  assert.deepEqual([box.processors.busy_percent_last_15_minutes, Math.max(...rows.map((r) => r[2])), rows.at(-1)![5], Math.max(...rows.map((r) => r[6] ?? 0))], [38, 50, 20_001, 11]);
+  assert.ok(box.memory.percent > 0 && box.disk.of_mb > box.disk.used_mb && box.database.mb > 1 && box.database.biggest_tables.length === 5, JSON.stringify(box));
+  const { server } = await good('get_city');
+  assert.deepEqual([server.processors_percent_last_15_minutes, server.disk_percent > 0, server.memory_percent > 0], [38, true, true]);
+  assert.equal((await good('get_server', { days: 7 })).history.rows[0][5], 9000);
   const q = await good('list_questions', { search: 'ΦΩΤΑ', listen: true });
   assert.deepEqual([q.of, q.questions[0].id, q.questions[0].answered, q.in_all.on], [1, 'lights', 3, 1]);
   const news = await good('get_news');
@@ -111,6 +120,10 @@ test('what players said comes marked as theirs, a page at a time', async () => {
   assert.deepEqual([log.from_players.length, log.next, log.from_players[0].notes, log.from_players[0].player], [3, undefined, [[2, 'lost', { at: 1 }]], '00000000']);
   assert.equal((await good('read_log', { what: 'shifts', trail: true })).from_players[0].notes.length, 2);
   assert.deepEqual((await good('read_log', { what: 'shifts', after: log.from_players[0].id })).from_players.map((x: Got) => x.id), log.from_players.slice(1).map((x: Got) => x.id));
+  const some = (await good('read_log', { what: 'shifts', minutes: 5, only: ['trail'] })).from_players;
+  assert.deepEqual([some.length, some[0].notes, some[0].rides[0].stars, 'transcript' in some[0].rides[0]], [3, [[1, 'trail', [1, 2]]], 5, false]);
+  await (await db()).update(s.sessions).set({ startedAt: new Date(Date.now() - 6 * 60e3) }).where(eq(s.sessions.id, some[0].id));
+  assert.equal((await good('read_log', { what: 'shifts', minutes: 5 })).from_players.length, 2);
   assert.equal((await good('read_log', { what: 'visits' })).from_players.length, 1);
   await (await db()).insert(s.logs).values([1, 2, 3].map((n) => ({ visit: ride(200 + n), items: Array.from({ length: 500 }, (_, i) => [i, 'note', 'x'.repeat(60)]) as never })));
   const seen: string[] = [];

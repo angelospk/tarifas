@@ -26,24 +26,24 @@ export const GUIDE = {
     shift: 'One game, from the start button until the page was closed, with its rides (what was said, and the marks and money for it) and its notes.',
     visit: 'The page was opened but no shift was started: only notes.',
     questions: 'What passengers may bring up; `prompt` and `asks` point here.',
-    counts: 'By day: pages opened, and what the conversations used.',
+    counts: 'By day: pages opened, and what the conversations used. share:made: receipts that got an address to be sent; share:came: pages opened by one; via:…: pages opened by a link of ours (VIA in lib/site.ts). from:… and began:…: pages opened and shifts begun by the site or the app they came from; none: typed in, or a link in a message.',
   },
   ride: 'metres: the way as planned. transcript: d driver, p passenger. answers: each thing the driver said as the server heard it, with quick marks 0-10. absurd, real, taxi, funny: final marks. score: 0-3 from the marks. times: how many times the fare it paid. cut: euros lost by asking the way and by the arrow.',
   notes: {
     form: '[seconds since the page was opened, what, more]',
-    open: 'build, browser, system, app (opened inside another app), size of the window, site they came from',
-    picture: 'level of detail and graphics card', ready: 'loaded, the start button works', start: 'pressed start', mic: 'ok, or why the browser refused it; without: drives without talking; silent: it gave no sound, and the card about it was shown; other: chose another one',
-    trail: 'every 5 seconds: [seconds, x, z, km/h]', speed: 'half a minute: ms for a picture, how many took over 50 ms, and how finely it was drawn: 1 is what the level says', used: 'keys and buttons, counted', hit: 'ran into something',
-    board: 'passenger got in. alone: seconds without one before that', arrow: 'asked for the arrow, free on the first ride', way: 'asked the way by voice', missed: 'missed a turn the passenger had given', astray: 'passenger complained of the way. early: on the first ride, after 200 m instead of 700, with the turn to take and no stars lost',
+    open: 'build, browser, system, app (opened inside another app), size of the window, site they came from. via: by a link of ours, and where we had put it; sent: by a receipt from a friend',
+    picture: 'level of detail and graphics card', ready: 'loaded, there is a street to drive on. ms for each part of it: pictures and materials, cabin, map, city, street, then on the graphics card compile, textures, first, handover, light, and pieces. mbps: what the line gave at first', press: 'pressed start in the menu. early: before it had loaded', queue: 'no free licence, waits', offer: 'reads the black page with the licence. new: for the first time, and has to press once more', start: 'pressed start', mic: 'ok, or why the browser refused it; without: drives without talking; silent: it gave no sound, and the card about it was shown; other: chose another one',
+    trail: 'every 5 seconds: [seconds, x, z, km/h]', turned: 'the phone was turned. up: it is upright now', speed: 'half a minute: ms for a picture, how many took over 50 ms, and how finely it was drawn: 1 is what the level says', used: 'keys and buttons, counted. wheel: a thumb came down on the wheel, wheel end: on an end of it, which turns at once', hit: 'ran into something',
+    board: 'passenger got in. alone: seconds without one before that', arrow: 'asked for the arrow, free on the first ride. given: it came by itself, after a wrong turn on the first ride', way: 'asked the way by voice', missed: 'missed a turn the passenger had given', astray: 'passenger complained of the way. early: on the first ride, after 200 m instead of 700, with the turn to take and no stars lost',
     nobody: 'stood still without a passenger, somebody waving at so many metres', 'drove off': 'left while somebody was coming over', step: 'a step of the first shift was done, or shown for the first time',
     again: 'went on with the last shift; ride: with the same passenger',
     asks: 'passenger brought up a question', silence: 'and got no answer', says: 'the same without conversations: nobody can answer', said: 'let go of the talk key. held: seconds, letters: understood, 0 is nothing; heard: ms until the words were clear; loudest: 0.02 means the microphone gave no sound',
     answer: 'ms until a recorded reaction, the first word, the live voice, the end. short: the recorded reaction was all of it. cut: the driver spoke over it. unheard: why its voice was not: mute (switched off with K), cut (by something else), or what the browser had done to the sound', enough: 'conversations used up for the day, for you or all',
     out: 'the driver told the passenger to get out. near: close enough to the destination to be paid', 'put out': 'and they did, far from it, without paying: the ride as it ended',
-    paid: 'the ride as it ended. stuck: seconds at lights and in queues, left: metres to go, unmarked: no verdict came', tip: 'a hint was shown', late: 'a recording took so many ms to arrive; unheard: the talk had moved on by then', unspoken: 'a line of so many letters was only shown, there is no recording of it', radio: 'station', fault: 'something broke. where stuck: nothing had loaded for 45 seconds, and at what it stood',
+    paid: 'the ride as it ended. stuck: seconds at lights and in queues, left: metres to go, unmarked: no verdict came', tip: 'a hint was shown', late: 'a recording took so many ms to arrive; unheard: the talk had moved on by then', unspoken: 'a line of so many letters was only shown, there is no recording of it', radio: 'station', send: 'opened a receipt to send it; sent: how it went on: share (the phone\'s own list), story, link, facebook, x', fault: 'something broke. where stuck: nothing had loaded for 45 seconds, and at what it stood',
     advert: 'one on the car radio. whole: from its first word on; share: how much of it nobody talked over',
     kalanta: 'children sang at the window. yes: let them; coin: euros it cost, left: drove off in the middle',
-    away: 'the page was hidden, and in the middle of what', back: 'and looked at again', gone: 'closed. alone: seconds without a passenger',
+    away: 'the page was hidden, and in the middle of what. stage: it was still loading, and this part of it', back: 'and looked at again', gone: 'closed. alone: seconds without a passenger',
   },
 };
 const PAGE = 40;
@@ -61,12 +61,12 @@ export async function* everything(days: number): AsyncGenerator<string> {
 }
 /** What was counted, by day, without what is counted for one person. */
 export const counts = async (days: number) => (await db()).select().from(usage).where(and(sql`${usage.key} !~ '^(player|ip|login|paid|refund):'`, days ? sql`${usage.day} > ${today} - ${days}::int` : undefined)).orderBy(asc(usage.day));
-/** The oldest first. after: the id of one, to go on from there. */
-export async function* shifts(days: number, after?: string) {
+/** The oldest first. after: the id of one, to go on from there. minutes: only those that started since then. */
+export async function* shifts(days: number, after?: string, minutes?: number) {
   const d = await db(), at = sql<string>`${sessions.startedAt}::text`; // a Date would lose the microseconds and with them the place
   for (let last = after ? (await d.select({ at, id: sessions.id }).from(sessions).where(eq(sessions.id, after)))[0] : undefined; ; ) {
     const page = await d.select({ s: sessions, country: players.country, at }).from(sessions).innerJoin(players, eq(players.id, sessions.playerId))
-      .where(and(gte(sessions.startedAt, since(days)), last && sql`(${sessions.startedAt}, ${sessions.id}) > (${last.at}::timestamptz, ${last.id}::uuid)`)).orderBy(asc(sessions.startedAt), asc(sessions.id)).limit(PAGE);
+      .where(and(gte(sessions.startedAt, minutes ? sql`now() - ${minutes} * interval '1 minute'` : since(days)), last && sql`(${sessions.startedAt}, ${sessions.id}) > (${last.at}::timestamptz, ${last.id}::uuid)`)).orderBy(asc(sessions.startedAt), asc(sessions.id)).limit(PAGE);
     if (!page.length) break;
     const ids = page.map(({ s }) => s.id), seen = page.flatMap(({ s }) => s.visit || []);
     const [trips, told, notes] = await Promise.all([

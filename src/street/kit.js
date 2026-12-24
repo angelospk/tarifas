@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { CAST } from '../world/grain.js';
 import { followParts } from '../picture/motion.js';
 import { casts, CLOSE, MIDDLE } from '../world/rings.js';
+import { LEAN } from '../level.js';
+import { lighterBatch } from '../world/lean.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { U } from '../world/materials.js';
 
@@ -229,6 +231,7 @@ export class Things {
     // where the browser (Firefox) has to draw them one by one
     Object.assign(this.mesh, { sortObjects: false, perObjectFrustumCulled: !document.createElement('canvas').getContext('webgl2')?.getExtension('WEBGL_multi_draw'), frustumCulled: false, receiveShadow: true });
     casts(this.mesh, CLOSE | MIDDLE);
+    if (LEAN) void lighterBatch(this.mesh, models, this.ids, 0.003);
     this.items = new Set();
     this.max = max;
     this.city = city;
