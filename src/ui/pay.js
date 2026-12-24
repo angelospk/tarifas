@@ -25,7 +25,7 @@ export async function fetchPass(what, code) {
   return { is, says: is === 'ok' ? '' : (code ? CODE : BACK)[is] || BACK.failed };
 }
 
-export const euros = (cents) => `${cents % 100 ? (cents / 100).toFixed(2).replace('.', ',') : cents / 100} €`;
+export const euros = (cents) => `${cents % 100 ? (cents / 100).toFixed(2).replace('.', ',') : cents / 100}\u00a0€`;
 /** «σήμερα στις 23:10», «αύριο στις 9:05», «μεθαύριο στη 1:20». Further away than that: the date. */
 export function till(at, now = Date.now()) {
   const t = new Date(at), midnight = (d) => new Date(d).setHours(0, 0, 0, 0), days = Math.round((midnight(at) - midnight(now)) / 86400e3);
