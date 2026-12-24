@@ -7,7 +7,7 @@ import { today } from './guard';
 
 /** What there is to meet. Each: what /admin calls it, what get_stats calls it, and what people made of it, as far as that is worth telling. */
 export const KINDS = {
-  kalanta: ['Κάλαντα στο παράθυρο', 'carols', { coin: 'έδωσαν κέρμα', free: 'δεν είχαν ψιλά', no: 'είπαν όχι ή τίποτα', left: 'έφυγαν στη μέση' }],
+  kalanta: ['Κάλαντα στο παράθυρο', 'carols', { coin: 'έδωσαν κέρμα', free: 'δεν είχαν ψιλά', no: 'είπαν όχι ή τίποτα', left: 'έφυγαν στη μέση', gone: 'έφυγαν πριν απαντήσουν' }],
   check: ['Αλκοτέστ', 'alcohol_test', { blew: 'φύσηξαν', again: 'πέρασαν με ένα νεύμα', left: 'έφυγαν στη μέση', ran: 'δεν σταμάτησαν' }],
   market: ['Λαϊκή', 'street_market', { in: 'μπήκαν μέσα' }],
   march: ['Πορεία', 'march', { in: 'μπήκαν μέσα' }],
@@ -20,7 +20,7 @@ export const KINDS = {
 export type Kind = keyof typeof KINDS;
 /** The same for whoever reads get_stats. */
 export const DID = {
-  carols: 'coin: let them sing and paid. free: let them sing and had no money yet. no: said no, or nothing. left: drove off in the middle', alcohol_test: 'blew: took it. again: waved through, they had just been at another one. left: drove off in the middle. ran: did not stop',
+  carols: 'coin: let them sing and paid. free: let them sing and had no money yet. no: said no, or nothing. left: let them sing and drove off in the middle. gone: drove off while they asked; until 24 Dec 2026, 20:30 a few of these are under left', alcohol_test: 'blew: took it. again: waved through, they had just been at another one. left: drove off in the middle. ran: did not stop',
   street_market: 'near: came by. in: and drove into it', march: 'near: came by. in: and drove into it', strange_sights: 'by the theme of the story that they prove; aliens are flying saucers',
 };
 const MOST = 40; // rows from one report. Half a minute of driving has two or three
@@ -32,7 +32,7 @@ export function found(items: Note[]): Row[] {
   const out: Row[] = [];
   for (const [t, what, more] of items) {
     const m = (more && typeof more === 'object' ? more : {}) as Record<string, unknown>, add = (kind: Kind, how: string, secs?: number) => out.push({ t: Math.min(Math.max(t, 0), 1e6), what: kind, how, ...(secs !== undefined && { secs }) });
-    if (what === 'kalanta') add('kalanta', m.left ? 'left' : !m.yes ? 'no' : Number(m.coin) > 0 ? 'coin' : 'free');
+    if (what === 'kalanta') add('kalanta', m.left ? (m.yes ? 'left' : 'gone') : !m.yes ? 'no' : Number(m.coin) > 0 ? 'coin' : 'free');
     else if (what === 'check') add('check', m.ran ? 'ran' : m.left ? 'left' : m.again ? 'again' : 'blew', typeof m.secs === 'number' ? Math.round(Math.min(Math.max(m.secs, 0), 3600)) : undefined);
     else if (what === 'closed') add(m.kind === 'march' ? 'march' : 'market', m.in ? 'in' : 'near');
     else if (what === 'omen') add('omen', word(m.theme));
