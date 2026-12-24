@@ -13,6 +13,7 @@ import { Kit } from './kit.js';
 import { dice } from './paper.js';
 
 const REACH = 170, BYE = 130; // metres: further away nobody is there; and nearer than that they are not taken away before the driver's eyes
+const BUILD = [1.05, 0.99, 1.09, 1.03]; // how heavy they are. The shoes go by it as well: these four have dark ones
 const VEST = 0xb9e02a, TROUSERS = 0x151c2e, WHITE = new THREE.Color(0xf0f0ec);
 const ASIDE = 1.42, WINDOW = -1.5; // metres from the middle of a lane to who closes it and to who asks for the breath, to the right
 const SHUT = 0.64, OPEN = 1; // how high an arm is: straight out to the side with the baton, or up and waving
@@ -32,16 +33,9 @@ const plate = () => {
 };
 /** The little machine in both hands, its tube towards whoever has to blow. */
 const meter = () => new Kit().slab(0.15, 0.05, 0.085, 0, 0, 0, 0.012, 0x1d2024, { rough: 0.5 }).tube([0.07, 0.03, 0], [0.17, 0.045, 0], 0.009, 0.009, 0xf0f0ea, {}, 8).box(0.045, 0.004, 0.05, -0.02, 0.05, 0, 0x4dff6a, { glow: 12 }).done();
-/** Two bright bands round the jacket, and one over each shoulder. */
-const bands = () => {
-  const k = new Kit(), o = { glow: -0.9, rough: 0.4 }, ring = (y, rz, rx, x) => k.add(new THREE.CylinderGeometry(1, 1, 0.05, 16, 1, true).scale(rx, 1, rz).translate(x, y, 0), 0xdfe3e4, o);
-  ring(1.02, 0.162, 0.112, 0.002), ring(1.2, 0.17, 0.118, 0.009);
-  for (const z of [-0.09, 0.09]) for (const [x, turn] of [[0.121, 1], [-0.112, -1]]) k.add(new THREE.PlaneGeometry(0.045, 0.2).rotateY((turn * Math.PI) / 2).translate(x, 1.31, z), 0xdfe3e4, o);
-  return k.done();
-};
 export function* checkModels() {
   const all = {};
-  for (const [name, make] of Object.entries({ baton, cone, plate, meter, bands })) (all[name] = make()), yield;
+  for (const [name, make] of Object.entries({ baton, cone, plate, meter })) (all[name] = make()), yield;
   return all;
 }
 
@@ -121,9 +115,9 @@ export class Police {
   }
   officer(p, n, u, v, h, tool) {
     const { st, g } = this, [x, z] = this.at(p.o, u, v), l = look(dice(p.o.n * 97 + n * 13 + 5));
-    l.top.set(VEST), l.legs.set(TROUSERS), (l.kind = [Math.max(1, l.kind[0]), 0, 0, 0]);
+    l.top.set(VEST), l.legs.set(TROUSERS), (l.kind = [BUILD[n % 4], 0, 0, 8]); // 8: a jacket with bright bands, see people.js
     const w = { u, v, x, z, h, home: h, look: l, phase: n, stride: 0, wave: tool === 'baton' ? SHUT : 0, umbrella: false, tool };
-    w.wear = [['copcap', l.size], ['bands', [l.size, l.size, l.size * l.kind[0]]]].map(([name, s]) => st.things.put(name, x, -50, z, 0, { s, far: 110 }));
+    w.cap = st.things.put('copcap', x, -50, z, 0, { s: l.size, far: 110 });
     if (tool) w.it = st.things.put(tool, x, -50, z, 0, { s: l.size, far: tool === 'baton' ? REACH + 20 : 50 });
     if (tool === 'meter') st.folk.hold.who.add(w);
     else g.people.actors.push(w);
@@ -132,7 +126,7 @@ export class Police {
   }
   leave(p) {
     const { st, g } = this;
-    for (const w of p.staff) st.folk.hold.who.delete(w), [...w.wear, w.it].forEach((t) => st.things.drop(t));
+    for (const w of p.staff) st.folk.hold.who.delete(w), [w.cap, w.it].forEach((t) => st.things.drop(t));
     g.people.actors = g.people.actors.filter((q) => !p.staff.includes(q));
     p.things.forEach((t) => st.things.drop(t)), p.cones.forEach((c) => st.things.drop(c.it));
     g.traffic.posts = g.traffic.posts.filter((c) => c !== p.car);
@@ -194,7 +188,7 @@ export class Police {
     walk(w, dt);
     w.y = city.H(w.x, w.z) + (nav.offRoad(w.x, w.z) ? 0.14 : 0);
     const k = w.look.size, y = w.y + sink(w) * k, hc = Math.cos(w.h), hs = Math.sin(w.h), put = (it, a, up, b, more) => { Object.assign(it, { x: w.x + (hc * a - hs * b) * k, y: y + up * k, z: w.z + (hs * a + hc * b) * k, h: w.h, ...more }), things.set(it); };
-    for (const it of w.wear) if (it) put(it, 0, 0, 0);
+    put(w.cap, 0, 0, 0);
     if (!w.it) return;
     if (w.tool === 'meter') return put(w.it, 0.45, 1.23, 0);
     // the hand is where the shader of people.js swings it
