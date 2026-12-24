@@ -457,7 +457,7 @@ export class Cabin {
       g.rotation.z = Math.sin(x * 90 + y * 40) * 0.9;
       return g;
     };
-    knob(-0.099, 0.054, 0.0115, 0.013);
+    this.volume = knob(-0.099, 0.054, 0.0115, 0.013);
     knob(0.099, 0.054, 0.0115, 0.013);
     for (let i = 0; i < 6; i++) add(rbox(0.0205, 0.0125, 0.006, 0.0022), M.plastic, -0.0615 + i * 0.0246, 0.0195, 0.0008, stack);
     for (const x of [-0.078, 0, 0.078]) knob(x, -0.041, 0.0195, 0.017);
@@ -851,8 +851,9 @@ export class Cabin {
     t.needsUpdate = true;
   }
 
-  /** st: { name, fm } or null; state 'tuning' while the stream is on its way, 'ad' during an advert. */
-  drawRadio(st, state) {
+  /** st: { name, fm } or null; state 'tuning' while the stream is on its way, 'ad' during an advert. volume: from 0 to 10, on the display and on its knob. */
+  drawRadio(st, state, volume = 7) {
+    this.volume.rotation.z = 2.4 - volume * 0.48;
     const { g, t } = this.radio;
     g.fillStyle = st ? '#061019' : '#030506';
     g.fillRect(0, 0, 640, 160);
@@ -866,9 +867,10 @@ export class Cabin {
       g.textAlign = 'right';
       g.font = '600 26px Arial';
       if (state === 'tuning') g.fillText('ΣΥΝΤΟΝΙΣΜΟΣ…', 612, 128);
-      else for (let i = 0; i < 12; i++) {
-        const h = 12 + 40 * Math.abs(Math.sin(i * 2.4) * Math.cos(i * 0.7));
-        g.fillRect(420 + i * 16, 130 - h, 10, h);
+      else for (let i = 0; i < 10; i++) {
+        const h = 10 + i * 4.6;
+        g.fillStyle = i < volume ? '#8fd8ff' : '#1c3442';
+        g.fillRect(452 + i * 16, 130 - h, 10, h);
       }
       g.textAlign = 'left';
     }

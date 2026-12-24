@@ -147,14 +147,40 @@ export class Hud {
     this.tn.classList.toggle('on', n !== null);
   }
   toast(text, secs = 2.6) {
-    this.to ??= this.root.appendChild(el('div', 'toast'));
-    this.to.textContent = text;
+    this.to ??= this.root.appendChild(el('div', 'toast', '<span></span>'));
+    this.to.firstChild.textContent = text;
+    this.to.classList.remove('tuner');
     this.to.classList.add('on');
     clearTimeout(this.toT);
     this.toT = setTimeout(() => {
       this.to.classList.remove('on');
-      this.toT = setTimeout(() => (this.to.textContent = ''), 600);
+      this.toT = setTimeout(() => (this.to.firstChild.textContent = ''), 600);
     }, secs * 1000);
+  }
+  /** What the car's radio plays, and how loud: bars to slide over, with any finger or the mouse. onVolume gets where they stop. */
+  radio(text, volume, most) {
+    this.toast(text, 4);
+    this.vo ??= this.to.appendChild(this.knob(most));
+    this.vo.firstChild.setAttribute('aria-valuenow', volume);
+    this.vo.querySelectorAll('i').forEach((bar, i) => bar.classList.toggle('on', i < volume));
+    this.to.classList.add('tuner');
+  }
+  /** Whether that is what stands there now. */
+  get tuner() {
+    return !!this.to && ['on', 'tuner'].every((c) => this.to.classList.contains(c));
+  }
+  knob(most) {
+    const e = el('div', 'volume', `<div role="slider" aria-label="Ένταση ραδιοφώνου" aria-valuemin="0" aria-valuemax="${most}">${LOUD}<p>${Array.from({ length: most }, (_, i) => `<i style="--n:${i}"></i>`).join('')}</p></div><kbd class="for-keys">−</kbd><kbd class="for-keys">+</kbd>`);
+    const slide = e.firstChild, bars = slide.lastChild;
+    let finger = null, at = null;
+    const to = (ev) => {
+      const { left, width } = bars.getBoundingClientRect(), v = Math.min(most, Math.max(0, Math.ceil(((ev.clientX - left) / width) * most))); // on the loudspeaker: nothing
+      if (v !== at) this.onVolume?.((at = v));
+    };
+    slide.addEventListener('pointerdown', (ev) => (ev.preventDefault(), hold(slide, ev), (finger = ev.pointerId), (at = null), to(ev)));
+    slide.addEventListener('pointermove', (ev) => ev.pointerId === finger && to(ev));
+    for (const n of ['pointerup', 'pointercancel']) slide.addEventListener(n, (ev) => ev.pointerId === finger && (finger = null));
+    return e;
   }
   /** Nobody has touched anything and others wait: secs until the licence is gone, or null. */
   warn(secs) {

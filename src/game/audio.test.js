@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Sound } from './audio.js';
+import { LOUDEST, Sound, USUAL_VOLUME } from './audio.js';
 
 /** A Sound without a loudspeaker. played: what has been started, each to be ended by hand. */
 function set() {
@@ -58,4 +58,24 @@ test('while somebody is on the wireless the passenger and the radio are quieter,
   assert.equal(s.live.muted, true);
   s.wireless(false);
   assert.equal(s.live.muted, false);
+});
+test('the knob of the radio changes the radio alone, and a loud radio does not drown who speaks', () => {
+  const s = new Sound(), gain = () => { const g = { at: null, gain: { setTargetAtTime: (v) => (g.at = v) } }; return g; }, spot = gain();
+  Object.assign(s, { ctx: { currentTime: 0 }, street: gain(), said: gain(), radioIn: gain(), live: {}, dialAt: 0 }), s.spots.add(spot);
+  const radio = () => [s.live.volume, s.radioIn.at, spot.at], others = () => [s.street.at, s.said.at];
+  s.mix();
+  const usual = radio(), rest = others();
+  assert.deepEqual([s.volume, s.tuned], [USUAL_VOLUME, true]);
+  s.setVolume(3), assert.ok(radio().every((v, i) => v > 0 && v < usual[i] / 4), `${radio()}`);
+  s.setVolume(99), assert.equal(s.volume, LOUDEST);
+  assert.ok(radio().every((v, i) => v > usual[i] * 1.5 && v <= 1), `${radio()}`);
+  s.duck(true);
+  const loud = radio();
+  s.setVolume(USUAL_VOLUME), assert.deepEqual(radio(), loud);
+  s.duck(false), s.setVolume(-1);
+  assert.deepEqual([s.volume, radio(), s.tuned, others()], [0, [0, 0, 0], false, rest]); // at nothing it is as good as off: no advert is played to it, or counted
+  s.setVolume(1), assert.equal(s.tuned, true);
+  s.dialAt = -1, assert.equal(s.tuned, false);
+  s.setVolume(0), (s.dialAt = 0), (s.fixedVolume = true), s.mix(); // an iPhone does not let us
+  assert.deepEqual([s.live.volume, s.tuned], [usual[0], true]);
 });
