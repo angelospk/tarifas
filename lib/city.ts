@@ -1,7 +1,10 @@
 // What the web asks of the city server (server/index.ts), for /admin. The city believes a request that is signed and a few seconds old at most.
 import { seal } from './guard';
 
-export type Driver = { id: string; licence: number; since: number; at: Place | null; idle: boolean; away: boolean; paid: boolean; radio: boolean; quiet: boolean };
+/** h, v: which way it drives, and how fast, in metres a second. ride: somebody is in the back. */
+export type Driver = { id: string; licence: number; since: number; at: Place | null; h: number; v: number; ride: boolean; idle: boolean; away: boolean; paid: boolean; radio: boolean; quiet: boolean };
+/** The same for the big map, which does not need to know whose cab it is. */
+export type Taxi = Omit<Driver, 'id'>;
 export type Place = [x: number, z: number];
 export type State = { licences: number; offered: number; waiting: number; drivers: Driver[] };
 export const WEB = 'web to city ', FRESH = 15_000;
