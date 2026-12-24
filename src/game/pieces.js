@@ -69,7 +69,7 @@ export class Pieces {
   /** get: reads one of the files. */
   constructor(nav, get = (k) => load(`pieces/${k}.json`, 'json')) {
     Object.assign(this, { nav, get, here: new Map(), work: [], ms: 2, holds: new Map(), calm: false, next: 0, x: NaN, z: NaN });
-    // ms: of a picture's time, to put in what has come
+    // calm: somebody drives, and from now on nothing is allowed to hold up a picture. ms: of a picture's time, to put in what has come
     this.onMissed = () => {}; // (why)
     this.onGone = () => {}; // (a set of streets)
     this.onOld = () => {}; // the cab gets to where the map has changed since this page was opened
@@ -88,9 +88,8 @@ export class Pieces {
     const way = ride && { x: (x + ride.x) / 2, z: (z + ride.z) / 2, w: Math.abs(x - ride.x) / 2, h: Math.abs(z - ride.z) / 2, wide: 0 };
     return Promise.all([this.hold('start', [{ x, z, ...START, ...far }]), this.hold('ride', ride && [...this.along(ride), way])]);
   }
-  /** All the rest that has no place, once somebody drives. From now on nothing is allowed to hold up a picture. */
+  /** All the rest that has no place, once somebody drives. */
   async rest() {
-    this.calm = true;
     const { nav } = this, t = await this.get(`sights.${this.index.sights}`);
     names(nav, t.names);
     (nav.places.landmarks = t.landmarks), (nav.churches = t.churches);
@@ -105,12 +104,16 @@ export class Pieces {
     }
     return out;
   }
-  /** Keeps what these places need until somebody says something else under the same name, or nothing. The promise is kept when it is all here, and broken if it cannot be had. */
+  /** Keeps what these places need until somebody says something else under the same name, or nothing. The promise is kept when it is all here, and broken if some of it cannot be had, but not before
+      the rest is here. */
   hold(name, spots) {
     if (spots) this.holds.set(name, spots);
     else this.holds.delete(name);
     this.look();
-    const all = Promise.all([...this.round(spots || [])].map((k) => this.here.get(k).there));
+    const all = Promise.allSettled([...this.round(spots || [])].map((k) => this.here.get(k).there)).then((l) => {
+      const bad = l.filter((r) => r.reason).map((r) => r.reason).sort((a, b) => (b.status === 404) - (a.status === 404)); // first what no second try can bring
+      if (bad.length) throw bad[0];
+    });
     all.catch(() => {});
     return all;
   }
