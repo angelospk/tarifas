@@ -101,11 +101,13 @@ try {
 }
 // asked for now, while the card has nothing to do: later the page would stand still until it has finished what it has
 for (const n of ['KHR_parallel_shader_compile', 'WEBGL_multi_draw', 'WEBGL_clip_cull_distance', 'EXT_color_buffer_float', 'EXT_color_buffer_half_float', 'OES_texture_float_linear']) renderer.extensions.has(n);
+// Firefox does not have it: there the page stands still for each shader, and what should come while one drives would stop the cab every time
+const few = FEW && renderer.extensions.has('KHR_parallel_shader_compile');
 renderer.toneMapping = THREE.AgXToneMapping;
 {
   const gl = renderer.getContext(), more = gl.getExtension('WEBGL_debug_renderer_info');
   const card = String(gl.getParameter(more ? more.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).slice(0, 90);
-  record.note('picture', { level: LEVEL, ...(FEW && { few: true }), ...(HELD && { held: true }), ...(HELP && { help: true }), card });
+  record.note('picture', { level: LEVEL, ...(few && { few: true }), ...(HELD && { held: true }), ...(HELP && { help: true }), card });
   // Windows draws in place of the card, at less than two pictures a second: better to say what to switch on than to let them load all of it for that
   if (/Basic Render/.test(card)) await stuck('flat', 'picture', new Error('drawn without a graphics card'));
 }
@@ -714,7 +716,7 @@ shaders();
 while (![...city.chunks.values()].some((c) => c.detail === 'on')) await new Promise((go) => setTimeout(go, 30));
 if (lean) await Promise.race([lean, new Promise((go) => setTimeout(go, 3000))]); // best before anything is made of it. A slow one gets them while it drives
 next('compile');
-bringRest = await warmUp(renderer, worlds(), (whole) => ((view.frame = 2), view.render(0.016, mirror, whole)), () => record.fault('picture', 'shaders take over a minute'), next, photos, FEW && (was?.spot ? [] : BEHIND));
+bringRest = await warmUp(renderer, worlds(), (whole) => ((view.frame = 2), view.render(0.016, mirror, whole)), () => record.fault('picture', 'shaders take over a minute'), next, photos, few && (was?.spot ? [] : BEHIND));
 next('light');
 if (NEW) await ambient.catchUp(camera.position.x, camera.position.z, () => done(renderer.getContext()));
 if (steps.deaf >= 3) record.fault('picture', 'the card never says that it is done');
