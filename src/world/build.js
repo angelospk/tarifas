@@ -133,7 +133,7 @@ export function buildMaterial(mats, sheet, moves) {
           diffuseColor.rgb *= (.8 + .3 * fract(sin(dot(floor(g), vec2(12.9, 78.2))) * 43758.5)) * (1. - .24 * (1. - far) * (1. - smoothstep(.006, .016 + px.x, min(near.x, near.y)))) * (.86 + .24 * texture2D(tNoise, q * .35).r); rough = .85;
         }
         float deep = max(vI.w, 0.) * pit;
-        ownLight = pit > .5 ? diffuseColor.rgb * vec3(1., .9, .7) * smoothstep(.1, 3.2, deep) * (uNight * .85 + .03) : vI.w > 9.5 ? diffuseColor.rgb * (vI.w - 10.) : diffuseColor.rgb * vI.w * (uNight * 1.25 + .02);
+        ownLight = pit > .5 ? diffuseColor.rgb * vec3(1., .9, .7) * smoothstep(.1, 3.2, deep) * (uNight * .85 + .03) : vI.w > ${ALWAYS - 0.5} ? diffuseColor.rgb * (vI.w - ${ALWAYS}.) : diffuseColor.rgb * vI.w * (uNight * 1.25 + .02);
         diffuseColor.rgb *= mix(1., .035, smoothstep(.2, 4.2, deep)); // the sun does not get far down
         diffuseColor.rgb *= 1. - .25 * uWet * (1. - pit);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(rough, .2, uWet * .6 * (1. - pit));')

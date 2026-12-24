@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { PHASE_PRODUCTION_BUILD } from 'next/constants';
 
-const FOLDERS = ['map', 'photo', 'voices'];
+const FOLDERS = ['map', 'levels', 'photo', 'voices'], SMALLER = ['map', 'levels']; // these as tools/pack.mjs has compressed them, where it has been
 /** Changes whenever anything in one of the big folders of public/ does. */
 function version(folder: string) {
   const hash = createHash('sha1'), dir = `${import.meta.dirname}/public/${folder}`;
@@ -12,9 +12,9 @@ function version(folder: string) {
   return hash.digest('hex').slice(0, 10);
 }
 
-/** What a browser has to ask for to get the map as tools/pack.mjs has compressed it: the version of today, and in Brotli. Nothing where it has not been, as at home. */
+/** What a browser has to ask for to get the map like that: the version of today, and in Brotli. Nothing at home. */
 function packed(versions: Record<string, string>) {
-  return existsSync(`${import.meta.dirname}/public/packed/map`) ? [{ source: '/map/:file*', has: [{ type: 'query' as const, key: 'v', value: versions.map }, { type: 'header' as const, key: 'accept-encoding', value: '.*\\bbr\\b.*' }] }] : [];
+  return SMALLER.filter((f) => existsSync(`${import.meta.dirname}/public/packed/${f}`)).map((f) => ({ source: `/${f}/:file*`, has: [{ type: 'query' as const, key: 'v', value: versions[f] }, { type: 'header' as const, key: 'accept-encoding', value: '.*\\bbr\\b.*' }] }));
 }
 
 export default function config(phase: string): NextConfig {
@@ -37,7 +37,7 @@ export default function config(phase: string): NextConfig {
     // On our own server the web before this one runs on for an hour (deploy/). A page from before asks for its own map: this web does not have it, and says so, and Caddy asks the other one.
     rewrites: async () => ({ beforeFiles: [
       ...(process.env.BUILD_SHA ? Object.entries(files).map(([f, value]) => ({ source: `/${f}/:file*`, has: [{ type: 'query' as const, key: 'v' }], missing: [{ type: 'query' as const, key: 'v', value }], destination: '/not-here' })) : []),
-      ...small.map((ask) => ({ ...ask, destination: '/packed/map/:file*.br' })),
+      ...small.map((ask) => ({ ...ask, destination: `/packed${ask.source}.br` })),
     ] }),
     headers: async () => [
       ...FOLDERS.map((f) => ({ source: `/${f}/:file*`, has: [{ type: 'query' as const, key: 'v' }], headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] })),

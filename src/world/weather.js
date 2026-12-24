@@ -2,7 +2,6 @@
 import * as THREE from 'three';
 import { U } from './materials.js';
 import { roads } from './roads.js';
-import { floor } from './levels.js';
 import { skyAt } from '../game/clock.js';
 
 export class Weather {
@@ -109,9 +108,8 @@ export class Weather {
         }
         const d = 3 + Math.random() * Math.random() * 26, a = car.h + (Math.random() - 0.5) * 2.4;
         const x = car.x + Math.cos(a) * d + c * car.v * 0.2, z = car.z + Math.sin(a) * d + s * car.v * 0.2;
-        const below = floor(x, z, car.deck);
         A[o] = x;
-        A[o + 1] = this.city.H(x, z) + (below ? below.height(x, z) : this.nav.offRoad(x, z) ? 0.15 : 0.01);
+        A[o + 1] = car.road(x, z) + (this.nav.offRoad(x, z) ? 0.15 : 0.01);
         A[o + 2] = z;
         A[o + 3] = Math.random() * 0.2;
       }

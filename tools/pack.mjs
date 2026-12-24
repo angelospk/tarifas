@@ -3,7 +3,7 @@
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { brotliCompressSync, constants } from 'node:zlib';
 
-const from = new URL('../public/map/', import.meta.url), to = new URL('../public/packed/map/', import.meta.url);
+const of = process.argv[2] || 'map', from = new URL(`../public/${of}/`, import.meta.url), to = new URL(`../public/packed/${of}/`, import.meta.url); // or levels
 rmSync(to, { recursive: true, force: true });
 /** All files of a folder, as small as `quality` makes them. */
 function pack(folder, quality) {

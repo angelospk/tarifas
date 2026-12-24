@@ -4,7 +4,6 @@
 import * as THREE from 'three';
 import { Quad } from '../picture/quad.js';
 import { X0, Z0, CHUNK, CELL, HNX, HNZ, makeHeight } from '../../tools/geo.mjs';
-import { floor } from './levels.js';
 
 const N = 160, STEP = 2; // points across, metres between them
 const HEIGHTS = [0.5, 2.2, 4.6, 8, 12.5, 18.5, 26, 38];
@@ -146,7 +145,7 @@ export class Ambient {
 
   /** How much of the sky a point sees, counted as the shader above does: for what the page itself has to know. */
   open(x, y, z) {
-    if (y < this.H(x, z) - 1 && floor(x, z, true)) return 0.1; // in a street below the others
+    if (y < this.H(x, z) - 1 && this.roofed?.(x, z)) return 0.1; // in a street below the others
     const roof = (x, z) => this.map[((((Math.floor(z - Z0) % M) + M) % M) * M + (((Math.floor(x - X0) % M) + M) % M)) * 4 + 3] / 4, H = this.H;
     if (y < H(x, z) + roof(x, z) + 0.2) return 1; // inside a house nothing is known
     let open = 0;

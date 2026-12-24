@@ -1,10 +1,10 @@
 // How the traffic of Athens drives. Every car follows a lane, then a curve through the junction, then the next lane.
 // No picture in here: the city server runs one of these for everybody (server/traffic.ts), and a page its own one while it has no city.
+import { apart, liftAt, onStreet } from './decks.js';
 import { lightState } from './nav.js';
 import { takes } from './check.js';
 import { ASKED } from './tram.js';
 import { atOnce } from '../breathe.js';
-import { apart } from '../world/levels.js';
 
 const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
 // How full the streets are over the day, as a share of the level's usual number of cars: [hour, share].
@@ -157,7 +157,7 @@ export class Flow {
       return [q[0] - (d[1] / l) * off * mitre, q[1] + (d[0] / l) * off * mitre];
     });
     pts = this.round(this.cut(pts, this.trim(e, from), this.trim(e, to)));
-    p = new Piece(pts, { key, e, dir, k, node: to, lane: true, v: e.speed / 3.6, deck: e.deck });
+    p = new Piece(pts, { key, e, dir, k, node: to, lane: true, v: e.speed / 3.6 });
     const stop = e.stop?.[dir];
     p.sig = stop ? { s: p.len + this.trim(e, to) - (e.len - stop.s), cl: stop.cl, ph: stop.ph } : null;
     const N = this.nav.nodes[to];
@@ -215,7 +215,7 @@ export class Flow {
       pts.push([0, 1].map((q) => c[0] * P[0][q] + c[1] * P[1][q] + c[2] * P[2][q] + c[3] * P[3][q]));
     }
     if (sb > 0.3) pts.push([b[0], b[1]]);
-    p = new Piece(pts, { key, from: A, to: B, node: A.node, lane: false, ang, deck: A.deck === B.deck ? A.deck : null, v: Math.min(A.v, B.v, bow > 0.35 ? Math.max(3.4, arc ? Math.sqrt(2.6 * radius) : Math.sqrt((2.3 * d) / bow)) : 99) });
+    p = new Piece(pts, { key, from: A, to: B, node: A.node, lane: false, ang, v: Math.min(A.v, B.v, bow > 0.35 ? Math.max(3.4, arc ? Math.sqrt(2.6 * radius) : Math.sqrt((2.3 * d) / bow)) : 99) });
     p.slow = [];
     p.wide = d / (2 * Math.sin(Math.max(bow, 0.02) / 2)); // the radius
     p.hits = new Map();
@@ -657,15 +657,16 @@ export class Flow {
   /** Puts it where it is now. The way leads it by a point a little before its middle, and the back axle rolls after that, as real ones do: it comes round a corner wide in front and narrow behind, and turns no faster than it drives. fresh: it was nowhere until now.
       The longest are the exception, see `stance`: `sweep` has to know beforehand where all of them will be. */
   pose(c, fresh = false) {
-    this.put(c, fresh);
-    const { deck } = c.route[c.i];
-    c.lev = deck ? deck.height(c.x, c.z) : 0; // how far from the ground: levels.js
+    if (c.len > 7) ([c.x, c.z, c.way] = this.stance(c, 0, c.side)), (c.h = c.way + Math.atan(c.slope));
+    else this.roll(c, fresh);
+    c.deck = this.nav.decks ? this.deckOf(c.route[c.i], c.x, c.z, c.deck) : 0;
   }
-  put(c, fresh) {
-    if (c.len > 7) {
-      [c.x, c.z, c.way] = this.stance(c, 0, c.side);
-      return void (c.h = c.way + Math.atan(c.slope));
-    }
+  /** How high the road is on this piece of a way, see decks.js. */
+  deckOf(P, x, z, was = 0) {
+    const e = P.e || (P.from.e.up ? P.from.e : P.to.e);
+    return e.up ? this.nav.decks.at(x, z, P.lane ? liftAt(e, onStreet(e, x, z)[1]) : was) : 0;
+  }
+  roll(c, fresh) {
     const [front, axle] = AXLES[c.kind], back = c.pass === null ? axle : axle / 2; // in the narrow space behind one that stands it turns faster than it could, or its corner would go through
     const lead = front / 2, p = this.along(c, lead, (this.p1 ??= [0, 0, 0, 0])), x = p[0] - p[3] * c.side, z = p[1] + p[2] * c.side;
     c.way = Math.atan2(p[3], p[2]);
@@ -686,18 +687,18 @@ export class Flow {
     return out;
   }
 
-  /** How far from the ground its way is, ds metres on, at p. */
+  /** How high its way is ds metres on, at p. */
   rise(c, ds, p) {
     let i = c.i, s = c.s + ds;
     while (s > c.route[i].len && i < c.route.length - 1) s -= c.route[i++].len;
-    return c.route[i].deck?.height(p[0], p[1]) || 0;
+    return this.deckOf(c.route[i], p[0], p[1], c.deck);
   }
 
   /** Distance to something that is not in a lane (the cab, or a car going round it), measured along c's way. */
   blockage(c, o, len, reach, pad) {
     const dx = o.x - c.x, dz = o.z - c.z, hw = o.hw ?? 0.9;
     if (dx * dx + dz * dz > (reach + len / 2 + 4) ** 2) return null;
-    const oc = Math.cos(o.h), os = Math.sin(o.h), p = (this.p3 ??= [0, 0, 0, 0]), under = !!o.lev || c.route.some((q) => q.deck);
+    const oc = Math.cos(o.h), os = Math.sin(o.h), p = (this.p3 ??= [0, 0, 0, 0]), levels = this.nav.decks?.near(o.x, o.z);
     for (let ds = Math.max(1, c.len / 2 - 1.3); ds < reach + c.len / 2 - 2; ds += 1.6) {
       this.along(c, ds, p);
       const rx = o.x - (p[0] - p[3] * c.side), rz = o.z - (p[1] + p[2] * c.side), al = rx * p[2] + rz * p[3];
@@ -706,7 +707,7 @@ export class Flow {
         continue;
       }
       const co = Math.abs(oc * p[2] + os * p[3]), si = Math.abs(oc * p[3] - os * p[2]);
-      if (Math.abs(rx * p[3] - rz * p[2]) > (len / 2) * si + hw * co + c.hw + 0.05 + pad || (under && apart(o, { lev: this.rise(c, ds, p) }))) continue;
+      if (Math.abs(rx * p[3] - rz * p[2]) > (len / 2) * si + hw * co + c.hw + 0.05 + pad || (levels && apart(o, { deck: this.rise(c, ds, p) }))) continue;
       return { gap: ds + al - (len / 2) * co - hw * si - c.len / 2, v: Math.max(0, o.v * (oc * p[2] + os * p[3])) };
     }
     return null;
@@ -715,7 +716,7 @@ export class Flow {
   /** Room to go round a cab that has stopped: how far to move over, or null. */
   room(c, at, cab) {
     // what counts is the street the cab stands in, even while c is still on the way there
-    const hit = this.nav.nearest(cab.x, cab.z, 7, (e) => e.main, cab), ahead = hit && c.route.slice(c.i, c.i + 4).find((p) => p.lane && p.e === hit.e);
+    const hit = this.nav.under(cab, 7, (e) => e.main), ahead = hit && c.route.slice(c.i, c.i + 4).find((p) => p.lane && p.e === hit.e);
     const nodes = this.nav.nodes, open = !ahead || hit.s < (nodes[hit.e.a].hw || 0) + 2 || hit.s > hit.e.len - (nodes[hit.e.b].hw || 0) - 2;
     const L = ahead || c.route[c.i], more = c.hw - 0.9, aside = 1.45 + c.hw;
     const off = L.lane ? this.off(L) : 0, h = c.way, cs = Math.cos(h), sn = Math.sin(h);
@@ -935,7 +936,7 @@ export class Flow {
   /** Finds a place to stop at the right-hand edge of its street: not by a junction or a crossing, not where they queue, not in the way of the buses that have a lane, and not where a cab is about to start. */
   kerb(c, drivers) {
     const P = c.route[c.i];
-    if (!P.lane || P.deck || P.e.cls > 4 || P.e.speed > 60 || (P.dir < 0 && P.e.one) || this.nav.shut.has(P.e, 100) || this.nav.checks.has(P.e)) return false;
+    if (!P.lane || P.e.up || P.e.cls > 4 || P.e.speed > 60 || (P.dir < 0 && P.e.one) || this.nav.shut.has(P.e, 100) || this.nav.checks.has(P.e)) return false;
     const { n, own } = this.lanes(P.e, P.dir), spot = c.s + Math.max(22, (c.v * c.v) / 3 + 8);
     if (own >= 0 || P.k !== n - 1 || spot < 18 || (P.sig ? P.sig.s : P.len) - spot < 28) return false;
     if (P.cars.some((o, q) => o !== c && P.on[q] > c.s && P.on[q] < spot + 12 && o.v < 5) || this.cabs.some((o) => Math.hypot(o.x - c.x, o.z - c.z) < 20)) return false;
@@ -1221,7 +1222,7 @@ export class Flow {
       if ((c.x - o.x) ** 2 + (c.z - o.z) ** 2 > (reach + half + 12) ** 2) continue;
       let b = this.blockage(c, o, o.halt ? o.len : 4.6, reach + 6, 0.1);
       if (!b && Math.abs(o.v) > 1.5) {
-        Object.assign(soon, { x: o.x + Math.cos(o.h) * o.v * 0.7, z: o.z + Math.sin(o.h) * o.v * 0.7, h: o.h, v: o.v, lev: o.lev });
+        Object.assign(soon, { x: o.x + Math.cos(o.h) * o.v * 0.7, z: o.z + Math.sin(o.h) * o.v * 0.7, h: o.h, v: o.v, deck: o.deck });
         b = this.blockage(c, soon, 4.6, reach, -0.15);
       }
       if (b && (!mine || b.gap < mine.gap)) (mine = b), (cab = o);

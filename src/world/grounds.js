@@ -5,14 +5,12 @@ import { CHUNK, rnd, X0, Z0 } from '../../tools/geo.mjs';
 import { PICTURES } from './houses.js';
 import { foot, statue, STATUES } from './statues.js';
 
-export const Q = 1 / 50;
-const KERB = 0.14, hyp = Math.hypot;
+const Q = 1 / 50, KERB = 0.14, hyp = Math.hypot;
 const PLAIN = 0, BARS = 1, GLOBE = 14;
 const PIC = { spears: -1, hedge: -2, ashlar: -3 }; // ours: `layer` says which they are in the end
 /** They come after those of houses.js, and weak machines have fewer of these. */
 export const layer = (p, fine) => (p < 0 ? (fine ? PICTURES.scaffold : PICTURES.advert) - p : p);
-export const GRASS = 3, WALK = 1;
-const GROUND = 8, FOREST = 4, PED = 2, LAYERS = ['asphalt', 'walk', 'ped', 'grass', 'forest', 'pitch', 'water', 'rock', 'ground'];
+const GROUND = 8, GRASS = 3, FOREST = 4, WALK = 1, PED = 2, LAYERS = ['asphalt', 'walk', 'ped', 'grass', 'forest', 'pitch', 'water', 'rock', 'ground'];
 const ORANGE = 0, MULBERRY = 1, PINE = 2, CYPRESS = 3, PALM = 4, PLANE = 5, BUSH = 6, THICKET = 7, TALL = 8;
 
 /** Three pictures for the props: railings with spearheads, a clipped hedge, and courses of dressed stone. */
@@ -193,8 +191,8 @@ const inside = (p, x, z) => { // of a convex piece given by its corners, either 
   for (let i = 0, n = p.length; i < n; i += 2) { const s = (p[(i + 2) % n] - p[i]) * (z - p[i + 1]) - (p[(i + 3) % n] - p[i + 1]) * (x - p[i]); if (s * side < 0) return false; side ||= s; }
   return true;
 };
-export const bound = (p) => p.reduce((b, v, i) => ((b[i % 2] = Math.min(b[i % 2], v)), (b[2 + (i % 2)] = Math.max(b[2 + (i % 2)], v)), b), [1e9, 1e9, -1e9, -1e9]);
-export const meets = ([x0, z0, x1, z1], ox, oz, m = 0) => x1 > ox - m && x0 < ox + CHUNK + m && z1 > oz - m && z0 < oz + CHUNK + m;
+const bound = (p) => p.reduce((b, v, i) => ((b[i % 2] = Math.min(b[i % 2], v)), (b[2 + (i % 2)] = Math.max(b[2 + (i % 2)], v)), b), [1e9, 1e9, -1e9, -1e9]);
+const meets = ([x0, z0, x1, z1], ox, oz, m = 0) => x1 > ox - m && x0 < ox + CHUNK + m && z1 > oz - m && z0 < oz + CHUNK + m;
 const here = (x, z, ox, oz) => x >= ox && x < ox + CHUNK && z >= oz && z < oz + CHUNK;
 /** Places along a line, step metres apart: calls back with x, z and the way the line goes there. */
 export function along(line, step, f) {
@@ -204,50 +202,41 @@ export function along(line, step, f) {
   }
 }
 
-/** Cuts convex pieces out of the ground and lays something else there, or nothing. */
-export function lay(c, ox, oz, to, from, ...polys) {
-  const cuts = polys.map((poly) => {
-    const flip = poly.reduce((s, v, i, p) => (i % 2 ? s : s + v * p[(i + 3) % p.length] - p[(i + 2) % p.length] * p[i + 1]), 0) < 0, R = [];
-    for (let i = 0; i < poly.length; i += 2) R.push([(poly[i] - ox) / Q, (poly[i + 1] - oz) / Q]);
-    return [flip ? R.reverse() : R, bound(R.flat())];
-  });
-  const all = bound(cuts.flatMap(([, b]) => b)), add = [], apart = ([x, y], [X, Y], [u, v], b) => Math.max(x, X, u) <= b[0] || Math.min(x, X, u) >= b[2] || Math.max(y, Y, v) <= b[1] || Math.min(y, Y, v) >= b[3];
+/** Cuts a convex piece out of the ground and lays something else there. */
+function lay(c, ox, oz, to, from, poly) {
+  const flip = poly.reduce((s, v, i, p) => (i % 2 ? s : s + v * p[(i + 3) % p.length] - p[(i + 2) % p.length] * p[i + 1]), 0) < 0, R = [];
+  for (let i = 0; i < poly.length; i += 2) R.push([(poly[i] - ox) / Q, (poly[i + 1] - oz) / Q]);
+  if (flip) R.reverse();
+  const b = bound(R.flat()), add = [];
   for (const l of from) {
-    const P = c.s[LAYERS[l] + 'P'], I = c.s[LAYERS[l] + 'I'], stay = [];
+    const P = c.s[LAYERS[l] + 'P'], I = c.s[LAYERS[l] + 'I'];
     if (!P) continue;
-    let near = [], hit = false; // triangles that may have to be cut: [three corners, where it is in I]
+    const apart = (k) => { const x = P[I[k] * 2], y = P[I[k] * 2 + 1], X = P[I[k + 1] * 2], Y = P[I[k + 1] * 2 + 1], u = P[I[k + 2] * 2], v = P[I[k + 2] * 2 + 1]; return Math.max(x, X, u) <= b[0] || Math.min(x, X, u) >= b[2] || Math.max(y, Y, v) <= b[1] || Math.min(y, Y, v) >= b[3]; };
+    let any = false;
+    for (let k = 0; k < I.length && !any; k += 3) any = !apart(k);
+    if (!any) continue;
+    const left = [], stay = [];
     for (let k = 0; k < I.length; k += 3) {
-      const t = [0, 1, 2].map((e) => [P[I[k + e] * 2], P[I[k + e] * 2 + 1]]);
-      apart(...t, all) ? stay.push(I[k], I[k + 1], I[k + 2]) : near.push([t, k]);
-    }
-    for (const [R, b] of cuts) {
-      const next = [];
-      for (const t of near) {
-        if (apart(...t[0], b)) { next.push(t); continue; }
-        let [rest] = t;
-        const outside = [];
-        for (let i = 0; i < R.length && rest.length > 2; i++) {
-          const A = R[i], B = R[(i + 1) % R.length], d = (p) => (B[0] - A[0]) * (p[1] - A[1]) - (B[1] - A[1]) * (p[0] - A[0]), inn = [], out = [];
-          for (let e = 0; e < rest.length; e++) {
-            const p = rest[e], q = rest[(e + 1) % rest.length], dp = d(p), dq = d(q);
-            dp >= 0 && inn.push(p), dp <= 0 && out.push(p); // on the line: it belongs to both
-            if (dp * dq < 0) { const m = [p[0] + ((q[0] - p[0]) * dp) / (dp - dq), p[1] + ((q[1] - p[1]) * dp) / (dp - dq)]; inn.push(m), out.push(m); }
-          }
-          if (out.length > 2) outside.push(out);
-          rest = inn;
+      if (apart(k)) { stay.push(I[k], I[k + 1], I[k + 2]); continue; }
+      let rest = [0, 1, 2].map((e) => [P[I[k + e] * 2], P[I[k + e] * 2 + 1]]);
+      const outside = [];
+      for (let i = 0; i < R.length && rest.length > 2; i++) {
+        const A = R[i], B = R[(i + 1) % R.length], d = (p) => (B[0] - A[0]) * (p[1] - A[1]) - (B[1] - A[1]) * (p[0] - A[0]), inn = [], out = [];
+        for (let e = 0; e < rest.length; e++) {
+          const p = rest[e], q = rest[(e + 1) % rest.length], dp = d(p), dq = d(q);
+          dp >= 0 && inn.push(p), dp <= 0 && out.push(p); // on the line: it belongs to both
+          if (dp * dq < 0) { const m = [p[0] + ((q[0] - p[0]) * dp) / (dp - dq), p[1] + ((q[1] - p[1]) * dp) / (dp - dq)]; inn.push(m), out.push(m); }
         }
-        if (rest.length < 3) { next.push(t); continue; } // it lies next to the piece after all
-        hit = true;
-        for (const o of outside) for (let e = 2; e < o.length; e++) next.push([[o[0], o[e - 1], o[e]]]);
-        for (let e = 2; e < rest.length; e++) add.push([rest[0], rest[e - 1], rest[e]]);
+        if (out.length > 2) outside.push(out);
+        rest = inn;
       }
-      near = next;
+      if (rest.length < 3) { stay.push(I[k], I[k + 1], I[k + 2]); continue; } // it lies next to the piece after all
+      for (const o of outside) for (let e = 2; e < o.length; e++) left.push([o[0], o[e - 1], o[e]]);
+      for (let e = 2; e < rest.length; e++) add.push([rest[0], rest[e - 1], rest[e]]);
     }
-    if (!hit) continue;
-    for (const [, k] of near) if (k !== undefined) stay.push(I[k], I[k + 1], I[k + 2]);
-    put(c, LAYERS[l], near.filter((t) => t.length < 2).map((t) => t[0]), stay);
+    put(c, LAYERS[l], left, stay);
   }
-  if (add.length && to !== null) put(c, LAYERS[to], add);
+  if (add.length) put(c, LAYERS[to], add);
 }
 /** More triangles for one sort of ground; stay: those of the old ones that are still there, if not all. */
 function put(c, name, tris, stay = c.s[name + 'I'] || []) {

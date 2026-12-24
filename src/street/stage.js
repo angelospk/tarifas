@@ -52,8 +52,8 @@ export class Stage {
 
   /** The road in front of the cab, straight on through the junctions: [{ e, dir, run }]. */
   road(reach) {
-    const { nav, car } = this, hit = nav.nearest(car.x, car.z, 14, (e) => e.main && e.cls < 6), out = [];
-    if (!hit || car.deck) return out;
+    const { nav, car } = this, hit = nav.under(car, 14, (e) => e.main && e.cls < 6), out = [];
+    if (!hit) return out;
     let { e, s } = hit, [, , dx, dz] = nav.at(e, s, 1), dir = dx * Math.cos(car.h) + dz * Math.sin(car.h) >= 0 ? 1 : -1, run = dir > 0 ? -s : s - e.len;
     for (let k = 0; k < 9 && run < reach; k++) {
       out.push({ e, dir, run });

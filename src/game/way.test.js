@@ -38,7 +38,7 @@ test('from anywhere to anywhere, all that a passenger says about the way is reco
     w.turns.forEach((t) => kinds.add(t.kind));
     for (const l of [...ways.now(w), ...(w.turns.length ? [ways.remind(w)] : [])]) for (const [who, i] of Object.entries(all)) assert.equal(heard(l[i], who), key(cut(l[i], w)).replace(/[,.;!]/g, ''), l[i]);
   }
-  assert.equal(kinds.size, 7);
+  assert.equal(kinds.size, 8);
 });
 
 test('the streets that come up most are heard by name, and never half a name', () => {
@@ -72,14 +72,15 @@ test('a road that is not in the genitive goes into the right case, and nobody sa
   assert.deepEqual(act('Λεωφόρος Βουλιαγμένης', 'Vouliagmenis Avenue'), ['δεξιά στη Βουλιαγμένης', 'turn right onto Vouliagmenis']);
 });
 
-test('passengers say when to go down into the underpass, and nothing about it to those who stay above', () => {
-  const below = nav.edges.filter((e) => e.deck?.deep < 0), place = (e) => { const [x, z] = nav.at(e, e.len / 2, 1); return { x, z, px: x, pz: z, e, s: e.len / 2, en: '' }; };
-  let went = 0;
-  for (const e of below) for (const from of nav.nodes[e.a].all.filter((o) => !o.deck && o.b === e.a && o.len > 30)) {
-    const [x, z, dx, dz] = nav.at(from, from.len - 25, 1), car = { x, z, h: Math.atan2(dz, dx) }, low = ways.plan(car, place(e)), over = nav.nodes[e.a].all.find((o) => o !== from && !o.deck && o.a === e.a), high = over && ways.plan(car, place(over));
-    assert.equal(low.turns[0].kind, 'under'), went++;
-    assert.match(ways.now(low)[0].join(), /πάρτε την υπόγεια διάβαση.*take the underpass/);
-    if (high) assert.notEqual(high.turns[0]?.kind, 'under');
+test('passengers say when to go down into an underpass or up a bridge', () => {
+  // [where the cab comes from, where it goes, what is said]: Hamosternas from both sides, Mesogeion, Kifisias over Kapodistriou
+  for (const [x, z, X, Z, kind] of [[-2862, 927, -3133, 640, 'under'], [-2905, 295, -3113, 500, 'under'], [3213, -1713, 3580, -1928, 'under'], [4793, -5110, 4805, -5360, 'bridge']]) {
+    const from = nav.nearest(x, z, 60, (e) => e.main && e.cls < 3 && !e.up), to = nav.nearest(X, Z, 60, (e) => e.main && (kind === 'under' ? Math.min(...(e.up ?? [0])) < -5 : Math.max(...(e.up ?? [0])) > 5));
+    const [px, pz, dx, dz] = nav.at(from.e, from.s, 1), w = ways.plan({ x: px, z: pz, h: Math.atan2(dz, dx) }, { x: to.x, z: to.z, px: to.x, pz: to.z, e: to.e, s: to.s, en: '' }), t = w?.turns.find((q) => q.kind === 'under' || q.kind === 'bridge');
+    assert.equal(t?.kind, kind, `${x},${z}: ${w?.turns.map((q) => q.kind)}`);
+    // whoever goes to a place on the street above does not hear of it
+    const top = nav.nearest(X, Z, 60, (e) => e.main && e.cls < 5 && !e.up), above = kind === 'under' && ways.plan({ x: px, z: pz, h: Math.atan2(dz, dx) }, { x: top.x, z: top.z, px: top.x, pz: top.z, e: top.e, s: top.s, en: '' });
+    if (above) assert.ok(above.turns.every((q) => q.kind !== 'under' || above.legs.some((l) => Math.min(...(l.e.up ?? [0])) < -4)));
+    assert.match(ways.line(t, 200).join(), kind === 'under' ? /πάρτε την υπόγεια διάβαση.*take the underpass/ : /ανεβείτε στη γέφυρα.*go up the bridge/);
   }
-  assert.ok(went);
 });

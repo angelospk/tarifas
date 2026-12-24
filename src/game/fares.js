@@ -10,9 +10,12 @@ import { remark, words } from './remarks.js';
 import { hot } from './season.js';
 import { Talk } from './talk.js';
 import { PARTING, PAYING, worth } from './tales.js';
+import { liftAt, onStreet } from './decks.js';
 import { charge } from './tips.js';
 import { FINE, PASSED, WRONG, Way, bare, bareEn, metres } from './way.js';
 
+/** Is the street not on the ground here, but in a tunnel, on a bridge or on the way there? */
+const raised = (e, x, z) => !!e.up && Math.abs(liftAt(e, onStreet(e, x, z)[1])) > 0.3;
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const cap = (s) => s[0].toUpperCase() + s.slice(1), side = (s) => s[0].toLowerCase() + s.slice(1);
 const plain = (s) => s.toLocaleUpperCase('el').normalize('NFD').replace(/\u0301/g, '').normalize('NFC');
@@ -227,8 +230,8 @@ export class Fares {
     const { nav, car } = this.g;
     for (let k = 0; k < 10; k++) {
       const a = ahead ? car.h + (Math.random() - 0.5) * 0.7 : Math.random() * 6.283, d = min + Math.random() * (max - min);
-      const hit = nav.nearest(car.x + Math.cos(a) * d, car.z + Math.sin(a) * d, 60, (e) => e.main && e.cls <= 4 && e.name && e.len > 24 && !e.deck && !nav.shut.off(e, SOON));
-      if (!hit) continue;
+      const hit = nav.nearest(car.x + Math.cos(a) * d, car.z + Math.sin(a) * d, 60, (e) => e.main && e.cls <= 4 && e.name && e.len > 24 && !nav.shut.off(e, SOON));
+      if (!hit || raised(hit.e, hit.x, hit.z)) continue; // nobody waits in a tunnel or on a bridge
       const e = hit.e, s = Math.min(Math.max(hit.s, 9), e.len - 9);
       let sgn = Math.random() < 0.5 ? 1 : -1;
       if (e.one) sgn = 1;
@@ -276,10 +279,10 @@ export class Fares {
   destination() {
     const { nav, car } = this.g, P = nav.places, r = this.rank;
     const span = [Math.min(900, 350 + this.good * 60), Math.min(6500, 900 + this.good * 380)]; // close by at first, all over town in the end
-    const open = (i) => !nav.edges[i].deck && !nav.shut.off(nav.edges[i], LATER);
+    const open = (i) => !nav.shut.off(nav.edges[i], LATER);
     const ok = (x, z, i, more = 1) => {
       const d = Math.hypot(x / 10 - car.x, z / 10 - car.z);
-      return d > span[0] && d < span[1] * more && open(i);
+      return d > span[0] && d < span[1] * more && open(i) && !raised(nav.edges[i], x / 10, z / 10);
     };
     const mk = (x, z, i, el, en, radius, ask, px, pz) => {
       const e = nav.edges[i], hit = nav.nearest(x / 10, z / 10, 25, (q) => q === e);
@@ -289,7 +292,7 @@ export class Fares {
       const all = P.famous.filter((f) => !SIGHTS.includes(f[1])), l = this.seldom(all.filter((f) => ok(f[2], f[3], f[4])), all.filter((f) => ok(f[2], f[3], f[4], 1.6)), (f) => f[1]);
       if (!l.length) {
         // nothing that well known within reach: the nearest one that is a ride at all
-        const far = (f) => Math.hypot(f[2] / 10 - car.x, f[3] / 10 - car.z), next = all.filter((f) => far(f) > span[0] && open(f[4]) && f[1] !== this.lately.at(-1)).sort((a, b) => far(a) - far(b))[0];
+        const far = (f) => Math.hypot(f[2] / 10 - car.x, f[3] / 10 - car.z), next = all.filter((f) => far(f) > span[0] && open(f[4]) && f[1] !== this.lately.at(-1) && !raised(nav.edges[f[4]], f[2] / 10, f[3] / 10)).sort((a, b) => far(a) - far(b))[0];
         if (r || !next) return null;
         l.push(next);
       }
@@ -436,7 +439,7 @@ export class Fares {
   }
   /** A shift begins: the map says where the cab stands. */
   whereabouts() {
-    const { car, map, nav } = this.g, [k, d] = this.closest(car.x, car.z), at = nav.nearest(car.x, car.z, 40, (e) => e.main && e.name, car), st = at && nav.names[at.e.name][0];
+    const { car, map, nav } = this.g, [k, d] = this.closest(car.x, car.z), at = nav.under(car, 40, (e) => e.main && e.name), st = at && nav.names[at.e.name][0];
     const known = d < 900 || !st;
     map.begin({ x: car.x, z: car.z, h: car.h }, ['Είστε', known ? `${d < 150 ? '' : 'κοντά '}${k[0]}` : `στην οδό ${bare(st)}`, known && st ? `στην οδό ${bare(st)}` : '']);
   }

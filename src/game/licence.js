@@ -275,7 +275,7 @@ export class Licence {
     if (now - this.said < EVERY) return;
     this.said = now;
     const turn = Math.abs(car.steer) > 0.2 && Math.abs(car.v) < 9 ? Math.sign(car.steer) : 0;
-    this.line.say([+car.x.toFixed(2), +car.z.toFixed(2), +car.h.toFixed(3), +car.v.toFixed(2), (fares.ride && FLAG.ride) | (car.braking && FLAG.brake) | (turn < 0 && FLAG.left) | (turn > 0 && FLAG.right) | (this.horn && FLAG.horn) | (car.deck && FLAG.low), Math.round(clock.frame), ...(Math.abs(car.gaze - car.h) > 0.3 ? [+car.gaze.toFixed(2)] : [])]);
+    this.line.say([+car.x.toFixed(2), +car.z.toFixed(2), +car.h.toFixed(3), +car.v.toFixed(2), (fares.ride && FLAG.ride) | (car.braking && FLAG.brake) | (turn < 0 && FLAG.left) | (turn > 0 && FLAG.right) | (this.horn && FLAG.horn), Math.round(clock.frame), ...(Math.abs(car.gaze - car.h) > 0.3 ? [+car.gaze.toFixed(2)] : [])]);
     this.horn = false;
   }
   get away() {

@@ -8,8 +8,8 @@ import { busStops } from './stops.js';
 import { GONE } from './gone.js';
 import { KNOWN } from './known.js';
 import { build, tend, walls } from './grounds.js';
-import { dig } from './dig.js';
-import { WAYS } from './levels.js';
+import { PIECES } from '../game/lifts.js';
+import { spans } from './spans.js';
 import { periptero } from './kiosk.js';
 import { PICTURES, within, beside, forsaken, works, flats, lived, rooftop, sideWalls, scaffold, recess, church } from './houses.js';
 
@@ -17,14 +17,14 @@ const KERB = 0.14;
 const PARISH = [0xf0ebe0, 0xf0ebe0, 0xf0e6cd, 0xe9d8b4, 0xe6cfae, 0xe4c9b4]; // what churches are painted
 const Q = 1 / 50;
 let H, grid, NEW = false, FINE = false; // FINE: a machine with room for more shapes
-const files = new Map();
+const files = new Map(), levels = new Set(PIECES.split(' ')); // those with bridges or underpasses have been made once more
 
 async function load(i, j) {
   const k = i + '_' + j;
   if (files.has(k)) return files.get(k);
-  const c = await fetched(`map/c/${k}.bin`, 'arrayBuffer', unpack);
+  const c = await fetched(`${levels.has(k) ? 'levels' : 'map'}/c/${k}.bin`, 'arrayBuffer', unpack);
   (c.gone = GONE[k]), (c.known = KNOWN[k]);
-  tend(c, i, j, FINE), dig(c, i, j);
+  tend(c, i, j, FINE);
   files.set(k, c);
   if (files.size > 120) files.delete(files.keys().next().value);
   return c;
@@ -79,13 +79,13 @@ function turns(P, I) {
   });
 }
 
-function surfaces(c, ox, oz) {
+function surfaces(c, ox, oz, road) {
   let nv = 0, ni = 0;
   for (const l of LAYERS) if (c.s[l + 'P']) (nv += c.s[l + 'P'].length / 2), (ni += c.s[l + 'I'].length);
   const K = c.s.kerb || NONE;
-  const nk = K.length / 4, per = NEW ? 2 : 1, below = c.deck?.surf || [];
-  nv += nk * 4 * per + below.length * 4;
-  ni += nk * 6 * per + below.length * 6;
+  const nk = K.length / 4, per = NEW ? 2 : 1;
+  nv += nk * 4 * per + (road ? road.pos.length / 3 : 0);
+  ni += nk * 6 * per + (road ? road.idx.length : 0);
   const pos = new Float32Array(nv * 3), nrm = new Int8Array(nv * 4), lay = new Uint8Array(nv), turn = new Uint8Array(nv), idx = new Uint32Array(ni);
   let v = 0, q = 0;
   LAYERS.forEach((l, li) => {
@@ -107,14 +107,6 @@ function surfaces(c, ox, oz) {
     }
     for (let k = 0; k < I.length; k++) idx[q++] = I[k] + base;
   });
-  // streets below this one (dig.js)
-  for (const [corners, slope, [ux, uz], roof] of below) {
-    idx.set([v, v + 2, v + 1, v, v + 3, v + 2], q), (q += 6);
-    for (const [x, z, dy] of corners) {
-      const n = groundNormal(x, z), a = n[0] / n[1] - slope * ux, b = n[2] / n[1] - slope * uz, l = Math.hypot(a, 1, b);
-      pos.set([x - ox, H(x, z) + dy, z - oz], v * 3), nrm.set([(a / l) * 127, 127 / l, (b / l) * 127], v * 4), (turn[v] = roof ? 255 : 0), (lay[v++] = 0);
-    }
-  }
   for (let k = 0; k < K.length; k += 4) {
     const ax = K[k] * Q, az = K[k + 1] * Q, bx = K[k + 2] * Q, bz = K[k + 3] * Q;
     const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1;
@@ -149,24 +141,27 @@ function surfaces(c, ox, oz) {
     idx.set([top, top + 1, top + 2, top, top + 2, top + 3], q);
     q += 6;
   }
+  // the roads on bridges and in underpasses are asphalt as well
+  if (road) pos.set(road.pos, v * 3), nrm.set(road.nrm, v * 4), turn.set(road.turn, v), road.idx.forEach((k) => (idx[q++] = v + k));
   return { pos, nrm, lay, turn, idx };
 }
 
 function markings(c, ox, oz) {
-  const M = c.s.mark || NONE, below = c.deck?.marks || [];
-  const n = M.length / 6 + below.length;
+  const L = c.s.mark || NONE, U = c.s.markHigh || NONE, low = L.length / 6; // those on a bridge or below the street say how high it is at either end
+  const M = U.length ? Int16Array.from([...L, ...U.filter((_, k) => k % 8 < 6)]) : L, up = (k, i) => (k < low ? 0 : U[(k - low) * 8 + (i % 3 ? 7 : 6)] / 100);
+  const n = M.length / 6;
   const pos = new Float32Array(n * 12), typ = new Uint8Array(n * 4), idx = new Uint32Array(n * 6);
   for (let k = 0; k < n; k++) {
-    const o = k * 6, own = below[k - M.length / 6]; // of a street below this one
-    const [ax, az, bx, bz, w] = own ? [own[0] - ox, own[1] - oz, own[3] - ox, own[4] - oz, own[6] / 2] : [M[o] * Q, M[o + 1] * Q, M[o + 2] * Q, M[o + 3] * Q, M[o + 4] / 200];
+    const o = k * 6;
+    const ax = M[o] * Q, az = M[o + 1] * Q, bx = M[o + 2] * Q, bz = M[o + 3] * Q, w = M[o + 4] / 200;
     const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1;
     const nx = (-dz / l) * w, nz = (dx / l) * w;
     [[ax - nx, az - nz], [bx - nx, bz - nz], [bx + nx, bz + nz], [ax + nx, az + nz]].forEach(([x, z], i) => {
       const v = k * 4 + i;
       pos[v * 3] = x;
-      pos[v * 3 + 1] = H(ox + x, oz + z) + 0.018 + (own ? own[i % 3 ? 5 : 2] : 0);
+      pos[v * 3 + 1] = H(ox + x, oz + z) + 0.018 + up(k, i);
       pos[v * 3 + 2] = z;
-      typ[v] = own ? 0 : M[o + 5];
+      typ[v] = M[o + 5];
     });
     idx.set([k * 4, k * 4 + 2, k * 4 + 1, k * 4, k * 4 + 3, k * 4 + 2], k * 6);
   }
@@ -345,14 +340,9 @@ function raster(c, ox, oz) {
       }
     }
   }
-  // where a street runs below this one (levels.js), how dark it is down there: some daylight comes in at the ends
-  for (const w of WAYS) {
-    const x0 = Math.max(0, Math.floor(w.box[0] - ox + 25)), x1 = Math.min(S - 1, w.box[2] - ox + 25), z0 = Math.max(0, Math.floor(w.box[1] - oz + 25)), z1 = Math.min(S - 1, w.box[3] - oz + 25);
-    for (let j = z0; j <= z1; j++) for (let i = x0; i <= x1; i++) {
-      const s = out[(j * S + i) * 4 + 3] ? null : w.on(ox + i - 24.5, oz + j - 24.5, 1);
-      if (s !== null && w.double(s)) out.fill(70 + 185 * Math.min(1, Math.min(s - w.at[1], w.at[2] - s) / 18), (j * S + i) * 4, (j * S + i) * 4 + 3);
-    }
-  }
+  // under a street there is no house: that tells how dark it is there
+  const D = c.s.dark || NONE;
+  for (let k = 0; k < D.length; k += 3) { const o = ((D[k + 1] + 25) * S + D[k] + 25) * 4; if (!out[o + 3]) out.fill(D[k + 2], o, o + 3); }
   return out;
 }
 
@@ -557,7 +547,8 @@ function base(c, i, j) {
     list.forEach((k, n) => { const x = B[k] * Q, z = B[k + 1] * Q; matrix(m, n * 16, x, H(ox + x, oz + z) + KERB, z, B[k + 2] / 1000, (B[k + 3] % 1000) / 100); });
     return m;
   });
-  return { surf: surfaces(c, ox, oz), tombs, marks: markings(c, ox, oz), bld: buildings(c, ox, oz), trees, solid: Float32Array.from(solid), rast: NEW ? raster(c, ox, oz) : null };
+  const decks = spans(c, ox, oz);
+  return { surf: surfaces(c, ox, oz, decks?.road), decks: decks && { ...decks, road: null }, tombs, marks: markings(c, ox, oz), bld: buildings(c, ox, oz), trees, solid: Float32Array.from(solid), rast: NEW ? raster(c, ox, oz) : null };
 }
 
 // ------------------------------------------------------------------ detail (only near the player)

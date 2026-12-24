@@ -1,7 +1,7 @@
 // The way to a place, worked out from the map and put the way a passenger would put it:
 // at which light, into which street, on which side, and what comes right after. Nothing in here is guessed.
+import { liftAt, onLevel, ROOM } from './decks.js';
 import { ROUND } from './shut.js';
-import { level } from '../world/levels.js';
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
@@ -44,8 +44,9 @@ const SIDES = [['δεξιά', 'right'], ['αριστερά', 'left']];
 /** What to do, by kind of turn: to the right, to the left. */
 const ACTS = {
   turn: SIDES.map(([el, en]) => [el, 'turn ' + en]), slant: SIDES.map(([el, en]) => ['λοξά ' + el, 'slightly ' + en]), sharp: SIDES.map(([el, en]) => ['κλειστή στροφή ' + el, 'sharp ' + en]), keep: SIDES.map(([el, en]) => ['κρατήστε ' + el, 'keep ' + en]),
-  over: Array(2).fill(['απέναντι', 'straight across']), under: Array(2).fill(['πάρτε την υπόγεια διάβαση', 'take the underpass']), back: Array(2).fill(['κάντε αναστροφή', 'make a U-turn']),
+  over: Array(2).fill(['απέναντι', 'straight across']), under: Array(2).fill(['πάρτε την υπόγεια διάβαση', 'take the underpass']), bridge: Array(2).fill(['ανεβείτε στη γέφυρα', 'go up the bridge']), back: Array(2).fill(['κάντε αναστροφή', 'make a U-turn']),
 };
+const SOON = 220; // metres in which a ramp gets to where it goes
 const HERE = ['Εδώ', 'Here'], LIGHT = ['Εδώ στο φανάρι', 'Here at the lights'];
 const nth = { light: (n) => [`Στο ${NTH[n][0]} φανάρι`, `At the ${NTH[n][1]} set of lights`], lane: (n) => [`Στο ${NTH[n][0]} στενό`, `At the ${NTH[n][1]} side street`], street: (n) => [`Στον ${NTH[n][0]} δρόμο`, `At the ${NTH[n][1]} street`] };
 const RIGHT = ['Θα το δείτε στα δεξιά σας.', 'You will see it on your right.'], LEFT = ['Θα το δείτε στα αριστερά σας.', 'You will see it on your left.'];
@@ -79,17 +80,17 @@ export class Way {
     return this.at[n];
   }
   /** The street the cab is really on: near, and running the way the cab points, so that a side street never wins. */
-  here({ x, z, h, deck, lev }) {
-    const { nav } = this, c = Math.cos(h), s = Math.sin(h);
+  here({ x, z, h, deck }) {
+    const { nav } = this, c = Math.cos(h), s = Math.sin(h), levels = nav.decks?.near(x, z);
     let hit = null, best = 34;
     for (const { e, k } of nav.hash.query(x - 28, z - 28, x + 28, z + 28)) {
-      if (!e.main || e.cls > 5) continue;
+      if (!e.main || e.cls > 5 || (levels && !onLevel(e, x, z, deck))) continue;
       const a = e.pts[k - 1], b = e.pts[k], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1;
       const t = Math.min(Math.max(((x - a[0]) * dx + (z - a[1]) * dz) / (l * l), 0), 1), px = a[0] + dx * t, pz = a[1] + dz * t, d = Math.hypot(px - x, pz - z);
       const along = (dx * c + dz * s) / l, off = e.one ? 1 - along : 1 - Math.abs(along), score = Math.max(0, d - e.hw) * 1.5 + d * 0.2 + off * 9;
-      if (score < best && level(e, px, pz, { deck, lev })) (best = score), (hit = { e, s: e.cum[k - 1] + (e.cum[k] - e.cum[k - 1]) * t, x: px, z: pz });
+      if (score < best) (best = score), (hit = { e, s: e.cum[k - 1] + (e.cum[k] - e.cum[k - 1]) * t, x: px, z: pz });
     }
-    return hit || nav.nearest(x, z, 160, (e) => e.main && e.cls < 6, { deck, lev });
+    return hit || nav.nearest(x, z, 160, (e) => e.main && e.cls < 6);
   }
 
   /** Which way every street sets off and arrives, for both directions. */
@@ -237,7 +238,9 @@ export class Way {
         // over a crossing where the street does not quite line up, with something straighter to be tempted by
         else if (tempting()) kind = abs < 0.4 ? 'over' : 'slant';
       }
-      if (g.some((j) => legs[j.k].e.deck?.deep < 0 && !legs[j.k - 1].e.deck)) kind = 'under';
+      // down into an underpass or up a bridge, where the street next to it stays on the ground
+      const to = abs < 0.85 && this.climbs(legs.slice(b.k));
+      if (to && free.some((o) => Math.abs(o.w - ang) < 0.9 && o.e.main && this.climbs([o]) !== to)) kind = to < 0 ? 'under' : 'bridge';
       const sides = new Map();
       for (const o of others) {
         const s = Math.sign(o.w), w = Math.abs(o.w);
@@ -261,6 +264,15 @@ export class Way {
     return { from, dest, legs, kept, turn, dist, turns, side, ahead, on: nameAt(0, 1, 30), back: hx * Math.cos(car.h) + hz * Math.sin(car.h) < -0.3 };
   }
 
+  /** Does this way soon go down (-1) or up (1), to another level than the ground? */
+  climbs(legs) {
+    let from = 0;
+    for (const { e, dir } of legs) {
+      for (let s = 5; e.up && s < e.len && from + s < SOON; s += 5) { const up = liftAt(e, dir > 0 ? s : e.len - s); if (Math.abs(up) > ROOM) return Math.sign(up); }
+      if ((from += e.len) > SOON) break;
+    }
+    return 0;
+  }
   /** Would somebody who just drives on end up in another street here? */
   tempts(A, B, n) {
     const course = this.ends[A.e.i * 2 + (A.dir < 0)][1], ang = (o) => Math.abs(wrap(this.ends[o.e.i * 2 + (o.dir < 0)][0] - course)), mine = ang(B);
@@ -271,6 +283,7 @@ export class Way {
   /** «δεξιά στη Σταδίου» */
   act(t) {
     const [a, b] = ACTS[t.kind][t.side > 0 ? 0 : 1];
+    if (t.kind === 'under' || t.kind === 'bridge') return [a, b];
     if (t.street) return [`${a} σ${an(t.street[0])}`, `${b} onto ${t.street[1]}`];
     if (t.stay) return [`${a}, συνεχίζει ${the(t.stay[0])}`, `${b}, staying on ${t.stay[1]}`];
     return [a, b];

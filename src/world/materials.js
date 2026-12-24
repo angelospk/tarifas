@@ -822,7 +822,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
         #endif
         fWater = 0.; float wet = uWet;
         #ifdef PHOTO
-          if (vLayer == 0 && vTurn > .7) wet = 0.; // under a roof, see dig.js
+          if (vLayer == 0 && vTurn > .7) wet = 0.; // under a roof, see spans.js
         #endif
         if (wet > .001 && vLayer != 6) {
           bool hard = vLayer < 3 || vLayer > 7;

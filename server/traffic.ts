@@ -1,16 +1,16 @@
 // The other cars, one and the same for everybody. They drive as in src/game/flow.js, and every driver is told about those nearby.
 import { readFileSync } from 'node:fs';
 import { hourAt, skyAt } from '../src/game/clock.js';
+import { apart, toBits } from '../src/game/decks.js';
 import { Round, Trail } from '../src/game/errands.js';
 import { BOTH, Flow, USUAL } from '../src/game/flow.js';
 import { Nav } from '../src/game/nav.js';
 import { names, unload } from './handover';
-import { LIT, pack, REACH } from '../src/game/wire.js';
-import { apart, stand } from '../src/world/levels.js';
+import { DECK, LIT, pack, REACH } from '../src/game/wire.js';
 
-/** Somebody at the wheel, or about to be. here: their cab stands in the street, and is in the way. horn: they are honking. low: they are in a street below the ground, or on a bridge. */
-export type Driver = { id: string; x: number; z: number; h: number; v: number; gaze?: number; here: boolean; horn?: boolean; low?: boolean };
-type Car = { id: number; n: number; beat: number; route: { deck?: object }[]; i: number; kind: number; look: number; len: number; hw: number; x: number; z: number; h: number; v: number; brake: number; blink: number; struck: number; honk?: number; tail?: boolean; gone?: boolean; hops?: number; away?: boolean };
+/** Somebody at the wheel, or about to be. here: their cab stands in the street, and is in the way. horn: they are honking. */
+export type Driver = { id: string; x: number; z: number; h: number; v: number; gaze?: number; here: boolean; horn?: boolean; deck?: number };
+type Car = { id: number; n: number; beat: number; deck?: number; kind: number; look: number; len: number; hw: number; x: number; z: number; h: number; v: number; brake: number; blink: number; struck: number; honk?: number; tail?: boolean; gone?: boolean; hops?: number; away?: boolean };
 type Told = { id: number; x: number; z: number; h: number; v: number; lit: number; turn: number };
 type Page = Driver & { fresh: boolean; begun: boolean; has: number; told: Map<number, Told> | null; turn: number; trail: Trail; round: Round; tail: { n: number; c: Car; said: string } | null; walkers: { x: number; z: number; h: number; v: number; on: true }[]; walked: number };
 
@@ -58,7 +58,7 @@ export class Streets {
       if (!p) this.pages.set(d.id, (p = { ...d, fresh: true, begun: false, has: 0, told: null, turn: 0, trail: new Trail(flow), round: new Round(flow), tail: null, walkers: [], walked: 0 }));
       else if (Math.hypot(d.x - p.x, d.z - p.z) > JUMP) p.fresh = true;
       Object.assign(p, d);
-      stand(p);
+      if (this.nav.decks) (p.deck = p.fresh ? undefined : p.deck), this.nav.decks.follow(p);
       if (d.here && !p.begun) (p.begun = true), this.clear(p);
       if (pressed) flow.honk(p);
     }
@@ -120,9 +120,9 @@ export class Streets {
   }
 
   /** A cab has just come into the street: whoever drove through that spot until now is not there. */
-  private clear(p: Page) {
-    const { x, z, h } = p, c = Math.cos(h), s = Math.sin(h);
-    for (const o of [...(this.flow.cars as Car[])]) if (!apart(o, p) && Math.abs((o.x - x) * c + (o.z - z) * s) < 2.7 + o.len / 2 && Math.abs((o.z - z) * c - (o.x - x) * s) < 0.9 + o.hw) this.flow.remove(o);
+  private clear(driver: Driver) {
+    const { x, z, h } = driver, c = Math.cos(h), s = Math.sin(h);
+    for (const o of [...(this.flow.cars as Car[])]) if (!apart(driver, o) && Math.abs((o.x - x) * c + (o.z - z) * s) < 2.7 + o.len / 2 && Math.abs((o.z - z) * c - (o.x - x) * s) < 0.9 + o.hw) this.flow.remove(o);
   }
 
   /** What this page has not heard yet, or null. */
@@ -138,7 +138,7 @@ export class Streets {
       if (!was && d > REACH - 10) continue;
       if (was) was.turn = turn;
       else fresh.push(c);
-      const lit = (c.brake && LIT.brake) | (c.blink === BOTH ? LIT.left | LIT.right : c.blink < 0 ? LIT.left : c.blink > 0 ? LIT.right : 0) | (c.honk && this.last - c.honk < HONK ? LIT.horn : 0) | (c.route[c.i].deck ? LIT.low : 0);
+      const lit = (c.brake && LIT.brake) | (c.blink === BOTH ? LIT.left | LIT.right : c.blink < 0 ? LIT.left : c.blink > 0 ? LIT.right : 0) | (c.honk && this.last - c.honk < HONK ? LIT.horn : 0) | (c.deck ? toBits(c.deck) << DECK : 0);
       if (was && was.x === c.x && was.z === c.z && was.v === c.v && was.lit === lit) continue; // still standing there
       if (was && d > CLOSE && c.v && (this.flow.beat + c.n) % 4) continue; // the flow moves the far ones at every second of these
       if (!was) {

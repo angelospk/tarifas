@@ -1,4 +1,5 @@
 // The tracks of the railway, on their ballast, as they lie beside the station and at Rouf.
+import { liftAt, ROOM } from '../game/decks.js';
 import { SMALL } from '../level.js';
 import { GRANITE, PLAIN, STEEL } from './build.js';
 
@@ -10,6 +11,7 @@ export function inRoad(nav, x, z, tx, tz, loose = 0) {
   for (const { e, k } of nav.hash.query(x - 12, z - 12, x + 12, z + 12)) {
     if (e.cls > 4) continue;
     const a = e.pts[k - 1], b = e.pts[k], dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1, t = Math.min(1, Math.max(0, ((x - a[0]) * dx + (z - a[1]) * dz) / l2)), m = Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z);
+    if (e.up && Math.abs(liftAt(e, e.cum[k - 1] + t * Math.sqrt(l2))) > ROOM) continue; // it goes under the tracks, or over them
     best = Math.max(best, e.hw - m - (loose && m > e.hw * 0.6 && Math.abs((dx * tx + dz * tz) / Math.sqrt(l2)) > 0.85 ? loose : 0));
   }
   return best;

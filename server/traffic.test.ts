@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { apart, Decks, fromBits, liftAt, onLevel } from '../src/game/decks.js';
 import { BUS, Flow, LENS } from '../src/game/flow.js';
-import { LIT, pack, unpack } from '../src/game/wire.js';
-import { WAYS } from '../src/world/levels.js';
+import { DECK, LIT, pack, unpack } from '../src/game/wire.js';
 import { type Driver, Streets, streets } from './traffic';
 
 const nav = streets();
@@ -81,17 +81,6 @@ function halted(d: Driver) {
   assert.ok(c, 'nobody has stopped');
   return { ...r, c, flow };
 }
-test('a cab below a street stops those behind it there, and nobody above', () => {
-  const [w] = WAYS as any[], s = w.at[2] - 25, [x, z, dx, dz] = w.point(s, 1.7), me = (low: boolean): Driver => ({ id: 'a', x, z, h: Math.atan2(dz, dx), v: 0, here: true, low });
-  const queue = (low: boolean) => {
-    let most = 0;
-    const { pages } = run([me(low)], 100, (st) => { most = Math.max(most, st.flow.cars.filter((c: any) => c.route[c.i].deck === w && c.v < 0.3 && Math.hypot(c.x - x, c.z - z) < 40).length); });
-    return { most, below: [...pages[0].cars.values()].filter((c) => c.lit! & LIT.low).length };
-  };
-  const under = queue(true), over = queue(false);
-  assert.ok(under.most > 0 && under.below > 2, `${under.most} wait behind it at once, ${under.below} are told to be below`);
-  assert.equal(over.most, 0, 'it is above them, and they wait for it');
-});
 test('who stands at the kerb blinks for everybody, and goes when somebody behind honks three times', () => {
   const d = driver('a', 73, 40, { horn: false }), { c, go, pages: [page] } = halted(d), lit = () => page.cars.get(c.id)?.lit;
   const honk = (secs = 0.2) => ((d.horn = true), go(secs), (d.horn = false), go(0.6)), behind = (m: number) => Object.assign(d, { x: c.x - Math.cos(c.h) * m, z: c.z - Math.sin(c.h) * m, h: c.h, v: 0 });
@@ -236,4 +225,28 @@ test('the black saloon follows, and is reported to the one who asked', () => {
   s.dismiss('a');
   drive(1);
   assert.ok((s.flow.cars as any[]).filter((c) => c.look === 1001).every((c) => !c.tail));
+});
+test('two drivers, one on a bridge and one under it: each of the cars around them is on the same level for both', () => {
+  // Syngrou goes over Kallirrois here, and both of them stand right where the two cross
+  const [X, Z] = [-1079, 1576], over = nav.nearest(X, Z, 20, (e: { up?: number[]; main: boolean }) => e.up && e.main && Math.max(...e.up) > 4)!, under = nav.nearest(X, Z, 20, (e: { up?: number[]; main: boolean }) => !e.up && e.main)!;
+  const stand = (id: string, { e, s }: any): Driver => { const [x, z, dx, dz] = nav.at(e, s, 1); return { id, x, z, h: Math.atan2(dz, dx), v: 0, here: true }; }, a = stand('a', over), b = stand('b', under);
+  let seen = 0, high = 0;
+  const { s, pages } = run([a, b], 5), levels = new Decks(nav);
+  const page = new Map<number, any>();
+  for (let k = 0; k < 90; k++) {
+    s.tick(Date.UTC(2026, 0, 1, 19) + 5000 + (k + 1) * 1000, [a, b]);
+    pages.forEach((p, i) => p.hear(s.frame('ab'[i])));
+    for (const c of s.flow.cars as any[]) for (const p of pages) {
+      const m = p.cars.get(c.id) as any;
+      if (!m || Math.hypot(m.x - c.x, m.z - c.z) > 0.1) continue;
+      const o = page.get(c.id) ?? page.set(c.id, {}).get(c.id);
+      Object.assign(o, { x: m.x, z: m.z, h: m.h, deck: undefined });
+      assert.ok(Math.abs(levels.follow(o, fromBits(m.lit >> DECK)) - (c.deck || 0)) < 1.3, `${o.deck} m and not ${c.deck}`);
+      seen++, (high += Math.abs(c.deck) > 3 ? 1 : 0);
+    }
+  }
+  const [A, B] = ['a', 'b'].map((id) => (s as any).pages.get(id));
+  assert.ok(apart(A, B) && A.deck > 4 && B.deck === 0, `${A.deck} and ${B.deck}`);
+  assert.ok(seen > 1000 && high > 50, `${seen} ${high}`);
+  assert.ok(onLevel(over.e, a.x, a.z, liftAt(over.e, over.s)));
 });
