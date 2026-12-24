@@ -2,7 +2,7 @@
 // sunlight comes back at it from the house fronts and the street. Worked out on the graphics card from the real building
 // heights and wall colours, a slice per frame, and read by every material.
 import * as THREE from 'three';
-import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
+import { Quad } from '../picture/quad.js';
 import { X0, Z0, CHUNK, CELL, HNX, HNZ, makeHeight } from '../../tools/geo.mjs';
 
 const N = 160, STEP = 2; // points across, metres between them
@@ -51,7 +51,7 @@ export class Ambient {
     g.needsUpdate = true;
     const common = { tCity: { value: this.tCity }, tGround: { value: g }, tShade: { value: this.shade.texture }, uSunDir: { value: this.sun } };
     // how high above the street the shadow of the houses reaches
-    this.shadeQuad = new FullScreenQuad(new THREE.ShaderMaterial({
+    this.shadeQuad = new Quad(new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms: { ...common, uTurn: (this.turn = { value: new THREE.Vector2() }) }, vertexShader: quad,
       fragmentShader: /* glsl */ `${CITY} uniform vec2 uTurn; out float o;
         void main(){
@@ -62,7 +62,7 @@ export class Ambient {
         }`,
     }));
     const S = sky.uniforms;
-    this.quad = new FullScreenQuad(new THREE.ShaderMaterial({
+    this.quad = new Quad(new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, vertexShader: quad,
       uniforms: {
         ...common, uOrg: { value: new THREE.Vector2() }, uTile: { value: new THREE.Vector2() }, uH: { value: 0 }, uSunE: { value: new THREE.Vector3() },
@@ -134,7 +134,7 @@ export class Ambient {
 
   /** Lays the four finished parts out for the materials. */
   lay() {
-    this.laid ??= new FullScreenQuad(new THREE.ShaderMaterial({
+    this.laid ??= new Quad(new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, vertexShader: quad, uniforms: { a: { value: null }, b: { value: null }, c: { value: null }, d: { value: null } },
       fragmentShader: `precision highp float; uniform sampler2D a, b, c, d; out vec4 o;
         void main(){ ivec2 p = ivec2(gl_FragCoord.xy); int k = p.y / ${N * 2}; p.y -= k * ${N * 2}; o = k == 0 ? texelFetch(a, p, 0) : k == 1 ? texelFetch(b, p, 0) : k == 2 ? texelFetch(c, p, 0) : texelFetch(d, p, 0); }`,

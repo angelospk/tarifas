@@ -2,6 +2,7 @@
 // No picture in here: the city server runs one of these for everybody (server/traffic.ts), and a page its own one while it has no city.
 import { lightState } from './nav.js';
 import { ASKED } from './tram.js';
+import { atOnce } from '../breathe.js';
 
 const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
 // How full the streets are over the day, as a share of the level's usual number of cars: [hour, share].
@@ -82,7 +83,9 @@ export class Flow {
   constructor(nav, usual) {
     Object.assign(this, { nav, usual });
     this.thin = 1; // less than that when the computer cannot take them all
-    this.rush = 1e9; // how many tries at once for the cars around somebody who has just got here
+    this.rush = 1e9; // how many tries at once for the cars around somebody who has just got here, and how many times
+    this.turns = 4;
+    this.until = Infinity; // not after this moment
     this.thrift = false; // whoever is far from every driver moves only every other time
     this.beat = this.born = 0;
     this.cars = [];
@@ -339,15 +342,21 @@ export class Flow {
   }
   /** Can a car that is in this street drive on for ever, or does it only lead to the end of a dead end? */
   leads(e, dir) {
-    if (!this.open) {
-      const on = new Map(), open = (this.open = new Set());
-      for (const e of this.nav.edges) if (e.main && e.cls <= 4) for (const dir of e.one ? [1] : [1, -1]) open.add(id(e, dir)), on.set(id(e, dir), this.goes(e, dir));
-      for (let more = true; more; ) {
-        more = false;
-        for (const [k, out] of on) if (open.has(k) && !out.some((o) => open.has(o))) open.delete(k), (more = true);
-      }
-    }
+    if (!this.open) atOnce(this.opening());
     return this.open.has(id(e, dir)) && !this.dead?.[0].has(id(e, dir));
+  }
+  *opening() {
+    const on = new Map(), open = new Set();
+    let n = 0;
+    for (const e of this.nav.edges) {
+      if (e.main && e.cls <= 4) for (const dir of e.one ? [1] : [1, -1]) open.add(id(e, dir)), on.set(id(e, dir), this.goes(e, dir));
+      if (++n % 200 === 0) yield;
+    }
+    for (let more = true; more; yield) {
+      more = false;
+      for (const [k, out] of on) if (open.has(k) && !out.some((o) => open.has(o))) open.delete(k), (more = true);
+    }
+    this.open = open;
   }
   /** Where a car can go on from the end of a street, without turning round. */
   goes(e, dir) {
@@ -544,8 +553,8 @@ export class Flow {
         for (const c of this.cars) if ((c.x - p.x) ** 2 + (c.z - p.z) ** 2 < NEAR * NEAR) p.has++, long(c.kind) && p.long++, c.fed > 45 && fed++;
         p.jam = clamp(1.5 * (fed / Math.max(p.has, 20) - 0.12), 0, 0.45); // where many have waited for longer than one red light, fewer come after them until it moves again
       }
-      for (let k = p.fresh ? Math.min(this.rush, p.want * 3) : 3; k && p.has < p.want; k--) if (this.spawn(p, drivers, p.fresh, hour)) p.has++;
-      p.fresh = p.fresh && this.rush < 1e9 && p.has < p.want && (p.tried = (p.tried || 0) + 1) < 4;
+      for (let k = p.fresh ? Math.min(this.rush, p.want * 3) : 3; k && p.has < p.want && performance.now() < this.until; k--) if (this.spawn(p, drivers, p.fresh, hour)) p.has++;
+      p.fresh = p.fresh && this.rush < 1e9 && p.has < p.want && (p.tried = (p.tried || 0) + 1) < this.turns;
       if (!p.fresh) p.tried = 0;
       if (p.v > FAST && !p.fresh) this.ahead(p, drivers, hour);
     }

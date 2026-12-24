@@ -45,10 +45,10 @@ function gear() {
 /** A white cap and a belt across the chest: the traffic police. */
 const cap = () => new Kit().tube([-0.01, 1.7, 0], [-0.015, 1.775, 0], 0.1, 0.125, 0xf2f2ee, { rough: 0.6 }, 16).tube([-0.012, 1.695, 0], [-0.01, 1.72, 0], 0.104, 0.104, 0x1a2338, {}, 16).at(0.09, 1.69, 0, 0, -0.22).slab(0.1, 0.012, 0.15, 0, 0, 0, 0.04, 0x101216, { rough: 0.2 }).at().done();
 
-export function marchModels() {
+export function* marchModels() {
   const all = { drum: drum(), hailer: loudhailer(), gear: gear(), cap: cap() };
-  for (let n = 0; n < 18; n++) all['banner' + n] = banner(n);
-  for (let n = 0; n < 24; n++) all['placard' + n] = placard(n);
+  for (let n = 0; n < 18; n++, yield) all['banner' + n] = banner(n);
+  for (let n = 0; n < 24; n++, yield) all['placard' + n] = placard(n);
   return all;
 }
 

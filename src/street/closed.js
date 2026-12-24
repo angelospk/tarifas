@@ -54,9 +54,13 @@ class Crowd {
 export class Closed {
   constructor(street, quality) {
     const { g, k } = street;
-    Object.assign(this, { st: street, g, k, nav: g.nav, city: g.city });
-    const models = { ...marketModels(k), ...marchModels(), barrier0: barrier(NOTICE[0]), barrier1: barrier(NOTICE[1]) };
+    Object.assign(this, { st: street, g, k, nav: g.nav, city: g.city, quality });
+  }
+  /** In steps, before anything else. */
+  *build() {
+    const { g, k, quality } = this, models = { ...(yield* marketModels(k)), ...(yield* marchModels()), barrier0: barrier(NOTICE[0]), barrier1: barrier(NOTICE[1]) };
     this.things = new Things(g.scene, streetMaterial(g.mats, sheet()), models, Math.round(420 * k) + 60, g.vehicles.blobMat, g.city);
+    yield;
     this.crowd = new Crowd(g.scene, g.people, k, FACES[quality] ?? 40);
     this.reach = Math.min(170, 90 + 80 * k); // metres: further away nothing of it is there
     this.solid = []; // what the cab bumps into: [{ x, z, h, len, hw }], those around it

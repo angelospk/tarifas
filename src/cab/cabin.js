@@ -6,7 +6,7 @@ import { buildBody } from './body.js';
 import { WIPE } from './glass.js';
 import { buildHands, FOREARM, WRIST } from './hands.js';
 import { curve, felt, frame, hide, lerp, oval, panel, puff, rbox, skin, sm, sweep, textured, tube, V, weave } from './kit.js';
-import { pack } from './pack.js';
+import { packing } from './pack.js';
 import { paintMaterial } from './paint.js';
 
 export const EYE = new THREE.Vector3(-0.24, 1.2, -0.37);
@@ -79,15 +79,19 @@ function digits(g, text, right, y, h, color) {
 
 export class Cabin {
   constructor(view) {
+    this.view = view;
+  }
+  /** Everything in it, in steps. Nothing else of it may be used before. */
+  *build() {
+    const { view } = this;
     const S = (this.scene = new THREE.Scene());
     this.camera = new THREE.PerspectiveCamera(view.camera.fov, 1, 0.03, 12);
     this.camera.rotation.order = 'YXZ';
     view.cabin = S;
     view.cabinCamera = this.camera;
-    this.view = view;
     this.hideRear = []; // glass and mirrors: not drawn in the mirror's own picture
 
-    const T = { hide: hide(), weave: weave(), felt: felt() };
+    const T = { hide: yield* hide(), weave: yield* weave(), felt: yield* felt() };
     const std = (o, tx) => textured(new THREE.MeshStandardMaterial(o), { tex: T.hide, ...tx });
     const phys = (o, tx) => textured(new THREE.MeshPhysicalMaterial(o), { tex: T.felt, size: 0.03, amount: 0, ...tx });
     const M = (this.mat = {
@@ -145,6 +149,7 @@ export class Cabin {
       return g;
     };
 
+    yield;
     // ---------------------------------------------------------------- light
     this.sun = new THREE.DirectionalLight(0xffffff, 3);
     this.sun.castShadow = true;
@@ -162,6 +167,7 @@ export class Cabin {
     S.add(this.sun, this.sun.target, this.hemi, this.dashGlow, this.street);
     this.buildEnv();
 
+    yield;
     // ---------------------------------------------------------------- dashboard
     const ends = (z) => 0.1 * sm(0.56, 0.78, Math.abs(z)) ** 1.5;
     const stackOut = (z) => sm(0.21, 0.12, Math.abs(z)) * 0.03;
@@ -222,6 +228,7 @@ export class Cabin {
     abm.rotateX(-0.95);
     abm.castShadow = false;
 
+    yield;
     // ---------------------------------------------------------------- air vents
     const vent = (x, y, z, w, h, turn = 0) => {
       const g = facing(x, y, z, 0.05, turn);
@@ -239,6 +246,7 @@ export class Cabin {
     vent(0.512, 0.83, -0.066, 0.115, 0.046);
     vent(0.512, 0.83, 0.066, 0.115, 0.046);
 
+    yield;
     // ---------------------------------------------------------------- instruments
     const arch = [[0.84, 0.13, 0.03], [0.76, 0.165, 0.052], [0.68, 0.188, 0.082], [0.6, 0.2, 0.102], [0.54, 0.206, 0.112], [0.512, 0.2075, 0.1145], [0.503, 0.205, 0.1125], [0.5, 0.2005, 0.108], [0.503, 0.1965, 0.104], [0.53, 0.191, 0.098], [0.6, 0.176, 0.082]];
     add(skin(curve(arch, 40).map(([x, w, h]) => Array.from({ length: 56 }, (_, i) => {
@@ -279,6 +287,7 @@ export class Cabin {
     lens.castShadow = lens.receiveShadow = false;
     lens.rotation.x = 0.16;
 
+    yield;
     // ---------------------------------------------------------------- steering wheel
     const col = (this.column = facing(0.36, 0.855, DZ, 0.42));
     const wheel = (this.wheel = new THREE.Group());
@@ -367,10 +376,11 @@ export class Cabin {
     add(rbox(0.02, 0.034, 0.008, 0.004), M.rubber, 0, 0, 0.024, key);
     add(new THREE.TorusGeometry(0.011, 0.0008, 6, 30), M.chrome, 0, -0.026, 0.024, key);
 
+    yield;
     // ---------------------------------------------------------------- hands, sleeves, watch
     const grip = (this.grip = new THREE.Group());
     col.add(grip);
-    this.hands = buildHands(T.hide, textured).map((g, i) => {
+    this.hands = (yield* buildHands(T.hide, textured)).map((g, i) => {
       const s = i ? 1 : -1, a = s > 0 ? 0.36 : Math.PI - 0.36;
       g.position.set(Math.cos(a) * RIM, Math.sin(a) * RIM, 0);
       g.rotation.z = s > 0 ? a : a - Math.PI;
@@ -419,6 +429,7 @@ export class Cabin {
     add(sweep(curve([[-0.437, 1.127, -0.667], [-0.42, 1.112, -0.6], [-0.4, 1.098, -0.53], [-0.33, 0.99, -0.46], [-0.275, 0.82, -0.36], [-0.235, 0.66, -0.25], [-0.26, 0.56, -0.17]], 26), () => oval(0.0235, 0.0011, 10, 0.4), [0.55, 0.5, -0.65]), M.belt);
     add(sweep(curve([[-0.36, 0.58, DZ], [-0.4, 0.8, DZ], [-0.47, 1.0, DZ]], 14), (t) => oval(lerp(0.17, 0.19, t), 0.115, 24, 0.8), [1, 0, 0]), M.sleeve);
 
+    yield;
     // ---------------------------------------------------------------- centre stack
     const stack = facing(0.509, 0.712, 0, 0.1);
     add(rbox(0.262, 0.182, 0.05, 0.016, 5), M.plastic, 0, 0, -0.026, stack);
@@ -452,6 +463,7 @@ export class Cabin {
     const hz = add(rbox(0.019, 0.015, 0.006, 0.003), new THREE.MeshPhysicalMaterial({ color: 0x8c0f0a, roughness: 0.35, clearcoat: 0.6 }), 0.0985, 0.0195, 0.0008, stack);
     void hz;
 
+    yield;
     // ---------------------------------------------------------------- tunnel, gear lever, coffee
     add(skin(curve([[0.56, 0.6], [0.5, 0.555], [0.38, 0.525], [0.2, 0.515], [0, 0.53], [-0.12, 0.6], [-0.2, 0.625], [-0.5, 0.625], [-0.62, 0.6], [-0.64, 0.4]], 40).map(([x, y]) =>
       [[-0.125, y - 0.3], [-0.12, y - 0.03], [-0.108, y - 0.006], [-0.09, y], [-0.05, y - 0.001], [0, y - 0.001], [0.05, y - 0.001], [0.09, y], [0.108, y - 0.006], [0.12, y - 0.03], [0.125, y - 0.3]].map(([z, h]) => [x, h, z]))), M.lower);
@@ -481,6 +493,7 @@ export class Cabin {
     add(new THREE.TorusGeometry(0.0392, 0.0018, 8, 40).rotateX(Math.PI / 2), clear, 0, 0.116, 0, cup).castShadow = false;
     add(new THREE.CylinderGeometry(0.003, 0.003, 0.17, 12), M.rubber, 0.004, 0.125, 0.006, cup).rotation.z = -0.1;
 
+    yield;
     // ---------------------------------------------------------------- taxi fittings
     this.meter = canvas(1024, 352);
     const box = facing(0.66, 0.952, -0.055, 0.12, 0.34);
@@ -512,19 +525,22 @@ export class Cabin {
     add(rbox(0.128, 0.0445, 0.0026, 0.0012), M.plastic, 0, 0, -0.0017, bn);
     add(panel(0.125, 0.0417, 0.004), new THREE.MeshStandardMaterial({ map: ban.t, roughness: 0.55 }), 0, 0, 0, bn).castShadow = false;
 
+    yield;
     // ---------------------------------------------------------------- glass, pillars, doors, roof, bonnet
     this.glass = {
       tWorld: { value: null }, time: U.time, rain: U.rain, wet: U.wet, night: U.night, wiper: { value: new THREE.Vector4(0, 1, 0, 0) },
       sunView: { value: new THREE.Vector3() }, sunCol: { value: new THREE.Color() }, dashLit: { value: new THREE.Color() }, speed: { value: 0 }, tNoise: U.noise,
     };
-    buildBody(this, { add, facing });
+    yield* buildBody(this, { add, facing });
 
+    yield;
     // ---------------------------------------------------------------- seats
     this.seat(add, M, -0.13, 0.37, 0.5, true);
     this.seat(add, M, -0.13, DZ, 0.5, false);
     this.seat(add, M, -1.02, 0, 1.24, false);
     for (const z of [-0.4, 0.4]) add(puff(0.045, 0.075, 0.125, 0.55, 0.5), M.seatSide, -1.47, 1.02, z);
 
+    yield;
     // ---------------------------------------------------------------- mirror, beads and glass eye
     const mir = (this.mirror = facing(0.325, 1.338, -0.045, -0.1, 0.3));
     this.hideRear.push(mir);
@@ -564,7 +580,7 @@ export class Cabin {
     this.swing = { a: 0, va: 0, b: 0, vb: 0 };
 
     this.sew(M);
-    pack([S, col, wheel, grip, ...this.hands, ...this.needles, mir, this.charm, ...this.hideRear.filter((o) => o.isGroup && o !== mir && o !== this.charm)]);
+    yield* packing([S, col, wheel, grip, ...this.hands, ...this.needles, mir, this.charm, ...this.hideRear.filter((o) => o.isGroup && o !== mir && o !== this.charm)]);
     S.traverse((m) => (m.material === M.chrome || m.material === M.thread) && (m.castShadow = false)); // too thin for a shadow anyone sees
     this.wipePhase = 0;
     this.lightLevel = 1;

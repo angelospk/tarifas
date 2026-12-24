@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { LEVEL, LEVELS, SMALL } from '../level.js';
 import { load } from '../files.js';
+import { breathe } from '../breathe.js';
 
 const { tile: N = 1024, sheet: MOST = Infinity } = LEVELS[LEVEL];
 const GROUND = ['asphalt', 'walk', 'ped', 'grass', 'forest', null, null, 'rock', 'plain', 'kerb', 'asphalt_cracked', 'asphalt_worn'];
@@ -15,6 +16,7 @@ async function pixels(name) {
   const r = await load(`photo/${SMALL ? '512/' : ''}${name}.jpg`, 'blob'); // JPEG: larger than AVIF, but opened several times faster
   const b = await createImageBitmap(r, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
   const g = new OffscreenCanvas(N, N).getContext('2d', { willReadFrequently: true });
+  await breathe();
   g.drawImage(b, 0, 0, N, N);
   b.close();
   return new Uint32Array(g.getImageData(0, 0, N, N).data.buffer);
@@ -47,12 +49,12 @@ async function stack(kind, names, painted) {
     // layers without a photograph keep the painted picture, enlarged
     const P = 512, k = P * P, z = N / P;
     const c = new Uint32Array(painted.map.image.data.buffer, l * k * 4, k), m = new Uint32Array(painted.mat.image.data.buffer, l * k * 4, k);
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) (col[l * S + y * N + x] = c[Math.floor(y / z) * P + Math.floor(x / z)]), (mat[l * S + y * N + x] = m[Math.floor(y / z) * P + Math.floor(x / z)]);
+    for (let y = 0; y < N; y++, await breathe()) for (let x = 0; x < N; x++) (col[l * S + y * N + x] = c[Math.floor(y / z) * P + Math.floor(x / z)]), (mat[l * S + y * N + x] = m[Math.floor(y / z) * P + Math.floor(x / z)]);
   }));
   // heights come three to a picture and go into alpha
   await Promise.all(Array.from({ length: Math.ceil(L / 3) }, async (_, i) => {
     const h = await pixels(`${kind}_h${i}`);
-    for (let q = 0; q < 3; q++) {
+    for (let q = 0; q < 3; q++, await breathe()) {
       const l = i * 3 + q;
       if (l < L && names[l]) for (let k = 0, o = l * S; k < S; k++, o++) mat[o] = (mat[o] & 0xffffff) | (((h[k] >> (8 * q)) & 255) << 24);
     }

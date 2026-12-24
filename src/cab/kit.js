@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { U } from '../world/materials.js';
+import { atOnce } from '../breathe.js';
 
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const sm = (a, b, x) => {
@@ -126,12 +127,7 @@ export function frame(w, h, r, t) {
 
 // ---------------------------------------------------------------- blended solids
 /** Turns a distance function into a smooth mesh (surface nets). */
-export function polygonise(...what) {
-  for (const work = carve(...what); ; ) {
-    const { done, value } = work.next();
-    if (done) return value;
-  }
-}
+export const polygonise = (...what) => atOnce(carve(...what));
 /** The same in small steps, for a mesh that is made while the game runs. */
 export function* carve(sdf, lo, hi, h, paint) {
   const N = [0, 1, 2].map((k) => Math.ceil((hi[k] - lo[k]) / h) + 1), [nx, ny, nz] = N;
@@ -200,11 +196,11 @@ let seed = 11;
 const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
 /** Stores the slope of a repeating height field, so grain catches light from any side. */
-function slopes(size, height, k) {
+function* slopes(size, height, k) {
   const H = new Float32Array(size * size), d = new Uint8Array(size * size * 4);
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) H[y * size + x] = height(x, y);
+  for (let y = 0; y < size; y++, yield) for (let x = 0; x < size; x++) H[y * size + x] = height(x, y);
   const at = (x, y) => H[((y + size) % size) * size + ((x + size) % size)];
-  for (let y = 0; y < size; y++)
+  for (let y = 0; y < size; y++, yield)
     for (let x = 0; x < size; x++) {
       const o = (y * size + x) * 4, c = (v) => Math.min(255, Math.max(0, 127.5 + v * k * 127));
       d[o] = c(at(x + 1, y) - at(x - 1, y));
@@ -222,9 +218,9 @@ function slopes(size, height, k) {
   return t;
 }
 /** Pebbled hide: raised cells with soft creases between them. */
-export function hide(size = 512, cells = 36) {
+export function* hide(size = 512, cells = 36) {
   const j = Array.from({ length: cells * cells }, () => [rand(), rand(), rand()]), s = size / cells;
-  return slopes(size, (x, y) => {
+  return yield* slopes(size, (x, y) => {
     const cx = Math.floor(x / s), cy = Math.floor(y / s);
     let a = 9, b = 9, lift = 0;
     for (let v = -1; v < 2; v++)

@@ -1,14 +1,13 @@
 // Frame pipeline: city -> air -> put together over time, blurred by movement -> glass and cabin on top -> glow, film response and
 // grade -> enlarged and sharpened for the screen. Which of these a machine gets is in level.js.
 import * as THREE from 'three';
-import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { U } from './world/materials.js';
 import { lower } from './level.js';
 import { Pace } from './picture/pace.js';
 import { NEW } from './look.js';
 import { ambient } from './world/ambient.js';
 import { roads } from './world/roads.js';
-import { EYES, FS, pass } from './picture/quad.js';
+import { EYES, FS, pass, Quad } from './picture/quad.js';
 import { Motion } from './picture/motion.js';
 import { Rebuild } from './picture/rebuild.js';
 import { Blur } from './picture/blur.js';
@@ -63,7 +62,7 @@ class Compose {
   constructor(view) {
     this.v = view;
     this.ao = new THREE.WebGLRenderTarget(4, 4, { format: THREE.RedFormat, depthBuffer: false });
-    this.occ = new FullScreenQuad(new THREE.ShaderMaterial({
+    this.occ = new Quad(new THREE.ShaderMaterial({
       uniforms: { tDepth: { value: null }, inv: { value: new THREE.Matrix4() }, proj: { value: new THREE.Matrix4() }, px: { value: new THREE.Vector2() } }, depthTest: false, depthWrite: false,
       vertexShader: FS,
       fragmentShader: /* glsl */ `
@@ -88,7 +87,7 @@ class Compose {
           gl_FragColor = vec4(clamp(1. - occ / 18. * 2.1, 0., 1.));
         }`,
     }));
-    this.quad = new FullScreenQuad(new THREE.ShaderMaterial({
+    this.quad = new Quad(new THREE.ShaderMaterial({
       uniforms: { t: { value: null }, c: { value: null }, ao: { value: null }, tDepth: { value: null }, px: { value: new THREE.Vector2() }, tEyes: U.eyes }, depthTest: false, depthWrite: false,
       vertexShader: FS,
       fragmentShader: /* glsl */ `
@@ -147,7 +146,7 @@ class Air {
     this.out = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
     this.out.texture.generateMipmaps = false;
     const common = { tDepth: { value: null }, inv: { value: new THREE.Matrix4() }, proj: { value: new THREE.Matrix4() }, px: { value: new THREE.Vector2() }, clip: U.clip, turn: U.turn };
-    this.occ = new FullScreenQuad(new THREE.ShaderMaterial({
+    this.occ = new Quad(new THREE.ShaderMaterial({
       uniforms: common, depthTest: false, depthWrite: false, vertexShader: FS,
       fragmentShader: /* glsl */ `
         uniform sampler2D tDepth; uniform mat4 proj; uniform vec2 px, clip; uniform float turn; varying vec2 u;
@@ -173,7 +172,7 @@ class Air {
           gl_FragColor = vec4(mix(clamp(1. - occ / 10. * 2.3, 0., 1.), 1., smoothstep(160., 260., -p.z)), -p.z, 0., 1.);
         }`,
     }));
-    this.mix = new FullScreenQuad(new THREE.ShaderMaterial({
+    this.mix = new Quad(new THREE.ShaderMaterial({
       uniforms: { t: { value: null }, tBeams: { value: this.beams?.out.texture ?? null }, ao: { value: null }, tDepth: { value: null }, clip: U.clip, sunV: { value: new THREE.Vector3() }, sunCol: { value: new THREE.Color() }, air: { value: new THREE.Color() }, thick: { value: 0 }, k: { value: new THREE.Vector2() }, upV: { value: new THREE.Vector3() }, light: { value: new THREE.Vector3(1, 0, 6) } },
       depthTest: false, depthWrite: false, vertexShader: FS,
       fragmentShader: /* glsl */ `
@@ -380,7 +379,7 @@ export class View {
     // every value the screen will show, at the size the street was drawn
     this.flat = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
     this.big = this.flat.clone();
-    this.grade = new FullScreenQuad(new THREE.ShaderMaterial({
+    this.grade = new Quad(new THREE.ShaderMaterial({
       uniforms: { t: { value: null }, tGlow: { value: this.glow.out.texture }, glow: { value: new THREE.Vector2(this.glow.share, 0.055) }, toneMappingExposure: { value: 1 }, tEyes: U.eyes }, depthTest: false, depthWrite: false, vertexShader: FS,
       fragmentShader: /* glsl */ `
         #include <tonemapping_pars_fragment>
@@ -400,8 +399,8 @@ export class View {
           gl_FragColor = vec4(c + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 255., 1.);
         }`,
     }));
-    this.enlarge = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { t: { value: null } }, depthTest: false, depthWrite: false, vertexShader: FS, fragmentShader: ENLARGE }));
-    this.sharpen = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { t: { value: null }, k: { value: 0.8 }, film: { value: new THREE.Vector2(q.fine ? 0.03 : 0, 0) } }, depthTest: false, depthWrite: false, vertexShader: FS, fragmentShader: SHARPEN }));
+    this.enlarge = new Quad(new THREE.ShaderMaterial({ uniforms: { t: { value: null } }, depthTest: false, depthWrite: false, vertexShader: FS, fragmentShader: ENLARGE }));
+    this.sharpen = new Quad(new THREE.ShaderMaterial({ uniforms: { t: { value: null }, k: { value: 0.8 }, film: { value: new THREE.Vector2(q.fine ? 0.03 : 0, 0) } }, depthTest: false, depthWrite: false, vertexShader: FS, fragmentShader: SHARPEN }), true);
     this.frame = 0;
     // The commands go to the graphics card in pieces, as soon as each part of the picture is described. Firefox shows a picture
     // only once the card has finished it, so a card that waits for the last command before it starts makes the game stutter.

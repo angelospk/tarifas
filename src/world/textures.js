@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { LIGHT, SMALL } from '../level.js';
 import { housePictures } from './pictures.js';
+import { breathe } from '../breathe.js';
 
 const N = 512;
 
@@ -11,7 +12,7 @@ function lattice(seed) {
 }
 
 /** Tileable fractal noise, values 0..1. */
-function fbm(seed, base, octaves) {
+async function fbm(seed, base, octaves) {
   const out = new Float32Array(N * N);
   let amp = 1, sum = 0;
   for (let o = 0; o < octaves; o++) {
@@ -19,7 +20,7 @@ function fbm(seed, base, octaves) {
     if (p > N) break;
     const r = lattice(seed + o * 17);
     const g = Float32Array.from({ length: p * p }, r);
-    for (let y = 0; y < N; y++) {
+    for (let y = 0; y < N; y++, await breathe()) {
       const fy = (y / N) * p, j = Math.floor(fy), v = fy - j, sv = v * v * (3 - 2 * v);
       for (let x = 0; x < N; x++) {
         const fx = (x / N) * p, i = Math.floor(fx), u = fx - i, su = u * u * (3 - 2 * u);
@@ -34,9 +35,13 @@ function fbm(seed, base, octaves) {
   for (let i = 0; i < out.length; i++) out[i] /= sum;
   return out;
 }
-const soft = fbm(3, 4, 6);
-const mid = fbm(11, 16, 5);
-const grit = fbm(23, 128, 3);
+let soft, mid, grit;
+/** What all the others are painted with: first of all. */
+export async function noises() {
+  soft = await fbm(3, 4, 6);
+  mid = await fbm(11, 16, 5);
+  grit = await fbm(23, 128, 3);
+}
 
 function layerCanvas(w = N, h = N) {
   const c = document.createElement('canvas');
@@ -554,14 +559,14 @@ function arrayTex(data, layers, srgb, half = false) {
 export async function facadeTextures() {
   const L = FACADE.length, S = N * N * 4;
   const col = new Uint8Array(L * S), mat = new Uint8Array(L * S);
-  const pause = new MessageChannel();
   for (const [l, make] of FACADE.entries()) {
-    await new Promise((go) => ((pause.port1.onmessage = go), pause.port2.postMessage(0))); // (a timer would crawl in a background tab)
+    await breathe();
     const p = make();
+    await breathe();
     const c = p.c.getImageData(0, 0, N, N).data;
     const h = p.h.getImageData(0, 0, N, N).data;
     const m = p.m.getImageData(0, 0, N, N).data;
-    for (let y = 0; y < N; y++)
+    for (let y = 0; y < N; y++, await breathe())
       for (let x = 0; x < N; x++) {
         // canvas rows run downwards, texture rows upwards
         const i = (y * N + x) * 4, o = l * S + ((N - 1 - y) * N + x) * 4, k = y * N + x;
@@ -577,7 +582,6 @@ export async function facadeTextures() {
         mat[o + 3] = h[i];
       }
   }
-  pause.port1.close();
   return { map: arrayTex(col, L, true, SMALL), mat: arrayTex(mat, L, false, SMALL) };
 }
 
@@ -653,14 +657,14 @@ function surfacePainters() {
 }
 
 /** `photographed(l)`: layers that a photograph replaces anyway, not worth painting. */
-export function surfaceTextures(photographed = () => false) {
+export async function surfaceTextures(photographed = () => false) {
   const painters = surfacePainters();
   const L = painters.length, S = N * N * 4;
   const col = new Uint8ClampedArray(L * S), mat = new Uint8ClampedArray(L * S);
   const hd = new Uint8ClampedArray(S);
-  painters.forEach((paint, l) => {
-    if (photographed(l)) return;
-    for (let y = 0, k = 0; y < N; y++)
+  for (const [l, paint] of painters.entries()) {
+    if (photographed(l)) continue;
+    for (let y = 0, k = 0; y < N; y++, await breathe())
       for (let x = 0; x < N; x++, k++) {
         const o = l * S + k * 4;
         const v = paint(x, y, k);
@@ -672,8 +676,8 @@ export function surfaceTextures(photographed = () => false) {
         mat[o + 3] = 255;
         hd[k * 4] = v[4];
       }
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) normalInto(hd, 0, x, y, 0.75, mat, l * S + (y * N + x) * 4);
-  });
+    for (let y = 0; y < N; y++, await breathe()) for (let x = 0; x < N; x++) normalInto(hd, 0, x, y, 0.75, mat, l * S + (y * N + x) * 4);
+  }
   return { map: arrayTex(new Uint8Array(col.buffer), L, true), mat: arrayTex(new Uint8Array(mat.buffer), L, false) };
 }
 
@@ -697,7 +701,7 @@ export function noiseTexture() {
 
 // Layers used by balconies, awnings and street furniture. Alpha is cut-out.
 export const PROP = { plain: 0, bars: 1, ornate: 2, stripes: 3, canvas: 4, solar: 5, ac: 6, plant: 7, glass: 8, press: 9, fridge: 10, cabinet: 11, poster: 12, slats: 13, globe: 14 };
-export function propTextures() {
+export async function propTextures() {
   const make = [
     (g) => {
       g.fillStyle = '#fff';
@@ -883,12 +887,13 @@ export function propTextures() {
   ];
   const S = N * N * 4;
   const data = new Uint8Array(make.length * S);
-  make.forEach((f, l) => {
+  for (const [l, f] of make.entries()) {
+    await breathe();
     const g = layerCanvas();
     f(g);
     const d = g.getImageData(0, 0, N, N).data;
     for (let y = 0; y < N; y++) data.set(d.subarray(y * N * 4, (y + 1) * N * 4), l * S + (N - 1 - y) * N * 4);
-  });
+  }
   return arrayTex(data, make.length, true, LIGHT);
 }
 
