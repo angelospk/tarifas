@@ -11,7 +11,7 @@ const LOOKS = `
 .air { position: absolute; right: 22px; bottom: 84px; display: flex; align-items: stretch; gap: 6px; font-size: 15px; font-weight: 700; }
 .air[hidden], .air [hidden] { display: none; }
 :not(.playing) > .air { visibility: hidden; }
-.air button { font: inherit; color: #fff; background: rgba(10,14,22,.82); border: 0; border-radius: 4px; padding: 9px 13px; cursor: pointer; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
+.air button { font: inherit; color: #fff; background: var(--panel); border: 0; border-radius: 4px; padding: 9px 13px; cursor: pointer; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
 .air button:hover { background: #0a0e16; }
 .air .key { position: relative; overflow: hidden; display: flex; align-items: center; gap: 9px; }
 .air .key::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: #6d7480; }
