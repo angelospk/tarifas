@@ -27,6 +27,19 @@ test('a street is known once one has driven along it, not across it', () => {
   st.settle(), assert.equal(st.n, 1);
   assert.ok(st.on.has(st.key(e)));
 });
+test('also those that a new map has in the next square', async () => {
+  const { square } = await import('./pieces.js'), at = (e) => nav.at(e, e.len / 2), of = (e) => (e.cls < 4 || e.len > 500 ? 'wide' : 'side');
+  const by = (k) => nav.edges.filter((e) => `${of(e)}/${square(of(e), ...at(e))}` === k), cut = { read: async (k, see) => void (k === 'first' || by(k).forEach(see)) };
+  const near = nav.edges.filter((e) => e.main && e.name && e.cls < 5 && e.len > 40 && [[2, 0], [-2, 0], [0, 2], [0, -2]].some(([a, b]) => { const [x, z] = at(e); return square(of(e), x + a, z + b) !== square(of(e), x, z); })).slice(0, 5);
+  assert.equal(near.length, 5);
+  for (const e of near) {
+    const [x, z] = at(e), [a, b] = [[2, 0], [-2, 0], [0, 2], [0, -2]].find(([a, b]) => square(of(e), x + a, z + b) !== square(of(e), x, z));
+    kept['tarifas-streets'] = JSON.stringify({ on: write([x + a, z + b]) }); // where the old map had it
+    const st = new Streets({ ...game(), pieces: cut });
+    await st.recall(), assert.equal(st.names.size, 1);
+  }
+  delete kept['tarifas-streets'];
+});
 test('they are still known on another day, with a map whose numbers have changed', async () => {
   const st = new Streets(game()), all = some(60);
   await st.recall();

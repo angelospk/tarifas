@@ -443,7 +443,6 @@ export class Fares {
       const c = Math.cos(car.h), s = Math.sin(car.h);
       const [tx, tz] = [car.x - c * 0.75 - s * 1.35, car.z - s * 0.75 + c * 1.35];
       const p = this.p, dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
-      this.wait += dt;
       void this.expect(p);
       if (speed > 2.5) {
         p.stride = 0;

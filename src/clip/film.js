@@ -67,11 +67,13 @@ export async function shoot(set, film, clip, { config, show, done, signal }) {
     place(0), cab.settle(1);
     shot = film.shots[0], lens();
     people.setRider(clip.who, 0, set.winter);
+    let stand = false; // the famous buildings there: they go when the cab has gone
+    city.landmarks.stand(cab, city.q.skyline).then(() => (stand = true));
     for (const end = performance.now() + LOADS; performance.now() < end; await breath()) {
       check();
       city.update(cab.x, cab.z, 0.03, 3);
       passenger.update(0, {});
-      if (!passenger.work && city.pending < 3) break;
+      if (!passenger.work && city.pending < 3 && stand) break;
     }
     for (let i = 0, n = Math.round(film.secs * FPS); i < n; i++) {
       const t = i / FPS, next = film.shots.findLast((s) => s.from <= t);

@@ -30,6 +30,8 @@ const kept = () => {
   }
 };
 
+/** The corners of where it may be now: at the edge of a square the map made anew may have it in the next one. */
+const around = ([x, z]) => [-MOVED, MOVED].flatMap((a) => [-MOVED, MOVED].map((b) => [x + a, z + b]));
 const drives = (e) => e.main && e.cls < 6;
 const counts = (e) => e.name > 0 && e.cls < 5;
 
@@ -55,7 +57,7 @@ export class Streets {
     };
     for (const key of this.on.keys()) {
       const at = read(key);
-      for (const k of ['first', ...['wide', 'side'].map((kind) => `${kind}/${square(kind, ...at)}`)]) (all.get(k) ?? all.set(k, []).get(k)).push({ key, at });
+      for (const k of new Set(['first', ...['wide', 'side'].flatMap((kind) => around(at).map((q) => `${kind}/${square(kind, ...q)}`))])) (all.get(k) ?? all.set(k, []).get(k)).push({ key, at });
     }
     for (const [k, keys] of all) await this.g.pieces.read(k, see(keys)).catch((e) => {
       if (e.status !== 404) throw e;

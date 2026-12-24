@@ -536,6 +536,7 @@ function enter(again) {
   ear?.close?.();
   licence.open(again ? was.spot : undefined);
 }
+const later = [() => pieces.rest(), () => known.recall()]; // what comes once, as soon as somebody can drive
 /** The map has changed since this page was opened, and the streets that the cab needs now are only to be had together with the new one: the page starts over, and the shift goes on
     from the menu. Not twice in a row: whatever is wrong then, this does not help. */
 function renew() {
@@ -553,8 +554,9 @@ async function go(spot, place) {
   wasReady = pieces.calm = landmarks.calm = false; // the page is all there is to wait for
   if (began < Infinity) for (const o of [hud, licence]) o.progress(0);
   for (let e; (e = await Promise.all([pieces.stand(to, spot.ride?.dest), landmarks.stand(to, Q.skyline)]).then(() => null, (e) => e)); ) { // without the streets there is no way on
-    if (e.status === 404 && renew()) return;
+    if (going !== mine || (e.status === 404 && renew())) return;
     await new Promise((ok) => setTimeout(ok, 2000));
+    if (going !== mine) return;
   }
   if (south && heads({ ...to, ride: spot.ride })) await south.want();
   if (going !== mine) return; // somewhere else after all
@@ -722,12 +724,10 @@ function tick(dt, now) {
       if (!door.open) hud.ready(), record.note('ready', { ...took, ...silent() });
       licence.ready();
       void bringRest?.(worlds()).then(() => record.note('whole', { ms: Math.round(performance.now() - now) })), (bringRest = null);
-      if (!pieces.calm) {
-        landmarks.calm = city.far.calm = true;
-        city.sx = NaN; // what else one sees from here can come now
-        void map.fetch(map.about(car));
-        for (const work of [() => pieces.rest(), () => known.recall()]) void sure(work, (e) => record.fault('loading', e));
-      }
+      pieces.calm = landmarks.calm = city.far.calm = true;
+      city.sx = NaN; // what else one sees from here can come now
+      void map.fetch(map.about(car));
+      for (const work of later.splice(0)) void sure(work, (e) => record.fault('loading', e));
       if (Q !== LEVELS.least) people.passenger.load().catch((e) => record.fault('loading', e.message));
     }
   }
