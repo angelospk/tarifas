@@ -24,7 +24,7 @@ import { ZEBRA } from '../src/game/nav.js';
 import { beside, number, places, stops } from './stops.mjs';
 
 const RAW = path.resolve('data/raw');
-const OUT = path.resolve('public/map');
+const OUT = path.resolve(process.env.MAP_OUT || 'public/map');
 const t0 = Date.now();
 const log = (...a) => console.log(((Date.now() - t0) / 1000).toFixed(1) + 's', ...a);
 
