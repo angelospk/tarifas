@@ -5,7 +5,7 @@ import { restarted } from '../level.js';
 import { CREST, bare, el, esc, euro, keyList } from './bits.js';
 import { dots } from './cabs.js';
 import { codeForm } from './code.js';
-import { buy, euros, till } from './pay.js';
+import { buy, early, euros, till } from './pay.js';
 import { Sheets } from './sheet.js';
 import { TOUCH } from './touch.js';
 import { DEAF, beforehand, chrome, sentWord } from './where.js';
@@ -196,7 +196,7 @@ export class Menu {
       setTimeout(() => (b.textContent = 'Αντιγραφή'), 3000);
     };
   }
-  /** What one can buy from here, as tickets. Each grows into the page about it, which is fetched only now: whoever has nothing to buy never hears of it. */
+  /** What one can buy from here, as tickets. Each grows into the page about it, which is fetched only now, with the one for paying behind it: whoever has nothing to buy never hears of them. */
   offer({ passes, fine, paid, plain }) {
     const list = DEAF ? [] : [
       passes && { kind: 'talk', name: plain ? 'Με κουβέντα' : 'Χωρίς ουρά', says: plain ? 'Τους μιλάτε, σας απαντούν.' : 'Μπαίνετε αμέσως, όσοι κι αν περιμένουν.', price: passes[0].cents, from: passes.length > 1, hours: passes.length > 1 ? '' : lasts(passes[0].hours) }, // with several lengths the page behind it says which
@@ -208,6 +208,7 @@ export class Menu {
     into.innerHTML = list.map((t) => `<button class="tick ${t.kind}"><span><b>${t.kind === 'fine' ? CREST : ''}${esc(t.name)}</b><i>${esc(t.says)}</i></span><em><strong>${t.from ? '<small>από</small> ' : ''}${euros(t.price)}</strong><small>${t.hours}</small></em></button>`).join('');
     if (!list.length) return;
     this.shop ??= import('./sale.js').catch(() => (this.shop = null)); // the next press tries again
+    void this.shop.then(early);
     for (const b of into.children) b.onclick = async () => {
       b.classList.add('opens');
       const { sale } = (await (this.shop ??= import('./sale.js').catch(() => (this.shop = null)))) || {};
