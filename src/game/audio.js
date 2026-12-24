@@ -24,6 +24,8 @@ export const LOUDEST = 10, USUAL_VOLUME = 7; // the radio's own volume: from 0 t
 const VOLUME = 'tarifas-volume'; // kept in the browser
 const FM = 0.8, HISS = 0.012; // adverts: makes up for what the station's compressor adds, and how much hiss there is
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const NAME = /^(στ[ηο]ν?|συνεχίζει [ηο]|along|onto|staying on) [^,]+, /; // of a street, in the middle of a sentence
+const PATIENCE = 800; // milliseconds that a direction waits for the name of the street. Then it is said without
 
 /** Brings a live voice to the level of the recordings while it arrives. From one voice to the next they are up to twenty decibels apart. */
 class Leveller {
@@ -437,21 +439,25 @@ export class Sound {
     const { lines, secs } = list;
     for (const [who, sets] of Object.entries(secs)) for (const [set, dur] of Object.entries(sets)) dur.forEach((d, i) => d && this.learn(who, lines[set][i], { url: file(`voices/${who}/${set}${i}.mp3`), secs: d }));
   }
-  /** One more recording. raw: straight from the voice service. */
+  /** One more recording. raw: straight from the voice service. street: it ends with the name of a street, and this is how the same is called without it. */
   learn(who, text, clip) {
     const all = (this.cast[who] ??= new Map());
     if (all.get(key(text))?.url !== clip.url) all.set(key(text), clip);
   }
-  /** The recordings that make up a line. Street names are not recorded, so «Εδώ δεξιά στη Σταδίου, και αμέσως αριστερά.» is spoken as «Εδώ δεξιά, και αμέσως αριστερά». */
+  /** The recordings that make up a line. Only the streets that come up most are recorded, each together with what to do there. Without that «Εδώ δεξιά στη Σταδίου, και αμέσως αριστερά.» is spoken as «Εδώ δεξιά, και αμέσως αριστερά». */
   clips(text, who) {
     const all = this.cast[who], out = [];
     for (let rest = key(text); all && rest; ) {
+      const part = /^[^,]*/.exec(rest)[0], at = [0, ...[...part.matchAll(/ /g)].map((m) => m.index + 1)].find((i) => all.get(part.slice(i))?.street), before = at ? this.clips(part.slice(0, at), who) : [];
       let n = rest.length;
-      while (n > 0 && !(all.has(rest.slice(0, n)) && !/^[\p{L}\d]/u.test(rest.slice(n)))) n--;
-      const name = !n && out.length && /^(στ[ηο]ν?|συνεχίζει η|along|onto|staying on) [^,]+, /.exec(rest)?.[0].length;
-      if (name) { rest = rest.slice(name); continue; }
-      if (!n) break;
-      out.push(all.get(rest.slice(0, n)));
+      if (at === 0 || before.length) out.push(...before, all.get(part.slice(at))), (n = part.length);
+      else {
+        while (n > 0 && (!all.has(rest.slice(0, n)) || all.get(rest.slice(0, n)).street || /^[\p{L}\d]/u.test(rest.slice(n)))) n--;
+        const name = !n && out.length && NAME.exec(rest)?.[0].length;
+        if (name) { rest = rest.slice(name); continue; }
+        if (!n) break;
+        out.push(all.get(rest.slice(0, n)));
+      }
       rest = rest.slice(n).replace(/^[\s,.;!]+/, '');
     }
     return out;
@@ -461,7 +467,12 @@ export class Sound {
   }
   /** Loads recordings that will be needed at a moment's notice. */
   preload(texts, who) {
-    if (this.ctx) for (const t of texts) for (const c of this.clips(t, who)) this.clip(c);
+    if (this.ctx) for (const t of texts) for (const c of this.clips(t, who)) for (const v of [c, this.cast[who].get(c.street)]) if (v) this.clip(v);
+  }
+  /** «Δεξιά στη Σταδίου», or only «Δεξιά» where the name does not arrive in time. */
+  async named(c, who) {
+    const plain = this.cast[who].get(c.street);
+    return (await Promise.race([this.clip(c), wait(PATIENCE)])) || (plain && this.clip(plain));
   }
   clip(c) {
     // only the latest stay decoded: a voice takes thirty megabytes
@@ -493,7 +504,7 @@ export class Sound {
     f.frequency.value = outside && !soft ? 2200 : 9000;
     g.gain.value = soft ? 0.6 : outside ? 1.1 * outside : 1;
     f.connect(g).connect(outside ? this.master : this.voice);
-    Promise.all(list.map((c) => this.clip(c))).then((bufs) => {
+    Promise.all(list.map((c) => (c.street ? this.named(c, who) : this.clip(c)))).then((bufs) => {
       const ms = Math.round(performance.now() - asked);
       if (!outside && ms > 600) this.report('late', { ms, ...(turn.off && { unheard: true }) });
       if (turn.off || turn.spoke || this.mute) return; // too late: the talk has moved on

@@ -11,10 +11,17 @@ export const bare = (n) => n.replace(/^(Λεωφόρος|Οδός) /, '');
 const PAIRS = { ου: 'ou', αι: 'ai', ει: 'ei', οι: 'oi', μπ: 'b', ντ: 'nt', γγ: 'ng', γκ: 'gk', τσ: 'ts', τζ: 'tz', αυ: 'av', ευ: 'ev' };
 const ONE = Object.fromEntries([...'αβγδεζηθικλμνξοπρσςτυφχψω'].map((c, i) => [c, 'a v g d e z i th i k l m n x o p r s s t y f ch ps o'.split(' ')[i]]));
 const latin = (t) => (/[α-ω]/i.test(t) ? t.normalize('NFD').replace(/\u0301/g, '').normalize('NFC').split(' ').map((w) => cap(w.toLowerCase().replace(/ου|αι|ει|οι|μπ|ντ|γγ|γκ|τσ|τζ|αυ|ευ/g, (m) => PAIRS[m]).replace(/[α-ω]/g, (c) => ONE[c] ?? c) || ' ')).join(' ') : t);
-export const bareEn = (n) => latin(n).trim().replace(/^(Leoforos|Odos) /, '').replace(/ (Avenue|Street)$/, '');
-// στη Βουλής, but στην Πανεπιστημίου
-const an = (n) => (/^([αεηιουωάέήίόύώκπτξψ]|γκ|μπ|ντ|τσ|τζ)/i.test(n) ? 'την ' : 'τη ') + n;
-const both = (st) => [bare(st[0]), bareEn(st[1] || st[0])];
+// where the map has a translation, or the parts of a name the wrong way round
+const ALIAS = { 'September 3': '3rd of September', 'King Heraklion': 'Vasileos Irakleiou', 'Gennadios John': 'Gennadiou Ioanni', "Vasileos Georgiou A'": 'Vasileos Georgiou I' };
+export const bareEn = (n) => ((t) => ALIAS[t] ?? t)(latin(n).replace(/\u200b/g, '').replace(/ϊ/g, 'i').trim().replace(/^(Leoforos|Odos) /, '').replace(/ (Avenue|Street|str\.|st)$/i, ''));
+/** As people say it: Αγίου for Αγ., and without initials. */
+const full = (n) => n.replace(/(^| )Αγ\. /, '$1Αγίου ').replace(/(^| )Ag\. /, '$1Agiou ').replace(/(^| )\p{Lu}\p{L}{0,2}\.(?= |$)/gu, '').trim();
+/** A street of the map in the passenger's mouth, as [Greek, English]. */
+export const called = (st) => [full(bare(st[0])), full(bareEn(st[1] || st[0]))];
+// στη Βουλής, but στην Πανεπιστημίου. Most names are in the genitive already; a few are roads themselves: στην Ιερά Οδό, στον Περιφερειακό
+const MAN = /^(Περιφερειακό|Πεζόδρομο|Παράδρομο)ς(?= |$)/, to = (n) => n.replace(MAN, '$1').replace(/(^| )(Οδό|Πάροδο)ς(?= |$)/, '$1$2');
+const an = (n) => (MAN.test(n) ? 'τον ' : /^([αεηιουωάέήίόύώκπτξψ]|γκ|μπ|ντ|τσ|τζ|(?!2ας|1[02-9])\d)/i.test(n) ? 'την ' : 'τη ') + to(n);
+const the = (n) => (MAN.test(n) ? 'ο ' : 'η ') + n;
 
 // ---------------------------------------------------------------- numbers, spelled out because they are spoken
 const NTH = [null, ['πρώτο', 'first'], ['δεύτερο', 'second'], ['τρίτο', 'third'], ['τέταρτο', 'fourth']];
@@ -238,7 +245,7 @@ export class Way {
         const j = g.reduce((p, q) => (Math.abs(local(q)) > Math.abs(local(p)) ? q : p)), node = nav.nodes[j.n];
         const [k, d] = this.known.map((q) => [q, Math.hypot(q[2] - node.x, q[3] - node.z)]).sort((p, q) => p[1] - q[1])[0];
         turns.push({
-          at: Math.max(0, j.at), kind, side: way, cls: legs[b.k].e.cls, street: will && !same ? both(will) : null, stay: same && kind !== 'keep' ? both(will) : null,
+          at: Math.max(0, j.at), kind, side: way, cls: legs[b.k].e.cls, street: will && !same ? called(will) : null, stay: same && kind !== 'keep' ? called(will) : null,
           light: !!cl, lights: lights.size, nth: unsure[way] ? 0 : count[way] + 1, near: d < 55 && k[1] !== dest.en ? k : null, gap: a.at - last, exit: legs.slice(b.k, b.k + 4).map((l) => l.e.i), span: [a.k - 1, b.k], x: node.x, z: node.z,
         });
         last = b.at;
@@ -263,7 +270,7 @@ export class Way {
   act(t) {
     const [a, b] = ACTS[t.kind][t.side > 0 ? 0 : 1];
     if (t.street) return [`${a} σ${an(t.street[0])}`, `${b} onto ${t.street[1]}`];
-    if (t.stay) return [`${a}, συνεχίζει η ${t.stay[0]}`, `${b}, staying on ${t.stay[1]}`];
+    if (t.stay) return [`${a}, συνεχίζει ${the(t.stay[0])}`, `${b}, staying on ${t.stay[1]}`];
     return [a, b];
   }
   /** «Στο δεύτερο φανάρι, σε διακόσια μέτρα,» at: metres from here. */
@@ -290,7 +297,7 @@ export class Way {
     if (w.back) out.push(['Πρέπει να γυρίσουμε. Κάντε αναστροφή όπου μπορείτε.', 'We have to go back. Turn around when you can.']);
     if (!t) return w.dist < 140 && !w.back ? [['Κοντά είμαστε, σιγά σιγά.', "We're close, go slowly."], this.there(w)] : [...out, [`Όλο ευθεία, ${metres(w.dist)[0]}.`, `Straight on, ${metres(w.dist)[1]}.`], this.there(w)];
     if (t.at > 550) {
-      const f = about(metres(t.at)), on = w.on && both(w.on), a = this.act(t), n = this.by(t), l = t.light ? [' στο φανάρι', ' at the lights'] : ['', ''];
+      const f = about(metres(t.at)), on = w.on && called(w.on), a = this.act(t), n = this.by(t), l = t.light ? [' στο φανάρι', ' at the lights'] : ['', ''];
       out.push([`Όλο ευθεία${on ? ` σ${an(on[0])}` : ''}, ${f[0]}.`, `Straight on${on ? ` along ${on[1]}` : ''}, ${f[1]}.`]);
       out.push([`Μετά${l[0]} ${a[0]}${n[0]}.`, `Then${l[1]} ${a[1]}${n[1]}.`]);
     } else if (w.back) out.push([`Μετά ${this.act(t)[0]}.`, `Then ${this.act(t)[1]}.`]);
@@ -317,8 +324,8 @@ export class Way {
       else runs.push({ n: l.e.name, len: l.e.len });
     }
     const big = runs.filter((q) => this.nav.names[q.n]?.[0] && q.len > 160).sort((a, b) => b.len - a.len).slice(0, 3);
-    const road = [...new Map(runs.filter((q) => big.includes(q)).map((q) => [q.n, both(this.nav.names[q.n])])).values()];
-    return road.length ? [`Πάρτε ${road.map((q) => q[0]).join(', μετά ')}.`, `Take ${road.map((q) => q[1]).join(', then ')}.`] : null;
+    const road = [...new Map(runs.filter((q) => big.includes(q)).map((q) => [q.n, called(this.nav.names[q.n])])).values()];
+    return road.length ? [`Πάρτε ${road.map((q) => to(q[0])).join(', μετά ')}.`, `Take ${road.map((q) => q[1]).join(', then ')}.`] : null;
   }
   /** The same facts for the passenger who answers in their own words. */
   facts(w, dest) {
