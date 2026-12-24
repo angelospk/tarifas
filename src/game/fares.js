@@ -462,7 +462,9 @@ export class Fares {
     this.hush = 0.7;
     this.tell([dest.ask]);
     this.ride.first = !this.done;
-    if (plan) this.g.sound.preload([dest.ask, ...this.ways.now(plan).slice(0, 2)].map((l) => l[p.tourist ? 1 : 0]), p.voice);
+    const soon = (lines) => this.g.sound.preload(lines.map((l) => l[p.tourist ? 1 : 0]), p.voice), first = plan ? this.ways.now(plan).slice(0, 2) : [];
+    soon([dest.ask, ...first]);
+    this.talk.streets(p.voice).then(() => soon(first)); // the same with the names of the streets
     if (this.ride.first && plan && !was) this.queue.push(Object.assign([], { 3: true, way: () => this.unasked() }));
     hud.job(dest, !was?.arrow, this.ride.first);
     hud.prompt('');
@@ -754,7 +756,7 @@ export class Fares {
   follow(R, w) {
     const t = w.turns[0];
     R.next = t ? { exit: t.exit, left: w.dist, told: t.at < 45 } : null;
-    if (t) this.g.sound.preload([this.ways.remind(w)[R.tourist ? 1 : 0]], R.p.voice);
+    if (t) this.g.sound.preload([this.ways.remind(w), ...w.turns.slice(1, 2).map((u) => this.ways.act(u))].map((l) => l[R.tourist ? 1 : 0]), R.p.voice);
     else R.lead = 0;
   }
   guide(R, d, speed) {
