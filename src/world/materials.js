@@ -11,6 +11,7 @@ import { LEVEL, LEVELS, SMALL } from '../level.js';
 import { ambient, AMBIENT_GLSL } from './ambient.js';
 import { roads, ROAD_GLSL } from './roads.js';
 import { SHELTERS, STEP } from './posters.js';
+import { FRONTS, OLD, PIC } from './quarters.js';
 import { adverts, hangAdverts } from './ads.js';
 import { roundU, ROUND_GLSL } from './round.js';
 import { grain, grainTexture, BARK, CAST, METAL, PEEL, STONE } from './grain.js';
@@ -33,6 +34,7 @@ export const U = {
   reach: { value: 0 }, // 1 while the last picture can tell where small things stand in the sun
   fine: { value: new THREE.Vector2(1, 0) }, // see finer()
   eyes: { value: null }, // how far the driver's eyes are open: see EYES in picture/quad.js
+  crown: { value: new THREE.Vector4(0, 0, 25, 57) }, // where the cab is, and from how many metres to how many the crown of a tree goes over into its form from afar
   turn: { value: 0 }, // grain that changes with every picture, where pictures are put together; 0 elsewhere
 };
 
@@ -61,6 +63,9 @@ float sunContact(vec3 p, vec3 n){
   return 1.;
 }
 `;
+
+/** How far a tree has gone over into its form from afar, 0 to 1: see Both in props.js. By where the cab is and not the lens, so that shadows and the mirror agree. */
+const NEARER = 'attribute vec4 aFar; uniform vec4 uCrown;\nfloat faraway() { return smoothstep(uCrown.z, uCrown.w, distance((modelMatrix * instanceMatrix[3]).xz, uCrown.xy)); }';
 
 /** Where the picture is put together from several smaller ones, every texture and drawn edge may be as fine as the whole will be. */
 function finer(shader) {
@@ -202,7 +207,9 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
         }`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vB = uv; vInfo = info; vBal = bal; vTint = vec4(pow(tint.rgb, vec3(2.2)), 0.);
-        vWP = (modelMatrix * vec4(position, 1.)).xyz; vWN = normal; vTint.w = rough_(vWP.xz);`);
+        vWP = (modelMatrix * vec4(position, 1.)).xyz; vWN = normal;
+        float part = tint.w > .5 ? 0. : floor(tint.w * 255. + .5); // of town, see quarters.js
+        vTint.w = part * 4. + 1. + (part < .5 ? rough_(vWP.xz) : part < 1.5 ? 1.2 : part < 2.5 ? -.8 : .15);`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
         precision highp sampler2DArray;
@@ -227,7 +234,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
             return textureGrad(tSheet, (box.xy + u * box.zw) / 8., gx * k, gy * k);
           }
         #endif
-        int pickLayer(vec2 c, float seed, int style, int flag, float levels) {
+        int pickLayer(vec2 c, float seed, int style, int flag, float levels, int part) {
           if (flag == 0 || c.y < 0. || c.y >= levels) return 0;
           float col = h21(vec2(c.x * 1.37 + seed, seed * .73 + 3.));
           float cell = h21(c * 1.31 + seed * 1.7);
@@ -238,6 +245,10 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
           if (style == 7) return ground ? (abs(c.x - floor(vBal.z * .5)) < .5 ? 9 : 17) : (flag == 1 || cell < .5 ? 16 : 0);
           if (style == 1) {
             if (vBal.w > .5 && (!ground || flag == 1 && abs(c.x - floor(vBal.z * .5)) > .5)) return flag == 1 || cell < .6 ? 23 : 0; // nobody lives here: \`forsaken\` in houses.js
+            if (ground && flag == 1 && part == 3 && abs(c.x - floor(vBal.z * .5)) > .5 && mod(seed * 13. + .5, 10.) < ${OLD.houses}.) {
+              float k = mod(c.x * 29. + seed * 17. + mod(c.x * seed + .5, 13.) * 7., 100.) / 100.;
+              if (k < ${OLD.window}) return k < ${OLD.timber} ? 15 : 7;
+            }
             if (ground && flag == 1) return abs(c.x - floor(vBal.z * .5)) < .5 ? 11 : (cell < .75 ? 10 : 11);
             return flag == 1 || cell < .6 ? (bld < .45 ? 19 : 10) : 0;
           }
@@ -252,7 +263,8 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
               if (style == 0 && abs(c.x - floor(bld * vBal.z)) < .5) return 9;
             #endif
             if (style == 2 || style == 5) return bld < .5 || cell < .4 ? 21 : 7;
-            if (bld < .76) return cell < .34 ? 7 : cell < .54 ? 15 : cell < .63 ? 8 : cell < .88 ? 14 : 21;
+            vec4 F = ${FRONTS.slice(1).map((f, k) => `part == ${k + 1} ? vec4(${f}) : `).join('')}vec4(${FRONTS[0]});
+            if (bld < .76) return cell < F.x ? 7 : cell < F.y ? 15 : cell < F.z ? 8 : cell < F.w ? 14 : 21;
             return cell < .5 ? 20 : 0;
           }
           if (style == 2) return bld < .42 ? 6 : 18;
@@ -351,7 +363,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
           fNormal = vWN;
         } else {
           vec2 cell = floor(vB), f = fract(vB);
-          int layer = pickLayer(cell, seed, style, flag, vInfo.w);
+          int part = int(vTint.w * .25), layer = pickLayer(cell, seed, style, flag, vInfo.w, part);
           vec2 gx = dFdx(vB), gy = dFdy(vB);
           vec3 T = vec3(vWN.z, 0., -vWN.x), toP = vWP - cameraPosition, Vw = normalize(toP);
           vec3 v = vec3(dot(Vw, T), Vw.y, max(-dot(Vw, vWN), .02)); // z points into the wall
@@ -404,7 +416,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
           if (vB.y < 1. && flag == 1 && style != 1 && vInfo.w > 1.) tint *= mix(vec3(.62, .57, .52), vec3(.97), h21(vec2(seed, 21.)));
           vec3 col = t.rgb * mix(vec3(1.), tint, plaster);
           // most walls are only a little dirty; what is left to rot is mostly found where nobody has the money
-          float age = layer == 23 ? 1. : clamp(pow(h21(vec2(seed, 31.)), 1.4) * mix(.66, 1.18, vTint.w), 0., 1.);
+          float age = layer == 23 ? 1. : clamp(pow(h21(vec2(seed, 31.)), 1.4) * mix(.66, 1.18, vTint.w - float(part) * 4. - 1.), 0., 1.);
           if (style == 1 && vBal.w > .5) age = 1.;
           if (style == 4) age *= .3; // the parish sees to it
           #ifdef PHOTO
@@ -416,7 +428,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
               if (plaster > .02) {
                 int face = style == 1 || style == 4 ? (pick < .6 ? 3 : 2) : style == 3 || style == 5 ? 6 : pick < .44 ? 0 : pick < .66 ? 1 : pick < .86 ? 2 : 3;
                 if (flag == 0 && style != 1 && style != 4 && h21(vec2(seed, 23.)) < .45) face = 6;
-                bool clad = style == 7 || vB.y < 1. && flag == 1 && style != 1 && style != 4 && vInfo.w > 1. && h21(vec2(seed, 22.)) < .66;
+                bool clad = style == 7 || vB.y < 1. && flag == 1 && style != 1 && style != 4 && vInfo.w > 1. && h21(vec2(seed, 22.)) < (part == 2 ? .95 : .66);
                 ${FACED ? `
                 // faced from the street up: offices in stone, blocks of the seventies in brick or mosaic, ministries in bare concrete. The numbers go on from WALL in photo.js
                 float z = h21(vec2(seed, 25.)); int faced = -1;
@@ -466,8 +478,8 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
           #endif
           #ifdef PHOTO
             // tags, pieces and posters, thickest round Exarchia
-            float hood = mix(.28, 1., smoothstep(1300., 350., length(vWP.xz - vec2(250., -950.)))), inky = 0.;
-            if (vB.y > 0. && vB.y < 1. && vInfo.w > 1. && style != 7 && style != 3 && style != 4 && fPane < .5 && (layer == 14 || layer == 8 || layer == 0 || flag == 0)) {
+            float hood = part == 1 ? 2.3 : part == 2 ? .04 : part == 3 ? .16 : mix(.28, 1., smoothstep(1300., 350., length(vWP.xz - vec2(250., -950.)))), inky = 0.;
+            if (vB.y > 0. && vB.y < 1. && vInfo.w > 1. && style != 7 && style != 3 && style != 4 && fPane < .5 && (layer == 14 || layer == 8 || layer == 0 || flag == 0 || part == 1)) {
               vec2 wx = vec2(dot(dpx, T), dpx.y), wy = vec2(dot(dpy, T), dpy.y);
               float wide = clamp((length(vec2(wx.x, wy.x)) + 1e-6) / (length(vec2(dbx.x, dby.x)) + 1e-6), 1.5, 6.);
               vec2 at = vec2((flat0.x - .5) * wide, vB.y * 4.1);
@@ -923,7 +935,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
       .replace('#include <common>', '#include <common>\nprecision highp sampler2DArray;\n#ifdef PHOTO\nuniform sampler2DArray tWall; uniform float uWall[' + WALL_SIZE.length + '];\n#endif\nuniform sampler2DArray tProp, tAds; uniform sampler2D tNoise; uniform float uNight; flat varying int vLayer, vAd; varying vec3 vTint; varying vec2 vB; varying vec3 vWP;')
       .replace('#include <map_fragment>', `
         vec4 t = vLayer == 12 ? texture(tAds, vec3(vB, float(vAd))) : texture(tProp, vec3(vB, float(vLayer)));
-        if (vLayer == 15 || vLayer == ${layer(-1, !SMALL)}) t.a = min(1., t.a * 1.7); // aerials and railings are thin, and from the street they would be lost
+        if (vLayer == 15 || vLayer == ${layer(-1, !SMALL)} || vLayer == ${layer(PIC.words, !SMALL)}) t.a = min(1., t.a * 1.7); // aerials and railings are thin, and from the street they would be lost
         vec3 dye = vTint;
         if (vLayer == 3) dye = mix(vec3(.78, .74, .64), vTint, smoothstep(.72, .98, t.a)), t.a = 1.; // every second stripe of an awning is plain cloth
         diffuseColor = vec4(t.rgb * dye * (.82 + .3 * texture2D(tNoise, vec2(vWP.x + vWP.z, vWP.y) * .07).r), t.a);
@@ -937,6 +949,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
             diffuseColor.rgb *= mix(vec3(1.), ph * mix(vec3(1.), dirt, .5 * run), mix(.35, .95, grey));
           }
         #endif`)
+      .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>\nif (vLayer == ${layer(PIC.bits, !SMALL)}) normal *= faceDirection; // two sheets make a tree, and it is as light from behind as from the front`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vLayer == 5 || vLayer == 8 || vLayer == 10 || vLayer == 12 ? .12 : roughness;')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * step(8.5, float(vLayer)) * uNight * (vLayer == 14 ? 4. * vec3(1., .78, .5) : vec3(vLayer == 10 || vLayer == 12 ? .75 : vLayer == 9 ? .35 : 0.)); if (vLayer == 12) diffuseColor.rgb *= 1. - .85 * uNight;'); // the panels are lit from behind: lamps in front of them would wash them out
     s.grainLess = 'vLayer == 0 ? 1. : .22'; // cast concrete is rough, cloth, tin and print are not
@@ -956,15 +969,16 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
   // ------------------------------------------------------------ trees
   const leaves = [0, 1, 2].map((sort) =>
     lit('leaf', new THREE.MeshStandardMaterial({ map: sprays?.[sort] ?? leafTexture(sort), alphaTest: sprays?.[sort] ? 0.33 : 0.4, side: THREE.DoubleSide, roughness: sort ? 0.82 : 0.5, vertexColors: true }), (s) => {
+      s.uniforms.uCrown = U.crown;
       s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nuniform float uTime; varying vec3 vWP; varying float vTint;')
-        .replace('#include <begin_vertex>', `#include <begin_vertex>
-          vTint = 1.;
-          #ifdef USE_INSTANCING
-            float ph = instanceMatrix[3].x * .7 + instanceMatrix[3].z * .4;
-            transformed.xz += (vec2(sin(uTime * 1.3 + ph + position.y), cos(uTime * 1.1 + ph * 1.3 + position.x)) * .012 + sin(uTime * 5. + position.x * 9. + position.z * 7. + ph) * .006) * position.y;
-            vTint = .84 + .32 * fract(sin(ph * 12.9) * 437.5);
-          #endif
+        .replace('#include <common>', `#include <common>\nuniform float uTime; varying vec3 vWP; varying float vTint; attribute vec3 aFarN; ${NEARER}`)
+        .replace('#include <color_vertex>', '#include <color_vertex>\nfloat far_ = faraway(); vColor.rgb *= mix(1., aFar.w, far_);')
+        .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal = mix(objectNormal, aFarN, far_);')
+        // each tree has a colour and a sway of its own, told from which way it is turned: that is the same in its chunk and in the pool of near ones (lod.js), where it stands is not
+        .replace('#include <begin_vertex>', `vec3 transformed = mix(position, aFar.xyz, far_), at_ = transformed;
+          float ph = instanceMatrix[0].x * 9. + instanceMatrix[0].z * 5.7;
+          transformed.xz += (vec2(sin(uTime * 1.3 + ph + at_.y), cos(uTime * 1.1 + ph * 1.3 + at_.x)) * .012 + sin(uTime * 5. + at_.x * 9. + at_.z * 7. + ph) * .006) * at_.y;
+          vTint = .84 + .32 * fract(sin(ph * 12.9) * 437.5);
           vWP = (modelMatrix * vec4(transformed, 1.)).xyz;`);
       // Foliage is lit as a rounded mass with a little sparkle from single leaves, and glows when the sun is behind it.
       s.fragmentShader = s.fragmentShader
@@ -987,6 +1001,15 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .74, .46) * uNight * .01;');
     }),
   );
+  // their shadows, one for each picture of leaves: the crown is as far on its way there
+  const leafShades = leaves.map(() => {
+    const m = new THREE.MeshDepthMaterial();
+    m.onBeforeCompile = (s) => {
+      s.uniforms.uCrown = U.crown;
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + NEARER).replace('#include <begin_vertex>', 'vec3 transformed = mix(position, aFar.xyz, faraway());');
+    };
+    return m;
+  });
   const bark = lit('bark', new THREE.MeshStandardMaterial({ roughness: 0.95, vertexColors: true }), null, { relief: [BARK, 0.42, 0.55, 0.25] });
   // marble left out in the rain: grey streaks and a dark foot
   const stone = lit('stone', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), (s) => {
@@ -1012,5 +1035,5 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vCloth;').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .92, vCloth);');
   }, { relief: [PEEL, 0.3, 0.06, 0.35], moves: true });
 
-  return { full: photo?.full, csm, lit, gloss, building, ground, paint, litter, prop, sign, leaves, bark, stone, metal };
+  return { full: photo?.full, csm, lit, gloss, building, ground, paint, litter, prop, sign, leaves, leafShades, bark, stone, metal };
 }

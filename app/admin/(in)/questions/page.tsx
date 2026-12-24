@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import type { prompts } from '@/db/schema';
 import { requireAdmin } from '@/lib/admin';
-import { everyQuestion } from '@/lib/panel';
+import { everyQuestion, newsroom } from '@/lib/panel';
 import type { heard } from '@/lib/spoken';
 import type { Asked } from '@/lib/stats';
 import { voices as whoSays } from '@/src/game/cast.js';
@@ -9,15 +10,16 @@ import { MOMENTS } from '@/src/game/moments.js';
 import { drop, turn } from '../../actions';
 import { Hear } from '../hear';
 import { Add, Edit, Invent } from './forms';
+import { News } from './news';
 
 export const metadata: Metadata = { title: 'Ερωτήσεις' };
-export const maxDuration = 120; // writing new ones takes a while
+export const maxDuration = 180; // reading the news and writing new ones takes a while
 
 type Prompt = typeof prompts.$inferSelect;
 const FROM = { game: '', ai: 'από AI', own: 'δική σας', news: '' };
 
 function Item({ p, s, voices }: { p: Prompt; s?: Asked; voices: Awaited<ReturnType<typeof heard>>[number] }) {
-  const facts = [FROM[p.source], p.status === 'on' && voices.length < whoSays(p).length && 'δεν έχει ηχογραφηθεί ακόμα', p.moment !== 'any' && MOMENTS[p.moment as keyof typeof MOMENTS]?.el.toLocaleLowerCase('el'), p.old && 'μόνο από μεγάλους', s && `ειπώθηκε ${s.asked === 1 ? '1 φορά' : s.asked + ' φορές'}`, s?.score != null && `μέση ιστορία ×${s.score.toLocaleString('el', { maximumFractionDigits: 1 })}`].filter(Boolean);
+  const facts = [FROM[p.source], p.status === 'on' && voices.length < whoSays(p).length && 'δεν έχει ηχογραφηθεί ακόμα', p.moment !== 'any' && MOMENTS[p.moment as keyof typeof MOMENTS]?.el.toLocaleLowerCase('el'), p.old && 'μόνο από μεγάλους', s && `ειπώθηκε ${s.asked === 1 ? '1 φορά' : s.asked + ' φορές'}`, !!s?.answered && `απαντήθηκε στις ${s.answered}`, s?.score != null && `μέση ιστορία ×${s.score.toLocaleString('el', { maximumFractionDigits: 1 })}`].filter(Boolean);
   const draft = p.status === 'draft', on = p.status === 'on';
   return (
     <li className={'item' + (p.status === 'off' ? ' off' : '')}>
@@ -25,7 +27,7 @@ function Item({ p, s, voices }: { p: Prompt; s?: Asked; voices: Awaited<ReturnTy
         <p className="q">{p.tourist ? p.en : p.el}</p>
         {p.tourist && <p className="soft">{p.el}</p>}
         {p.startEl && <p className="soft">Για αρχή: «{p.tourist ? p.startEn || p.startEl : p.startEl}»</p>}
-        {facts.length > 0 && <p className="soft small">{facts.join(', ')}</p>}
+        {facts.length > 0 && <p className="soft small">{facts.join(', ')}{!!s?.answered && <> <Link href={`/admin/stories?prompt=${encodeURIComponent(p.id)}`}>Οι ιστορίες</Link></>}</p>}
       </div>
       <div className="act">
         <Hear voices={voices} />
@@ -39,24 +41,23 @@ function Item({ p, s, voices }: { p: Prompt; s?: Asked; voices: Awaited<ReturnTy
 
 export default async function Page() {
   await requireAdmin();
-  const { all, does, voices, bad } = await everyQuestion(), of = (f: (p: Prompt) => boolean) => all.filter(f);
-  const groups: [string, Prompt[], string?][] = [
-    ['Περιμένουν να τις διαβάσετε', of((p) => p.status === 'draft')],
-    ['Στο παιχνίδι', of((p) => p.status === 'on' && !p.tourist)],
-    ['Στο παιχνίδι, από τουρίστες', of((p) => p.status === 'on' && p.tourist), 'Οι τουρίστες μιλάνε αγγλικά. Τα ελληνικά φαίνονται από κάτω, σαν υπότιτλοι.'],
-    ['Εκτός παιχνιδιού', of((p) => p.status === 'off')],
-  ];
+  const [{ all, does, voices, bad }, news] = await Promise.all([everyQuestion(), newsroom()]), of = (f: (p: Prompt) => boolean) => all.filter(f), score = (p: Prompt) => does.get(p.id)?.score ?? -1;
+  const group = (name: string, list: Prompt[], sub?: string) => list.length > 0 && (
+    <section>
+      <h2>{name} <span className="soft">{list.length}</span></h2>
+      {sub && <p className="soft">{sub}</p>}
+      <ul className="list" style={{ marginTop: 12 }}>{list.map((p) => <Item key={p.id} p={p} s={does.get(p.id)} voices={voices.get(p.id)!} />)}</ul>
+    </section>
+  );
   return (
     <>
-      <div className="head"><h1>Ερωτήσεις πελατών</h1><p className="soft" style={{ maxWidth: '60ch' }}>Με αυτές ανοίγουν κουβέντα οι πελάτες. Όποιος παίζει χωρίς κουβέντα ακούει μία σε κάθε κούρσα. Οι αλλαγές ηχογραφούνται μία φορά και φτάνουν στους παίκτες σε ένα λεπτό, όταν ανοίξουν το παιχνίδι.{bad && ` Κάποιες δεν ηχογραφήθηκαν (${bad}). Ξαναδοκιμάζει μόνο του σε μία ώρα.`}</p></div>
+      <div className="head"><h1>Ερωτήσεις πελατών</h1><p className="soft" style={{ maxWidth: '60ch' }}>Με αυτές ανοίγουν κουβέντα οι πελάτες. Όποιος παίζει χωρίς κουβέντα ακούει μία σε κάθε κούρσα. Οι αλλαγές φτάνουν στους παίκτες σε ένα λεπτό, όταν ανοίξουν το παιχνίδι.{bad && ` Κάποιες δεν ηχογραφήθηκαν (${bad}). Ξαναδοκιμάζει μόνο του σε μία ώρα.`}</p></div>
+      {group('Περιμένουν να τις διαβάσετε', of((p) => p.status === 'draft'))}
       <div className="forms"><Invent /><Add /></div>
-      {groups.map(([name, list, sub]) => list.length > 0 && (
-        <section key={name}>
-          <h2>{name} <span className="soft">{list.length}</span></h2>
-          {sub && <p className="soft">{sub}</p>}
-          <ul className="list" style={{ marginTop: 12 }}>{list.map((p) => <Item key={p.id} p={p} s={does.get(p.id)} voices={voices.get(p.id)!} />)}</ul>
-        </section>
-      ))}
+      <News {...news} />
+      {group('Στο παιχνίδι', of((p) => p.status === 'on' && !p.tourist).sort((a, b) => score(b) - score(a)), 'Πρώτες όσες βγάζουν τις καλύτερες ιστορίες.')}
+      {group('Στο παιχνίδι, από τουρίστες', of((p) => p.status === 'on' && p.tourist).sort((a, b) => score(b) - score(a)), 'Οι τουρίστες μιλάνε αγγλικά. Τα ελληνικά φαίνονται από κάτω, σαν υπότιτλοι.')}
+      {group('Εκτός παιχνιδιού', of((p) => p.status === 'off'))}
     </>
   );
 }

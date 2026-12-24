@@ -11,7 +11,7 @@ const LOOKS = `
 .air { position: absolute; right: 22px; bottom: 84px; display: flex; align-items: stretch; gap: 6px; font-size: 15px; font-weight: 700; }
 .air[hidden], .air [hidden] { display: none; }
 :not(.playing) > .air { visibility: hidden; }
-.air button { font: inherit; color: #fff; background: rgba(10,14,22,.82); border: 0; border-radius: 4px; padding: 9px 13px; cursor: pointer; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
+.air button { font: inherit; color: #fff; background: var(--panel); border: 0; border-radius: 4px; padding: 9px 13px; cursor: pointer; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
 .air button:hover { background: #0a0e16; }
 .air .key { position: relative; overflow: hidden; display: flex; align-items: center; gap: 9px; }
 .air .key::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: #6d7480; }
@@ -33,10 +33,8 @@ const LOOKS = `
 .menu .ear-to button::after { content: ''; position: absolute; inset: -9px; } /* small to look at, not for a thumb */
 @media (hover: hover) { .menu .ear-to button:hover { background: #0a0e16; } }
 .menu .ear-to button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
-.menu .ear-to :is(b, i) { font: inherit; }
-.menu .ear-to i { display: none; }
 .menu .ear-to:not([data-now=off]) span::after { content: '✕'; margin-left: 9px; opacity: .8; } /* pressed again it is off */
-@media (max-width: 720px), (max-height: 520px) { .menu .ear-to b { display: none; } .menu .ear-to i { display: inline; } } /* the number of drivers stands beside it */
+@media (max-width: 720px), (max-height: 520px) { .menu .ear-to { display: none; } } /* where there is no room for it. In the queue one can listen all the same */
 .menu .ear-to[data-now=on] button::before { background: #ffc400; }
 .menu .ear-to[data-now=theirs] button { background: #ffc400; color: #16150f; }
 .menu .ear-to[data-now=theirs] button::before { background: #d3281c; animation: on-air .7s ease-in-out infinite alternate; }
@@ -174,10 +172,10 @@ export class Ear extends Listener {
   }
   show() {
     const { e, on } = this, b = e.firstChild, says = b.firstChild;
-    const [long, brief = long] = !on ? (this.why ? [this.why] : ['Ακούστε τον ασύρματο', 'Ασύρματος']) : !this.up ? ['Συνδεόμαστε…'] : this.theirs ? [`Μιλάει το ταξί ${this.theirs}`] : ['Τώρα δεν μιλάει κανείς', 'Κανείς τώρα'];
+    const now = !on ? this.why || 'Ακούστε τον ασύρματο' : !this.up ? 'Συνδεόμαστε…' : this.theirs ? `Μιλάει το ταξί ${this.theirs}` : 'Τώρα δεν μιλάει κανείς';
     e.dataset.now = !on ? 'off' : this.theirs ? 'theirs' : 'on';
     b.title = on ? 'Κλείστε τον ασύρματο' : 'Οι οδηγοί μεταξύ τους, ζωντανά';
-    if (says.dataset.long !== long) (says.dataset.long = long), (says.innerHTML = `<b>${long}</b><i>${brief}</i>`);
+    if (says.textContent !== now) says.textContent = now;
   }
 }
 
@@ -405,15 +403,16 @@ export default class Wireless {
   show() {
     this.hush();
     const now = this.mine ? 'mine' : this.theirs ? 'theirs' : 'free', { e } = this, mute = e.querySelector('.mute');
-    e.hidden = !this.on && !this.asked;
+    e.hidden = !this.on && !(this.asked && this.g.fares.done); // one thing at a time: somebody new first learns to drive
     e.dataset.now = now;
-    this.key.querySelector('span').textContent = this.asked ? 'Άνοιξε ασύρματος για τους οδηγούς' : { mine: 'Σας ακούν όλοι', theirs: `Ταξί ${this.theirs}`, free: 'Ασύρματος' }[now];
+    this.key.querySelector('span').textContent = { mine: 'Σας ακούν όλοι', theirs: `Ταξί ${this.theirs}`, free: 'Ασύρματος' }[now];
     e.querySelector('.off').hidden = this.asked || now === 'mine';
     mute.hidden = now !== 'theirs';
     mute.textContent = 'Σίγαση';
     this.seat.queued();
   }
   update() {
+    if (this.rides !== this.g.fares.done) (this.rides = this.g.fares.done), this.show();
     if (this.mine) this.key.style.setProperty('--left', Math.max(0, 1 - (performance.now() - this.mine) / 1000 / LONGEST).toFixed(3));
     else if (this.key.style.length) this.key.removeAttribute('style');
   }

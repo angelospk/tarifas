@@ -1,6 +1,8 @@
 // What is written over the shops, and the traffic signs. The map knows the names of some shops; for the rest there are only plain
 // words and invented families here, no real firms.
+import { forsaken } from './houses.js';
 import { type } from './letters.js';
+import { FRONTS, OLD, PLAKA } from './quarters.js';
 
 const fract = (x) => x - Math.floor(x);
 
@@ -8,11 +10,13 @@ const fract = (x) => x - Math.floor(x);
     w shop window, t timber front, b big panes, s shutter, d door, nothing for a flat. */
 export function bayOf(b, w, k, photo) {
   const seed = b.seed & 255, cell = ((k * 29 + seed * 17 + ((k * seed + 0.5) % 13) * 7) % 100) / 100, h = ((seed * 37 + 0.5) % 100) / 100, bld = photo && b.style === 0 && w.door ? Math.min(h, 0.7) : h;
+  if (b.levels > 1 && b.style === 1 && b.q === PLAKA && !forsaken(b)) return k === Math.floor(w.n * 0.5) ? 'd' : (seed * 13) % 10 < OLD.houses ? (cell < OLD.timber ? 't' : cell < OLD.window ? 'w' : '') : '';
   if (b.levels < 2 || (b.style !== 0 && b.style !== 2 && b.style !== 5)) return '';
   if (b.style === 0 && (photo ? k + 1 === w.door : k === Math.floor(h * w.n))) return 'd';
   if (b.style) return bld < 0.5 || cell < 0.4 ? 'b' : 'w';
   if (bld >= 0.76) return '';
-  return cell < 0.34 ? 'w' : cell < 0.54 ? 't' : cell < 0.88 ? 's' : 'b';
+  const F = FRONTS[b.q || 0];
+  return cell < F[0] ? 'w' : cell < F[1] ? 't' : cell < F[3] ? 's' : 'b';
 }
 
 const COLOURS = {
@@ -24,7 +28,8 @@ const COLOURS = {
 export const shine = (col) => (parseInt(COLOURS[col][0].slice(3, 5), 16) > 175 ? 0.42 : 1.05);
 
 // words | second line | colours | fronts it suits | how common | what hangs out over the pavement | letters, see letters.js
-const TRADES = [
+const trades = (list) => list.map(([words, sub, cols, on, often, out, faces, menu]) => ({ words: words.split('|'), sub, cols: cols.split(' '), on, often, out, faces: faces.split(' '), menu }));
+const TRADES = trades([
   ['ΦΑΡΜΑΚΕΙΟ', 'φάρμακα · καλλυντικά', 'green green leaf', 'wb', 5, 'cross', 'plain soft tight'],
   ['ΦΟΥΡΝΟΣ|ΑΡΤΟΠΟΙΕΙΟ|ΑΡΤΟΖΑΧΑΡΟΠΛΑΣΤΕΙΟ', 'ψωμί · κουλούρια · πίτες', 'brown cream yellow orange', 'wt', 6, 'loaf', 'brush soft slab didot lady'],
   ['ΚΑΦΕ|CAFE|ΚΑΦΕΚΟΠΤΕΙΟ', 'καφές · σάντουιτς · χυμοί', 'black brown gold teal cream', 'wtb', 7, 'cup', 'round thin slab brush fat'],
@@ -55,15 +60,47 @@ const TRADES = [
   ['ΕΠΙΠΛΑ|ΣΤΡΩΜΑΤΑ|ΧΑΛΙΑ|ΠΛΑΚΑΚΙΑ', '', 'red white black orange', 'b', 6, '', 'lady thin tight fat'],
   ['ΦΡΟΝΤΙΣΤΗΡΙΟ|ΞΕΝΕΣ ΓΛΩΣΣΕΣ|ΣΧΟΛΗ ΟΔΗΓΩΝ', '', 'blue yellow orange sky', 'b', 5, '', 'slab comic tight'],
   ['ΑΚΙΝΗΤΑ|ΑΣΦΑΛΕΙΕΣ|ΛΟΓΙΣΤΙΚΟ ΓΡΑΦΕΙΟ|ΤΑΞΙΔΙΑ', '', 'blue teal white', 'wb', 4, '', 'plain thin tech'],
-].map(([words, sub, cols, on, often, out, faces]) => ({ words: words.split('|'), sub, cols: cols.split(' '), on, often, out, faces: faces.split(' ') }));
+]);
+/** What people keep shop with in the parts of town of quarters.js, on top of all that. The last word: what stands outside (see signsMesh in chunk.worker.js). */
+const LOCAL = [
+  null,
+  trades([
+    ['ΒΙΒΛΙΟΠΩΛΕΙΟ|ΕΚΔΟΣΕΙΣ|ΠΑΛΙΑ ΒΙΒΛΙΑ|ΚΟΜΙΚΣ', 'αγορά · πώληση · καβγάς', 'wine black cream rosso', 'wtb', 9, '', 'slab didot comic'],
+    ['ΔΙΣΚΟΙ|ΒΙΝΥΛΙΑ|ΔΙΣΚΟΙ – ΒΙΝΥΛΙΑ', 'ροκ · ρεμπέτικα · μπάσο', 'black yellow rosso', 'wt', 5, 'word', 'fat tight comic'],
+    ['ΚΙΘΑΡΕΣ|ΜΟΥΣΙΚΑ ΟΡΓΑΝΑ|ΕΝΙΣΧΥΤΕΣ', 'επισκευές · μαθήματα', 'black gold wine', 'wtb', 4, 'word', 'slab fat brush'],
+    ['ΦΩΤΟΤΥΠΙΕΣ|ΒΙΒΛΙΟΔΕΣΙΕΣ|ΦΩΤΟΤΥΠΙΕΣ – ΠΤΥΧΙΑΚΕΣ', '3 λεπτά η σελίδα', 'yellow azure white', 'ws', 6, 'word', 'tight plain'],
+    ['ΚΑΦΕΝΕΙΟ|ΡΑΚΑΔΙΚΟ|ΜΠΑΡ|ΟΙΝΟΜΑΓΕΙΡΕΙΟ', 'ανοιχτά ως αργά', 'black wine teal brown', 'wtb', 9, 'word', 'brush comic slab fat'],
+    ['ΤΥΠΟΓΡΑΦΕΙΟ|ΑΦΙΣΕΣ|ΜΕΤΑΞΟΤΥΠΙΕΣ', '', 'cream black grey', 's', 7, '', 'slab tight'],
+    ['ΣΤΕΚΙ|ΣΥΛΛΟΓΟΣ ΚΑΤΟΙΚΩΝ|ΣΥΛΛΟΓΙΚΗ ΚΟΥΖΙΝΑ', 'κάθε μέρα εκτός από σήμερα', 'black rosso cream', 'st', 5, '', 'comic fat'],
+  ]),
+  trades([
+    ['ΓΟΥΝΕΣ|ΥΨΗΛΗ ΡΑΠΤΙΚΗ|ΒΡΑΔΥΝΑ', 'κατόπιν ραντεβού', 'black gold cream', 'wb', 6, '', 'lady didot'],
+    ['BOUTIQUE|ATELIER|MAISON|COLLECTION', 'Αθήνα · Μύκονος', 'black white cream gold', 'wbt', 9, '', 'thin lady didot'],
+    ['ΚΟΣΜΗΜΑΤΑ|ΩΡΟΛΟΓΙΑ|ΔΙΑΜΑΝΤΙΑ', 'από πάππου προς πάππον', 'gold black wine', 'wt', 6, '', 'didot lady thin'],
+    ['GALLERY|ΓΚΑΛΕΡΙ|ΑΝΤΙΚΕΣ', 'εγκαίνια κάθε Πέμπτη', 'white black grey', 'wb', 5, '', 'thin slab'],
+    ['ΠΛΑΣΤΙΚΗ ΧΕΙΡΟΥΡΓΙΚΗ|ΔΕΡΜΑΤΟΛΟΓΟΣ|ΚΛΙΝΙΚΗ ΜΑΛΛΙΩΝ', 'διακριτικά', 'white mint grey', 'b', 5, '', 'thin round'],
+    ['ΑΡΩΜΑΤΑ|ΚΑΛΛΥΝΤΙΚΑ|ΔΕΡΜΑΤΙΝΑ', '', 'cream black rose', 'w', 4, '', 'lady thin'],
+    ['ΚΑΦΕ|ΠΑΤΙΣΕΡΙ|BRASSERIE', 'από τις 11, μη βιάζεστε', 'black cream teal', 'wtb', 6, '', 'didot thin lady'],
+    ['ΙΔΙΩΤΙΚΗ ΤΡΑΠΕΖΙΚΗ|ΣΥΜΒΟΛΑΙΟΓΡΑΦΕΙΟ|ΑΚΙΝΗΤΑ', '', 'gold white grey', 'b', 3, '', 'didot thin'],
+  ]),
+  trades([
+    ['ΤΑΒΕΡΝΑ|ΨΑΡΟΤΑΒΕΡΝΑ|ΟΥΖΕΡΙ|TAVERNA|ΜΟΥΣΑΚΑΣ', 'traditional Greek food', 'azure cream brown blue', 'wt', 12, '', 'brush didot slab', 'dishes'],
+    ['SOUVENIRS|ΕΙΔΗ ΔΩΡΩΝ|ΕΝΘΥΜΙΑ|GREEK ART|ΛΑΪΚΗ ΤΕΧΝΗ', 'magnets · sandals · evil eye', 'azure blue yellow white', 'wt', 13, 'word', 'didot tight comic', 'rack'],
+    ['ΣΑΝΔΑΛΙΑ|ΔΕΡΜΑΤΙΝΑ|LEATHER', 'handmade, mostly', 'brown cream', 'wt', 5, 'word', 'slab brush', 'rack'],
+    ['ΚΟΜΠΟΛΟΓΙΑ|ΑΣΗΜΙΚΑ|ΚΕΡΑΜΙΚΑ', '', 'gold azure wine', 'wt', 5, '', 'didot lady'],
+    ['ROOMS|ΔΩΜΑΤΙΑ|ROOF GARDEN', 'Acropolis view, almost', 'azure white cream', 'tb', 4, 'word', 'thin didot soft'],
+    ['ΠΑΓΩΤΟ|GELATO|ΛΟΥΚΟΥΜΑΔΕΣ', '', 'rose mint cream', 'w', 4, 'word', 'round brush'],
+    ['ΚΑΦΕΝΕΙΟ', 'από το 1909', 'cream wine azure', 't', 4, '', 'didot brush', 'dishes'],
+  ]),
+];
 
 const FAMILIES = ['Περδικούλης', 'Καλαμιδάς', 'Μερκουλάκης', 'Σταμπολίδης', 'Τσιρογιάννης', 'Ξυδάκης', 'Μπαρδάκης', 'Δρακουλίδης', 'Κουκουλάς', 'Αλεβιζάκης', 'Ροδοπούλης', 'Λαμπαδάς', 'Τρυφωνίδης', 'Καρυδάς', 'Φουντουλάκης', 'Ζαχαράκης'];
 const LETTERS = 'ΓΚΔΝΠΣΑΜΕΘ', GIRLS = ['Βάσω', 'Κική', 'Μαρία', 'Ελένη', 'Σοφία', 'Τούλα', 'Ντίνα', 'Ρένα'];
 export const pick = (a, q) => a[Math.min(a.length - 1, Math.floor(q * a.length))];
 
-/** Somebody to keep shop behind a front of sort `on`; r(k) gives its own random numbers, `not` are the trades next door. */
-export function trade(on, r, not) {
-  const fit = TRADES.filter((t) => t.on.includes(on) && !not.includes(t));
+/** Somebody to keep shop behind a front of sort `on`; r(k) gives its own random numbers, `not` are the trades next door, part: of town. */
+export function trade(on, r, not, part) {
+  const own = LOCAL[part]?.filter((t) => t.on.includes(on) && !not.includes(t)), fit = own?.length && r(16) < 0.78 ? own : TRADES.filter((t) => t.on.includes(on) && !not.includes(t));
   let q = r(1) * fit.reduce((s, t) => s + t.often, 0);
   const t = fit.find((t) => (q -= t.often) < 0) || fit[0], who = pick(FAMILIES, r(2)), a = pick(LETTERS, r(3));
   const word = pick(t.words, r(4)), firm = r(5) < 0.3 ? `Αφοί ${who.slice(0, -1)}` : r(5) < 0.45 ? `${a}. ${who} & Υιοί` : `${a}. ${who}`;

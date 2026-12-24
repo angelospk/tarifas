@@ -1,4 +1,4 @@
-// What the page says about paying, in the menu and on the black screen, and the way to Stripe's page.
+// What the page says about paying, in the menu, on the black screen and in the street, and the way to Stripe's page. The one of ours is till.js.
 const WRONG = {
   full: 'Αυτή τη στιγμή δεν χωράει κανέναν άλλο η πόλη, ούτε όποιον πληρώνει. Δοκιμάστε σε λίγο.',
   enough: 'Πολλές προσπάθειες για σήμερα. Ξαναδοκιμάστε αύριο.',
@@ -34,11 +34,27 @@ export function till(at, now = Date.now()) {
   return `${['σήμερα', 'αύριο', 'μεθαύριο'][days] || `τις ${t.toLocaleDateString('el', { day: 'numeric', month: 'long' })}`} στ${t.getHours() === 1 ? 'η' : 'ις'} ${hour}`;
 }
 
-/** Leaves for Stripe's page. what: 'fine' for the dearer pass, or for how many hours of the plain one. If that cannot be: says why. */
-export async function pay(what) {
-  const r = await fetch('pay/start', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(what === 'fine' ? { fine: true } : { hours: what }) }).catch(() => null), { url, error } = (await r?.json().catch(() => null)) || {};
-  if (!url) return WRONG[error] || 'Η σελίδα πληρωμής δεν άνοιξε. Δοκιμάστε ξανά σε λίγο.';
+/** Asks for a till. what: 'fine' for the dearer pass, or for how many hours of the plain one. here: for one on a page of ours. Gets { url }, a page at Stripe, or { id, secret, key } for its form, or { wrong }: why there is none. */
+export async function start(what, here) {
+  const r = await fetch('pay/start', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...(what === 'fine' ? { fine: true } : { hours: what }), ...(here && { here }) }) }).catch(() => null), v = (await r?.json().catch(() => null)) || {};
+  return v.url || v.secret ? v : { wrong: WRONG[v.error] || 'Η πληρωμή δεν άνοιξε. Δοκιμάστε ξανά σε λίγο.' };
+}
+/** Leaves for Stripe's page. If that cannot be: says why. still(): whether they want to, by the time we know where it is. */
+export async function leave(what, still = () => true) {
+  const { url, wrong } = await start(what);
+  if (!still()) return '';
+  if (wrong) return wrong;
+  go(url);
+  return new Promise(() => {}); // on the way
+}
+/** Pays for a pass on a page over whatever is open (till.js). The menu is up before the game is: that hears of it as soon as it listens. renew: they are in the city already, which has to hear of it. */
+export async function buy(hud, what, from, sheets, { renew, ...more } = {}) {
+  const was = sheets.e, { till } = await import('./till.js').catch(() => ({}));
+  if (sheets.e !== was) return ''; // closed meanwhile
+  if (!till) return leave(what, () => sheets.e === was);
+  return till(what, from, sheets, { ...more, note: (is, also) => void hud.heard.then(() => hud.onTill(is, also)), paid: () => hud.heard.then(() => hud.onPaid(renew)) });
+}
+export function go(url) {
   addEventListener('pageshow', (e) => e.persisted && location.reload()); // the browser's own way back shows this page as it was left
   location.assign(url);
-  return '';
 }

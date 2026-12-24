@@ -1,4 +1,4 @@
-// An admin can start a shift anywhere: the map in /admin leaves the place in the browser just before it opens the game in another tab, and the
+// An admin can start a shift anywhere: the map in /admin/city leaves the place in the browser just before it opens the game in another tab, and the
 // game takes it from there, once. It is in no address, so nobody can be sent a link that starts somewhere else.
 const STORE = 'tarifas-sent', SOON = 60_000; // milliseconds: after that nobody has come for it
 

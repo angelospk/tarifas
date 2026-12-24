@@ -22,6 +22,7 @@ export class Touch {
   /** on: { horn(down), map(), radio(), smoke(), wheel(end) } */
   constructor(root, on) {
     this.gas = this.brake = this.steer = 0;
+    this.holds = false; // a thumb is on the wheel, also straight ahead
     const box = document.createElement('div');
     box.className = 'pads';
     box.innerHTML = `<div class="wheel" aria-label="Τιμόνι"><b><i></i></b></div>
@@ -41,6 +42,7 @@ export class Touch {
       room = (r.width - knob.offsetWidth) / 2;
       from = ahead(e.clientX, drawn ? r.left + r.width / 2 : null);
       on.wheel(from !== e.clientX);
+      this.holds = true;
       turn(e.clientX);
     };
     const press = (e, down, move, up) => {
@@ -62,12 +64,13 @@ export class Touch {
       });
       e.addEventListener('contextmenu', (ev) => ev.preventDefault());
     };
-    press(wheel, grab, (e) => from !== null && turn(e.clientX), () => ((this.steer = 0), (from = null), (knob.style.translate = '')));
+    press(wheel, grab, (e) => from !== null && turn(e.clientX), () => ((this.steer = 0), (this.holds = false), (from = null), (knob.style.translate = '')));
     // or an iPhone takes a thumb that comes in from the edge for a wish to leave the page
     wheel.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
     press(box.querySelector('.gas'), () => (this.gas = 1), null, () => (this.gas = 0));
     press(box.querySelector('.brake'), () => (this.brake = 1), null, () => (this.brake = 0));
     this.pedal = box.querySelector('.brake');
+    this.right = box.querySelector('.gas');
     const act = (n) => box.querySelector(`[data-do=${n}]`);
     press(act('horn'), () => on.horn(true), null, () => on.horn(false));
     press(act('map'), on.map, null, () => {}); // not on a click: with the other thumb on the wheel or the gas there is none
@@ -80,17 +83,25 @@ export class Touch {
     if ((v < 0.4 || v > 1) && b.textContent !== to) b.textContent = to; // in between it stays as it is
     this.pedal.classList.toggle('need', stuck);
   }
-  /** The whole screen, sideways, where the browser allows it, and no dimming halfway through a story. */
-  static async settle() {
-    const wide = async () => {
+  /** The gas glows until somebody new has found it. */
+  go(on) {
+    if (on !== this.glows) this.right.classList.toggle('need', (this.glows = on));
+  }
+  /** The whole screen, sideways, where the browser allows it. */
+  static async wide() {
+    const go = async () => {
       try {
         await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' });
         await screen.orientation?.lock?.('landscape');
       } catch {}
     };
-    await wide();
+    await go();
     // by the time the microphone has been allowed, the tap that started the shift may be too old for this: then the next one will do
-    if (document.fullscreenEnabled && !document.fullscreenElement) addEventListener('pointerup', wide, { once: true });
+    if (document.fullscreenEnabled && !document.fullscreenElement) addEventListener('pointerup', go, { once: true });
+  }
+  /** That, and no dimming halfway through a story. */
+  static async settle() {
+    await Touch.wide();
     const wake = () => navigator.wakeLock?.request('screen').catch(() => {});
     wake();
     document.addEventListener('visibilitychange', () => !document.hidden && wake());

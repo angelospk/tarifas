@@ -6,11 +6,11 @@ import { treeKinds, lampGeometry, bracketGeometry, signalGeometry, distantScoote
 import { scooterGeometry } from './scooters.js';
 import { U, lamplight } from './materials.js';
 import { LampLight } from './lamplight.js';
-import { Lod } from './lod.js';
+import { Lod, STRIDE } from './lod.js';
 import { NEW } from '../look.js';
 import { LEAN, SMALL } from '../level.js';
 import { ambient } from './ambient.js';
-import { load, whole } from '../files.js';
+import { arriving, load, whole } from '../files.js';
 import { breathe, inSteps } from '../breathe.js';
 import { metres, normals } from './heights.js';
 import { fit } from './photo.js';
@@ -19,6 +19,19 @@ import { LOW } from './known.js';
 import { fence } from './landmarks.js';
 import { Boats } from './boats.js';
 import { mirrored } from './round.js';
+
+/** Who builds the pieces. They are asked for as soon as the page runs, before the files: only the browser can fetch them, and where a connection falls silent it goes on waiting
+    for half a minute, while files.js takes another one. */
+const hands = Array.from({ length: Math.min(4, Math.max(2, (navigator.hardwareConcurrency || 4) - 4)) }, () => {
+  const h = {};
+  try {
+    h.W = new Worker(new URL('./chunk.worker.js', import.meta.url), { type: 'module' });
+    h.W.onerror = (e) => (h.why = e.message || 'did not load');
+  } catch (e) {
+    h.why = e.message;
+  }
+  return h;
+});
 
 const attr = (a, n, norm = false) => new THREE.BufferAttribute(a, n, norm);
 /** The same, for what nobody reads again once the graphics card has it. */
@@ -41,7 +54,9 @@ export class City {
     this.bracket = bracketGeometry();
     this.signal = signalGeometry();
     this.scooter = distantScooter();
-    this.treeLods = this.trees.map((t) => new Lod(scene, [[t.near, this.q.close || 62, 420]], this.m.leaves[t.leaf]));
+    const close = this.q.close || 62;
+    this.treeLods = this.trees.map((t) => new Lod(scene, [[t.near, close, 420]], this.m.leaves[t.leaf], {}, this.m.leafShades[t.leaf]));
+    U.crown.value.set(0, 0, close * 0.4, close - STRIDE - 0.5); // whoever changes models has the form from afar already, and nobody sees it
     // one in three is an Italian one, but not on weak cards: they would have to draw twice
     const near = this.q.near || 42, kinds = LEAN ? [['CITY']] : [['CITY', (n) => n % 3], ['ROUND', (n) => n % 3 === 0]];
     this.scooterLod = new Lod(scene, [false, true].flatMap((lite) => kinds.map(([kind, fits]) => [scooterGeometry({ kind, lite }), lite ? near * 2.2 : near + 6, lite ? 260 : 160, fits])), this.m.gloss, { color: 3 });
@@ -69,7 +84,7 @@ export class City {
     this.exists = new Map(index.map(([i, j]) => [i + '_' + j, 'map'])); // and which sheet has it
     this.first = { type: 'init', height: hb, look: NEW, squares: this.q.squares, fine: !SMALL, letters: true };
     this.workers = [];
-    for (let k = Math.min(4, Math.max(2, (navigator.hardwareConcurrency || 4) - 4)); k--; ) this.hire();
+    for (const h of hands) this.hire(h);
     // for the shop signs. Without them there are signs too, so nobody hears of it if they do not come
     whole(new URL('./fonts/signs.bin', import.meta.url).href).then((b) => b.arrayBuffer()).catch(() => null).then((data) => { this.letters = { type: 'letters', data }; for (const w of this.workers) w.say(this.letters); });
     await breathe();
@@ -129,20 +144,16 @@ export class City {
   }
 
   // ---------------------------------------------------------------- who builds the pieces
-  hire() {
-    const w = { asked: new Map(), most: 3 };
+  hire({ W, why }) {
+    const w = { W, asked: new Map(), most: 3 };
     this.workers.push(w);
-    try {
-      const W = (w.W = new Worker(new URL('./chunk.worker.js', import.meta.url), { type: 'module' }));
-      W.onmessage = (e) => this.hear(w, e.data);
-      W.onerror = (e) => (w.up ? this.onMissed?.(`worker: ${e.message}`) : this.fire(w, e.message || 'did not load'));
-      w.say = (m) => W.postMessage(m);
-      w.say(this.first);
-      // the page may have been busy all this time, with the answer waiting: one more moment
-      setTimeout(() => setTimeout(() => w.up || this.fire(w, 'silent'), 1000), 20e3);
-    } catch (e) {
-      this.fire(w, e.message);
-    }
+    if (why) return this.fire(w, why);
+    W.onmessage = (e) => this.hear(w, e.data);
+    W.onerror = (e) => (w.up ? this.onMissed?.(`worker: ${e.message}`) : this.fire(w, e.message || 'did not load'));
+    w.say = (m) => W.postMessage(m);
+    w.say(this.first);
+    // the page may have been busy all this time, with the answer waiting: one more moment
+    setTimeout(() => setTimeout(() => w.up || this.fire(w, 'silent'), 1000), 20e3);
   }
   /** It never started: some blockers do not let a page have workers. What it was asked for goes to the others, and if there are none the page builds the city by itself. That is slower, but there is a city. */
   fire(w, why) {
@@ -151,7 +162,7 @@ export class City {
     w.W?.terminate();
     this.onMissed?.(`worker: ${why}`);
     for (const a of w.asked.values()) this.again(a);
-    if (!this.workers.length) void this.alone();
+    if (!this.workers.length) this.self ??= this.alone();
   }
   async alone() {
     try {
@@ -396,7 +407,7 @@ export class City {
     if (!w || w.asked.size >= w.most) return false;
     w.asked.set(type + i + '_' + j, { i, j, type, c });
     c[type] = 'loading';
-    w.say({ type, i, j, from: this.exists.get(i + '_' + j) });
+    w.say({ type, i, j, from: this.exists.get(i + '_' + j), way: arriving.way });
     return true;
   }
 
@@ -438,6 +449,7 @@ export class City {
     }
     this.lampHead.color.setRGB(0.55, 0.55, 0.52).lerp(this.hot ??= new THREE.Color().setRGB(11, 7.4, 4), U.night.value);
     this.dressing?.bulbs.color.setRGB(0.8, 0.79, 0.74).lerp(this.warm ??= new THREE.Color().setRGB(4.6, 3.5, 2.2), U.night.value);
+    (U.crown.value.x = x), (U.crown.value.y = z);
     for (const l of this.lods) l.update(x, z);
     this.south?.sea?.position.set(Math.round(x), 0, Math.round(z));
     if (U.night.value > 0.01) lamplight.update(x, z, [...this.around(x, z, 150), { d: this.dressing }, { d: this.south }], this.version, this.H.bind(this));
@@ -521,6 +533,7 @@ export class City {
           mesh.count = n;
           mesh.computeBoundingSphere();
           casts(mesh, geo === t.far ? (t.wood ? MIDDLE | WIDE : 0) : CLOSE | MIDDLE).receiveShadow = true;
+          if (geo === t.far) mesh.customDepthMaterial = this.m.leafShades[t.leaf];
           c.group.add(mesh);
           if (geo === t.far) c.lod.push(this.treeLods[kind].add(mesh, ox, oz));
           if (geo !== t.far || !t.wood) (c.trunks ??= []).push(mesh);

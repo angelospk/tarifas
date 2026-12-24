@@ -11,6 +11,7 @@ import { held } from '@/lib/hours';
 import { Beat, Board, Ride, Start, beat, board, finish, forget, start } from '@/lib/play';
 import { Code, Sent, came, share, slip } from '@/lib/share';
 import { VIA, source } from '@/lib/site';
+import { why } from '@/lib/why';
 
 const ok = (v: object = {}) => Response.json(v, { headers: { 'cache-control': 'no-store' } });
 
@@ -58,7 +59,7 @@ export async function POST(req: Request, { params }: RouteContext<'/play/[what]'
     else return Response.json({ error: 'no such thing' }, { status: 404 });
     return ok();
   } catch (e) {
-    console.warn('[play]', what, (e as Error).message);
+    console.warn('[play]', what, why(e));
     return Response.json({ error: 'failed' }, { status: 400 });
   }
 }

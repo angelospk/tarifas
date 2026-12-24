@@ -1,4 +1,4 @@
-import { KEYS, SIDES, bare, el, esc, euro, keyList, sideOf } from './bits.js';
+import { SIDES, bare, el, esc, euro, keyList, sideOf } from './bits.js';
 import { Menu } from './menu.js';
 import { hold } from './touch.js';
 import { PAGE } from '../game/follow.js';
@@ -34,12 +34,11 @@ export class Hud {
     this.ch = el('div', 'choices');
     this.plate = el('div', 'plate');
     this.fl = el('div', 'flag', '<i>Ταξί!</i>');
-    this.step = el('div', 'first');
     this.new.onclick = () => (this.new.blur(), this.onArrow?.());
     this.tk = el('div', 'talkbar', '<button class="hold"><kbd></kbd><b></b><em aria-label="Τι αξίζει η κουβέντα ως τώρα"></em></button><button class="off" hidden>Οι φωνές είναι κλειστές. <u>Ανοίξτε τες</u></button>');
     this.tk.lastChild.onclick = () => (this.tk.lastChild.blur(), this.onVoices?.());
     this.ad = el('div', 'advice');
-    root.append(this.fl, this.tk, this.ad, this.sub, this.pr, this.st, this.rc, this.kb, this.hp, this.credit, this.jb, this.ar, this.ch, this.plate, this.step);
+    root.append(this.fl, this.tk, this.ad, this.sub, this.pr, this.st, this.rc, this.kb, this.hp, this.credit, this.jb, this.ar, this.ch, this.plate);
     this.jb.append(this.note, this.new);
   }
   /** under: the same in the player's language. */
@@ -69,6 +68,17 @@ export class Hud {
     const say = { quiet: 'Δώστε μικρόφωνο', listening: new_ ? (tap ? 'Σας ακούει, πατήστε στο τέλος' : 'Σας ακούει, αφήστε το στο τέλος') : 'Σας ακούει', thinking: '…' }[state] || (!new_ || tap ? 'Μιλήστε' : 'Κρατήστε και μιλήστε');
     this.tk.querySelector('kbd').textContent = key;
     this.tk.querySelector('.hold b').textContent = say;
+  }
+  /** In the same place, for somebody whom no passenger hears: what it takes, and one press opens the page about it (game/shop.js). price: null when the moment is over. */
+  offers(price) {
+    this.mic(price ? 'pass' : null, 'Enter');
+    if (price) this.tk.querySelector('.hold b').innerHTML = `Απαντήστε με πάσο, από ${price}`;
+  }
+  /** What there is to buy with the Enter key, and how it is counted: whatever says so on the page at this moment. Null for nothing. */
+  get shop() {
+    if (this.tk.classList.contains('on') && this.micOn?.startsWith('pass')) return [this.tk.firstChild, 'cab'];
+    const b = this.rc.classList.contains('on') && this.rc.querySelector('.charge button');
+    return b ? [b, 'receipt'] : null;
   }
   /** While the voices are off it says so for as long as there is somebody to talk to. */
   voices(on) {
@@ -117,13 +127,6 @@ export class Hud {
     if (!on) return;
     const k = Math.max(-0.94, Math.min(0.94, x)), j = Math.max(-0.2, Math.min(0.62, y));
     this.fl.style.transform = `translate(${((k + 1) * 50).toFixed(2)}vw, ${((1 - j) * 50).toFixed(2)}vh)`;
-  }
-  /** The step of the first shift that is on now, or null. ok: it has just been done. */
-  first(step) {
-    this.step.classList.toggle('on', !!step);
-    if (!step) return;
-    this.step.classList.toggle('ok', !!step.ok);
-    this.step.innerHTML = `<b>${esc(step.title)}</b><p>${step.key ? `<kbd>${step.key}</kbd>` : ''}${esc(step.how)}</p><i>${step.n} από ${step.of}</i>`;
   }
   /** Two things the driver could answer. */
   choices(list) {
@@ -208,7 +211,9 @@ export class Hud {
     if (t) this.pr.innerHTML = `<b>${esc(t)}</b>`;
     this.pr.classList.toggle('on', !!t);
   }
+  /** What the shift has brought. Nothing before the first passenger has paid. */
   stats(f) {
+    this.st.hidden = !f.done;
     this.st.innerHTML = `<b>${euro(f.money)}</b><span>★ ${f.rating.toFixed(1).replace('.', ',')}</span>`;
   }
   /** Whose advert the car radio plays, for as long as it does: one line that opens their page. what: { name, link }, or nothing. */
@@ -237,19 +242,12 @@ export class Hud {
   visit() {
     this.kb.querySelector('.onair:not([hidden])')?.click();
   }
-  /** The first keys to know. The one for the whole list stays on screen. */
-  keys() {
-    if (!document.body.classList.contains('touch')) this.say(KEYS.slice(0, 2), 9);
-  }
   /** Something worth knowing, under the key for the list. */
   tip(key, text) {
-    this.say([[key, text]], 9);
-  }
-  say(rows, secs) {
-    this.hint.innerHTML = rows.map(([a, b]) => `<span>${a ? `<kbd>${a}</kbd>` : ''}${b}</span>`).join('');
+    this.hint.innerHTML = `<span>${key ? `<kbd>${key}</kbd>` : ''}<i>${text}</i></span>`;
     this.hint.classList.add('on');
     clearTimeout(this.hintT);
-    this.hintT = setTimeout(() => this.hint.classList.remove('on'), secs * 1000);
+    this.hintT = setTimeout(() => this.hint.classList.remove('on'), 9000);
   }
   /** Every key, over the road, until the same key or Esc. */
   help(on = !this.hp.classList.contains('on')) {
@@ -271,9 +269,10 @@ export class Hud {
       <div class="total"><span>ΣΥΝΟΛΟ</span><span>${euro(r.fare + r.tip + (story?.sum || 0) - r.cut - r.half)}</span></div>
       <p class="stars" aria-label="${r.stars} στα 5">${'★'.repeat(Math.floor(r.stars))}${r.stars % 1 ? '½' : ''}</p>
       ${story?.el ? `<div class="tale"><b>«${esc(story.el)}»</b>${story.remark ? `<i>${esc(story.remark)}</i>` : ''}</div>` : r.remark ? `<div class="tale"><b>«${esc(r.remark)}»</b></div>` : ''}
-      ${r.rank ? `<p class="rank"><b>${r.rank.el}</b><br>${r.rank.what}</p>` : ''}${!r.rank && r.next ? `<p class="next">${r.next.fares === 1 ? 'Μία καλή κούρσα' : `${r.next.fares} καλές κούρσες`} ακόμη για «${r.next.el}»</p>` : ''}${r.pass ? `<p class="charge">Η κουβέντα χρεώνεται χωριστά. Πάσο από ${r.pass}, στην αρχική σελίδα.</p>` : ''}${r.sends ? '<button><kbd>P</kbd>Στείλτε την απόδειξη</button>' : ''}`;
-    const b = this.rc.querySelector('button');
+      ${r.rank ? `<p class="rank"><b>${r.rank.el}</b><br>${r.rank.what}</p>` : ''}${!r.rank && r.next?.fares === 1 ? `<p class="next">Μία καλή κούρσα ακόμη για «${r.next.el}»</p>` : ''}${r.pass ? `<p class="charge">Η κουβέντα χρεώνεται χωριστά. <button><kbd>Enter</kbd>Πάσο από ${r.pass}</button></p>` : ''}${r.sends ? '<button><kbd>P</kbd>Στείλτε την σε φίλο</button>' : ''}`;
+    const b = this.rc.querySelector(':scope > button'), pass = this.rc.querySelector('.charge button');
     if (b) b.onclick = () => (b.blur(), this.onSend?.());
+    if (pass) pass.onclick = () => this.onShop?.([pass, 'receipt']);
   }
 
   /** The first page. was: the shift to go back to, or null. start(again). */
@@ -377,10 +376,14 @@ export class PaperMap {
       this.later = setTimeout(() => this.draw(), 140);
     });
   }
+  /** Where the shift began, unless there is a ride on it already. */
+  start({ x, z, h }) {
+    this.from ||= { x, z, h, el: 'Ξεκινήσατε εδώ' };
+  }
   /** The first thing of a shift: the map lies open and says where the cab stands. */
   begin(here, [head, place, more]) {
     this.here = here;
-    if (!this.from) this.from = { ...here, el: 'Ξεκινήσατε εδώ' };
+    this.start(here);
     const [a, b, c, go] = this.spot.children;
     (a.textContent = head), (b.textContent = place), (c.textContent = more);
     this.spot.classList.add('on');
@@ -587,7 +590,7 @@ export class PaperMap {
     g.fillStyle = 'rgba(61,52,35,.7)';
     g.textAlign = 'left';
     g.font = '500 12px "Avenir Next", "Helvetica Neue", Arial, sans-serif';
-    g.fillText(`Σύρετε για να μετακινηθείτε, ${document.body.classList.contains('touch') ? 'δύο δάχτυλα' : 'ροδέλα'} για μεγέθυνση. Ο βορράς είναι πάνω. © OpenStreetMap contributors`, 16, H - 16);
+    g.fillText('© OpenStreetMap contributors', 16, H - 16);
     if (this.known.on.size) {
       const { n, of } = this.known;
       g.font = '700 14px "Avenir Next", "Helvetica Neue", Arial, sans-serif';

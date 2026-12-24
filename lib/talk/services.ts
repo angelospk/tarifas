@@ -40,7 +40,7 @@ export function services(key: (name: string) => string, spent: (what: string, n:
     }
     return claude;
   };
-  /** What was read again from the cache, and what was put there, has its own price: see PRICE in lib/stats.ts. */
+  /** What was read again from the cache, and what was put there, has its own price: see PRICE in lib/money.ts. */
   const bill = (u: Used, who: 'claude' | 'haiku' = 'claude') => {
     spent(who + '-in', u.input_tokens);
     spent(who + '-write', u.cache_creation_input_tokens || 0);

@@ -88,7 +88,11 @@ test('the pages that only show something', async () => {
   assert.deepEqual([st.these_days.players, st.these_days.answers, st.questions[0].question, st.in_the_city.rows.length > 10], [1, 3, 'Γιατί δεν σβήνουν τα φώτα;', true]);
   assert.deepEqual([st.last_24_hours.rows.length <= 2, st.last_24_hours.rows.reduce((n: number, r: unknown[]) => n + (r[2] as number), 0), st.last_24_hours.rows[0].length], [true, 3, st.last_24_hours.columns.length]);
   await (await db()).insert(s.events).values([['coin', 1], ['coin', 2], ['no', 3]].map(([how, t]) => ({ visit: ride(101), what: 'kalanta', how: how as string, t: t as number })));
-  const [carols] = (await good('get_stats', { days: 7 })).on_the_road.list;
+  await (await db()).insert(s.events).values([1, 2].map((t) => ({ visit: ride(101), what: 'air', how: 'spoke', t: 10 + t })));
+  const later = await good('get_stats', { days: 7 }), { wireless } = later, [carols] = later.on_the_road.list.filter((e: Got) => e.what === 'carols');
+  assert.deepEqual([st.wireless.spoke, st.wireless.counted_since, st.wireless.by_day.rows, wireless.spoke, wireless.again, wireless.by_day.rows.map((r: unknown[]) => r.slice(1)), wireless.last_24_hours.rows.map((r: unknown[]) => r.slice(1))], [0, null, [], 1, 0, [[1, 2, 0]], [[1, 2]]]);
+  const [, payments, paid, ...rest] = st.money.rows.at(-1) as number[], profit = rest.pop()!;
+  assert.deepEqual([rest.length + 4, payments, paid, Math.abs(rest.reduce((left, n) => left - n, paid) - profit) < 0.05], [st.money.columns.length, 1, 3, true]);
   assert.deepEqual([st.on_the_road.list, carols.what, carols.players, carols.times, carols.what_they_did.rows, carols.by_day.rows[0].slice(1)], [[], 'carols', 1, 3, [['coin', 1, 2], ['no', 1, 1]], [1, 3]]);
   const now = await good('get_city');
   assert.deepEqual([now.waiting, now.drivers[0].driver, now.drivers[0].taxi, now.payments.euros], [2, '00000000', 7, 3]);

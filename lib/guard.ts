@@ -30,10 +30,16 @@ export function ours(req: Request) {
   if (site) return site === 'same-origin';
   return !!origin && URL.canParse(origin) && new URL(origin).host === (req.headers.get('x-forwarded-host') || req.headers.get('host'));
 }
+/** Whoever has one of the long addresses has all those that begin like it, more than anybody could count: so the first half is the address. */
+export function home(ip: string) {
+  if (!ip.includes(':') || ip.includes('.')) return ip.replace(/^.*:/, '');
+  const [a, b] = ip.split('::').map((s) => (s ? s.split(':') : [])), all = b ? [...a, ...Array(Math.max(0, 8 - a.length - b.length)).fill('0'), ...b] : a;
+  return all.slice(0, 4).map((n) => parseInt(n, 16).toString(16)).join(':');
+}
 /** An address nobody can read back: it changes every day and is dropped after two. */
 export function where(headers: Headers) {
   const ip = (headers.get('x-forwarded-for') || 'local').split(',')[0].trim();
-  return sign('ip' + new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Athens' }) + ip).slice(0, 16);
+  return sign('ip' + new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Athens' }) + home(ip)).slice(0, 16);
 }
 
 /** Adds to today's counts. */
@@ -106,8 +112,8 @@ export async function closed(player: string | null, friend: string | null, paid:
   return empty(r.dry);
 }
 const empty = (since: number | null) => (Date.now() / 60e3 - (since || 0) < REST ? 'dry' : null);
-/** Too much from one address in a day to be people: shifts, new players on their way to the city, letters of notes, visits to the till, and programs that want to be let into /admin or register for it (lib/connect.ts). */
-const CROWD = { start: 3000, join: 3000, log: 8e6, keys: 60, pay: 3000, connect: 200, register: 30 };
+/** Too much from one address in a day to be people: shifts, new players on their way to the city, letters of notes, visits to the till, tills opened there, codes that do not exist, and programs that want to be let into /admin or register for it (lib/connect.ts). */
+const CROWD = { start: 3000, join: 3000, log: 8e6, keys: 60, pay: 3000, till: 150, code: 150, connect: 200, register: 30 };
 export async function crowded(headers: Headers, what: keyof typeof CROWD = 'start', n = 1) {
   const [r] = await rows<{ n: number }>(sql`insert into usage (day, key, n) values (${today}, ${`ip:${where(headers)}:${what}`}, ${n}) on conflict (day, key) do update set n = usage.n + excluded.n returning n`);
   return r.n > CROWD[what];
