@@ -93,7 +93,7 @@ export function Upload({ ad }: { ad?: { id: string; name: string; link: string }
   }
   const gain = clip ? gainOf(clip) : 1;
   return (
-    <form className="form" style={{ maxWidth: 520 }} ref={form} onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); startTransition(() => act(f)); }}>
+    <form className="form" ref={form} onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); startTransition(() => act(f)); }}>
       {!ad && <h2>Ανεβάστε μία</h2>}
       {ad && <input type="hidden" name="id" value={ad.id} />}
       <input type="hidden" name="gain" value={gain} />
