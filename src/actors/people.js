@@ -6,6 +6,7 @@ import { pose, walk } from './gait.js';
 import { U } from '../world/materials.js';
 import { casts, CLOSE, MIDDLE } from '../world/rings.js';
 import { ZEBRA } from '../game/nav.js';
+import { Passenger } from '../cab/passenger.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // slot: 0 skin, 1 top, 2 trousers, 3 hair, 4 shoes, 5 umbrella, 6 bag
@@ -283,9 +284,11 @@ export class People {
     this.rider = pool(seated(), mat, 1, 0, false);
     casts(this.rider.mesh, 0);
     cabin.add(this.rider.mesh);
+    this.passenger = new Passenger(cabin);
   }
-  setRider(p, sway = 0) {
-    if (!p) return flush(this.rider, 0);
+  /** Who sits in the back, or null. Until their real face is there, and if it never comes, a plain figure like those on the pavement does. cold: they are dressed for winter. */
+  setRider(p, sway = 0, cold = false) {
+    if (this.passenger.seat(p?.look, cold) || !p) return flush(this.rider, 0);
     write(this.rider, 0, { ...p, x: -1.12, z: 0.36 + sway * 0.02, h: 0, stride: 0, wave: 0, umbrella: false }, 0.02);
     flush(this.rider, 1);
   }

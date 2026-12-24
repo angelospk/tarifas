@@ -416,6 +416,7 @@ const eye = new THREE.Vector3(), local = new THREE.Quaternion(), eul = new THREE
 const back = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.045, Math.PI / 2, 0, 'YXZ'));
 const REAR = new THREE.Vector3(0.3, 1.31, 0);
 let then = performance.now(), dialAt = 0, sunAt = 0, sunlit = 1;
+const winter = [10, 11, 0, 1, 2].includes(new Date(clock.moment).getMonth()); // for what they wear
 let warm = false; // nothing is drawn before the shaders are ready
 const mirror = {
   beforeRear: () => cabin.hideRear.forEach((o) => (o.visible = false)),
@@ -472,6 +473,7 @@ function tick(dt, now) {
       if (!door.open) hud.ready(), record.note('ready', took);
       licence.ready();
       void nav.loadStops();
+      if (Q !== LEVELS.least) people.passenger.load().catch((e) => record.fault('loading', e.message));
     }
   }
   car.gaze = car.h - gaze.yaw;
@@ -484,7 +486,10 @@ function tick(dt, now) {
   people.update(dt, car, weather.rain);
   licence.update();
   map.update(others.all);
-  if (fares.ride) people.setRider(fares.ride.p, -car.lateral);
+  if (fares.ride) {
+    people.setRider(fares.ride.p, -car.lateral, winter);
+    people.passenger.update(dt, { voice: sound.mouth(), heard: sound.listening, mood: fares.ride.mood, accel: car.accel, lateral: car.lateral });
+  }
   weather.update(dt, car, sky);
   sky.set(clock.hour, weather.cover);
 
