@@ -386,7 +386,7 @@ export class PaperMap {
   async fetch({ x, z, k }) {
     if (!this.pieces) return false;
     const { nav } = this, was = nav.grown, W = this.c.clientWidth || innerWidth * 0.86, H = this.c.clientHeight || innerHeight * 0.86;
-    return this.pieces.hold('map', [{ x, z, w: W / 2 / k, h: H / 2 / k, wide: 60, ...(k > SMALL && { side: 60 }) }]).then(() => nav.grown !== was, () => false);
+    return this.pieces.hold('map', [{ x, z, w: W / 2 / k, h: H / 2 / k, wide: 60, ...(k > SMALL && { side: 60 }) }]).catch(() => {}).then(() => nav.grown !== was); // also when one square does not come
   }
   /** Where the shift began, unless there is a ride on it already. */
   start({ x, z, h }) {

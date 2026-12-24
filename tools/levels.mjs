@@ -192,7 +192,7 @@ function patch(name) {
   c.s.mark = Int16Array.from(mark);
   const keep = (S, n, what, m, stays) => { if (!S) return S; const out = []; for (let k = 0; k < S.length; k += n) { if (on(X(S[k]), Z(S[k + 1]), m) || (!stays && on(X(S[k]), Z(S[k + 1]), 0.1, 0)) || (d.filled.length && within(d.filled, S[k] * TO, S[k + 1] * TO))) count(gone, what); else out.push(...S.slice(k, k + n)); } return S.constructor.from(out); };
   c.s.cars = keep(c.s.cars, 4, 'parked cars', 1.6, true), c.s.trees = keep(c.s.trees, 4, 'trees', DECK_WALL + 0.5), c.s.stuff = keep(c.s.stuff, 4, 'things on the pavement', DECK_WALL + 0.3), c.s.lamps = keep(c.s.lamps, 4, 'lamps', DECK_WALL + 0.15), c.s.signals = keep(c.s.signals, 5, 'traffic lights', DECK_WALL);
-  const mine = lamps.filter(([x, z]) => x >= ox && x < ox + G.CHUNK && z >= oz && z < oz + G.CHUNK);
+  const mine = lamps.filter(([x, z]) => x >= ox && x < ox + G.CHUNK && z >= oz && z < oz + G.CHUNK && !within(d.filled, (x - ox) * SC, (z - oz) * SC));
   if (mine.length) c.s.lamps = Int16Array.from([...(c.s.lamps || []), ...mine.flatMap(([x, z, a, up]) => [Math.round((x - ox) * Q), Math.round((z - oz) * Q), Math.round(a * 1000), 10 + Math.round(up * Q)])]);
   const W = c.s.wires || [], wires = [];
   for (let k = 0; k < W.length; k += 6) { if (on(X((W[k] + W[k + 3]) / 2), Z((W[k + 1] + W[k + 4]) / 2), 0.5)) count(gone, 'trolley wires'); else wires.push(...W.slice(k, k + 6)); }

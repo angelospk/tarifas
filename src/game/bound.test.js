@@ -10,7 +10,7 @@ const { cut } = await import('../../tools/pieces.mjs'), { Fares, RANKS } = await
 
 const read = (f) => JSON.parse(readFileSync(new URL(`../../public/map/${f}.json`, import.meta.url), 'utf8')), g = read('graph'), files = cut(g, read('places'), read('stops')), p = { tourist: false, voice: 'stavros' };
 const pieces = new Pieces(new Nav(), async (k) => JSON.parse(JSON.stringify(files.get(k)))), { nav } = pieces;
-await pieces.begin({ x: 73, z: 40, ...ROUND }), await pieces.rest(), (pieces.calm = false), await pieces.hold('cab', [{ x: 73, z: 40, ...ROUND }]);
+await pieces.begin({ x: 73, z: 40, ...ROUND }), await pieces.rest(), await pieces.hold('cab', [{ x: 73, z: 40, ...ROUND }]);
 const known = nav.places.famous.map((f) => [f[0], f[1], f[2] / 10, f[3] / 10]);
 /** A cab at Syntagma. good: rides so far that went well. */
 const cab = (good) => Object.assign(Object.create(Fares.prototype), { good, done: good, t: 100, lately: [], bound: null, known, ways: new Way(nav, known), g: { car: { x: 73, z: 40, h: 0, v: 0 }, nav, pieces, sound: { recorded: () => true } } });

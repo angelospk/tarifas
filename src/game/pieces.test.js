@@ -72,6 +72,14 @@ test('a piece that does not come is asked for again, but one that is of a newer 
   await assert.rejects(pieces.stand({ x: 1500, z: 0, wide: 900, side: 500 }), (e) => e.status === 404);
 });
 
+test('one square that does not come takes nothing from the others', async () => {
+  const bad = (k) => (k.startsWith('side/0_0.') ? 404 : k.startsWith('side/1_0.') ? 503 : 0), pieces = new Pieces(new Nav(), async (k) => { if (bad(k)) throw Object.assign(new Error(k), { status: bad(k) }); await new Promise((go) => setTimeout(go, 5)); return get(k); });
+  await pieces.begin({ x: -3000, z: 0, wide: 300, side: 300 });
+  const was = pieces.nav.grown;
+  await assert.rejects(pieces.hold('map', [{ x: 500, z: 0, w: 900, h: 900, wide: 0, side: 0 }]), (e) => e.status === 404);
+  assert.ok(pieces.nav.grown - was >= 6 && [...pieces.here.values()].every((q) => q.in || q.none));
+});
+
 test('what is needed at the start stays small, however large the map gets', async () => {
   asked.length = 0;
   await start({ x: 73, z: 40, ...START });
