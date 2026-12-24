@@ -14,6 +14,7 @@ import { generate } from './generate';
 import { count } from './guard';
 import { key } from './keys';
 import { EVERY as FRESH, latest, refresh, state, wanted } from './news';
+import { pardon, quieten } from './moderate';
 import { keep, type Change } from './radio';
 import { MOST, settle, settled, type Settings } from './settings';
 import { heard, trouble } from './spoken';
@@ -115,18 +116,14 @@ export async function license(n: number): Promise<Told> {
   await settle({ licences: n });
   return { ok: n === 1 ? 'Η πόλη έχει τώρα 1 άδεια.' : `Η πόλη έχει τώρα ${n} άδειες.` };
 }
-/** fine: whether the finer of the two passes is for sale; those that are out there stay good. radio: the one between drivers, for the whole city. */
-export async function change({ radio, ...rest }: { fine?: boolean; radio?: boolean }) {
+/** fine: whether the finer of the two passes is for sale; those that are out there stay good. radio: the one between drivers, for the whole city. moderate: whether what is said there is written down and checked (lib/moderate.ts). */
+export async function change({ radio, ...rest }: { fine?: boolean; radio?: boolean; moderate?: boolean }) {
   const set: Partial<Settings> = rest;
   if (radio !== undefined && radio !== !!(await settled()).radio) set.radio = radio ? Date.now() : 0; // the time says since when: another one, and everybody is asked again
   if (Object.keys(set).length) await settle(set);
 }
-/** Takes one driver off the air for a day, or lets them speak again. */
-export async function silence(who: string, quiet: boolean) {
-  const now = Date.now(), all = Object.fromEntries(Object.entries((await settled()).quiet).filter(([id, until]) => until > now && id !== who));
-  if (quiet) all[who] = now + 86400e3;
-  await settle({ quiet: all });
-}
+/** Takes one driver off the air for a day, or lets them speak again, with no strikes left. */
+export const silence = (who: string, quiet: boolean) => (quiet ? quieten(who, Date.now() + 86400e3) : pardon(who));
 
 // ---- adverts
 /** One for the bus shelters, new or changed. */

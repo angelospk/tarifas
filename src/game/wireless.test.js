@@ -62,3 +62,21 @@ test('no key does two things: the wireless listens for its own, beside those of 
   const said = [...KEYS.flatMap(([k]) => k.split(' ')), ...[...read('./wireless.js').matchAll(/<span><kbd>(\w)<\/kbd>/g)].map((m) => m[1])];
   assert.deepEqual(said.filter((k, i) => said.indexOf(k) !== i), [], 'nor is it twice in the list');
 });
+test('whoever chose the wireless before it was checked reads so once, before a word of theirs is heard, and whoever is asked now reads it there', () => {
+  const said = [], w = { asked: false, on: true, told: false, seat: { checked: false }, g: { touch: null, hud: { toast: (text) => said.push(text) } } };
+  Object.setPrototypeOf(w, Wireless.prototype);
+  assert.ok(w.warned() && !/AI/.test(w.page.says[1]) && !said.length);
+  w.seat.checked = true;
+  assert.deepEqual([w.warned(), w.warned(), said.length], [false, true, 1]);
+  assert.match(said[0], /48 ώρες/), assert.match(w.page.says[1], /48 ώρες/);
+  Object.assign(w, { asked: true, told: false }), w.choose(true);
+  assert.deepEqual([w.warned(), said.length], [true, 1]);
+});
+test('a warning says what it was for and what the last one brings', () => {
+  const said = [], w = { drop() {}, g: { record: { use() {} }, hud: { toast: (text) => said.push(text) } } };
+  Object.setPrototypeOf(w, Wireless.prototype);
+  for (const n of [1, 3]) w.hear({ t: 'strike', n, of: 3, days: 7, kind: 'attack' });
+  w.hear({ t: 'quiet', secs: 7 * 86400 }), w.hear({ t: 'quiet', secs: 86400 }), w.hear({ t: 'quiet', secs: 600 });
+  assert.match(said[0], /προειδοποίηση 1 από 3: επίθεση σε άλλον παίκτη\. Στην 3η .* 7 μέρες/), assert.match(said[1], /3η προειδοποίηση: .* Για 7 μέρες ακούτε/);
+  assert.deepEqual(said.slice(2).map((s) => s.match(/για ([^.]+)\./)[1]), ['7 μέρες', '24 ώρες', '10 λεπτά']);
+});
