@@ -1,6 +1,7 @@
 // Which streets of Athens a driver knows: all those they have driven on, on whatever day. There is no GPS, but one remembers.
 // Kept in the browser, by where each stretch of street is: the numbers of the map change when it is made anew.
 import { square } from './pieces.js';
+import { away } from './south.js';
 
 const STORE = 'tarifas-streets';
 const EVERY = 0.4, KEEP = 6; // seconds between two looks at the street, and between two times that it is written down
@@ -63,6 +64,7 @@ export class Streets {
       if (e.status !== 404) throw e;
       for (const { key } of keys) none.add(key); // the map has changed since this page was opened: the next one will find them
     });
+    if (!this.g.nav.towns) for (const key of this.on.keys()) { const [x, z] = read(key); if (!away({ x, z })) none.add(key); } // in the southern suburbs, and this page is without them
     for (const [key, e] of [...this.on]) if (!e && (best.has(key) || !none.has(key))) this.on.delete(key), best.has(key) && this.add(best.get(key).e); // or it is no longer there
     this.ready = true;
   }

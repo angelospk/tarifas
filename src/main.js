@@ -77,6 +77,7 @@ const silent = () => arriving.turns && { silent: arriving.turns };
 record.look = () => ({ stage, ...silent() }); // whoever leaves before there is a game: where it stood
 const hud = new Hud(root);
 const was = recall(); // the shift to go back to, if there is one
+if (!SET && heads(was?.spot?.ride?.dest)) was.spot.ride = null; // the southern suburbs have been closed since: nobody waits in the cab for a street that is not there
 hud.onUse = (what) => record.use(what);
 hud.onPress = (fit) => record.note('press', { early: !fit });
 const follow = new Follow(record, (on) => hud.follow(on));
@@ -240,7 +241,7 @@ const sound = new Sound();
 sound.report = (what, more) => (what === 'fault' ? record.fault(more.where, more.why) : record.note(what, more));
 const map = new PaperMap(root, nav, pieces);
 
-const game = { record, city, nav, pieces, car, traffic, others, people, weather, cabin, sound, hud, clock, map, touch: TOUCH };
+const game = { record, city, nav, pieces, car, traffic, others, people, weather, cabin, sound, hud, clock, map, metro, touch: TOUCH };
 const known = (game.streets = map.known = new Streets(game));
 const fares = (game.fares = new Fares(game));
 record.look = () => ({ ...fares.now, ...(began === Infinity && { stage, ...silent() }) });
@@ -345,7 +346,13 @@ function asItWas({ x, z, h }) {
 /** One of the city's starting points, on the main road there. */
 const startAt = ([, x, z]) => onRoad(nav.nearest(x, z, 60, (q) => q.main && q.name && !nav.shut.off(q)) || nav.nearest(x, z, 300, (q) => q.main && !nav.shut.off(q)));
 const south = SET && (game.south = new South(game, Q.radius));
-if (south && heads(was?.spot)) await south.want();
+/** What there is to see down there, for a cab that stands there or has a passenger for it. gone: whether nobody waits for it any more. */
+async function toSouth(spot, gone) {
+  if (!south) return;
+  if (heads({ x: spot.x, z: spot.z })) await south.stand(gone);
+  else if (heads(spot)) await south.want();
+}
+if (was?.spot) await toSouth(was.spot);
 if (was?.spot) asItWas(was.spot);
 else atSyntagma();
 
@@ -561,7 +568,7 @@ async function go(spot, place) {
     await new Promise((ok) => setTimeout(ok, 2000));
     if (going !== mine) return;
   }
-  if (south && heads({ ...to, ride: spot.ride })) await south.want();
+  await toSouth({ ...to, ride: spot.ride }, () => going !== mine);
   if (going !== mine) return; // somewhere else after all
   place();
   traffic.anew(), people.anew(); // the streets that the others were on go now

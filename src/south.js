@@ -28,23 +28,29 @@ export class South {
       this.wait = AGAIN;
     }));
   }
+  /** The same for a cab that stands there itself: without the ground there is no way on. gone: whether nobody waits for it any more. */
+  async stand(gone = () => false) {
+    for (await this.want(); !this.here && !gone(); await this.want()) await new Promise((ok) => setTimeout(ok, 2000));
+  }
   async bring() {
-    const { city, record, people } = this.g, from = performance.now(), get = (f, as) => load(`south/${f}`, as), far = (f, as) => load(`pieces/${NOTIA}far.${f}`, as);
-    const [height, index, cover, boats, squares, houses] = await Promise.all([get('height.bin'), get('index.json', 'json'), get('cover.bin'), get('boats.json', 'json'), far('json', 'json'), far('bin')]);
+    const { city, metro, record, people } = this.g, from = performance.now(), get = (f, as) => load(`south/${f}`, as), far = (f, as) => load(`pieces/${NOTIA}far.${f}`, as);
+    const [height, index, cover, boats, rail, squares, houses] = await Promise.all([get('height.bin'), get('index.json', 'json'), get('cover.bin'), get('boats.json', 'json'), get('rail.json', 'json'), far('json', 'json'), far('bin')]);
     const came = performance.now();
     await city.join({ height, index, cover, boats, houses: [squares, houses] });
     await ambient.join(city.south.grid);
     await people.trams.join();
+    metro.join(rail);
     letter(true);
     this.here = true;
     record.note('south', { came: Math.round(came - from), stood: Math.round(performance.now() - came) });
   }
   leave() {
-    const { city, people } = this.g;
+    const { city, metro, people } = this.g;
     this.here = false;
     this.coming = null;
     ambient.part();
     people.trams.part();
+    metro.part();
     letter(false);
     city.part();
   }

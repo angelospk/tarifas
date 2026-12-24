@@ -104,6 +104,8 @@ const TOWNS = {
   'Νίκαιας - Αγίου Ιωάννη Ρέντη': [['Νίκαια', 'στη Νίκαια', 'Nikaia'], ['Ρέντης', 'στου Ρέντη', 'Rentis'], 'x', -6500], 'Κερατσινίου - Δραπετσώνας': [['Κερατσίνι', 'στο Κερατσίνι', 'Keratsini'], ['Δραπετσώνα', 'στη Δραπετσώνα', 'Drapetsona'], 'z', 2900],
   'Δάφνης - Υμηττού': ['Δάφνη', 'στη Δάφνη', 'Dafni'], 'Μοσχάτου-Ταύρου': [['Ταύρος', 'στον Ταύρο', 'Tavros'], ['Μοσχάτο', 'στο Μοσχάτο', 'Moschato'], 'z', 1900],
 };
+/** The names of all of them, as they stand in an address. */
+export const TOWNSHIPS = new Set(Object.values(TOWNS).flatMap((t) => (Array.isArray(t[0]) ? [t[0][0], t[1][0]] : [t[0]])));
 /** [name, 'in' it, latin], or nothing for a place in the middle of nowhere. */
 export function town(name, x, z) {
   const t = TOWNS[name];

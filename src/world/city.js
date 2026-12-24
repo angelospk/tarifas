@@ -129,6 +129,7 @@ export class City {
     if (this.south) this.south.was.push([k, was]);
     from ? this.exists.set(k, from) : this.exists.delete(k);
     if (!c || was === from) return;
+    this.ready = this.ready.filter((m) => m.i + '_' + m.j !== k); // built from the other sheet, and not put up yet
     if (c.base === 'on') this.unload(k, c);
     else this.chunks.delete(k); // what is on its way is for nobody
   }
