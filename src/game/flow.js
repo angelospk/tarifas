@@ -1212,7 +1212,7 @@ export class Flow {
       const o = c.round, dx = o.x - c.x, dz = o.z - c.z, u = dx * Math.cos(c.h) + dz * Math.sin(c.h);
       if (u < -1 - (o.halt ? o.len / 2 : 2.3) - half || Math.hypot(dx, dz) > 20 + half || !this.solid.includes(o)) this.next(c, o);
       else if ((!stands(o) || ((c.think += dt) > 0.4 && ((c.think = 0), this.room(c, c.pass0, o) === null))) && u > half + (o.halt ? o.len / 2 - 0.4 : 1.9) && Math.abs(c.side) < 0.7) c.pass = null;
-      else wish = Math.min(wish, Math.abs(c.pass - c.side) > 0.8 ? 2.3 : 4.5); // slowly out, and past it
+      else wish = Math.min(wish, Math.abs(c.pass - c.side) > 0.8 ? 3 : 4.5); // slowly out, and past it
     } else if (mine && stands(cab) && c.v < 0.4 && mine.gap < 9 && (cab.halt !== OUT || mine.gap < 0.5) && !(cab.halt && long(c.kind) && mine.gap < 6.5)) {
       if ((c.wait += dt) > 2.2) {
         const dx = cab.x - c.x, dz = cab.z - c.z, h = c.way, at = -dx * Math.sin(h) + dz * Math.cos(h) + c.side;
@@ -1285,7 +1285,7 @@ export class Flow {
     // sideways: ease into the lane, or round the cab
     const go = c.v * dt, to = c.pass ?? c.slip ?? (c.halt ? c.berth : c.hw > 1.05 ? this.shy(c, P) : 0.15 * Math.sin(c.n + c.spin * 0.009)), over = to - c.side, far = Math.abs(over);
     // the wheel is turned, held and turned back: `slope` is how far to the side it goes with every metre, `bend` how much of that may change on the next one. The faster it drives, the longer all of this takes
-    const bend = 1 / Math.max(c.pass !== null ? 2.6 : long(c.kind) ? 9 : 5, (c.v * c.v) / (c.pass !== null ? 2.6 : 1.4)), most = c.pass !== null ? 0.62 : moto ? 0.35 : Math.min(0.2, 1.5 / c.v);
+    const bend = 1 / Math.max(c.pass !== null ? 1.6 : long(c.kind) ? 9 : 5, (c.v * c.v) / (c.pass !== null ? 4 : 1.4)), most = c.pass !== null ? 0.9 : moto ? 0.35 : Math.min(0.2, 1.5 / c.v);
     c.slope += clamp(Math.sign(over) * Math.min(most, Math.sqrt(1.6 * bend * far)) - c.slope, -bend * go, bend * go);
     if (far < 0.03 && Math.abs(c.slope) < 0.04) (c.side = to), (c.slope = 0);
     else c.side += c.slope * go;
