@@ -6,6 +6,7 @@ import { pose, walk } from './gait.js';
 import { U } from '../world/materials.js';
 import { casts, CLOSE, MIDDLE } from '../world/rings.js';
 import { ZEBRA } from '../game/nav.js';
+import { LEAN } from '../level.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // slot: 0 skin, 1 top, 2 trousers, 3 hair, 4 shoes, 5 umbrella, 6 bag
@@ -261,6 +262,7 @@ export function flush(pl, n) {
   for (const k in pl.a) pl.a[k].needsUpdate = true;
 }
 
+const DETAILED = LEAN ? 17 : 30; // metres: whoever is further away is a simpler figure
 export class People {
   constructor(scene, mats, city, nav, count) {
     Object.assign(this, { city, nav, count });
@@ -568,7 +570,7 @@ export class People {
     let n = 0, m = 0;
     const H = this.city.H, max = this.count + 24;
     for (const p of [...W, ...this.actors]) {
-      const far = (p.x - player.x) ** 2 + (p.z - player.z) ** 2 > 900, y = H(p.x, p.z) + (this.nav.offRoad(p.x, p.z) ? 0.14 : 0);
+      const far = (p.x - player.x) ** 2 + (p.z - player.z) ** 2 > DETAILED ** 2, y = H(p.x, p.z) + (this.nav.offRoad(p.x, p.z) ? 0.14 : 0);
       if (far && m < max) write(this.lite, m++, p, y);
       else if (!far && n < max) write(this.pool, n++, p, y);
     }
