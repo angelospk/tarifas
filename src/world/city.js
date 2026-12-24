@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { casts, CLOSE, MIDDLE, WIDE } from './rings.js';
 import { X0, Z0, CHUNK, CELL, HNX, HNZ, NCX, NCZ, makeHeight, Hash, TINTS } from '../../tools/geo.mjs';
-import { treeKinds, lampGeometry, bracketGeometry, signalGeometry, scooterGeometry, distantScooter, tombGeometry } from './props.js';
+import { treeKinds, lampGeometry, bracketGeometry, signalGeometry, distantScooter, tombGeometry } from './props.js';
+import { scooterGeometry } from './scooters.js';
 import { U, lamplight } from './materials.js';
 import { LampLight } from './lamplight.js';
 import { Lod } from './lod.js';
@@ -33,7 +34,9 @@ export class City {
     this.signal = signalGeometry();
     this.scooter = distantScooter();
     this.treeLods = this.trees.map((t) => new Lod(scene, [[t.near, this.q.close || 62, 420]], this.m.leaves[t.leaf]));
-    this.scooterLod = new Lod(scene, [[scooterGeometry(), (this.q.near || 42) + 6, 160], [scooterGeometry(false, true), (this.q.near || 42) * 2.2, 260]], this.m.gloss, { color: 3 });
+    // one in three is an Italian one, but not on weak cards: they would have to draw twice
+    const near = this.q.near || 42, kinds = LEAN ? [['CITY']] : [['CITY', (n) => n % 3], ['ROUND', (n) => n % 3 === 0]];
+    this.scooterLod = new Lod(scene, [false, true].flatMap((lite) => kinds.map(([kind, fits]) => [scooterGeometry({ kind, lite }), lite ? near * 2.2 : near + 6, lite ? 260 : 160, fits])), this.m.gloss, { color: 3 });
     this.tombs = [0, 1, 2, 3].map((k) => tombGeometry(k, true));
     this.tombLods = [0, 1].map((k) => new Lod(scene, [[tombGeometry(k), (this.q.near || 42) + 6, 260]], this.m.stone));
     this.lods = [...this.treeLods, this.scooterLod, ...this.tombLods];

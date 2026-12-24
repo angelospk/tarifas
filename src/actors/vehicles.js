@@ -9,7 +9,7 @@ import { spent } from '../world/photo.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Lod } from '../world/lod.js';
 import { COP } from '../world/grounds.js';
-import { scooterGeometry } from '../world/props.js';
+import { scooterGeometry } from '../world/scooters.js';
 import { curve, oval, puff, rbox, skin, sm, soften, sweep } from '../cab/kit.js';
 import { BUS, COACH, LORRY, MOTO, REFUSE, TROLLEY, VAN } from '../game/flow.js';
 import { AMBER, dress, rail } from './coat.js';
@@ -418,7 +418,7 @@ export class Vehicles {
       mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3);
       return { mesh, paint: mesh.instanceColor, most: max };
     };
-    pools[MOTO] = { to: [30], list: [moto(scooterGeometry(true), CLOSE | MIDDLE), moto(scooterGeometry(true, true), MIDDLE)], box: [moto(scooterGeometry(true, false, true), CLOSE | MIDDLE), moto(scooterGeometry(true, true, true), MIDDLE)] };
+    pools[MOTO] = { to: [30], list: [moto(scooterGeometry({ rider: true }), CLOSE | MIDDLE), moto(scooterGeometry({ rider: true, lite: true }), MIDDLE)], box: [moto(scooterGeometry({ rider: true, box: true }), CLOSE | MIDDLE), moto(scooterGeometry({ rider: true, box: true, lite: true }), MIDDLE)] };
     return pools;
   }
 
