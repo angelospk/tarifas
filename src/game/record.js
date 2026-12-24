@@ -102,10 +102,14 @@ export class Record {
     }
     this.go(!!this.session);
   }
+  /** Whether somebody has touched anything lately. */
+  get there() {
+    return performance.now() - this.input <= 180e3;
+  }
   /** Every frame of a shift. Only time that somebody is really there counts. */
   tick(dt, metres) {
     const now = performance.now();
-    if (now - this.input > 180e3) return;
+    if (!this.there) return;
     this.secs += dt;
     this.km += metres / 1000;
     if (dt > 0.05) this.slow++;

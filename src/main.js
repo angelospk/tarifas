@@ -33,6 +33,7 @@ import { Clock } from './game/clock.js';
 import { Licence } from './game/licence.js';
 import { OnAir } from './game/onair.js';
 import { First } from './game/first.js';
+import { Follow } from './game/follow.js';
 import { Last, recall, revive } from './game/last.js';
 import { Tips } from './game/tips.js';
 import { Record } from './game/record.js';
@@ -65,6 +66,10 @@ const hud = new Hud(root);
 const was = recall(); // the shift to go back to, if there is one
 hud.onUse = (what) => record.use(what);
 hud.onPress = (fit) => record.note('press', { early: !fit });
+const follow = new Follow(record, (on) => hud.follow(on));
+hud.follows = !follow.opened;
+hud.onFollows = () => follow.seen('load');
+hud.onFollow = (at) => follow.open(at);
 hud.menu((again) => enter(again), was);
 // what the menu says depends on whether they will talk, and the city takes a while to load. Whoever brings a pass will, and hands it in after that
 if (/[?&](k|pay|code)=/.test(location.search)) hud.talks({ think: true });
@@ -520,7 +525,7 @@ function tick(dt, now) {
   signals.update(traffic.time, car.x, car.z);
   trams.update(dt, car, traffic.time, sound, traffic.shared ? traffic.lag / 1000 : 0);
   metro.trains.update(car.x, car.z, traffic.time);
-  if (playing) fares.update(dt), map.here || (first.update(dt), tips.update(dt)), last.update(dt), record.tick(dt, Math.abs(car.v) * dt);
+  if (playing) fares.update(dt), map.here || (first.update(dt), tips.update(dt), follow.update(dt, game)), last.update(dt), record.tick(dt, Math.abs(car.v) * dt);
   people.update(dt, car, weather.rain);
   licence.update();
   map.update(others.all);
@@ -601,7 +606,7 @@ next('street');
 
 if (DEBUG) {
   // Debug handle for testing from the console.
-  window.dbg = { took, better, others, trams, metro, licence, door, first, last, was, smoke, record, tips, THREE, renderer, scene, camera, view, city, nav, car, traffic, people, weather, sky, cabin, fares, clock, input, keys, stats, U, tick, frame, paints: [TAXI, paintOf(40), paintOf(3)], gaze, sound, map, landmarks, street, start: enter };
+  window.dbg = { took, better, others, trams, metro, licence, door, first, follow, last, was, smoke, record, tips, THREE, renderer, scene, camera, view, city, nav, car, traffic, people, weather, sky, cabin, fares, clock, input, keys, stats, U, tick, frame, paints: [TAXI, paintOf(40), paintOf(3)], gaze, sound, map, landmarks, street, start: enter };
 }
 
 while (![...city.chunks.values()].some((c) => c.detail === 'on')) await new Promise((go) => setTimeout(go, 30));

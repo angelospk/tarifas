@@ -137,6 +137,13 @@ test('what players said comes marked as theirs, a page at a time', async () => {
   } while (next);
   assert.deepEqual([seen.length, parts > 1], [4, true]);
 });
+test('who sees and opens our Instagram is counted by day, each once in a report, and nothing that we do not know', async () => {
+  const { keep } = await import('./log'), report = (n: number, ...notes: unknown[]) => keep({ visit: ride(300 + n), items: notes.map((more) => [1, 'insta', more]) as never }, new Headers());
+  await report(1, { at: 'load' }, { at: 'load' }, { at: 'load', opened: true });
+  await report(2, { at: 'load' }, { at: 'drive' }, { at: 'elsewhere' }, 'x', null);
+  const [today] = (await good('read_log', { what: 'counts' })).newest_first;
+  assert.deepEqual(Object.entries(today).filter(([k]) => k.startsWith('insta')).sort(), [['insta:drive', 1], ['insta:load', 2], ['insta:load:opened', 1]]);
+});
 test('a question is written, corrected, taken out and deleted, but only its own words and only when it may', async () => {
   const { id, ok } = await good('save_question', { el: '  Πού   πάμε; ', moment: 'rain' }), find = async () => (await (await db()).select().from(s.prompts).where(eq(s.prompts.id, id)))[0];
   assert.deepEqual([ok, (await find()).el, (await find()).status, later.length], ['Μπήκε στο παιχνίδι.', 'Πού πάμε;', 'on', 1]);
