@@ -861,7 +861,7 @@ export class Cabin {
     g.fillText(!st ? 'ΚΛΕΙΣΤΟ' : state === 'ad' ? 'ΔΙΑΦΗΜΙΣΗ' : st.name, 28, 72);
     if (st) {
       g.font = '600 38px Arial';
-      g.fillText(/\d/.test(st.fm) ? `FM ${st.fm}` : st.fm, 28, 130);
+      g.fillText(`FM ${st.fm}`, 28, 130);
       g.textAlign = 'right';
       g.font = '600 26px Arial';
       if (state === 'tuning') g.fillText('ΣΥΝΤΟΝΙΣΜΟΣ…', 612, 128);
