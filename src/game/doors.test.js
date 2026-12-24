@@ -59,7 +59,7 @@ test('nobody asks for the Zappeion, and nobody hears the same places all the tim
   globalThis.matchMedia ??= () => ({ matches: false, addEventListener() {} });
   globalThis.location ??= new URL('http://localhost/?q=light');
   const { Fares } = await import('./fares.js'), car = cab(73, 40), said = new Set(), f = Object.create(Fares.prototype);
-  Object.assign(f, { g: { nav, car, sound: { recorded: (t) => said.has(t) } }, p: { voice: 'anna' }, done: 9, good: 9, lately: [], tourist: true });
+  Object.assign(f, { g: { nav, car, sound: { recorded: (t) => said.has(t) } }, ways, p: { voice: 'anna' }, done: 9, good: 9, lately: [], tourist: true });
   const went = Array.from({ length: 300 }, () => f.destination());
   assert.ok(!went.some((d) => SIGHTS.includes(d.en)) && places.famous.some((p) => SIGHTS.includes(p[1])));
   went.forEach((d, i) => assert.ok(!went.slice(Math.max(0, i - 12), i).some((q) => q.en === d.en), `${d.en} again so soon`));
@@ -75,4 +75,14 @@ test('nobody asks for the Zappeion, and nobody hears the same places all the tim
   assert.deepEqual(ask(), [asks(law)[0], asksEn('the Law School')]);
   said.add(asks(law)[1]);
   assert.equal(ask()[0], 'Γεια σας, πάμε στη Νομική;');
+});
+
+test('a beginner is not sent far, by road and not only on the map', async () => {
+  const { Fares } = await import('./fares.js'), from = [[73, 40], [-610, -900], [900, 900], [-500, 1300], [560, -330], [-400, -2000]].map(([x, z]) => cab(x, z)), far = [];
+  for (const car of from) for (let i = 0; i < 25; i++) {
+    const f = Object.assign(Object.create(Fares.prototype), { g: { nav, car, sound: { recorded: () => false } }, ways, p: { voice: 'anna' }, done: 0, good: 0, lately: [], tourist: false });
+    far.push(ways.plan(car, f.destination()).dist);
+  }
+  far.sort((a, b) => a - b);
+  assert.ok(far[0] > 300 && far[Math.floor(far.length * 0.8)] < 1100 && far.at(-1) < 2200, `${far[0]} ${far[Math.floor(far.length * 0.8)]} ${far.at(-1)}`);
 });
