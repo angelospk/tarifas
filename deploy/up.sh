@@ -106,6 +106,7 @@ deploy() {
   local web city stripe made hook
   web=$(git rev-parse --short=7 HEAD)
   say "building $web"
+  docker ps -q | xargs -r docker update --cpu-shares 10240 > /dev/null || true # who plays comes first: building takes what the processors have left
   docker build -q -f deploy/Dockerfile --build-arg SITE_URL="$SITE_URL" --build-arg BUILD_SHA="$web" -t "tarifas:$web" .
   # Payments: with a new key, or a new address, Stripe is told where to send word of them, and gives us the secret for it. If that fails the game goes online without.
   stripe=$(sed -n 's/^STRIPE_SECRET_KEY=//p' "$SRV/env")

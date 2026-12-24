@@ -232,7 +232,7 @@ On the droplet, as root:
 
 `npm run watch -- --url https://www.tarifas.cab --drivers 0 --waiting 0 --secs 600` shows what visitors notice meanwhile: it asks for the page and its files all the time. Without the two zeros it also holds the lines of 20 people who drive and 8 who wait. That is for a copy on another machine: on the real site it would take everybody's licences.
 
-**What can still interrupt somebody:** a new version of Caddy or Postgres, and a new `SITE_HOST`, restart those two. A crash is a crash: the city comes back within seconds, by tickets. A page that was opened two versions ago, within the hour, no longer finds its old files. And building takes both processors for a while: people get everything, but slower. Whoever connects in the very few milliseconds in which Caddy reads its configuration again may have to try twice.
+**What can still interrupt somebody:** a new version of Caddy or Postgres, and a new `SITE_HOST`, restart those two. A crash is a crash: the city comes back within seconds, by tickets. A page that was opened two versions ago, within the hour, no longer finds its old files. And building takes both processors for a while. What is online goes before it (`--cpu-shares` in `deploy/up.sh`), but pages may still load a little slower. Whoever connects in the very few milliseconds in which Caddy reads its configuration again may have to try twice.
 
 ## Order of work
 
