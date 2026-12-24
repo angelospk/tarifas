@@ -1,11 +1,10 @@
 // The city server: one WebSocket for each player at /city. Next to it, not in it, runs the web: `npm run city`, port 5181.
 import { createServer, type IncomingMessage } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { PLAYER, seal, signed } from '../lib/guard';
+import { PLAYER, reopened, seal, signed } from '../lib/guard';
 import { look as machine, meter, note } from '../lib/box';
 import { FRESH, type OnAir, WEB, stamp } from '../lib/city';
 import { note as credits } from '../lib/credits';
-import { filled } from '../lib/dry';
 import { key, secret } from '../lib/keys';
 import { lastBreak, spots, wasHeard, wasOpened, wentOut } from '../lib/radio';
 import { settled } from '../lib/settings';
@@ -302,7 +301,7 @@ if (key('DATABASE_URL')) {
     const paid = city.drivers.filter((d) => d.paid).length, { driving, waiting } = city.counts;
     void count({ free: driving - paid, paid, waiting }).catch((e) => console.warn('[city] count:', why(e)));
     void machine().then(({ memory, swap, disk }) => note({ cpu: busy(), memory, swap, disk })).catch((e) => console.warn('[city] machine:', why(e)));
-    void filled().then((yes) => yes && city.anew()).catch((e) => console.warn('[city] filled:', why(e)));
+    void reopened().then((yes) => yes && city.anew()).catch((e) => console.warn('[city] reopened:', why(e)));
     if (minutes++ % 15 === 0) void credits().catch((e) => console.warn('[city] credits:', why(e)));
   }, 60_000);
   setInterval(look, 3000); // word of a change can get lost

@@ -3,7 +3,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { or, sql } from 'drizzle-orm';
 import { usage } from '../db/schema';
 import { db, rows } from './db';
-import { alone, longer } from './hours';
+import { type Tx, alone, longer } from './hours';
 import { secret } from './keys';
 
 export const today = sql`(now() at time zone 'Europe/Athens')::date`;
@@ -96,13 +96,23 @@ export async function limited(kind: Kind, player: string, headers: Headers, { ow
 export const REST = 10; // minutes
 let dryAt = 0;
 export const dry = () => Date.now() - dryAt < REST * 60e3;
+/** Which of them had nothing left the last time, and in which minute since 1970 that was. */
+export const emptied = async (t?: Tx) => (await rows<{ account: 'claude' | 'voice'; n: number }>(sql`select substr(key, 5) as account, n from usage where day >= ${today} - 1 and key like 'dry:%' order by n desc limit 1`, t))[0];
+let told = 0;
+/** Once a minute, for the city, which tells those who drive (server/index.ts). True, once: the pause is over, for everybody who knew of it. */
+export async function reopened(now = Date.now()) {
+  const n = (await emptied())?.n || 0, ago = now / 60e3 - n;
+  if (n === told || ago < REST + 1) return false; // it was written down in whole minutes
+  told = n;
+  return ago < 2 * REST; // what was long ago every page knows by now
+}
 export async function ranDry(account: 'claude' | 'voice', now = Date.now()) {
   dryAt = now;
   const minute = Math.floor(now / 60e3);
   await alone(async (t, at) => {
-    const [{ last }] = await rows<{ last: number | null }>(sql`select max(n) as last from usage where day >= ${today} - 1 and key like 'dry:%'`, t);
+    const last = await emptied(t);
     await rows(sql`insert into usage (day, key, n) values (${today}, ${'dry:' + account}, ${minute}) on conflict (day, key) do update set n = greatest(usage.n, excluded.n) returning n`, t);
-    const more = Math.min(REST, minute - (last || 0)); // several find out at once, and what they had back already they do not get twice
+    const more = Math.min(REST, minute - (last?.n || 0)); // several find out at once, and what they had back already they do not get twice
     if (more > 0) await longer(t, more, at);
   });
 }
