@@ -22,3 +22,9 @@ export function shared(title: string, description: string, path: string, picture
 
 /** Where a link of ours has been put, as in tarifas.cab/?via=reddit: read_log counts them by day. Another place is one more word here. */
 export const VIA = ['reddit', 'insomnia', 'facebook', 'linkedin', 'press', 'lifo', 'unboxholics', 'diaspora', 'itch', 'hn', 'producthunt', 'newsletter', 'osm', 'threejs', 'radio', 'streamer', 'school', 'tv'];
+const SITES: [string, RegExp][] = [['facebook', /(^|\.)(facebook\.com|messenger\.com|fb\.me)$|^FBA|facebook\.(katana|orca)/], ['instagram', /(^|\.)instagram\.com$|^Instagram$/], ['x', /^t\.co$|(^|\.)(twitter|x)\.com$|^Twitter$/], ['google', /(^|\.)google\.[a-z.]+$|^GSA$/], ['reddit', /(^|\.)reddit\.com$/], ['tiktok', /(^|\.)tiktok\.com$|^(TikTok|musical_ly)$/], ['youtube', /(^|\.)youtube\.com$/], ['linkedin', /(^|\.)(linkedin\.com|lnkd\.in)$|^LinkedInApp$/], ['telegram', /telegram|^t\.me$/], ['viber', /viber/], ['vibez', /(^|\.)vibez\.gr$/]];
+/** The site or the app that somebody came from, in one word: read_log counts the pages they open and the shifts they begin. from: the site as the browser says it, app: the one that shows the page, fb: the mark that Facebook and Instagram put on their links. none: typed in, or sent in a message. */
+export function source({ from, app, fb }: { from?: unknown; app?: unknown; fb?: unknown }) {
+  const is = (v: unknown) => typeof v === 'string' && v && SITES.find(([, r]) => r.test(v))?.[0];
+  return is(app) || is(from) || (fb ? 'facebook' : from && from !== new URL(SITE).host ? 'other' : 'none');
+}

@@ -26,7 +26,7 @@ export const GUIDE = {
     shift: 'One game, from the start button until the page was closed, with its rides (what was said, and the marks and money for it) and its notes.',
     visit: 'The page was opened but no shift was started: only notes.',
     questions: 'What passengers may bring up; `prompt` and `asks` point here.',
-    counts: 'By day: pages opened, and what the conversations used. share:made: receipts that got an address to be sent; share:came: pages opened by one; via:…: pages opened by a link of ours (VIA in lib/site.ts).',
+    counts: 'By day: pages opened, and what the conversations used. share:made: receipts that got an address to be sent; share:came: pages opened by one; via:…: pages opened by a link of ours (VIA in lib/site.ts). from:… and began:…: pages opened and shifts begun by the site or the app they came from; none: typed in, or a link in a message.',
   },
   ride: 'metres: the way as planned. transcript: d driver, p passenger. answers: each thing the driver said as the server heard it, with quick marks 0-10. absurd, real, taxi, funny: final marks. score: 0-3 from the marks. times: how many times the fare it paid. cut: euros lost by asking the way and by the arrow.',
   notes: {

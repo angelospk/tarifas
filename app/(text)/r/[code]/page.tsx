@@ -21,10 +21,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function Page({ params }: Props) {
   const { code } = await params, s = await slip(code).catch(() => null);
   if (!s) redirect('/');
-  const go = `/?sent=${code}`, tell = { to: s.to, stars: s.stars };
+  const go = `/?sent=${code}`;
   return (
     <main>
-      <script dangerouslySetInnerHTML={{ __html: `try{sessionStorage.setItem('tarifas-sent',${JSON.stringify(JSON.stringify(tell)).replace(/</g, '\\u003c')})}catch(e){}location.replace(${JSON.stringify(go)})` }} />
+      <script dangerouslySetInnerHTML={{ __html: `try{sessionStorage.setItem('tarifas-sent',JSON.stringify({stars:${s.stars},from:document.referrer&&new URL(document.referrer).host}))}catch(e){}location.replace(${JSON.stringify(go)})` }} />
       <h1>Απόδειξη</h1>
       <p><a href={go}>Οδηγήστε κι εσείς</a></p>
     </main>

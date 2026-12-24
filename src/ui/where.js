@@ -8,20 +8,24 @@ export const DEAF = /; wv\)/.test(ua);
 export const chrome = () => `intent://${location.host}${location.pathname}${location.search}#Intent;scheme=https;package=com.android.chrome;end`;
 
 let from;
-/** By which link they came: a receipt that somebody sent them (lib/share.ts), or one that we have put somewhere (VIA in lib/site.ts). It leaves the address, so that nobody passes it on. */
+/** Where they came from: the site and the app, the receipt that somebody sent them (lib/share.ts), or a link that we have put somewhere (VIA in lib/site.ts). It leaves the address, so that nobody passes it on. */
 export function came() {
   if (from) return from;
   const u = new URL(location), take = (k) => [u.searchParams.get(k)?.slice(0, 20), u.searchParams.delete(k)][0];
-  from = { sent: take('sent'), via: take('via') };
-  if (from.sent || from.via) history.replaceState(history.state, '', u);
+  from = { sent: take('sent'), via: take('via'), fb: !!take('fbclid'), app: APP, from: (document.referrer && new URL(document.referrer).host) || '' };
+  if (from.sent) from.from = letter()?.from || ''; // the page of the receipt was in between
+  if (from.sent || from.via || from.fb) history.replaceState(history.state, '', u);
   return from;
 }
-/** A word about that receipt. */
-export function sentWord() {
-  let r;
+/** What the page of that receipt has left here: { stars, from }. */
+function letter() {
   try {
-    r = JSON.parse(sessionStorage.getItem('tarifas-sent'));
+    return JSON.parse(sessionStorage.getItem('tarifas-sent'));
   } catch {}
+}
+/** A word about it. */
+export function sentWord() {
+  const r = letter();
   if (!r?.stars) return '';
   return `Σας έστειλαν απόδειξη με ${String(r.stars).replace('.', ',')} ${r.stars === 1 ? 'αστέρι' : 'αστέρια'}. ${r.stars < 4 ? 'Δύσκολα θα τα πάτε χειρότερα.' : 'Τώρα οδηγείτε εσείς.'}`;
 }

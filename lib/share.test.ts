@@ -3,7 +3,7 @@ import { before, test } from 'node:test';
 
 // a database of its own, in memory
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '' });
-const { db } = await import('./db'), { came, known, share, slip } = await import('./share'), { players, rides, sessions } = await import('../db/schema');
+const { db } = await import('./db'), { came, known, share, slip } = await import('./share'), { source } = await import('./site'), { players, rides, sessions } = await import('../db/schema');
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, A = id(1), B = id(2);
 const ride = async (n: number, more = {}) => { await (await db()).insert(rides).values({ id: id(n), sessionId: id(10), playerId: A, destination: 'στο Προεδρικό Μέγαρο', outcome: 'paid', fare: 4.2, tip: 1.3, stars: 4.5, ...more } as never); return { ride: id(n), line: '' }; };
 
@@ -39,4 +39,9 @@ test('what a driver has had deleted is gone for whoever has the address as well'
   const { eq } = await import('drizzle-orm');
   await (await db()).delete(players).where(eq(players.id, A));
   assert.equal(await slip(code), null);
+});
+test('where somebody came from is one word out of a few', () => {
+  const of = (from?: unknown, app?: unknown, fb?: unknown) => source({ from, app, fb });
+  assert.deepEqual([of('l.facebook.com'), of('', 'FBAN'), of('', undefined, true), of('l.instagram.com', undefined, true), of('t.co', '; wv)'), of('www.google.gr'), of('old.reddit.com')], ['facebook', 'facebook', 'facebook', 'instagram', 'x', 'google', 'reddit']);
+  assert.deepEqual([of(), of(''), of('localhost:5180'), of('evil-facebook.com'), of({ a: 1 }), of('news.ycombinator.com')], ['none', 'none', 'none', 'other', 'other', 'other']);
 });

@@ -91,7 +91,7 @@ export class Record {
     this.note('start', { hour: data.hour, weather: data.weather });
     for (const pause of [1000, 3000, 0]) {
       try {
-        this.session = (await send('start', { ...data, ...this.place, visit: this.visit })).session;
+        this.session = (await send('start', { ...data, ...this.place, visit: this.visit, by: came() })).session;
         break;
       } catch (e) {
         console.warn('[record]', e.message);
