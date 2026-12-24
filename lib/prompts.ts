@@ -11,6 +11,7 @@ import { db } from './db';
 import { key } from './keys';
 import { latest, refresh, wanted } from './news';
 import { type Line, record, recordings } from './spoken';
+import { STREETS } from './streets';
 
 type Saying = [el: string, en: string, her?: string];
 const greek = (el: string, by?: string[]) => ({ el, en: '', tourist: false, old: false, by }), english = (en: string) => ({ el: '', en, tourist: true, old: false });
@@ -38,8 +39,8 @@ export async function playing() {
   const later = LATER.flatMap((l, i) => (Object.keys(all[list.length + i]).length ? [{ text: l.el || l.en, say: all[list.length + i] }] : []));
   return { said: later, greek: as((p) => !p.tourist && p.source !== 'news'), tourist: as((p) => p.tourist && p.source !== 'news'), news: as((p) => p.source === 'news') };
 }
-/** Has everything recorded that may be said now and has no recording yet. The news come first. */
-export const voiced = (how?: Parameters<typeof record>[1], later = LATER) => record(async () => [...(await on()), ...later], how);
+/** Has everything recorded that may be said now and has no recording yet. The news come first, the streets last. */
+export const voiced = (how?: Parameters<typeof record>[1], later = [...LATER, ...STREETS]) => record(async () => [...(await on()), ...later], how);
 
 /** Looks every ten minutes: whether it is time for the news, and whether something waits for its recording. */
 export function keepUp() {

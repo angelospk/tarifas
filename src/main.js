@@ -28,7 +28,7 @@ import { Others } from './actors/others.js';
 import { People } from './actors/people.js';
 import { Hud, PaperMap } from './ui/hud.js';
 import { Door } from './ui/door.js';
-import { APPLE, FEW, LEAN, LEVEL, LEVELS, lower, restart } from './level.js';
+import { APPLE, BELOW, FEW, HELD, LEAN, LEVEL, LEVELS, lower, restart } from './level.js';
 import { lighter } from './world/lean.js';
 import { TOUCH, Touch, hold } from './ui/touch.js';
 import { Clock } from './game/clock.js';
@@ -54,6 +54,7 @@ const params = new URLSearchParams(location.search);
 const ALONE = DEBUG && params.has('alone'); // for tests: no city server, no other players
 const DATE = (DEBUG && Date.parse(params.get('date') + '+02:00')) || undefined; // for tests, with ?alone: ?date=2026-12-31T23:59:40
 const Q = LEVELS[LEVEL];
+Q.held = HELD;
 
 // all at once, and not each when its turn comes: first what the most has to be made of, and last what one can drive without
 early([...['height.bin', 'index.json', 'cover.bin', 'graph.json', 'places.json', 'landmarks.json', 'rail.json', 'backdrop.bin', 'far.json'].map((f) => 'map/' + f), ...(NEW ? PHOTOS : []), 'map/far.bin']);
@@ -101,7 +102,10 @@ for (const n of ['KHR_parallel_shader_compile', 'WEBGL_multi_draw', 'WEBGL_clip_
 renderer.toneMapping = THREE.AgXToneMapping;
 {
   const gl = renderer.getContext(), more = gl.getExtension('WEBGL_debug_renderer_info');
-  record.note('picture', { level: LEVEL, ...(FEW && { few: true }), card: String(gl.getParameter(more ? more.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).slice(0, 90) });
+  const card = String(gl.getParameter(more ? more.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).slice(0, 90);
+  record.note('picture', { level: LEVEL, ...(FEW && { few: true }), ...(HELD && { held: true }), card });
+  // Windows draws in place of the card, at less than two pictures a second: better to say what to switch on than to let them load all of it for that
+  if (/Basic Render/.test(card)) await stuck('flat', 'picture', new Error('drawn without a graphics card'));
 }
 // A shader that the card refuses leaves a hole where its things should be, or all of the picture black
 renderer.debug.onShaderError = (gl, program, ...shaders) => {
@@ -168,6 +172,15 @@ const people = new People(scene, mats, city, nav, Q.people);
 people.traffic = traffic; // they look before they cross ...
 traffic.people = people; // ... and drivers stop for them
 people.seat(cabin.scene);
+// Who cannot keep up in the middle of a shift gets less round them from now on, a level at a time: what was built for this one stays, but there are fewer to draw and nothing new so far away
+let about = LEVEL;
+view.onThin = () => {
+  if (!(about = BELOW[about])) return;
+  const { radius, detail, skyline, cars, people: walkers } = LEVELS[about];
+  Object.assign(Q, { radius, detail, skyline });
+  Object.assign(traffic, { most: cars }), Object.assign(people, { count: walkers }), (city.sx = NaN); // the skyline is counted again
+  record.note('thin', { to: about, scale: Math.round(view.scale * 100) / 100 });
+};
 people.setRider(null);
 shaders();
 const landmarks = (city.landmarks = await got(addLandmarks(scene, mats)));
@@ -249,6 +262,18 @@ function onRoad({ e, s }) {
   const [x, z, dx, dz] = nav.at(e, s, 1), off = e.fwd.at(-1); // the lane by the kerb
   car.place(x - dz * off, z + dx * off, Math.atan2(dz, dx));
 }
+/** Out of a place that the driver does not get out of (tips.js): onto the nearest road where nobody stands. by: what holds them. In the traffic they are on one, so a bit further on; and what holds without touching is a slope, and an avenue has none. */
+game.free = (by) => {
+  const jam = by === 'car', all = [...traffic.cars, ...others.solid, ...trams.solid, ...street.closed.solid, ...street.police.solid], { x, z, h } = car, ok = (e) => (by ? e.cls < 5 : e.main) && !nav.shut.off(e);
+  for (const R of jam ? [20, 35, 55, 80] : [0, 12, 25, 45, 70, 120])
+    for (let k = 0; k < (R ? 8 : 1); k++) {
+      const a = h + (k * Math.PI) / 4, q = nav.nearest(x + Math.cos(a) * R, z + Math.sin(a) * R, R ? 30 : 60, ok);
+      if (!q || all.some((m) => Math.hypot(m.x - q.x, m.z - q.z) < 8 + m.len / 2) || (jam && Math.hypot(q.x - x, q.z - z) < 12)) continue;
+      onRoad(q);
+      return true;
+    }
+  return false;
+};
 /** A new shift starts in Syntagma: on Amalias, the square to the left and Parliament to the right. */
 function atSyntagma() {
   onRoad(nav.nearest(73, 40, 60, (q) => q.main && /Αμαλίας/.test(nav.names[q.name]?.[0]) && !nav.shut.off(q)) || nav.nearest(0, 0, 200, (q) => q.main && !nav.shut.off(q)));
@@ -509,6 +534,7 @@ function frame(now) {
   if (!wasReady) watch(now - then);
   stats.ms += (now - then - stats.ms) * 0.05;
   stats.scale = view.scale;
+  stats.every = view.pace.every;
   if (wasReady) view.adapt(now - then);
   then = now;
   tick(dt, now);

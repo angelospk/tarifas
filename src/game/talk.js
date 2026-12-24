@@ -209,6 +209,7 @@ export class Talk {
     this.opened = JSON.parse(localStorage.getItem('tarifas-opened') || '[]'); // what was asked lately, on earlier shifts too
     this.tales = JSON.parse(localStorage.getItem('tarifas-tales') || '[]');
     this.log = []; // how long each step took, for tuning
+    this.named = new Set(); // voices that know the streets by name
     this.openers = { greek: OPENERS, tourist: OPENERS_EN, news: [] };
     ready = fares.g.record.ready;
     this.learn();
@@ -225,6 +226,13 @@ export class Talk {
       for (const k in this.openers) if (v[k]?.length || k === 'news') this.openers[k] = v[k] || [];
       for (const k in this.openers) for (const o of this.openers[k]) learn(o, k === 'tourist' ? o.en : o.el);
     }).catch(() => {});
+  }
+  /** How this voice says the streets that come up most: «Δεξιά στη Σταδίου». Asked for once somebody with it gets in, so that the start of the game waits for nothing. A live voice says them all. */
+  async streets(who) {
+    if (this.can.speak || this.named.has(who)) return;
+    this.named.add(who);
+    const all = await fetch('prompts/streets?who=' + who).then((r) => r.json()).catch(() => (this.named.delete(who), []));
+    for (const [text, plain, id, secs] of all) this.g.sound.learn(who, text, { url: 'spoken/' + id, secs, raw: true, street: plain || true });
   }
   /** Somebody came with a friend's link: the key in it goes into a cookie, and out of the address. */
   async friend() {
@@ -487,7 +495,7 @@ export class Talk {
     if (this.state === 'air') return;
     if (this.state === 'listening') return this.latched && this.release();
     if (this.quiet && this.can.think) return void this.allow().then((why) => hud.toast(why || 'Τώρα έχετε μικρόφωνο. Μιλήστε στον πελάτη.', 7));
-    if (this.plain) return; // there is no button for it either
+    if (this.plain) return this.g.tips?.unheard(this); // there is no button for it either
     if (!this.on) return hud.toast('Η κουβέντα είναι κλειστή προς το παρόν');
     if (!R?.person) return this.g.record.use('talk without a passenger'), hud.toast('Δεν έχετε κανέναν να τα πείτε. Βρείτε πρώτα πελάτη.');
     if (!this.mic.node) return void this.allow().then((why) => why && hud.toast(why, 7));

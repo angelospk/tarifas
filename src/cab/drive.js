@@ -51,6 +51,7 @@ export class Car {
   update(dt, input, wet, movers) {
     const n = Math.max(1, Math.ceil(dt / 0.012));
     this.hits.length = 0;
+    this.against = null; // what the cab leans on, however gently
     if (this.blow) this.hits.push(this.blow), (this.blow = null);
     for (let i = 0; i < n; i++) this.step(dt / n, input, wet, movers);
     this.settle(dt);
@@ -130,6 +131,7 @@ export class Car {
   /** by: whoever we hit, if somebody drives it. Then each of the two takes half of the blow, on their own page. Who did not run into anybody only makes room here, and hears of the blow from the other page (`bumped`): or a cab that brushes past would drag this one along. */
   hit(nx, nz, depth, kind, bounce = 0.25, by = null) {
     const half = by ? 0.5 : 1;
+    this.against = kind;
     this.x += nx * depth * half;
     this.z += nz * depth * half;
     const c = Math.cos(this.h), s = Math.sin(this.h);
