@@ -23,6 +23,7 @@ The city (`server/`, `docs/multiplayer.md`) gives out the licences and tells eve
 - `db/schema.ts` the tables. After changing it: `npx drizzle-kit generate`, then `npm run db`.
 - `public/map`, `public/photo`, `public/voices` and `public/icons/athens.svg` are made by the scripts in `tools/` and are part of the project: the site cannot be built without them.
 - The passenger's face, in the mirror and for whoever looks round, is `src/cab/passenger.js`: one body from MakeHuman (CC0), made ready by `tools/passenger.py`, and a face, hair and clothes of their own for everybody.
+- Shop signs are painted with eleven free fonts, cut down to the letters that signs need by `tools/sign-fonts.py` and all in one file, `src/world/fonts/signs.bin`. Their licences lie beside it. `src/world/letters.js` says which is which, `src/world/signs.js` which trade writes with which.
 - The bus stops are the ones of OpenStreetMap (`data/raw/stops.json`, from `npm run fetch`). `tools/stops.mjs` finds each its place on the pavement, `src/world/stops.js` draws it, `src/world/posters.js` has the game's adverts and the rules for which hangs where.
 
 ## What it costs
