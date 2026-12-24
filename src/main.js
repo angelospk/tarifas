@@ -390,6 +390,7 @@ canvas.addEventListener('pointermove', (e) => {
 });
 addEventListener('resize', () => view.resize());
 
+const backOut = (stuck) => touch && touch.back(car.v, stuck);
 function readInput(dt) {
   const on = (...k) => k.some((c) => keys.has(c));
   const pad = navigator.getGamepads?.()[0];
@@ -541,7 +542,7 @@ function tick(dt, now) {
   signals.update(traffic.time, car.x, car.z);
   trams.update(dt, car, traffic.time, sound, traffic.shared ? traffic.lag / 1000 : 0);
   metro.trains.update(car.x, car.z, traffic.time);
-  if (playing) fares.update(dt), map.here || (first.update(dt), tips.update(dt), follow.update(dt, game)), last.update(dt), known.update(dt), record.tick(dt, Math.abs(car.v) * dt);
+  if (playing) fares.update(dt), map.here || (first.update(dt), tips.update(dt), backOut(tips.blocked(dt, input.gas)), follow.update(dt, game)), last.update(dt), known.update(dt), record.tick(dt, Math.abs(car.v) * dt);
   people.update(dt, car, weather.rain);
   licence.update();
   map.update(others.all);
