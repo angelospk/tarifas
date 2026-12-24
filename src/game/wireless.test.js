@@ -5,7 +5,8 @@ globalThis.location ??= new URL('http://localhost/'); // the line asks for it at
 const { default: Wireless, Listener } = await import('./wireless.js');
 
 test('the passenger and the radio come back only when the last word on the wireless has been heard', async () => {
-  const said = [], w = { on: true, mine: false, theirs: 7, speaker: { next: 10.05 }, g: { sound: { ctx: { currentTime: 10 }, wireless: (on) => said.push(on) } } }, hush = () => Wireless.prototype.hush.call(w);
+  const said = [], w = { on: true, mine: false, theirs: 7, speaker: { next: 10.05 }, g: { sound: { ctx: { currentTime: 10 }, wireless: (on) => said.push(on) } } }, hush = () => w.hush();
+  Object.setPrototypeOf(w, Wireless.prototype);
   hush();
   w.theirs = null, hush();
   assert.deepEqual(said, [true]); // what they said is still on its way
@@ -27,4 +28,15 @@ test('who only listens hears that it has been switched off, once, and is off the
   assert.deepEqual([did.splice(0), w.theirs], [[true], 7]); // only a word now and then: whoever speaks goes on
   w.hear({ t: 'set', licences: 20 });
   assert.deepEqual([did, w.theirs], [['line', 'sound', false, 'gone'], null]);
+});
+test('how a voice got through is noted: by whoever spoke, and by whoever heard holes', () => {
+  const notes = [], used = [], queue = { holes: 0 };
+  const w = { on: true, theirs: null, mine: false, seat: { number: 3 }, speaker: { next: 0, queue, fresh() {} }, show() {}, click() {}, drop() { this.spoke = { secs: 4, page: 130, lost: 0 }, this.mine = false; }, g: { sound: { ctx: { currentTime: 1 } }, record: { note: (...n) => notes.push(n), use: (id) => used.push(id) } } };
+  Object.setPrototypeOf(w, Wireless.prototype);
+  w.mine = 1, w.hear({ t: 'air', licence: null, late: 640 });
+  assert.deepEqual(notes.splice(0), [['air', { secs: 4, page: 130, lost: 0, city: 640 }]]);
+  w.theirs = 7, w.hear({ t: 'air', licence: null, late: 100 });
+  assert.deepEqual([notes, used.splice(0)], [[], ['air heard']]);
+  Object.assign(queue, { holes: 2, silent: 0.4321, need: 0.6 }), (w.theirs = 7), w.hear({ t: 'air', licence: null });
+  assert.deepEqual(notes, [['rough', { licence: 7, holes: 2, silent: 0.4, late: 600 }]]);
 });

@@ -97,3 +97,29 @@ export class Stretch {
     return out.subarray(0, n);
   }
 }
+const LEAST = 0.4, MOST = 1.2, SPARE = 0.1; // seconds between a sound's arrival and its turn: on a good line, on the worst, and on top of what the line has needed
+/** When each piece is to be heard. A line is never even, the speaker's or ours: whoever waits a little before the first word does not run out in the middle of it. How long is learned from what came late. */
+export class Queue {
+  constructor() {
+    this.end = 0; // when what we have so far ends
+    this.need = 0; // how late a piece has come lately
+    this.fresh();
+  }
+  /** Somebody comes on. What the ones before needed counts, but less each time. */
+  fresh() {
+    this.need *= 0.9;
+    this.due = Infinity; // when the next piece would be here if all took as long as the quickest
+    this.holes = this.silent = 0; // where nothing was left to play, and seconds of that
+  }
+  /** A piece is here, so many seconds long: when its turn is. first: it does not go on from the one before. */
+  put(secs, now) {
+    const start = this.due === Infinity;
+    this.due = Math.min(this.due, now);
+    this.need = Math.max(this.need, now - this.due);
+    const dry = this.end < now + 0.02, first = start || dry, at = first ? Math.max(now + SPARE, this.end, this.due + Math.min(MOST, Math.max(LEAST, this.need + SPARE))) : this.end;
+    if (dry && !start) this.holes++, (this.silent += at - this.end);
+    this.due += secs;
+    this.end = at + secs;
+    return { at, first };
+  }
+}

@@ -553,6 +553,12 @@ test('nobody keeps the radio: not by speaking on, by letting go without a word, 
   c.city.talk('b'), c.city.leave('b');
   assert.equal(c.air('d'), null);
 });
+test('at the end of it the city says how uneven it came in', () => {
+  const c = radio();
+  c.city.talk('a'), c.wait(1); // the first word may take its time
+  c.city.sound('a', SOME), c.city.sound('a', SOME), c.wait(1), c.city.sound('a', SOME), c.city.over('a');
+  assert.deepEqual(c.last('b', 'air'), { t: 'air', licence: null, late: 1000 });
+});
 test('a blow is passed on to the cab that was hit, if it stands right there', () => {
   const c = open();
   c.drive('a', 'b');
