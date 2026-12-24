@@ -29,7 +29,7 @@ export class Licence {
     this.line = new Line((m) => this.hear(m), (b) => this.bytes(b));
     game.traffic.tell = (m) => this.line.say(m);
     door.onGo = (also) => this.pressed(also);
-    door.onFiner = () => this.state === 'wait' && this.pay('fine');
+    door.onBuy = (what) => this.state === 'wait' && this.pay(what);
     door.onCode = (text) => this.code(text);
     door.onBack = () => (this.line.leave(), location.reload());
   }
@@ -74,21 +74,21 @@ export class Licence {
   pressed(also) {
     const { extra } = this;
     if (this.state === 'out') return this.open();
-    if (this.state === 'wait') return also ? extra?.tune(!extra.on) : this.pay();
+    if (this.state === 'wait') return also && extra?.tune(!extra.on);
     if (this.state === 'offer' && extra?.asked && !this.page2) return (this.page2 = true), this.paint();
     if (extra?.asked) extra.choose(!also);
     if (this.state === 'offer') return this.take();
     this.door.close(); // read in the middle of a shift
     extra?.begin();
   }
-  /** Goes to pay, to be in at once. what: for which of the two passes. The city keeps the place in the queue meanwhile. */
-  async pay(what = 'plain') {
+  /** Goes to pay, to be in at once. what: 'fine', or for how many hours. The city keeps the place in the queue meanwhile. */
+  async pay(what) {
     if (this.paying) return;
     this.paying = what;
     this.paint();
     this.line.say({ t: 'pay' });
     this.g.record.note('pay', this.last.place);
-    this.wrong = await pay(what === 'fine');
+    this.wrong = await pay(what);
     if (!this.wrong) return; // on the way
     this.paying = null;
     this.queued();
@@ -100,8 +100,8 @@ export class Licence {
     return wrong;
   }
   get sale() {
-    const { cents, fine, apart } = this.g.fares.talk.can;
-    return cents ? { cents, fine, apart, busy: this.paying, wrong: this.wrong } : null;
+    const { passes, fine, apart } = this.g.fares.talk.can;
+    return passes ? { passes, fine, apart, busy: this.paying, wrong: this.wrong } : null;
   }
   late() {
     clearTimeout(this.lateT);
