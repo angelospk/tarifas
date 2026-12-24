@@ -3,7 +3,10 @@ import * as THREE from 'three';
 import { apart, stand, under } from '../world/levels.js';
 
 const G = 9.81;
-const WHEELBASE = 2.7;
+export const WHEELBASE = 2.7;
+const EASE = 2; // metres a second every second that a cab loses when nobody gives gas, see help.js
+/** How far the front wheels turn at full lock, in radians: less and less with speed. */
+export const lockAt = (v) => 0.6 / (1 + v * v * 0.011);
 const clamp = THREE.MathUtils.clamp;
 /** What a cab can do: how hard it pulls, how much the air holds it back, how it brakes and holds the road, where it stops pulling (metres a second), how fast its engine turns and how loud it is.
     fine: the one that comes with the finer pass, about a tenth better at everything, and quieter. */
@@ -58,8 +61,7 @@ export class Car {
     const speed = Math.abs(this.v);
 
     // steering eases in, and full lock shrinks with speed
-    const lock = 0.6 / (1 + speed * speed * 0.011);
-    const want = input.steer * lock;
+    const want = input.steer * lockAt(speed);
     const rate = (Math.abs(want) < Math.abs(this.steer) ? 3.4 : 2.1) / (1 + speed * 0.05);
     this.steer += clamp(want - this.steer, -rate * dt, rate * dt);
 
@@ -78,7 +80,7 @@ export class Car {
       else if (this.v > -7) a -= input.brake * 2.6; // reverse
     } else this.hold = 0;
     if (input.hand) brake = Math.max(brake, 5.2 * mu * (1 - 0.8 * Math.abs(input.steer)));
-    if (!input.gas && !input.brake && speed < 0.35) brake = Math.max(brake, 2.5);
+    if (!input.gas && !input.brake) brake = Math.max(brake, speed < 0.35 ? 2.5 : input.ease ? EASE : 0);
     if (brake) {
       const dv = brake * dt;
       if (speed <= dv) (this.v = 0), (a = 0);
