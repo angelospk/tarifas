@@ -11,6 +11,7 @@ import { packing } from './pack.js';
 import { paintMaterial } from './paint.js';
 
 export const EYE = new THREE.Vector3(-0.24, 1.2, -0.37);
+export const WING = 0.18; // where the outside mirrors look: so far outwards from straight behind (radians), the middle of what mirrorMaterial cuts out for them
 const DZ = -0.37; // the driver's centre line
 
 const canvas = (w, h) => {
@@ -637,8 +638,8 @@ export class Cabin {
   }
 
   mirrorMaterial(side) {
-    // Reversed left-right like a real mirror; the wing mirrors show the outer thirds.
-    const [x, w, y, h] = side === 0 ? [0, 1, 0, 1] : side < 0 ? [0.62, 0.36, 0.2, 0.75] : [0.02, 0.36, 0.2, 0.75];
+    // Reversed left-right like a real mirror; the wing mirrors show the road from straight behind to 20 degrees out on their side.
+    const [x, w, y, h] = side === 0 ? [0, 1, 0, 1] : [side < 0 ? 0.5 : 0.12, 0.38, 0.2, 0.75];
     return new THREE.ShaderMaterial({
       uniforms: { t: { value: this.view.rear.texture }, c: { value: this.view.rearCab.texture } },
       vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
