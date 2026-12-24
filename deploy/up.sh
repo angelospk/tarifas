@@ -103,7 +103,7 @@ change() { # <version of the web> <version of the city>
   say "online: $web, city $city"
 }
 
-# GitHub tests every commit and builds its image (.github/workflows/tests.yml). What it says about one of the two: success, failure, or nothing yet
+# GitHub tests every commit and builds its image (.github/workflows/tests.yml). What it says about one of the two: success, failure, or nothing yet. It answers 60 questions an hour, so there are pauses between them
 github() { # <check>
   local says
   says=$(curl -fsS -m 10 "https://api.github.com/repos/christosporios/tarifas/commits/$(git rev-parse HEAD)/check-runs?check_name=$1" 2> /dev/null || true)
@@ -111,8 +111,9 @@ github() { # <check>
 }
 # One whose tests fail does not go online. If GitHub has nothing to say for ten minutes it goes online without: better that than never
 tested() {
+  local n
   [ -z "${UNTESTED:-}" ] || return 0
-  for _ in {1..30}; do
+  for n in {1..18}; do
     case $(github passed) in
       success) return 0 ;;
       failure)
@@ -121,7 +122,7 @@ tested() {
         sleep "${PAUSE:-120}"
         return 1 ;;
     esac
-    sleep "${PAUSE:-20}"
+    sleep "${PAUSE:-$((n > 1 ? 30 : 90))}"
   done
   say "nobody knows how its tests went: online without"
 }
@@ -130,7 +131,7 @@ fetch() { # <version>
   local from
   from=ghcr.io/christosporios/tarifas:$(git rev-parse HEAD)
   [ "$SITE_URL" = https://www.tarifas.cab ] || return 1 # it is built for one address
-  for _ in {1..20}; do
+  for _ in {1..12}; do
     if docker pull -q "$from" > /dev/null 2>&1; then
       docker build -q -t "tarifas:$1" - > /dev/null <<< "FROM $from
 USER root
@@ -140,7 +141,7 @@ USER node" || return 1
       return 0
     fi
     [ "$(github image)" != failure ] || return 1
-    sleep "${PAUSE:-20}"
+    sleep "${PAUSE:-30}"
   done
   return 1
 }
