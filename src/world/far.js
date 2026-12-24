@@ -36,11 +36,11 @@ export class Far {
     this.onMissed = () => {}; // (why)
     this.onMore = () => {};
   }
-  /** index: [west, north, east, south, how many houses] of each square, in fifths of a metre. all: the first file. */
+  /** index: [west, north, east, south, how many houses, and the marks in the names of its two files] of each square, in fifths of a metre. all: the first file. */
   async begin(index, all) {
     let at = 0;
-    for (const [k, [x0, z0, x1, z1, n]] of index.entries()) {
-      const s = { k, n, x0, z0, x: (x0 + x1) / 10, z: (z0 + z1) / 10, r: Math.hypot(x1 - x0, z1 - z0) / 10, files: [], coming: false }, size = upTo(n, 0) * 16;
+    for (const [k, [x0, z0, x1, z1, n, ...marks]] of index.entries()) {
+      const s = { k, n, marks, x0, z0, x: (x0 + x1) / 10, z: (z0 + z1) / 10, r: Math.hypot(x1 - x0, z1 - z0) / 10, files: [], coming: false }, size = upTo(n, 0) * 16;
       s.files.push(rows(new Uint8Array(all, at, size)));
       at += size;
       this.make(s);
@@ -76,7 +76,7 @@ export class Far {
     s.coming = true;
     this.busy++;
     try {
-      const l = s.files.length, file = await this.get(`${s.k}_${l}`);
+      const l = s.files.length, file = await this.get(`${s.k}_${l}.${s.marks[l - 1]}`);
       s.files.push(rows(new Uint8Array(file)));
       this.make(s);
       setTimeout(this.onMore); // whoever is next

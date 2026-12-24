@@ -360,10 +360,10 @@ const stone = (mats) => mats.lit('landmark', new THREE.MeshStandardMaterial({ ve
 
 const EVER = 9999, AHEAD = 300, AFTER = 900; // metres: seen from all over the city; further than one sees them, at which they come, and go
 /** The famous buildings of the whole map, of which only those are built that are in sight. pieces/landmarks.json has all but their shapes: [name, x, y, z, windows, from how far they
-    are seen, walls that stop a cab, signs]. A palace goes with the houses round it (0); a tower, or what stands on a hill, is seen from everywhere; of the newer ones we know from how far. */
+    are seen, walls that stop a cab, signs, the mark in the name of its file]. A palace goes with the houses round it (0); a tower, or what stands on a hill, is seen from everywhere; of the newer ones we know from how far. */
 export class Landmarks {
   constructor(all) {
-    this.all = all.map(([name, x, y, z, win, seen, solid, signs], k) => ({ k, name, x, y, z, win, seen, solid, signs, mesh: null, coming: null }));
+    this.all = all.map(([name, x, y, z, win, seen, solid, signs, mark], k) => ({ file: `pieces/landmarks/${k}.${mark}.json`, name, x, y, z, win, seen, solid, signs, mesh: null, coming: null }));
     this.last = Promise.resolve();
     this.calm = false; // somebody drives
     this.onMissed = () => {}; // (why)
@@ -380,7 +380,7 @@ export class Landmarks {
   }
   /** Asks for the shapes of those in sight from a place, before anybody needs them. */
   ask({ x, z }, full) {
-    early(this.near(x, z, full).map((L) => `pieces/landmarks/${L.k}.json`), true);
+    early(this.near(x, z, full).map((L) => L.file), true);
   }
   /** The promise is kept when all in sight from there stand. */
   stand({ x, z }, full) {
@@ -394,7 +394,7 @@ export class Landmarks {
     for (const L of this.all) if (L.mesh) (L.mesh.visible = seen.has(L)), stay.has(L) || this.drop(L);
   }
   bring(L) {
-    return (L.coming ??= load(`pieces/landmarks/${L.k}.json`, 'json').then((parts) => (this.last = this.last.catch(() => {}).then(() => (this.calm ? gently : inSteps)(this.build(L, parts))))).catch((e) => {
+    return (L.coming ??= load(L.file, 'json').then((parts) => (this.last = this.last.catch(() => {}).then(() => (this.calm ? gently : inSteps)(this.build(L, parts))))).catch((e) => {
       L.coming = null; // whoever drives on asks for it again
       this.onMissed(e.message);
       throw e;

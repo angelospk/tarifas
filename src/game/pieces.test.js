@@ -46,6 +46,13 @@ test('what has come and gone again leaves nothing behind', async () => {
   assert.deepEqual(all(one.nav), all(two.nav));
 });
 
+test('a piece whose streets have changed has another name, and the others keep theirs', () => {
+  const e = g.edges.findIndex((r) => r[2] === 5), at = [...files.keys()], now = [...cut({ ...g, edges: g.edges.with(e, g.edges[e].with(6, g.edges[e][6] + 5)) }, p, halts).keys()], gone = at.filter((k) => !now.includes(k));
+  assert.equal(gone.length, 1, String(gone));
+  assert.equal(now.filter((k) => !at.includes(k))[0].split('.')[0], gone[0].split('.')[0]);
+  assert.ok(at.every((k) => k === 'first' || /\.[0-9a-f]{6}$/.test(k)));
+});
+
 test('what is needed at the start stays small, however large the map gets', async () => {
   asked.length = 0;
   await start({ x: 73, z: 40, ...START });

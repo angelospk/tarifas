@@ -1,6 +1,7 @@
 // Cuts the map of public/map into the pieces that a page loads while somebody drives: src/game/pieces.js says which there are. Before the site is built, and before `npm run dev`.
 // The whole map stays where it is: this, the city server, the tests and the big map in /admin read it from there, and whoever makes it need not know of any pieces.
 //   usage: node tools/pieces.mjs
+import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 
 const at = (f) => new URL(f, import.meta.url), read = (f) => JSON.parse(readFileSync(at(`../public/map/${f}.json`), 'utf8'));
@@ -15,6 +16,13 @@ function by(list, key) {
   const out = new Map();
   for (const v of list) { const k = key(v); out.has(k) ? out.get(k).push(v) : out.set(k, [v]); }
   return out;
+}
+
+/** Puts a file with the others, and what is in it into its name: a page that was open before the map changed finds what it knows of, or nothing, but never something else. Returns that part of the name. */
+function put(files, name, v) {
+  const mark = createHash('sha1').update(v instanceof Uint8Array ? v : JSON.stringify(v)).digest('hex').slice(0, 6);
+  files.set(`${name}.${mark}`, v);
+  return mark;
 }
 
 /** The files, by name. nav: all of the map, as Nav reads it. g, p, halts: graph.json, places.json and stops.json. */
@@ -53,20 +61,19 @@ export function cut(g, p, halts) {
   const mid = (e) => nav.at(e, e.len / 2), wide = (e) => e.cls < 4 || e.len > LONG, rest = nav.edges.filter((e) => !first.has(e)), index = {};
   for (const [kind, list] of [['wide', rest.filter(wide)], ['side', rest.filter((e) => !wide(e))]]) {
     const all = by(list, (e) => square(kind, ...mid(e)));
-    index[kind] = [...all.keys()];
-    for (const [k, l] of all) files.set(`${kind}/${k}`, pack(l));
+    index[kind] = [...all].map(([k, l]) => [k, put(files, `${kind}/${k}`, pack(l))]);
   }
   // [name, number, x, z, street, x and z of the door], those in through streets first: beginners are not sent into the side streets
   const doors = by(p.addresses, (a) => square('doors', a[2] / 10, a[3] / 10));
   index.doors = [...doors].map(([k, l]) => {
     const [big, small] = [true, false].map((v) => l.filter((a) => nav.edges[a[4]].cls < 4 === v)), all = [...big, ...small], names = numbers(all.map((a) => a[0]));
-    files.set(`doors/${k}`, { names: named(names), big: big.length, name: all.map((a) => names.indexOf(a[0])), no: all.map((a) => a[1]), x: toSteps(all.map((a) => a[2])), z: toSteps(all.map((a) => a[3])), e: toSteps(all.map((a) => a[4])), px: all.map((a) => a[5] - a[2]), pz: all.map((a) => a[6] - a[3]) });
-    return [k, big.length, all.length];
+    const mark = put(files, `doors/${k}`, { names: named(names), big: big.length, name: all.map((a) => names.indexOf(a[0])), no: all.map((a) => a[1]), x: toSteps(all.map((a) => a[2])), z: toSteps(all.map((a) => a[3])), e: toSteps(all.map((a) => a[4])), px: all.map((a) => a[5] - a[2]), pz: all.map((a) => a[6] - a[3]) });
+    return [k, mark, big.length, all.length];
   });
-  files.set('sights', { names: named(p.landmarks.map((l) => l[3])), landmarks: p.landmarks, churches: p.churches });
+  const sights = put(files, 'sights', { names: named(p.landmarks.map((l) => l[3])), landmarks: p.landmarks, churches: p.churches });
   files.set('first', {
     edges: nav.edges.length, nodes: nav.nodes.length, named: new Set(nav.edges.filter((e) => e.main && e.name > 0 && e.cls < 5).map((e) => e.name)).size,
-    index, boundary: g.boundary, tram: g.tram && { ...g.tram, gates: nav.gates, over: [] }, famous: nav.places.famous, streets: pack([...first].sort((a, b) => a.i - b.i)),
+    index, sights, boundary: g.boundary, tram: g.tram && { ...g.tram, gates: nav.gates, over: [] }, famous: nav.places.famous, streets: pack([...first].sort((a, b) => a.i - b.i)),
   });
   return files;
 }
@@ -74,9 +81,7 @@ export function cut(g, p, halts) {
 /** The famous buildings: those of the map, and those that came after it (tools/more.mjs) in place of one of the same name. */
 export function famous(old, more) {
   const near = (a, b) => a.name === b.name && Math.hypot(a.x - b.x, a.z - b.z) < 60, all = [...old.filter((l) => !more.some((m) => near(m, l))), ...more], files = new Map();
-  files.set('landmarks', all.map((l) => [l.name, l.x, l.y, l.z, l.win, l.seen || (l.y > 140 || l.name === 'Χίλτον' ? 9999 : 0), l.solid, l.signs]));
-  all.forEach((l, k) => files.set(`landmarks/${k}`, l.parts));
-  return files;
+  return files.set('landmarks', all.map((l, k) => [l.name, l.x, l.y, l.z, l.win, l.seen || (l.y > 140 || l.name === 'Χίλτον' ? 9999 : 0), l.solid, l.signs, put(files, `landmarks/${k}`, l.parts)]));
 }
 /** The houses far away: src/world/far.js. all, groups: far.bin and far.json. */
 export function houses(all, groups) {
@@ -87,12 +92,9 @@ export function houses(all, groups) {
     const [xs, zs] = [0, 1].map((j) => list.map((b) => b[j])), [x0, x1] = [Math.min(...xs), Math.max(...xs)], [z0, z1] = [Math.min(...zs), Math.max(...zs)];
     for (const b of list) (b[0] -= x0), (b[1] -= z0);
     list.sort((a, b) => large(b) - large(a));
-    index.push([x0, z0, x1, z1, n]);
-    for (const l of [0, 1, 2]) {
-      const some = packed(list.slice(upTo(n, l - 1), upTo(n, l)));
-      if (l) files.set(`far/${k}_${l}`, some);
-      else first.push(some);
-    }
+    const [some, ...more] = [0, 1, 2].map((l) => packed(list.slice(upTo(n, l - 1), upTo(n, l))));
+    first.push(some);
+    index.push([x0, z0, x1, z1, n, ...more.map((v, l) => put(files, `far/${k}_${l + 1}`, v))]);
   }
   return files.set('far', index).set('far.bin', Buffer.concat(first));
 }

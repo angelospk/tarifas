@@ -46,7 +46,7 @@ test('a phone has only what it sees, gets more where it drives, and lets go of t
 
 test('a file that does not come is asked for again, and nothing else waits for it', async () => {
   let bad = true;
-  const { far } = await start((f) => bad && f.endsWith('_1')), said = [];
+  const { far } = await start((f) => bad && /_1\./.test(f)), said = [];
   far.onMissed = (e) => said.push(e), (far.calm = true);
   await settle(far, () => far.look(0, 0, 900));
   assert.ok(said.length && far.busy === 0);
@@ -58,7 +58,7 @@ test('a file that does not come is asked for again, and nothing else waits for i
 test('every famous building is in the pieces once, with its shape', () => {
   const old = read('../../public/map/landmarks.json'), more = read('./more.json'), cut = famous(old, more), rows = cut.get('landmarks'), l = new Landmarks(rows);
   assert.equal(new Set(rows.map((r) => `${r[0]} ${r[1]} ${r[2]}`)).size, rows.length);
-  for (const m of [...old, ...more]) assert.ok(rows.some((r, k) => r[0] === m.name && Math.hypot(r[1] - m.x, r[3] - m.z) < 60 && cut.get(`landmarks/${k}`).length), m.name);
+  for (const m of [...old, ...more]) assert.ok(rows.some((r, k) => r[0] === m.name && Math.hypot(r[1] - m.x, r[3] - m.z) < 60 && cut.get(`landmarks/${k}.${r[8]}`).length), m.name);
   const near = l.near(73, 40, 900).map((o) => o.name), far = l.near(-4000, 4000, 900).map((o) => o.name);
   assert.ok(near.includes('Παρθενών') && far.includes('Παρθενών') && near.includes('Βουλή των Ελλήνων') && !far.includes('Βουλή των Ελλήνων') && far.length < near.length);
 });

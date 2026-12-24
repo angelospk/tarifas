@@ -6,6 +6,7 @@
 //   doors/x_z     addresses that passengers ask for
 //   sights.json   all other places with a name, and the churches: needed only once somebody drives
 // Every street, junction and name keeps the number that it has in graph.json, so a page and the city server mean the same one.
+// All but the first have a mark in their name that says what is in them (`put` in the tool): a page of yesterday cannot take a piece of today's map for its own.
 import { gently, inSteps } from '../breathe.js';
 import { load } from '../files.js';
 
@@ -75,7 +76,7 @@ export class Pieces {
   /** Before there is a game: see `stand`. */
   async begin(spot, ride) {
     const { nav } = this, first = await this.get('first');
-    this.index = { wide: new Set(first.index.wide), side: new Set(first.index.side), doors: first.index.doors };
+    this.index = { wide: new Map(first.index.wide), side: new Map(first.index.side), doors: first.index.doors, sights: first.sights };
     nav.begin(first);
     await inSteps(enter(nav, first.streets, []));
     await this.stand(spot, ride);
@@ -89,7 +90,7 @@ export class Pieces {
   /** All the rest that has no place, once somebody drives. From now on nothing is allowed to hold up a picture. */
   async rest() {
     this.calm = true;
-    const { nav } = this, t = await this.get('sights');
+    const { nav } = this, t = await this.get(`sights.${this.index.sights}`);
     names(nav, t.names);
     (nav.places.landmarks = t.landmarks), (nav.churches = t.churches);
   }
@@ -117,9 +118,14 @@ export class Pieces {
     for (const k of this.round(all)) if (!this.here.has(k)) this.here.set(k, this.fetch(k));
     for (const [k, piece] of this.here) if (!stay.has(k)) this.here.delete(k), (piece.gone = true), piece.in && this.do(leave(this.nav, piece.all)).then(() => this.onGone(new Set(piece.all)));
   }
+  /** Where a square of streets is to be had. */
+  file(k) {
+    const [kind, at] = k.split('/');
+    return at ? `${k}.${this.index[kind].get(at)}` : k;
+  }
   fetch(k) {
     const piece = { all: [], in: false, gone: false };
-    piece.there = this.get(k).then((t) => !piece.gone && ((piece.in = true), this.do(enter(this.nav, t, piece.all))), (e) => {
+    piece.there = this.get(this.file(k)).then((t) => !piece.gone && ((piece.in = true), this.do(enter(this.nav, t, piece.all))), (e) => {
       if (!piece.gone) this.here.delete(k), this.onMissed(e.message); // the next look asks for it again
       throw e;
     });
@@ -158,7 +164,7 @@ export class Pieces {
 
   /** Addresses in one square between so many metres from here, any of them as likely as any other in town, as in places.json, and at the end of each the class of its street. big: only those in through streets. */
   async doors(x, z, [least, most], big) {
-    const S = SIZE.doors, all = this.index.doors.map(([k, some, every]) => { const [i, j] = k.split('_').map(Number), d = Math.hypot(i * S - x, j * S - z); return [k, d > least && d < most ? (big ? some : every) : 0]; });
+    const S = SIZE.doors, all = this.index.doors.map(([k, mark, some, every]) => { const [i, j] = k.split('_').map(Number), d = Math.hypot(i * S - x, j * S - z); return [`${k}.${mark}`, d > least && d < most ? (big ? some : every) : 0]; });
     let n = Math.random() * all.reduce((s, [, m]) => s + m, 0);
     const [k] = all.find(([, m]) => m && (n -= m) < 0) || [];
     if (!k) return [];
@@ -169,7 +175,7 @@ export class Pieces {
   async read(k, see) {
     const [kind, at] = k.split('/'), { nav } = this;
     if (at && !this.index[kind].has(at)) return;
-    const t = await this.get(k);
+    const t = await this.get(this.file(k));
     await this.do((function* () { for (const row of rows(nav, t.streets ?? t)) yield see(nav.street(...row)); })());
   }
 }
