@@ -6,7 +6,7 @@ import { SMALL } from '../level.js';
 import { TOUCH } from '../ui/touch.js';
 import { U } from '../world/materials.js';
 import { deck } from './body.js';
-import { lerp, skin, sm, tube, V } from './kit.js';
+import { lerp, skin, sm, stuff, tube, V } from './kit.js';
 import { pack } from './pack.js';
 
 const W = 0.0857, H = 0.086, D = 0.017; // the packet, in metres: a flat, wide case for two rows of ten. The picture is as wide as it is high, almost
@@ -128,7 +128,7 @@ function beads(cabin) {
   const M = cabin.mat, all = new THREE.Group(), tail = new THREE.Group(), few = SMALL;
   const gold = like(M.chrome, { color: new THREE.Color(1, 0.67, 0.25), roughness: 0.06 });
   const silk = like(M.thread, { color: 0x101a60, emissive: 0x040828, roughness: 0.5 }), thread = like(M.thread, { color: 0xd9ab4e, roughness: 0.4 });
-  const enamel = new THREE.MeshPhysicalMaterial({ color: 0x0a1c80, emissive: 0x030b3c, roughness: 0.06, clearcoat: 1 });
+  const enamel = stuff({ color: 0x0a1c80, emissive: 0x030b3c, roughness: 0.06, clearcoat: 1 });
   // each bead is turned: a ball with a small collar where the silk goes in
   const k = few ? 7 : 17, ball = Array.from({ length: k }, (_, i) => lerp(-1.12, 1.12, i / (k - 1))).map((a) => [Math.cos(a) * R, Math.sin(a) * R]);
   const bead = lathe([[0.0012, -R], [0.0019, -R * 0.985], [0.002, -R * 0.93], ...ball, [0.002, R * 0.93], [0.0019, R * 0.985], [0.0012, R]], few ? 12 : 30), up = V(0, 1, 0);

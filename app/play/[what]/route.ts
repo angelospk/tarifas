@@ -9,7 +9,7 @@ import { Log, keep } from '@/lib/log';
 import { drop } from '@/lib/own';
 import { held } from '@/lib/hours';
 import { Beat, Board, Ride, Start, beat, board, finish, forget, start } from '@/lib/play';
-import { Code, Sent, came, share } from '@/lib/share';
+import { Code, Sent, came, share, slip } from '@/lib/share';
 import { VIA, source } from '@/lib/site';
 
 const ok = (v: object = {}) => Response.json(v, { headers: { 'cache-control': 'no-store' } });
@@ -26,6 +26,11 @@ export async function POST(req: Request, { params }: RouteContext<'/play/[what]'
     if (what === 'open') { // sent: the address of a receipt that a friend has sent them. via: where we have put the link ourselves
       const sent = Code.safeParse(q.sent).data, via = VIA.find((v) => v === q.via);
       return await count({ open: 1, [`from:${source(q)}`]: 1, ...(sent && (await came(sent)) && { 'share:came': 1 }), ...(via && { [`via:${via}`]: 1 }) }), ok();
+    }
+    if (what === 'seen') { // a receipt was read, on its own page
+      const sent = Code.safeParse(q.sent).data;
+      if (sent && (await slip(sent))) await count({ 'share:seen': 1 });
+      return ok();
     }
     if (what === 'log') return await keep(Log.parse(q), req.headers), ok(); // from people who have no cookie yet
     if (what === 'start') {

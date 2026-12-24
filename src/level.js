@@ -61,8 +61,9 @@ export const LIGHT = LEVEL === 'light' || LEVEL === 'least';
 export const SMALL = LEVEL === 'phone' || LIGHT;
 /** iPhones and iPads: a page gets little memory there, and loses its graphics when it wants too much at once. */
 export const APPLE = SMALL && /iP(hone|ad|od)|Mac/.test(globalThis.navigator?.platform);
-// An iPhone needs half a minute for all its shaders on a first visit. Half of them wait only for those of the first picture, to see how they take it (24 Dec 2026)
-export const FEW = APPLE && Math.random() < 0.5;
+/** The start waits only for the shaders of the first picture, and the rest comes while one drives. All of them take an iPhone half a minute on a first
+    visit. Half of the iPhones tried it on 24 Dec 2026: ready after 22 s and not 38, and none lost its graphics. */
+export const FEW = APPLE;
 // No iPhone kept 60 pictures a second for more than a minute. Half of them are held to 30 from the start and half at the first sign (picture/pace.js), to see which does them more good (24 Dec 2026)
 export const HELD = SMALL && /iPhone|iPod/.test(globalThis.navigator?.platform) && Math.random() < 0.5;
 /** Whose card chokes on triangles before it does on pixels: the same shapes with fewer of them. */

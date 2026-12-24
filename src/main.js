@@ -40,7 +40,7 @@ import { Last, recall, revive } from './game/last.js';
 import { Tips } from './game/tips.js';
 import { Streets } from './game/streets.js';
 import { Record } from './game/record.js';
-import { ahead, done, steps, warmUp } from './warm.js';
+import { ahead, BEHIND, done, steps, warmUp } from './warm.js';
 import { breathe, gently, hushed, inSteps } from './breathe.js';
 import { arriving, early } from './files.js';
 import { MBPS, PHOTOS } from './world/photo.js';
@@ -59,7 +59,7 @@ Q.held = HELD;
 // all at once, and not each when its turn comes: first what the most has to be made of, and last what one can drive without
 early([...['height.bin', 'index.json', 'cover.bin', 'graph.json', 'places.json', 'landmarks.json', 'rail.json', 'backdrop.bin', 'far.json'].map((f) => 'map/' + f), ...(NEW ? PHOTOS : []), 'map/far.bin']);
 
-const stats = { ms: 16, page: 0, draw: 0 }, record = new Record(stats); // first of all, so that it hears of it when the rest does not start
+const stats = { ms: 16, page: 0, draw: 0, calls: 0, triangles: 0 }, record = new Record(stats); // first of all, so that it hears of it when the rest does not start
 const root = document.getElementById('ui');
 let stage = 'pictures'; // what the start is waiting for ...
 const took = { ...(MBPS < 1e6 && { mbps: +MBPS.toFixed(1) }) }; // ... and how many ms each of them has taken
@@ -108,8 +108,11 @@ renderer.toneMapping = THREE.AgXToneMapping;
   if (/Basic Render/.test(card)) await stuck('flat', 'picture', new Error('drawn without a graphics card'));
 }
 // A shader that the card refuses leaves a hole where its things should be, or all of the picture black
+let refused = 0;
 renderer.debug.onShaderError = (gl, program, ...shaders) => {
-  if (!gl.isContextLost()) record.fault('picture', 'shader: ' + [gl.getProgramInfoLog(program), ...shaders.map((s) => gl.getShaderInfoLog(s))].map((s) => s?.replace(/\0/g, '').trim()).filter(Boolean).join(' / '));
+  if (gl.isContextLost() || ++refused > 8) return; // whoever refuses one may refuse all
+  const name = renderer.info.programs.find((p) => p.program === program)?.cacheKey.split(',').pop(); // as given to `lit`
+  record.fault('picture', 'shader: ' + [/^[\w-]+$/.test(name) && name, gl.getProgramInfoLog(program), ...shaders.map((s) => gl.getShaderInfoLog(s))].map((s) => s?.replace(/\0/g, '').trim()).filter(Boolean).join(' / '));
 };
 // The graphics card can take everything back, and what it held cannot be sent to it twice: the page starts over, and the shift goes on from the menu.
 let front = 0, began = Infinity, gone = 0; // since when the page is in sight, and the game ready; and how many times that has happened: some never stop
@@ -656,6 +659,8 @@ function tick(dt, now) {
   const from = performance.now();
   view.render(dt, mirror);
   stats.draw += (performance.now() - from - stats.draw) * 0.05;
+  stats.calls += (renderer.info.render.calls - stats.calls) * 0.05;
+  stats.triangles += (renderer.info.render.triangles / 1000 - stats.triangles) * 0.05;
   if (playing && Math.abs(car.v) < 0.05) view.eyes?.check(renderer, now);
 }
 await breathe();
@@ -673,7 +678,7 @@ shaders();
 while (![...city.chunks.values()].some((c) => c.detail === 'on')) await new Promise((go) => setTimeout(go, 30));
 if (lean) await Promise.race([lean, new Promise((go) => setTimeout(go, 3000))]); // best before anything is made of it. A slow one gets them while it drives
 next('compile');
-bringRest = await warmUp(renderer, worlds(), (whole) => ((view.frame = 2), view.render(0.016, mirror, whole)), () => record.fault('picture', 'shaders take over a minute'), next, photos, FEW);
+bringRest = await warmUp(renderer, worlds(), (whole) => ((view.frame = 2), view.render(0.016, mirror, whole)), () => record.fault('picture', 'shaders take over a minute'), next, photos, FEW && (was?.spot ? [] : BEHIND));
 next('light');
 if (NEW) await ambient.catchUp(camera.position.x, camera.position.z, () => done(renderer.getContext()));
 if (steps.deaf >= 3) record.fault('picture', 'the card never says that it is done');

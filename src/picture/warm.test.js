@@ -40,5 +40,7 @@ test('the first picture does without what moves and what is out of sight, and it
   const house = put('house', -5), behind = put('behind', 5), cab = put('cab', -4, { moves: true }), guest = put('guest', -3);
   guest.visible = false; // nobody sits there yet
   assert.deepEqual(spare([[null, scene, camera]]).map((m) => m.name), ['cab', 'behind', 'guest']);
+  house.material.customProgramCacheKey = () => 'hill';
+  assert.deepEqual(spare([[null, scene, camera]], ['hill']).map((m) => m.name), ['house', 'cab', 'behind', 'guest'], 'what the houses hide comes first of all');
   assert.ok([house, behind, cab, guest].every((o) => o.material.visible), 'only looking hides nothing');
 });

@@ -1,6 +1,6 @@
 // The back of the cab, as the mirror shows it and as it is for whoever looks round: headrests, seams, belts, a lamp, and the dog under the rear window.
 import * as THREE from 'three';
-import { curve, lerp, oval, puff, rbox, sm, sweep, tube } from './kit.js';
+import { curve, lerp, oval, puff, rbox, sm, stuff, sweep, tube } from './kit.js';
 
 /** M: the cabin's materials. */
 export function buildBack(cab, add, M) {
@@ -33,7 +33,7 @@ export function buildBack(cab, add, M) {
   }
   // a lamp in the roof, and the third brake light
   add(rbox(0.085, 0.014, 0.15, 0.006), M.pillar, -0.93, 1.414, 0).rotation.z = 0.05;
-  add(rbox(0.045, 0.006, 0.1, 0.003), new THREE.MeshPhysicalMaterial({ color: 0xe9e5d8, roughness: 0.35, clearcoat: 1 }), -0.93, 1.4065, 0).rotation.z = 0.05;
+  add(rbox(0.045, 0.006, 0.1, 0.003), stuff({ color: 0xe9e5d8, roughness: 0.35, clearcoat: 1 }), -0.93, 1.4065, 0).rotation.z = 0.05;
   add(rbox(0.03, 0.022, 0.2, 0.008), M.plastic, -1.165, 1.366, 0);
   add(puff(0.12, 0.022, 0.085, 0.6, 0.5, 28, 12), M.belt, -1.59, 0.975, -0.16); // the dog, on its cushion
   return dog(cab, -1.6, 0.993, -0.16);
