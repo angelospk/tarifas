@@ -1,4 +1,4 @@
-// The finer of the two passes, wherever one can pay: a ticket of its own under the plain one, in the menu and in the queue.
+// The finer of the two passes in the queue: a ticket of its own under the button for the plain one.
 // The server says what it is called, what comes with it and what it costs (src/game/fine.js). A page where it is not for sale knows nothing of it.
 import { euros } from './pay.js';
 

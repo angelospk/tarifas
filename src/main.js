@@ -51,6 +51,7 @@ const stats = { ms: 16 }, record = new Record(stats); // first of all, so that i
 const root = document.getElementById('ui');
 const hud = new Hud(root);
 const was = recall(); // the shift to go back to, if there is one
+hud.onUse = (what) => record.use(what);
 hud.menu((again) => enter(again), was);
 // what the menu says depends on whether they will talk, and the city takes a while to load. Whoever brings a pass will, and hands it in after that
 if (/[?&](k|pay|code)=/.test(location.search)) hud.talks({ think: true });
@@ -484,7 +485,7 @@ function tick(dt, now) {
     wheelAngle: car.steer * 5.2 * (1 + Math.abs(car.v) * 0.05), accel: car.accel, lateral: car.lateral, rain: weather.rain, quat: car.quat,
     sunlit, travel: car.travel, speed: Math.abs(car.v), onWipe: () => playing && sound.wipe(),
   }, sky);
-  better.update(dt);
+  better.update(dt, hud.mn?.shown === 'fine');
   smoke.update(dt, playing); // smoking: after the cabin, before the sounds
   cross.update(dt, playing);
   if (now - dialAt > 50) {

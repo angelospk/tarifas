@@ -28,16 +28,18 @@ const LOOKS = `
 .door[data-look=choice] .sign { padding: .2em .5em .24em; border-radius: 5px; background: #d3281c; color: #fff; font-size: 34px; letter-spacing: .02em; box-shadow: 0 0 60px rgba(211,40,28,.65); }
 .door[data-look=choice] .says b { color: #ff8a7d; }
 @media (max-height: 520px) { .door[data-look=choice] .sign { font-size: 21px; } }
-.menu .ear-to { display: flex; align-items: center; gap: 10px; margin: 12px 0 0; font: 500 13px/1.3 var(--text); }
-.menu .ear-to button { position: relative; flex: none; display: flex; align-items: center; gap: 7px; padding: 5px 10px 6px; border: 2px solid var(--ink); background: none; color: var(--ink); font: 800 13px/1.25 var(--text); cursor: pointer; transition: background .15s, color .15s; }
-.menu .ear-to button::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; opacity: .45; }
+.menu .ear-to button { position: relative; display: flex; align-items: center; gap: 8px; padding: 7px 13px 8px 11px; border: 0; background: rgba(10,14,22,.84); color: #fff; font-size: 14px; line-height: 1.15; font-weight: 700; white-space: nowrap; cursor: pointer; transition: background .15s, color .15s; }
+.menu .ear-to button::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #8a919d; }
 .menu .ear-to button::after { content: ''; position: absolute; inset: -9px; } /* small to look at, not for a thumb */
-.menu .ear-to:is([data-now=on], [data-now=theirs]) button { background: var(--ink); color: var(--cab); }
-@media (hover: hover) { .menu .ear-to button:hover { background: var(--ink); color: var(--cab); } }
-.menu .ear-to button:focus-visible { outline: 3px solid var(--red); outline-offset: 3px; }
-.menu .ear-to[data-now=on] button::before { opacity: 1; }
-.menu .ear-to[data-now=theirs] button::before { opacity: 1; background: #ff5a3c; animation: on-air .7s ease-in-out infinite alternate; }
-.menu .ear-to p { margin: 0; min-width: 0; }
+@media (hover: hover) { .menu .ear-to button:hover { background: #0a0e16; } }
+.menu .ear-to button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.menu .ear-to :is(b, i) { font: inherit; }
+.menu .ear-to i { display: none; }
+.menu .ear-to:not([data-now=off]) span::after { content: '✕'; margin-left: 9px; opacity: .8; } /* pressed again it is off */
+@media (max-width: 720px), (max-height: 520px) { .menu .ear-to b { display: none; } .menu .ear-to i { display: inline; } } /* the number of drivers stands beside it */
+.menu .ear-to[data-now=on] button::before { background: #ffc400; }
+.menu .ear-to[data-now=theirs] button { background: #ffc400; color: #16150f; }
+.menu .ear-to[data-now=theirs] button::before { background: #d3281c; animation: on-air .7s ease-in-out infinite alternate; }
 @keyframes on-air { to { transform: scale(1.5); } }
 @media (prefers-reduced-motion: reduce) { .menu .ear-to button::before { animation: none !important; } }
 `;
@@ -98,8 +100,8 @@ export class Ear {
   constructor(menu, record, gone) {
     Object.assign(this, { record, gone, on: false, up: false, theirs: null });
     this.css = document.head.appendChild(Object.assign(document.createElement('style'), { textContent: LOOKS }));
-    this.e = Object.assign(document.createElement('div'), { className: 'ear-to', innerHTML: '<button aria-pressed="false">Ακούστε τον ασύρματο</button><p role="status"></p>' });
-    menu.querySelector('.about').append(this.e); // high up: what is under the clock is below the edge of many screens
+    this.e = Object.assign(document.createElement('div'), { className: 'ear-to', innerHTML: '<button><span aria-live="polite"></span></button>' });
+    menu.querySelector('.city').append(this.e);
     this.e.querySelector('button').onclick = () => this.turn(!this.on);
     this.line = new Line((m) => this.hear(m), (b) => this.on && this.theirs && this.speaker.play(b.slice(1)), 'listen');
     this.show();
@@ -127,7 +129,7 @@ export class Ear {
     this.e.remove(), this.css.remove();
   }
   hear(m) {
-    if (m.t === 'out') return this.turn(false, 'Ακούνε ήδη πάρα πολλοί. Δοκιμάστε σε λίγο.');
+    if (m.t === 'out') return this.turn(false, 'Ακούνε ήδη πολλοί');
     if (m.t === 'set' && !m.radio) return this.close(), this.gone();
     if (m.t === 'up' || m.t === 'down') (this.up = m.t === 'up'), (this.theirs = null);
     if (m.t === 'air') {
@@ -138,12 +140,11 @@ export class Ear {
     this.show();
   }
   show() {
-    const { e, on } = this, b = e.querySelector('button'), p = e.querySelector('p');
-    const says = !on ? this.why || 'Οι οδηγοί, ζωντανά.' : !this.up ? 'Συνδεόμαστε…' : this.theirs ? `Μιλάει το ταξί ${this.theirs}.` : 'Τώρα δεν μιλάει κανείς.';
+    const { e, on } = this, b = e.firstChild, says = b.firstChild;
+    const [long, brief = long] = !on ? (this.why ? [this.why] : ['Ακούστε τον ασύρματο', 'Ασύρματος']) : !this.up ? ['Συνδεόμαστε…'] : this.theirs ? [`Μιλάει το ταξί ${this.theirs}`] : ['Τώρα δεν μιλάει κανείς', 'Κανείς τώρα'];
     e.dataset.now = !on ? 'off' : this.theirs ? 'theirs' : 'on';
-    b.setAttribute('aria-pressed', on);
-    b.textContent = on ? 'Κλείστε τον ασύρματο' : 'Ακούστε τον ασύρματο';
-    if (p.textContent !== says) p.textContent = says;
+    b.title = on ? 'Κλείστε τον ασύρματο' : 'Οι οδηγοί μεταξύ τους, ζωντανά';
+    if (says.dataset.long !== long) (says.dataset.long = long), (says.innerHTML = `<b>${long}</b><i>${brief}</i>`);
   }
 }
 

@@ -1,7 +1,7 @@
 // Dev helper for screenshots: starts a shift and offers camera controls. Open the page with ?alone, or the city decides the hour and the weather.
 export async function ready(dbg0, { hour = 11, weather = 'clear' } = {}) {
   if (!new URLSearchParams(location.search).has('alone')) throw new Error('open the page with ?alone');
-  while (!document.querySelector('.start') || document.querySelector('.start').disabled) {
+  while (!document.querySelector('.start.fit')) {
     await new Promise((r) => setTimeout(r, 100));
     if (performance.now() > 28000) throw new Error('not loaded');
   }

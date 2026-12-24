@@ -6,11 +6,11 @@ const ANDROID = /Android/.test(ua), APPLE = /iPhone|iPad/.test(ua);
 export const DEAF = /; wv\)/.test(ua);
 export const CHROME = `intent://${location.host}${location.pathname}${location.search}#Intent;scheme=https;package=com.android.chrome;end`;
 
-/** What the menu says about the microphone before anybody presses the button. */
-export function beforehand() {
+/** What the menu says about the microphone before anybody presses the button. known: they have a pass or keys, and know that it is about talking. */
+export function beforehand(known) {
   if (DEAF) return 'Παίζεται με τη φωνή σας, αλλά αυτή η εφαρμογή δεν δίνει μικρόφωνο. Ανοίξτε το στον Chrome, με το κουμπί ή από το μενού ⋮.';
   if (APP && APPLE) return 'Παίζεται με τη φωνή σας. Αν δεν σας ζητηθεί το μικρόφωνο, ανοίξτε τη σελίδα στο Safari από το μενού της εφαρμογής.';
-  return 'Παίζεται με τη φωνή σας. Θα σας ζητηθεί το μικρόφωνο.';
+  return known ? 'Θα σας ζητηθεί το μικρόφωνο.' : 'Παίζεται με τη φωνή σας. Θα σας ζητηθεί το μικρόφωνο.';
 }
 /** And when the browser has said no. */
 export function refused() {
