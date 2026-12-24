@@ -27,7 +27,7 @@ import { Others } from './actors/others.js';
 import { People } from './actors/people.js';
 import { Hud, PaperMap } from './ui/hud.js';
 import { Door } from './ui/door.js';
-import { LEAN, LEVEL, LEVELS, lower, restart } from './level.js';
+import { APPLE, LEAN, LEVEL, LEVELS, lower, restart } from './level.js';
 import { lighter } from './world/lean.js';
 import { TOUCH, Touch, hold } from './ui/touch.js';
 import { Clock } from './game/clock.js';
@@ -138,10 +138,10 @@ await inSteps(cabin.build());
 const lean = LEAN && lighter(cabin.scene, 0.0007); // less than a pixel, at arm's length
 view.glass = cabin.glass;
 view.resize();
-sky.set(clock.hour, 0), cabin.refreshEnv(sky); // the first light: no shader can be made without it
-await breathe();
-/** What is there by now goes to the card, which has the longest work of all, while the rest arrives. */
-const shaders = () => (ahead(renderer, view.cab, cabin.scene, cabin.camera), ahead(renderer, view.current, scene, camera));
+if (!APPLE) sky.set(clock.hour, 0), cabin.refreshEnv(sky), await breathe(); // the first light: no shader can be made without it
+/** What is there by now goes to the card, which has the longest work of all, while the rest arrives.
+    Not on iPhones: one after another lost its graphics half way, with the shaders and the map at the same time. Android phones save six seconds and more. */
+const shaders = () => APPLE || (ahead(renderer, view.cab, cabin.scene, cabin.camera), ahead(renderer, view.current, scene, camera));
 shaders();
 
 const city = new City(scene, mats, Q);
