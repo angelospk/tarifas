@@ -71,7 +71,7 @@ test('nothing hangs lower than a van is high over any road', () => {
     if (over.length) low.push(`${e.i} ${at({ x, z }, up)}: ${over.map((l) => (l.y - y).toFixed(2))}`);
   });
   assert.ok(n > 40000, `${n}`);
-  assert.ok(low.length < 50, `where there is no room for a longer ramp a car may touch what is above it, but that is rare: ${low.length} of ${n}, ${low.slice(0, 9).join('; ')}`);
+  assert.ok(low.length < n / 1000, `where there is no room for a longer ramp a car may touch what is above it, but that is rare: ${low.length} of ${n}, ${low.slice(0, 9).join('; ')}`);
 });
 test('no wall stands across a lane', () => {
   // half a metre of a corner that reaches into the edge of one is no wall
