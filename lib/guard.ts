@@ -11,12 +11,17 @@ export const OPENS = 19;
 /** What is counted for the limits is counted from that hour until the same hour of the next day, under the date it ends. */
 export const round = sql`((now() at time zone 'Europe/Athens') - ${OPENS} * interval '1 hour')::date + 1`;
 
+/** Whether two texts are the same, in a time that does not say how much of them is. */
+export function same(one: string, other: string) {
+  const a = Buffer.from(one), b = Buffer.from(other);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
 export const sign = (what: string) => createHmac('sha256', secret()).update(what).digest('base64url');
 /** «value.signature», if we signed it ourselves. */
 export function signed(cookie: string | undefined, purpose: string) {
   if (!cookie || !secret()) return null;
-  const i = cookie.lastIndexOf('.'), value = cookie.slice(0, i), a = Buffer.from(cookie.slice(i + 1)), b = Buffer.from(sign(purpose + value));
-  return i > 0 && a.length === b.length && timingSafeEqual(a, b) ? value : null;
+  const i = cookie.lastIndexOf('.'), value = cookie.slice(0, i);
+  return i > 0 && same(cookie.slice(i + 1), sign(purpose + value)) ? value : null;
 }
 export const seal = (value: string, purpose: string) => `${value}.${sign(purpose + value)}`;
 
@@ -132,8 +137,8 @@ export async function wait(friend: string | null) {
   const [r] = await rows<{ secs: number }>(sql`select ceil(extract(epoch from (${round} + ${OPENS} * interval '1 hour') at time zone 'Europe/Athens' - now()))::int as secs`);
   return r.secs;
 }
-/** Too much from one address in a day to be people: shifts, new players on their way to the city, letters of notes, and visits to the till. */
-const CROWD = { start: 3000, join: 3000, log: 8e6, keys: 60, pay: 3000 };
+/** Too much from one address in a day to be people: shifts, new players on their way to the city, letters of notes, visits to the till, and programs that want to be let into /admin or register for it (lib/connect.ts). */
+const CROWD = { start: 3000, join: 3000, log: 8e6, keys: 60, pay: 3000, connect: 200, register: 30 };
 export async function crowded(headers: Headers, what: keyof typeof CROWD = 'start', n = 1) {
   const [r] = await rows<{ n: number }>(sql`insert into usage (day, key, n) values (${today}, ${`ip:${where(headers)}:${what}`}, ${n}) on conflict (day, key) do update set n = usage.n + excluded.n returning n`);
   return r.n > CROWD[what];

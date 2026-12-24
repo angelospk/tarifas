@@ -153,6 +153,19 @@ td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space:
 .login form { width: min(340px, 86vw); }
 .login h1 { font-size: 58px; margin-bottom: 8px; }
 
+/* a program asks to be let in */
+.ask { grid-template-columns: min(520px, 100%); gap: 18px; }
+.ask h1 { font-size: 34px; margin: 0; }
+.ask form { width: auto; display: flex; flex-wrap: wrap; gap: 12px; }
+.ask form button { padding: 10px 18px; font-size: 15px; font-weight: 600; }
+.ask dl { display: grid; gap: 2px; border-block: 1px solid var(--rule); padding: 14px 0; }
+.ask dt { font-size: 13px; color: var(--soft); }
+.ask dd { overflow-wrap: anywhere; }
+.ask dd + dt { margin-top: 10px; }
+.made code { font: 14px/1.4 ui-monospace, Menlo, Consolas, monospace; background: var(--wash); padding: 6px 10px; border-radius: 3px; overflow-wrap: anywhere; }
+.take a.go { background: var(--ink); color: #fff; padding: 11px 20px; }
+.take a.go:hover { background: #3a3833; }
+
 /* the adverts of the bus shelters, in the shape of their panel */
 .shares { max-width: 640px; margin-bottom: 34px; }
 .shares ul { padding: 0; margin: 0; border-top: 1px solid var(--rule); }

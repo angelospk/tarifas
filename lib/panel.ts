@@ -1,0 +1,165 @@
+// What an admin can do and see, for the pages in /admin (app/admin/actions.ts) and for Claude (lib/mcp.ts). Both come through here, so that one can never do it differently from the other.
+// What is said about it is in Greek, as the panel shows it. Whatever has a whole file of its own (codes, posters, radio) checks what comes in there.
+import { randomBytes } from 'node:crypto';
+import { and, asc, desc, eq, exists, ilike, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
+import { answers, friends, prompts, rides, type Line } from '../db/schema';
+import { MOMENTS } from '../src/game/moments.js';
+import { EVERY } from '../src/game/onair.js';
+import { MOST as PANELS } from '../src/world/posters.js';
+import { divide, hangUp } from './ads';
+import { broadcast } from './city';
+import { KINDS, SPANS, give, shown, type Kind } from './codes';
+import { db } from './db';
+import { generate } from './generate';
+import { OPENS, count, gate, shut } from './guard';
+import { key } from './keys';
+import { EVERY as FRESH, latest, refresh, state, wanted } from './news';
+import { keep, type Change } from './radio';
+import { MOST, settle, settled, type Settings } from './settings';
+import { heard, trouble } from './spoken';
+import { questions } from './stats';
+
+export type Told = { ok?: string; error?: string } | null;
+export const GONE = 'Δεν υπάρχει πια.';
+const id = (kind = 'q') => kind + randomBytes(6).toString('hex');
+
+// ---- what passengers bring up
+export type Question = { el: string; en: string; startEl: string; startEn: string; moment: string; old: boolean; tourist: boolean };
+/** A new one, which is in the game at once, or with an id other words for one that is there. The news write themselves: those can only be switched. Whoever calls this has them recorded afterwards (voiced in lib/prompts.ts). */
+export async function saveQuestion(q: Question, was?: string): Promise<Told & { id?: string }> {
+  if (!q.el) return { error: 'Γράψτε την ερώτηση στα ελληνικά.' };
+  if (q.tourist && !q.en) return { error: 'Ο τουρίστας μιλάει αγγλικά: γράψτε την ερώτηση και στα αγγλικά.' };
+  const d = await db(), set = { ...q, moment: Object.hasOwn(MOMENTS, q.moment) ? q.moment : 'any' };
+  if (was) return (await d.update(prompts).set({ ...set, updatedAt: sql`now()` }).where(and(eq(prompts.id, was), ne(prompts.source, 'news'))).returning({ id: prompts.id })).length ? { ok: 'Αποθηκεύτηκε.', id: was } : { error: GONE };
+  const made = id();
+  await d.insert(prompts).values({ id: made, ...set, source: 'own', status: 'on' });
+  return { ok: 'Μπήκε στο παιχνίδι.', id: made };
+}
+/** These say whether there was one. */
+export const turnQuestion = async (id: string, on: boolean) => (await (await db()).update(prompts).set({ status: on ? 'on' : 'off', updatedAt: sql`now()` }).where(eq(prompts.id, id)).returning({ id: prompts.id })).length > 0;
+/** The ones the game came with can only be switched off: the next update would bring them back. And what is in the game has to be taken out first. */
+export const dropQuestion = async (id: string) => (await (await db()).delete(prompts).where(and(eq(prompts.id, id), ne(prompts.source, 'game'), ne(prompts.status, 'on'))).returning({ id: prompts.id })).length > 0;
+/** Has new ones written, which wait for somebody to read them. */
+export async function invent({ n, theme, tourist }: { n: number; theme: string; tourist: boolean }, by = generate): Promise<Told & { ids?: string[] }> {
+  const d = await db();
+  const existing = (await d.select({ el: prompts.el, en: prompts.en, tourist: prompts.tourist, source: prompts.source }).from(prompts)).filter((p) => p.tourist === tourist && p.source !== 'news').map((p) => (tourist ? p.en : p.el));
+  try {
+    const found = await by({ count: Math.min(15, Math.max(1, Math.round(n) || 6)), theme, tourist, existing, spent: (u) => count({ 'used:claude-in': u.input_tokens, 'used:claude-out': u.output_tokens }) });
+    if (!found.length) return { error: 'Δεν ήρθε καμία ερώτηση. Δοκιμάστε με άλλο θέμα.' };
+    const made = found.map((q) => ({ id: id(), el: q.el.trim(), en: q.en.trim(), startEl: q.start_el.trim(), startEn: q.start_en.trim(), moment: q.moment, old: q.old, tourist, status: 'draft' as const, source: 'ai' as const }));
+    await d.insert(prompts).values(made);
+    return { ok: found.length === 1 ? 'Ήρθε 1 ερώτηση. Διαβάστε την πριν μπει στο παιχνίδι.' : `Ήρθαν ${found.length} ερωτήσεις. Διαβάστε τες πριν μπουν στο παιχνίδι.`, ids: made.map((m) => m.id) };
+  } catch (e) {
+    console.warn('[admin] generate:', (e as Error).message);
+    return { error: 'Το AI δεν απάντησε. Δοκιμάστε ξανά, ή ελέγξτε το ANTHROPIC_API_KEY.' };
+  }
+}
+/** All but the news, with how each does and where to listen to it. bad: why some have no recording. */
+export async function everyQuestion() {
+  const [all, asked, bad] = await Promise.all([(await db()).select().from(prompts).where(ne(prompts.source, 'news')).orderBy(desc(prompts.createdAt), asc(prompts.id)), questions(3650), trouble()]), said = await heard(all);
+  return { all, does: new Map(asked.map((q) => [q.id, q])), voices: new Map(all.map((p, i) => [p.id, said[i]])), bad };
+}
+
+/** Reads the headlines now, without waiting for the three hours to pass. */
+export async function headlines(by = refresh): Promise<Told> {
+  const s = await by({ force: true });
+  return !s ? { error: 'Γράφονται ήδη. Ξαναδείτε τη σελίδα σε ένα λεπτό.' } : s.error ? { error: `Δεν βγήκαν καινούργιες, και έμειναν οι προηγούμενες. (${s.error})` } : { ok: 'Έτοιμες, και μπήκαν στο παιχνίδι.' };
+}
+const time = (ms: number) => new Date(ms).toLocaleString('el', { timeZone: 'Europe/Athens', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+/** What passengers say about the news: now, and those before it from the last three days. told: how the last time went. */
+export async function newsroom() {
+  const d = await db(), [now, s, asked, driven, bad] = await Promise.all([latest(), state(), questions(30), wanted(), trouble()]), voices = await heard(now), since = now[0]?.createdAt;
+  const past = await d.select().from(prompts).where(and(eq(prompts.source, 'news'), since ? sql`created_at < ${since.toISOString()}::timestamptz` : sql`true`, sql`created_at > now() - interval '3 days'`)).orderBy(desc(prompts.createdAt), prompts.id);
+  const told = !key('ANTHROPIC_API_KEY') ? 'Χρειάζεται το ANTHROPIC_API_KEY: χωρίς αυτό δεν γράφονται.' : !driven ? 'Δεν γράφονται καινούργιες: τις τελευταίες τρεις ώρες δεν οδήγησε κανείς.' : s.error ? `Την τελευταία φορά, ${time(s.at!)}, δεν βγήκαν καινούργιες (${s.error}). Ξαναδοκιμάζει μόνο του.` : s.made ? `Γράφτηκαν ${time(s.made)}. Οι επόμενες μετά τις ${time(s.made + FRESH)}.` : 'Οι πρώτες γράφονται σε λίγα λεπτά.';
+  return { now, past, voices, does: new Map(asked.map((q) => [q.id, q])), told: told + (s.failed ? ` Δεν απάντησαν: ${s.failed}.` : '') + (bad ? ` Κάποιες δεν ηχογραφήθηκαν (${bad}). Ξαναδοκιμάζει μόνο του σε μία ώρα.` : '') };
+}
+
+// ---- what drivers have told them
+const PAGE = 30;
+/** Rides with something said in them, the last ones or the best ones first. q: words in them, prompt: a question they answered, id: only that ride. about: the question in words. */
+export async function stories({ best = false, q = '', prompt = '', page = 0, id = '', most = PAGE }: { best?: boolean; q?: string; prompt?: string; page?: number; id?: string; most?: number }) {
+  const d = await db(), like = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
+  const said = d.select({ one: sql`1` }).from(answers).where(and(eq(answers.rideId, rides.id), prompt ? eq(answers.promptId, prompt) : undefined, q ? or(ilike(answers.text, like), ilike(rides.title, like)) : undefined));
+  const list = await d.select().from(rides).where(and(exists(said), id ? eq(rides.id, id) : undefined)).orderBy(...(best ? [sql`${rides.score} desc nulls last`] : []), desc(rides.startedAt)).limit(most + 1).offset(page * most);
+  const seen = list.slice(0, most), told = seen.length ? await d.select().from(answers).where(inArray(answers.rideId, seen.map((r) => r.id))).orderBy(asc(answers.createdAt)) : [];
+  return {
+    about: prompt ? (await d.select({ el: prompts.el }).from(prompts).where(eq(prompts.id, prompt)))[0]?.el : undefined, further: list.length > most,
+    list: seen.map((r) => {
+      const mine = told.filter((a) => a.rideId === r.id);
+      // the headline is one question and its answer: the one that was searched for, or the first
+      const has = (a: (typeof mine)[number]) => (!prompt || a.promptId === prompt) && (!q || a.text.toLocaleLowerCase('el').includes(q.toLocaleLowerCase('el')));
+      // the whole conversation arrives at the end of the ride; until then, what the server heard
+      const lines: Line[] = r.transcript.length ? r.transcript : mine.flatMap((a): Line[] => [{ who: 'p', text: a.asked }, { who: 'd', text: a.text }, { who: 'p', text: a.reply }]).filter((l, i, all) => l.text && l.text !== all[i - 1]?.text);
+      return { r, top: mine.find(has) || mine[0], more: mine.length - 1, lines, paid: (r.fare || 0) + (r.tip || 0) + (r.story || 0) - (r.cut || 0) };
+    }),
+  };
+}
+export const eraseRide = async (id: string) => (await (await db()).delete(rides).where(eq(rides.id, id)).returning({ id: rides.id })).length > 0;
+
+// ---- who gets in for nothing
+/** Codes that let somebody in at once, for nothing. */
+export async function giveCodes({ kind, name, hours, fine, n }: { kind: string; name: string; hours: number; fine: boolean; n: number }): Promise<Told & { codes?: string[] }> {
+  if (!name) return { error: 'Γράψτε για ποιον είναι.' };
+  if (!Object.hasOwn(KINDS, kind) || kind === 'paid' || !Object.hasOwn(SPANS, hours) || !(n >= 1 && n <= 50)) return { error: 'Κάτι δεν πάει καλά με τη φόρμα. Από 1 ως 50 κωδικούς τη φορά.' };
+  const codes = await give({ kind: kind as Exclude<Kind, 'paid'>, name, hours, fine, n });
+  return { ok: n === 1 ? `Έτοιμο, για: ${name}.` : `Έτοιμοι ${n}, για: ${name}.`, codes: codes.map(shown) };
+}
+/** The friends' links from before there were codes: they only open the conversations, and no new ones are made. */
+export const allowFriend = async (id: string, on: boolean) => (await (await db()).update(friends).set({ revokedAt: on ? null : sql`now()` }).where(eq(friends.id, id)).returning({ id: friends.id })).length > 0;
+/** For good, once it has been taken back. */
+export const dropFriend = async (id: string) => (await (await db()).delete(friends).where(and(eq(friends.id, id), isNotNull(friends.revokedAt))).returning({ id: friends.id })).length > 0;
+
+// ---- the city
+export async function license(n: number): Promise<Told> {
+  if (!(Number.isInteger(n) && n >= 1 && n <= MOST)) return { error: `Γράψτε έναν αριθμό από 1 ως ${MOST}.` };
+  await settle({ licences: n });
+  return { ok: n === 1 ? 'Η πόλη έχει τώρα 1 άδεια.' : `Η πόλη έχει τώρα ${n} άδειες.` };
+}
+/** talk: whether everybody talks to the passengers, or only those with a pass. fine: whether the finer of the two passes is for sale; those that are out there stay good. radio: the one between drivers, for the whole city. */
+export async function change({ radio, ...rest }: { talk?: boolean; fine?: boolean; radio?: boolean }) {
+  const set: Partial<Settings> = rest;
+  if (radio !== undefined && radio !== !!(await settled()).radio) set.radio = radio ? Date.now() : 0; // the time says since when: another one, and everybody is asked again
+  if (Object.keys(set).length) await settle(set);
+}
+/** Closes the game to everybody until it opens again by itself, or opens it at once. While only those with a pass have conversations there is nothing to close. */
+export async function doors(open: boolean): Promise<Told> {
+  if (!(await settled()).talk) return { error: 'Κουβέντα έχουν τώρα μόνο όσοι έχουν κωδικό, και το παιχνίδι δεν κλείνει για κανέναν.' };
+  await shut(!open);
+  return open && (await gate()) === 'used' ? { error: `Οι δωρεάν κουβέντες της ημέρας τελείωσαν. Ανοίγει μόνο του στις ${OPENS}:00.` } : { ok: open ? 'Το παιχνίδι είναι ανοιχτό.' : `Το παιχνίδι έκλεισε ως τις ${OPENS}:00.` };
+}
+/** Takes one driver off the air for a day, or lets them speak again. */
+export async function silence(who: string, quiet: boolean) {
+  const now = Date.now(), all = Object.fromEntries(Object.entries((await settled()).quiet).filter(([id, until]) => until > now && id !== who));
+  if (quiet) all[who] = now + 86400e3;
+  await settle({ quiet: all });
+}
+
+// ---- adverts
+/** One for the bus shelters, new or changed. */
+export async function poster(ad: Parameters<typeof hangUp>[0]): Promise<Told & { id?: string }> {
+  const r = await hangUp(ad);
+  if ('error' in r) return r;
+  return { ok: ad.id ? 'Αποθηκεύτηκε.' : r.on ? 'Μπήκε στις στάσεις.' : `Αποθηκεύτηκε σβηστή: ως ${PANELS} μαζί. Βγάλτε πρώτα μία.`, id: r.id };
+}
+/** The percentages of the shelters. null: takes turns with the others. */
+export async function shares(parts: Parameters<typeof divide>[0]): Promise<Told> {
+  const error = await divide(parts);
+  return error ? { error } : { ok: 'Αποθηκεύτηκε. Οι παίκτες το βλέπουν όταν ξανανοίξουν το παιχνίδι.' };
+}
+/** One for the car radio, new or changed. */
+export async function radioAd(ad: Change): Promise<Told> {
+  const error = await keep(ad);
+  return error ? { error } : { ok: ad.id ? 'Αποθηκεύτηκε.' : 'Ανέβηκε, και είναι σβηστή. Ακούστε την και ανάψτε την.' };
+}
+/** Minutes of music between two breaks. */
+export async function breaks(n: number): Promise<Told> {
+  if (!(Number.isInteger(n) && n >= EVERY[0] && n <= EVERY[1])) return { error: `Γράψτε έναν αριθμό από ${EVERY[0]} ως ${EVERY[1]}.` };
+  await settle({ breaks: n });
+  return { ok: 'Αποθηκεύτηκε.' };
+}
+/** By hand: on every radio that is on, whatever the clock says. */
+export async function playNow(id: string): Promise<Told> {
+  const r = await broadcast(id).catch((e) => (console.warn('[admin] radio:', (e as Error).message), undefined));
+  if (!r) return { error: r === null ? GONE : 'Ο διακομιστής της πόλης δεν απαντάει. Δοκιμάστε ξανά σε λίγο.' };
+  return r.radios ? { ok: `Παίζει σε ${r.secs} δευτερόλεπτα, σε ${r.radios === 1 ? '1 ραδιόφωνο' : `${r.radios} ραδιόφωνα`}.` } : { error: 'Κανείς δεν έχει ανοιχτό το ραδιόφωνο αυτή τη στιγμή.' };
+}

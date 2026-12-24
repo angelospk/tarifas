@@ -1,10 +1,9 @@
 import type { Metadata } from 'next';
-import { asc, desc, ne } from 'drizzle-orm';
-import { prompts } from '@/db/schema';
+import type { prompts } from '@/db/schema';
 import { requireAdmin } from '@/lib/admin';
-import { db } from '@/lib/db';
-import { heard, trouble } from '@/lib/spoken';
-import { questions, type Asked } from '@/lib/stats';
+import { everyQuestion } from '@/lib/panel';
+import type { heard } from '@/lib/spoken';
+import type { Asked } from '@/lib/stats';
 import { voices as whoSays } from '@/src/game/cast.js';
 import { MOMENTS } from '@/src/game/moments.js';
 import { drop, turn } from '../../actions';
@@ -40,8 +39,7 @@ function Item({ p, s, voices }: { p: Prompt; s?: Asked; voices: Awaited<ReturnTy
 
 export default async function Page() {
   await requireAdmin();
-  const [all, asked, bad] = await Promise.all([(await db()).select().from(prompts).where(ne(prompts.source, 'news')).orderBy(desc(prompts.createdAt), asc(prompts.id)), questions(3650), trouble()]);
-  const s = new Map(asked.map((q) => [q.id, q])), said = await heard(all), voices = new Map(all.map((p, i) => [p.id, said[i]])), of = (f: (p: Prompt) => boolean) => all.filter(f);
+  const { all, does, voices, bad } = await everyQuestion(), of = (f: (p: Prompt) => boolean) => all.filter(f);
   const groups: [string, Prompt[], string?][] = [
     ['Περιμένουν να τις διαβάσετε', of((p) => p.status === 'draft')],
     ['Στο παιχνίδι', of((p) => p.status === 'on' && !p.tourist)],
@@ -56,7 +54,7 @@ export default async function Page() {
         <section key={name}>
           <h2>{name} <span className="soft">{list.length}</span></h2>
           {sub && <p className="soft">{sub}</p>}
-          <ul className="list" style={{ marginTop: 12 }}>{list.map((p) => <Item key={p.id} p={p} s={s.get(p.id)} voices={voices.get(p.id)!} />)}</ul>
+          <ul className="list" style={{ marginTop: 12 }}>{list.map((p) => <Item key={p.id} p={p} s={does.get(p.id)} voices={voices.get(p.id)!} />)}</ul>
         </section>
       ))}
     </>
