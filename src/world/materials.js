@@ -421,7 +421,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
                 }
                 if (face < 2 && pick < .2) face = 20;
                 if (faced >= 0) {
-                  col = mix(col, shot(faced, q, qx, qy, wm) * (faced == 18 ? 1.1 : .8 + .35 * h21(vec2(seed, 26.))) * mix(vec3(1.), vTint.rgb / max(dot(vTint.rgb, vec3(.33)), .1), .25), plaster); own = plaster;
+                  col = mix(col, shot(faced, q, qx, qy, wm) * (faced == 18 ? .62 : .8 + .35 * h21(vec2(seed, 26.))) * mix(vec3(1.), vTint.rgb / max(dot(vTint.rgb, vec3(.33)), .1), .25), plaster); own = plaster;
                 } else` : ''}
                 if (clad) {
                   // entrance floors in sawn stone, each slab turned its own way
