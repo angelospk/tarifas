@@ -103,8 +103,9 @@ renderer.debug.onShaderError = (gl, program, ...shaders) => {
 let front = 0, began = Infinity; // since when the page is in sight, and the game ready
 document.addEventListener('visibilitychange', () => (front = performance.now()));
 canvas.addEventListener('webglcontextlost', () => {
-  const now = performance.now();
+  const now = performance.now(), { textures, geometries } = renderer.info.memory;
   record.fault('picture', 'context lost');
+  record.note('lost', { stage, ready: began < Infinity && Math.round((now - began) / 1000), textures, geometries });
   // phones take it from a page left in the background. Otherwise this was too much for the machine.
   if (document.hidden) document.addEventListener('visibilitychange', restart, { once: true });
   else if ((front && now - front < 5000) || lower() || now - began > 30_000) restart();

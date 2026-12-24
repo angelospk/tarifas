@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { ready, thinner, weld } from './thin.js';
+import { pack, ready, thinner, weld } from './thin.js';
 
 await ready;
 const parts = (g) => Object.fromEntries(Object.entries(g.attributes).map(([k, { array, itemSize, normalized }]) => [k, { array, itemSize, normalized }]));
@@ -41,4 +41,12 @@ test('Two colours that meet do not run into each other', () => {
     if (hues.has(1)) red += area;
   }
   assert.ok(Math.abs(red - 1) < 1e-3, `${red}`);
+});
+
+test('Corners that no triangle needs are left out, and every triangle stays where it was', () => {
+  const box = paint(new THREE.BoxGeometry(2, 3, 4, 6, 6, 6).toNonIndexed(), 0.5, 0.5, 0.5), all = parts(box), lists = thinner(all, null, [0.001, 0.01]), before = lists.map((l) => l.slice());
+  const left = pack(all, lists), P = all.position.array, Q = left.position.array;
+  assert.ok(Q.length <= P.length / 20, `${Q.length} of ${P.length}`);
+  lists.forEach((l, k) => l.forEach((q, i) => [0, 1, 2].forEach((c) => assert.equal(Q[q * 3 + c], P[before[k][i] * 3 + c]))));
+  assert.equal(left.color.array.length, Q.length);
 });
