@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { pack } from './coat.js';
+
+globalThis.location ??= { search: '' };
+globalThis.matchMedia ??= () => ({ matches: false });
+const { pack } = await import('./coat.js');
 
 /** As the shader in coat.js reads them. */
 const unpack = ([x, y]) => {
