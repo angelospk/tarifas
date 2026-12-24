@@ -6,6 +6,7 @@ import { reserve } from '@/lib/city';
 import { maybeDb } from '@/lib/db';
 import { PLAYER, cookie, crowded, dry, ours, seal, signed } from '@/lib/guard';
 import { secret } from '@/lib/keys';
+import { wanted } from '@/lib/passes';
 import { checkout, claim, hear, sells, testing } from '@/lib/pay';
 import { settled } from '@/lib/settings';
 
@@ -36,11 +37,11 @@ export async function POST(req: Request, { params }: RouteContext<'/pay/[what]'>
     if (!player) jar.set(PLAYER, seal((player = randomUUID()), 'player'), { ...cookie, maxAge: 365 * 86400 });
     if (what === 'start') {
       if (!sells() || (dry() && !testing())) return json({ error: 'closed' }, 503); // nor for passengers who cannot talk
-      const fine = z.object({ fine: z.literal(true) }).safeParse(await req.json().catch(() => null)).success; // which of the two
-      if (fine && !(await settled()).fine) return json({ error: 'gone' }, 410);
+      const { fine = false, hours } = z.object({ fine: z.literal(true).optional(), hours: z.number().optional() }).safeParse(await req.json().catch(() => null)).data || {}, pass = wanted(fine, hours);
+      if (!pass || (fine && !(await settled()).fine)) return json({ error: 'gone' }, 410);
       const room = await reserve(player);
       if (!room) return json({ error: room === false ? 'full' : 'closed' }, 503); // nobody pays for a city that has no room for them
-      return json({ url: await checkout(player, fine) });
+      return json({ url: await checkout(player, pass) });
     }
     if (what === 'back') {
       const q = z.object({ id: z.string().max(300) }).safeParse(await req.json());

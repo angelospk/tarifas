@@ -135,6 +135,7 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 .tick em { display: flex; align-items: center; justify-content: space-between; margin: 0 14px; border-top: 2px dashed; font-style: normal; }
 .tick strong { font-size: 25px; font-weight: 900; letter-spacing: -.04em; color: var(--red); white-space: nowrap; }
 .tick small { font-size: 13px; font-weight: 600; white-space: nowrap; }
+.tick strong small { letter-spacing: 0; }
 .tick.fine { --gold: #e3c07a; position: relative; background: linear-gradient(115deg, #17165a, #2a41a4 60%, #17165a); color: #f3e9d2; }
 .tick.fine::before { content: ''; position: absolute; inset: 4px 0; border: 3px double var(--gold); border-width: 3px 0; pointer-events: none; }
 .tick.fine :is(b, strong) { color: #f6dda3; }
@@ -256,7 +257,7 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 @media (max-width: 720px) and (max-height: 760px) { /* both ways to pay on the first page */
   .door:has(.fine:not([hidden])) { padding-top: max(20px, env(safe-area-inset-top)); }
   .door:has(.fine:not([hidden])) .sign { margin-bottom: 18px; font-size: 60px; }
-  .door:has(.fine:not([hidden])) .go { margin-top: 20px; }
+  .door:has(.fine:not([hidden])) :is(.go, .now) { margin-top: 20px; }
 }
 .door .ticket.fine:focus-visible { outline-offset: -7px; } /* outside, the bites would cut it off */
 .ears p { margin: 0; }
@@ -630,6 +631,11 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 .door button { font: inherit; cursor: pointer; pointer-events: auto; }
 .door .go { display: block; width: 100%; margin-top: 30px; padding: 20px 24px; border: 0; background: linear-gradient(#ffc400 0 0) 0 / var(--done, 100%) 100% no-repeat #b98f0a; color: #16150f; font-size: 22px; font-weight: 900; letter-spacing: -.015em; text-align: left; font-variant-numeric: tabular-nums; }
 .door .go:hover:not(:disabled) { background: #fff; }
+.door .now { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 30px; }
+.door .now button { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 10px; padding: 17px 20px; border: 0; background: #ffc400; color: #16150f; font-size: 22px; font-weight: 900; letter-spacing: -.015em; text-align: left; font-variant-numeric: tabular-nums; }
+.door .now b { font-weight: inherit; }
+.door .now button:hover:not(:disabled) { background: #fff; }
+.door .now button:disabled { background: #3a2f0c; color: #fff; cursor: default; }
 .door .go:disabled { background: #3a2f0c; color: #fff; cursor: default; font-size: 17px; font-weight: 700; line-height: 26px; font-variant-numeric: tabular-nums; }
 .door .also { display: block; width: 100%; margin-top: 10px; padding: 17px 24px; border: 2px solid #cfc9b8; background: none; color: #f3eee0; font-size: 19px; font-weight: 800; text-align: left; }
 .door .also:hover:not(:disabled) { border-color: #fff; background: #f3eee0; color: #16150f; }
@@ -649,22 +655,24 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 @media (min-width: 1000px) and (min-height: 501px) {
   .door[data-look=waiting] > div { width: min(100%, 980px); display: grid; grid-template-columns: minmax(0, 590px) 330px; column-gap: 60px; align-content: center; }
   .door[data-look=waiting] > div > * { grid-column: 1; justify-self: start; }
-  .door[data-look=waiting] .go, .door[data-look=waiting] .also { justify-self: stretch; }
+  .door[data-look=waiting] :is(.go, .now, .also) { justify-self: stretch; }
   .door[data-look=waiting] .athens { grid-area: 1 / 2 / 10 / 3; align-self: center; width: 100%; margin: 0; }
 }
 @media (max-height: 520px) { /* a phone lying down: everything on one page */
   .door { padding-block: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-bottom)); }
   .door > div { width: min(100%, 680px); display: grid; grid-template-columns: auto 1fr; column-gap: 22px; align-items: center; }
   .door .sign { margin: 0 0 8px; font-size: 44px; }
-  .door .sign:empty + h2, .door .says, .door .go, .door .also, .door .code, .door .back { grid-column: 1 / -1; }
+  .door .sign:empty + h2, .door .says, .door .go, .door .now, .door .also, .door .code, .door .back { grid-column: 1 / -1; }
   .door .code { margin-top: 10px; font-size: 15px; }
   .door .also { margin-top: 8px; padding: 10px 20px; font-size: 16px; }
   .door h2 { font-size: 25px; }
   .door .says { margin-top: 10px; gap: 7px; font-size: 15px; line-height: 1.36; }
   .door .go { margin-top: 14px; padding: 13px 20px; font-size: 19px; }
+  .door .now { margin-top: 14px; }
+  .door .now button { padding: 11px 18px; font-size: 19px; }
   .door .back { margin-top: 10px; justify-self: start; }
   .door[data-look=waiting] > div { grid-template-columns: auto 1fr auto; }
-  .door[data-look=waiting] .says, .door[data-look=waiting] .go, .door[data-look=waiting] .also, .door[data-look=waiting] .code, .door[data-look=waiting] .back { grid-column: 1 / 3; }
+  .door[data-look=waiting] .says, .door[data-look=waiting] :is(.go, .now), .door[data-look=waiting] .also, .door[data-look=waiting] .code, .door[data-look=waiting] .back { grid-column: 1 / 3; }
   .door[data-look=waiting] .athens { grid-area: 1 / 3 / 7 / 4; width: min(34vw, 66vh); margin: 0; }
 }
 
