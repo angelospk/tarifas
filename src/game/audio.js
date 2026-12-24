@@ -20,6 +20,7 @@ export const STATIONS = [
 /** Decibels, as tools/voice-pack.py measures them: what the recordings are at, and what live voices arrive at. */
 const LEVEL = -17, LIVE = { anna: -37 }, USUAL = -20;
 const SAID = 1.6; // how loud the passenger is
+const FM = 0.8, HISS = 0.012; // adverts: makes up for what the station's compressor adds, and how much hiss there is
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 /** Brings a live voice to the level of the recordings while it arrives. From one voice to the next they are up to twenty decibels apart. */
@@ -262,14 +263,31 @@ export class Sound {
   }
   /** An advert (onair.js). gain: makes it as loud as the others; wait: seconds until it starts; skip: seconds of it that are over by then. */
   advert(clip, gain, wait, skip) {
-    const A = this.ctx, s = A.createBufferSource(), even = new GainNode(A, { gain }), cap = new DynamicsCompressorNode(A, { threshold: -3, knee: 0, ratio: 20, attack: 0.001, release: 0.08 });
-    const out = new GainNode(A, { gain: 0 });
+    const A = this.ctx, from = A.currentTime + wait, to = from + clip.duration - skip, out = new GainNode(A, { gain: 0 });
+    const node = (type, frequency, Q = 0.7, gain = 0) => new BiquadFilterNode(A, { type, frequency, Q, gain }), source = (buffer) => Object.assign(A.createBufferSource(), { buffer });
+    const s = source(clip), air = source(this.noise), hiss = new GainNode(A, { gain: 0 });
+    // as it comes over FM: squeezed by the station, out of the loudspeakers in the doors, with the cab around it and a little hiss. A clean voice is taken for the passenger
+    const dense = new DynamicsCompressorNode(A, { threshold: -26, knee: 8, ratio: 5, attack: 0.003, release: 0.14 }), door = node('peaking', 190, 0.8, 3);
+    const cap = new DynamicsCompressorNode(A, { threshold: -3, knee: 0, ratio: 20, attack: 0.001, release: 0.08 }), cab = new ConvolverNode(A, { buffer: (this.cabin ??= this.box(0.11)) });
+    s.connect(new GainNode(A, { gain })).connect(node('highpass', 95)).connect(dense).connect(new GainNode(A, { gain: FM })).connect(door);
+    air.connect(node('highpass', 1200)).connect(hiss).connect(door);
+    const speaker = door.connect(node('peaking', 2600, 0.8, 2)).connect(node('lowpass', 7000));
+    speaker.connect(cap);
+    speaker.connect(cab).connect(new GainNode(A, { gain: 0.3 })).connect(cap);
+    cap.connect(out).connect(A.destination); // like the stations, which do not go through ours either
+    air.loop = true;
+    hiss.gain.setValueAtTime(0, from - 0.6).linearRampToValueAtTime(HISS, from - 0.1).setValueAtTime(HISS, to).linearRampToValueAtTime(0, to + 0.4);
     this.spots.add(out);
-    s.buffer = clip;
-    s.connect(even).connect(cap).connect(out).connect(A.destination); // like the stations, which do not go through ours either
     this.mix();
-    s.start(A.currentTime + wait, skip);
-    return { stop: () => (s.stop(), out.disconnect(), this.spots.delete(out)) };
+    s.start(from, skip);
+    air.start(from - 0.6), air.stop(to + 0.4);
+    return { stop: () => (s.stop(), air.stop(), out.disconnect(), this.spots.delete(out)) };
+  }
+  /** What a small room adds to a sound, another one for each ear. */
+  box(secs) {
+    const A = this.ctx, b = A.createBuffer(2, Math.ceil(secs * A.sampleRate), A.sampleRate);
+    for (const d of [b.getChannelData(0), b.getChannelData(1)]) for (let i = Math.round(0.004 * A.sampleRate); i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.exp((-6 * i) / d.length);
+    return b;
   }
   /** The driver talks: nobody else does, the radio is off and the street is turned down, or the microphone hears them too. */
   listen(on) {
