@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { PEEL } from '../world/grain.js';
 import { follow } from '../picture/motion.js';
 import { casts, CLOSE, MIDDLE } from '../world/rings.js';
+import { LEAN } from '../level.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Lod } from '../world/lod.js';
 import { COP } from '../world/grounds.js';
@@ -402,8 +403,9 @@ export class Vehicles {
       return p;
     };
     // three models of each, lighter and lighter further down the street: up to how many metres
-    const set = ([a, b, c], mat, most, to, more) => ({ list: [make(a, mat, CLOSE | MIDDLE, most, more), make(b, mat, MIDDLE, most, more), make(c, mat, MIDDLE, most, more)], to });
-    const pools = this.geo.map((g, k) => set([g, this.near[k], this.mid[k]], this.material[k], max, [38, 80]));
+    // weak cards begin with the second one, a third of the triangles, and go on sooner
+    const set = (three, mat, most, [d, e], more, [a, b, c] = LEAN ? [three[1], three[2], three[3] ?? three[2]] : three) => ({ list: [make(a, mat, CLOSE | MIDDLE, most, more), make(b, mat, MIDDLE, most, more), make(c, mat, MIDDLE, most, more)], to: LEAN ? [d / 2, e / 2] : [d, e] });
+    const pools = this.geo.map((g, k) => set([g, this.near[k], this.mid[k], this.far[k]], this.material[k], max, [38, 80]));
     pools[VAN] = set(this.goods, this.material[3], Math.ceil(max / 2), [38, 80]);
     const few = Math.ceil(max / 3);
     pools[BUS] = pools[TROLLEY] = pools[COACH] = set(this.big.bus, this.steel, few, [34, 90], true);
