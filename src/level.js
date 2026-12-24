@@ -63,7 +63,8 @@ export const SMALL = LEVEL === 'phone' || LIGHT;
 export const APPLE = SMALL && /iP(hone|ad|od)|Mac/.test(globalThis.navigator?.platform);
 /** The start waits only for the shaders of the first picture, and the rest comes while one drives. All of them take an iPhone half a minute on a first
     visit. Half of the iPhones tried it on 24 Dec 2026: ready after 22 s and not 38, and none lost its graphics. */
-export const FEW = APPLE;
+// A Mac needs six to seventeen seconds for its first picture. Half of the computers try the same (24 Dec 2026)
+export const FEW = APPLE || (!SMALL && Math.random() < 0.5);
 // No iPhone kept 60 pictures a second for more than a minute. Half of them are held to 30 from the start and half at the first sign (picture/pace.js), to see which does them more good (24 Dec 2026)
 export const HELD = SMALL && /iPhone|iPod/.test(globalThis.navigator?.platform) && Math.random() < 0.5;
 /** Whose card chokes on triangles before it does on pixels: the same shapes with fewer of them. */
