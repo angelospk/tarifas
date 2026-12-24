@@ -259,6 +259,20 @@ export const openings = pgTable('openings', {
   times: integer().notNull().default(1),
 }, (t) => [primaryKey({ columns: [t.at, t.playerId] }), index('openings_player').on(t.playerId)]);
 
+/** What drivers said to each other on the wireless, while it is being checked: see lib/moderate.ts. After 48 hours nothing is left of it but the strikes, without a word of what was said, and those go when they no longer count. */
+export const talks = pgTable('talks', {
+  id: uuid().primaryKey().defaultRandom(),
+  playerId: uuid('player_id').notNull().references(() => players.id, { onDelete: 'cascade' }),
+  licence: integer().notNull(), // the number that the others saw
+  at: timestamp({ withTimezone: true }).notNull(),
+  secs: real().notNull(),
+  text: text().notNull().default(''),
+  strike: text({ enum: ['attack', 'hate', 'filth'] }), // null: nothing wrong with it
+  why: text().notNull().default(''), // for the admin, in Greek
+  counts: boolean().notNull().default(true), // of a strike. Not one that came in the same breath as the one before, and not one that an admin has taken back
+  trouble: text(), // why it was not written down, or not checked
+}, (t) => [index('talks_at').on(t.at), index('talks_player').on(t.playerId, t.at)]);
+
 /** Programs that have asked to be connected to the panel, by their own word: anybody can register, and it gives them nothing. See lib/connect.ts. */
 export const connectors = pgTable('connectors', {
   id: text().primaryKey(),

@@ -16,7 +16,7 @@ function city(licences = 2) {
   const make = () => new City({
     now: () => t, send: (id, m) => void (got[id] ??= []).push(m), close() {}, chance: () => 0,
     seal: (what, id) => `${what}|${id}`, open: (k, id) => (k.endsWith(`|${id}`) ? k.slice(0, k.lastIndexOf('|')) : null),
-  }, { licences, radio: 0, quiet: {} });
+  }, { licences, radio: 0, moderate: false, quiet: {} });
   const c = {
     now: make(),
     wait: (secs: number) => { for (let i = 0; i < secs; i++) (t += 1000), c.now.tick(); },

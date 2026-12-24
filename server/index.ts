@@ -1,13 +1,15 @@
 // The city server: one WebSocket for each player at /city. Next to it, not in it, runs the web: `npm run city`, port 5181.
 import { createServer, type IncomingMessage } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { PLAYER, reopened, seal, signed } from '../lib/guard';
+import { PLAYER, count as use, reopened, seal, signed } from '../lib/guard';
 import { look as machine, meter, note, pulse } from '../lib/box';
 import { FRESH, type OnAir, WEB, stamp } from '../lib/city';
 import { note as credits } from '../lib/credits';
 import { key, secret } from '../lib/keys';
+import { Moderator, prune } from '../lib/moderate';
 import { lastBreak, spots, wasHeard, wasOpened, wentOut } from '../lib/radio';
 import { settled } from '../lib/settings';
+import { services } from '../lib/talk/services';
 import { why } from '../lib/why';
 import { Adverts } from './adverts';
 import { type Bought, City, type Saved, type ToPlayer } from './city';
@@ -55,10 +57,15 @@ const city = new City({
   },
   seal: (what, id) => seal(what, `city ${id} `),
   open: (ticket, id) => signed(ticket, `city ${id} `),
+  spoke: (what) => void moderator.heard(what),
   waited: (place, eta, minutes) => void (key('DATABASE_URL') && remember(place, eta, minutes).catch((e) => console.warn('[city] waited:', why(e)))),
   closed: (x, z) => traffic.closed(x, z),
 });
 
+const moderator = new Moderator({
+  ears: services(key, (what, n) => void use({ ['used:' + what]: n }).catch(() => {})),
+  told: (id, strike) => post(here.get(id), JSON.stringify({ t: 'strike', ...strike } satisfies ToPlayer)),
+});
 const traffic = new Streets(streets(), (id, m) => post(here.get(id), JSON.stringify(m)));
 const adverts = new Adverts({
   now: Date.now,
@@ -292,7 +299,7 @@ if (key('DATABASE_URL')) {
   }).catch((e) => console.warn('[city] settings:', why(e))));
   const { default: postgres } = await import('postgres');
   await look();
-  const past = () => shifts().then((l) => void (city.shifts = l)).catch((e) => console.warn('[city] shifts:', why(e)));
+  const past = () => (void prune().catch((e) => console.warn('[city] wireless:', why(e))), shifts().then((l) => void (city.shifts = l)).catch((e) => console.warn('[city] shifts:', why(e))));
   void past();
   setInterval(past, 600_000);
   const busy = meter();

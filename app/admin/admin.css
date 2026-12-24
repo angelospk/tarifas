@@ -217,6 +217,7 @@ h2 + .list { margin-top: 10px; }
 .marks:empty { display: none; }
 :is(.cab, .marks) .kind + .kind { margin-top: 0; }
 .plate { width: 38px; height: 27px; padding: 0; border: 2px solid #16150f; border-radius: 6px; background: #c9c5ba; color: #16150f; font: 800 15px/1 var(--text); cursor: pointer; }
+a.plate { display: grid; place-content: center; text-decoration: none; }
 .plate.free { background: #ffc400; }
 .plate.ride { background: #16150f; color: #ffc400; }
 .plate:disabled { cursor: default; }
