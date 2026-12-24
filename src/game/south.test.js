@@ -8,6 +8,7 @@ import { Nav } from './nav.js';
 import { Shut, MARCHES, MARKETS } from './shut.js';
 import { away, join, other, part } from './south.js';
 import { DOORS, PLACES, SOUTHERN } from './doors.js';
+import { EVERY, extend, LONG, PARTS, Trams } from './tram.js';
 import { Way } from './way.js';
 
 const read = (f) => JSON.parse(readFileSync(new URL(`../../public/${f}.json`, import.meta.url), 'utf8'));
@@ -37,7 +38,9 @@ test('what joins a network in use is the network that a map of both would give',
   const g = { ...G, names: [...G.names, ...S.names], nodes: [...G.nodes, ...S.nodes], edges: [...G.edges, ...S.edges] };
   for (const [i, t] of S.now.nodes) g.nodes[i] = t;
   for (const [i, t] of S.now.edges) g.edges[i] = t;
-  const a = facts(new Nav().read(g, P()).serve([])), b = facts(joined());
+  const both = new Nav().read(g, P()).serve([]);
+  atOnce(extend(S.tram, both));
+  const a = facts(both), b = facts(joined());
   for (const f of [a, b]) delete f.halts, delete f.places, delete f.churches;
   same(a, b);
 });
@@ -126,4 +129,59 @@ test('an address in the south says which town it is in', async () => {
   assert.ok(towns.has('Καλλιθέα') && towns.has('Νέα Σμύρνη') && towns.has('Παλαιό Φάληρο'), [...towns].join());
   assert.ok(asked.some((d) => /, στ(ην|ον|η|ο|ου) [Α-Ω]/.test(d.ask[0])) && asked.every((d) => !/undefined/.test(d.ask.join() + d.el + d.en)));
   for (const a of nav.places.addresses.slice(nav.south.places.addresses)) assert.ok(nav.towns[a[7]]);
+});
+
+const now = 1.75e9, rails = () => { const T = new Trams(G.tram); atOnce(T.add(S.tram)); return T; }; // seconds, as the clock of the city has them
+const drive = (T, t, secs, cars, each) => { for (const end = t + secs; t < end; ) T.drive((t += 0.1), { cabs: [], cars: cars(t), around: () => cars(t) }), each?.(t); return t; };
+
+test('the trams of the centre are where they are without the south, and go on from there', () => {
+  const a = new Trams(G.tram), b = rails(), lines = b.lines.map((l) => [l.to, l.stops.length]);
+  assert.deepEqual(lines, [['ΣΥΝΤΑΓΜΑ', 8], ['ΠΙΚΡΟΔΑΦΝΗ', 8], ['ΠΙΚΡΟΔΑΦΝΗ', 10], ['ΣΥΝΤΑΓΜΑ', 10], ['ΑΣΚΛΗΠΙΕΙΟ ΒΟΥΛΑΣ', 37], ['ΑΚΤΗ ΠΟΣΕΙΔΩΝΟΣ', 37]]);
+  for (let t = now; t < now + EVERY; t += 7.3) {
+    const inTown = (T) => T.at(t).filter((o) => o.line < 2 && !o.rest).map((o) => `${o.id} ${o.line} ${o.s.toFixed(3)} ${o.v.toFixed(3)}`).sort();
+    assert.deepEqual(inTown(b), inTown(a));
+  }
+  const [x, z] = b.lines[1].rail.at(b.lines[1].rail.len), [u, w] = b.lines[2].rail.at(LONG);
+  assert.ok(Math.hypot(x - u, z - w) < 1, `${x}, ${z} and ${u}, ${w}`);
+  b.cut();
+  assert.deepEqual(b.at(now), a.at(now));
+  assert.deepEqual([...b.cells], [...a.cells]);
+});
+test('no two of them are ever in the same place in the south, and each waits at every stop', () => {
+  const T = rails(), waits = new Map();
+  for (let t = now; t < now + EVERY; t += 1) {
+    const all = T.at(t);
+    for (const o of all) if (o.stop) waits.set(o.line + o.stop.name, (waits.get(o.line + o.stop.name) || 0) + 1);
+    const parts = all.map((o) => T.parts(o));
+    parts.forEach((a, i) => parts.slice(i + 1).forEach((b) => a.forEach(([x, z, h], m) => b.forEach(([u, w, g], n) => {
+      if (Math.hypot(u - x, w - z) > 8) return;
+      const side = Math.abs(-(u - x) * Math.sin(h) + (w - z) * Math.cos(h)), along = Math.abs((u - x) * Math.cos(h) + (w - z) * Math.sin(h));
+      assert.ok(side > 2.4 || along > (PARTS[m] + PARTS[n]) / 2 || Math.abs(Math.sin(h - g)) > 0.5, `${side} m apart at ${x}, ${z}`);
+    }))));
+  }
+  T.lines.forEach((line, l) => line.stops.forEach((s, i) => {
+    const long = waits.get(l + s.name) + (i ? 0 : waits.get((l ^ 1) + s.name) || 0); // where a line begins it has been standing since it came
+    assert.ok(long >= 14, `${line.to}: ${s.name} ${long}`);
+  }));
+});
+test('with nobody in the way the trams of the south keep to the timetable', () => {
+  const T = rails();
+  drive(T, now, 1200, () => [], () => assert.equal(T.late.size, 0));
+});
+test('a tram that was held up in the south is late, does not run into another one, and is on time again later', () => {
+  for (const [line, far] of [[2, 2400], [4, 5000], [5, 9000]]) {
+    const T = rails(), { rail } = T.lines[line], a = T.at(now).filter((o) => o.line === line && o.s < far - 60).sort((p, q) => q.s - p.s)[0], [x, z, tx, tz] = rail.at(far), car = { x, z, h: Math.atan2(tz, tx) + 1.2, v: 0, len: 4.6, hw: 0.9 };
+    let late = 0;
+    const apart = (t) => {
+      late = Math.max(late, T.late.size);
+      if (Math.round(t * 10) % 20) return;
+      const all = T.at(t).map((o) => [o, T.parts(o)]);
+      all.forEach(([p, a], i) => all.slice(i + 1).forEach(([q, b]) => { for (const [x, z] of a) for (const [u, w] of b) assert.ok(Math.hypot(u - x, w - z) > 2.4, `${p.line} at ${p.s} and ${q.line} at ${q.s} met`); }));
+    };
+    const t = drive(T, now, 560, () => [car], apart), o = T.at(t).find((o) => o.id === a.id);
+    assert.ok(o.line === line && o.s < far, `it is at ${o.s} of line ${o.line}, and the car at ${far}`);
+    assert.ok(late > 1, 'those behind it wait too');
+    drive(T, t, 3600, () => [], apart);
+    assert.equal(T.late.size, 0, `line ${line}: still late`);
+  }
 });

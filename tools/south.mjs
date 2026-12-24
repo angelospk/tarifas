@@ -113,6 +113,7 @@ export function sheetOf(full, base) {
     after: [base.names.length, base.nodes.length, base.edges.length],
     names: full.names.slice(base.names.length), nodes: full.nodes.slice(base.nodes.length), edges: full.edges.slice(base.edges.length),
     now: { nodes: differ(full.nodes, base.nodes), edges: differ(full.edges, base.edges) },
+    ...(full.tram && { tram: full.tram }),
   };
 }
 

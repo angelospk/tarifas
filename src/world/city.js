@@ -101,6 +101,7 @@ export class City {
   }
   part() {
     const { south } = this;
+    if (!south) return;
     this.south = null;
     for (const w of this.workers) w.say({ type: 'south' });
     for (const [k, was] of south.was) this.sheet(k, was);
@@ -434,7 +435,7 @@ export class City {
     this.dressing?.bulbs.color.setRGB(0.8, 0.79, 0.74).lerp(this.warm ??= new THREE.Color().setRGB(4.6, 3.5, 2.2), U.night.value);
     for (const l of this.lods) l.update(x, z);
     this.south?.sea?.position.set(Math.round(x), 0, Math.round(z));
-    if (U.night.value > 0.01) lamplight.update(x, z, [...this.around(x, z, 150), { d: this.dressing }], this.version, this.H.bind(this));
+    if (U.night.value > 0.01) lamplight.update(x, z, [...this.around(x, z, 150), { d: this.dressing }, { d: this.south }], this.version, this.H.bind(this));
     this.pending = want.length + this.ready.length + this.workers.reduce((s, w) => s + w.asked.size, 0);
     for (let b = 0; b < budget && this.ready.length; b++) this.mount(this.ready.shift());
     for (const [k, c] of this.chunks) {

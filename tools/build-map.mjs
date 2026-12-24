@@ -19,8 +19,9 @@ import { churches } from './churches.mjs';
 import { signs } from './signs.mjs';
 import { COURT, walls } from './cemetery.mjs';
 import { covered, finish as metro, GONE, open as cuttings, railway, stations, unnamed } from './rail.mjs';
-import { tram } from './tram.mjs';
-import { lay } from '../src/game/tram.js';
+import { southern, tram } from './tram.mjs';
+import { extend, lay } from '../src/game/tram.js';
+import { atOnce } from '../src/breathe.js';
 import { Nav, ZEBRA } from '../src/game/nav.js';
 import { beside, number, places, stops } from './stops.mjs';
 import * as S from './south.mjs';
@@ -485,7 +486,14 @@ const alongside = { near: (x, z, R) => nav.hash.query(x - R, z - R, x + R, z + R
 const onCentre = (x, z) => x > G.X0 + 10 && z > G.Z0 + 10 && x < G.X0 + G.NCX * G.CHUNK - 10 && z < G.Z0 + G.NCZ * G.CHUNK - 10;
 if (SOUTH) railLines.push(...railway(rails, { ...alongside, on: (x, z) => !onCentre(x, z) && made(...S.chunkOf(x, z)) }));
 trams = tram(SOUTH ? JSON.parse(fs.readFileSync(path.join(RAW, 'rail.json'), 'utf8')).elements : rails, alongside);
-if (trams) lay(trams.data, nav), log('tram', trams.data.lines.map((l) => `${l.to} ${l.stops.length} stops`).join(', '), 'tracks moved by up to', trams.moved.toFixed(1), 'm');
+if (trams && !SOUTH) lay(trams.data, nav), log('tram', trams.data.lines.map((l) => `${l.to} ${l.stops.length} stops`).join(', '), 'tracks moved by up to', trams.moved.toFixed(1), 'm');
+if (SOUTH) {
+  // the centre's as players have it, and what goes on from there
+  const more = southern(rails, alongside, base.tram);
+  lay(base.tram, nav), atOnce(extend(more.data, nav));
+  trams = { data: more.data, strips: [...trams.strips, ...more.strips] };
+  log('tram in the south', more.data.lines.map((l) => `${l.to} ${l.stops.length} stops`).join(', '), 'tracks moved by up to', more.moved.toFixed(1), 'm');
+}
 
 // ---------------------------------------------------------------- places
 const towns = SOUTH ? S.towns(RAWS[1], stitch) : [], townOf = (p) => towns.findIndex((t) => t.rings.some((r) => G.pointInRing(...p, r)));

@@ -95,9 +95,10 @@ export class Frame {
 }
 
 /** The material for all of it. sheet: the picture with the signs. */
+/** sheet: { value: the texture }, so that it can be another one later. */
 export function buildMaterial(mats, name, sheet, moves) {
   return mats.lit(name, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), (s) => {
-    s.uniforms.tSheet = { value: sheet };
+    s.uniforms.tSheet = sheet.isTexture ? { value: sheet } : sheet;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 info; varying vec4 vI;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvI = info;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform sampler2D tSheet, tNoise; uniform float uNight, uWet; varying vec4 vI; vec3 ownLight; float rough, metal;')
@@ -164,6 +165,14 @@ export class Works {
     this.scene.add(cast ? mirrored(mesh) : mesh);
     o.meshes.push(mesh);
   }
+  /** Nothing of it is there any more, until the next update. */
+  clear() {
+    for (const o of this.list) this.drop(o);
+  }
+  drop(o) {
+    for (const m of o.meshes || []) this.scene.remove(m), m.geometry.dispose();
+    o.meshes = null;
+  }
   update(x, z) {
     for (const o of this.list) {
       let d = 1e9;
@@ -174,10 +183,7 @@ export class Works {
         o.draw(B, G, o.meshes);
         if (B.size) this.put(o, B, this.mat, o.rings);
         if (G.size) this.put(o, G, this.glass, 0);
-      } else if (d > o.r * 1.25 && o.meshes) {
-        for (const m of o.meshes) this.scene.remove(m), m.geometry.dispose();
-        o.meshes = null;
-      }
+      } else if (d > o.r * 1.25 && o.meshes) this.drop(o);
     }
   }
 }

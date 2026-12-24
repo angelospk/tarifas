@@ -3,6 +3,7 @@
 // now that ended before, and a few of those were cut at a new junction. Everything that is changed is written down first, so that it can be put back.
 import { SOUTHERN, placed } from './doors.js';
 import { junction, span } from './nav.js';
+import { extend } from './tram.js';
 
 const WEST = -4170, NORTH = 750, EDGE = 2930; // metres: from here on something is different when they are there (south.test.js)
 /** Metres from a place to the southern suburbs, 0 inside them. */
@@ -62,6 +63,13 @@ export function* join(nav, g, p, halts) {
   }
   if (p) nav.towns = p.towns;
   if (halts && nav.halts) serve(nav, halts);
+  if (g.tram && nav.trams) {
+    yield;
+    // where it runs over a street of the centre there may be a light now
+    for (const [i] of g.tram.over) for (const n of [edges[i].a, edges[i].b]) (n < J && keep(nodes[n])), nodes[n].all.forEach((e) => e.i < E && keep(e));
+    nav.south.over = new Set(g.tram.over.map(([i]) => edges[i]).filter((e) => e.i < E));
+    yield* extend(g.tram, nav);
+  }
   return nav;
 }
 
@@ -77,16 +85,18 @@ export function part(nav) {
   for (const k in places) nav.places[k].length = places[k];
   for (const [k, l] of halts || []) l ? nav.halts.set(k, l) : nav.halts.delete(k);
   nav.stops = stops;
+  nav.trams?.cut();
   nav.south = nav.towns = null;
   return nav;
 }
 
 /** Tells of a street if it is not in the centre, or not the same there: no car may be in it while the south comes or goes. */
-export function other({ edges, was }, nodes) {
+export function other({ edges, was, over }, nodes) {
   const stop = (a, b) => a === b || (!!a && !!b && ['s', 'cl', 'ph', 'node'].every((k) => a[k] === b[k]));
   const street = (e, w) => e.pts === w.pts && [1, -1].every((dir) => stop(e.stop?.[dir], w.stop?.[dir]));
   const corner = (n, w) => ['cl', 'axis', 'deg', 'hw', 'cross', 'split'].every((k) => n[k] === w[k]) && n.all?.length === w.all?.length && !!n.all?.every((e, i) => e === w.all[i]);
   const not = new Set([...was].filter(([o, w]) => !(o.pts ? street : corner)(o, w)).map(([o]) => o));
+  over?.forEach((e) => not.add(e));
   return (e) => e.i >= edges || not.has(e) || not.has(nodes[e.a]) || not.has(nodes[e.b]);
 }
 

@@ -190,6 +190,10 @@ export class People {
   path(e, sgn) {
     return e.sides[sgn > 0 ? 0 : 1];
   }
+  /** Is that pavement there? The streets along the border change when the southern suburbs come or go. */
+  there({ e, sgn }) {
+    return this.nav.edges[e.i] === e && !!this.path(e, sgn);
+  }
   /** A point on that pavement; lane 0 is by the kerb, 1 by the houses. */
   spot(e, sgn, s, lane, shy = 0) {
     const P = this.path(e, sgn), [x, z, dx, dz] = this.nav.at(e, s, 1);
@@ -378,7 +382,7 @@ export class People {
     for (let i = W.length - 1; i >= 0; i--) {
       const p = W[i];
       const dx = p.x - player.x, dz = p.z - player.z, d = Math.hypot(dx, dz);
-      if (d > 215 || (W.length > want && d > 80)) {
+      if (d > 215 || (W.length > want && d > 80) || (p.mode !== 'way' && !(this.there(p) && (!p.link || this.there(p.link))))) {
         W.splice(i, 1);
         continue;
       }

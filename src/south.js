@@ -25,12 +25,13 @@ export class South {
   want() {
     return (this.coming ??= this.bring().catch((e) => {
       this.g.record.fault('loading', `south: ${e.message}`);
+      if (this.g.nav.south) this.leave(); // half of it is no use to anybody
       this.wait = AGAIN;
       this.coming = null;
     }));
   }
   async bring() {
-    const { nav, city, traffic, streets, fares, record } = this.g, from = performance.now(), get = (f, as) => load(`south/${f}`, as);
+    const { nav, city, traffic, streets, fares, record, people } = this.g, from = performance.now(), get = (f, as) => load(`south/${f}`, as);
     const files = [get('graph.json', 'json'), get('places.json', 'json'), get('stops.json', 'json'), get('height.bin'), get('index.json', 'json'), get('cover.bin'), get('far.bin'), get('far.json', 'json')];
     const [graph, places, halts, height, index, cover, far, groups] = await Promise.all(files);
     const came = performance.now();
@@ -38,16 +39,18 @@ export class South {
     await inSteps(traffic.renew(other(nav.south, nav.nodes)));
     await city.join({ height, index, cover, far, groups });
     ambient.join(city.south.grid);
+    await people.trams.join();
     streets.changed(), fares.changed();
     this.here = true;
     if (!nav.south.halts) this.halts = halts;
     record.note('south', Math.round(came - from), Math.round(performance.now() - came));
   }
   leave() {
-    const { nav, city, traffic, streets, fares } = this.g, gone = other(nav.south, nav.nodes);
+    const { nav, city, traffic, streets, fares, people } = this.g, gone = other(nav.south, nav.nodes);
     this.here = false;
     this.coming = null;
     ambient.join(null);
+    people.trams.part();
     city.part();
     part(nav);
     void inSteps(traffic.renew(gone));
