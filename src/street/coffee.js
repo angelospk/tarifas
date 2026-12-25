@@ -9,7 +9,6 @@ import { Seller } from './seller.js';
 import { apron } from './souvlaki.js';
 
 const PACE = 1.9, AWAY = 22; // m/s; metres from the door until a driver who has had an answer there may be asked there again
-const OUT = [0.75, 1.1, 1.6], INSIDE = 0.45; // metres from the wall to where she turns along the pavement, the first where there is room, and how far behind it she begins, where nobody sees her
 const CUP = [0.475, 1.17, 0.19], READER = [0.425, 1.215, -0.175]; // metres before her, above the ground and to the right: what is in either hand, as in folk.js
 
 /** The same that stands in the cab (cab/cabin.js), as one sees it from there: brown below, foam above, a dome and a straw. It stands on the origin. */
@@ -44,16 +43,6 @@ export class Coffee extends Seller {
   }
   far({ x, z }) { return Math.hypot(x - this.g.car.x, z - this.g.car.z); }
   get offer() { return offer(bought.cups); }
-  /** The nearest that is near enough. */
-  nearest() {
-    const { city, car } = this.g;
-    let best = null, d = NEAR;
-    for (const { detail, d: { cafes: S } = {} } of city.around(car.x, car.z, NEAR)) if (detail === 'on' && S) for (let i = 0; i < S.length; i += 4) {
-      const far = Math.hypot(S[i] - car.x, S[i + 1] - car.z);
-      if (far < d) (d = far), (best = { x: S[i], z: S[i + 1], nx: S[i + 2], nz: S[i + 3] });
-    }
-    return best;
-  }
   update(dt, playing) {
     if (this.served && this.far(this.served) > AWAY) this.served = null;
     if (playing && !this.told && this.g.cabin.drinker?.empty) this.hint();
@@ -71,22 +60,16 @@ export class Coffee extends Seller {
     const { cabin: { drinker }, fares, clock } = this.g;
     this.wait = 0.4; // that is soon enough
     if (!drinker?.empty || fares.state !== 'free') return false;
-    const door = this.nearest();
+    const [door] = this.doors('cafes', NEAR);
     if (!door || (this.served && Math.hypot(door.x - this.served.x, door.z - this.served.z) < 1)) return false;
     this.door = door;
     return !may({ ...this.facts, money: fares.money, red: fares.red(), since: bought.since('cafe', clock.now) });
   }
   come() {
-    const { x, z, nx, nz } = this.door, { nav } = this.g, at = (o) => ({ x: x + nx * o, z: z + nz * o });
-    let out, path;
-    for (const o of OUT) {
-      out = at(o);
-      if (nav.offRoad(out.x, out.z) && this.free(out.x, out.z) && (path = this.across(out)) && this.along([out.x, out.z], path[0])) break;
-      path = null;
-    }
-    if (!path) return void (this.wait = 1.2);
-    const { things } = this.st, inside = at(-INSIDE), from = [inside.x, inside.z], step = [out.x, out.z], h = Math.atan2(nz, nx);
-    const her = { x: from[0], z: from[1], h, look: barista(), phase: 0, stride: 0, wave: 0, umbrella: false, v: 0, on: false, way: [step, ...path], home: [...path.slice(0, -1).reverse(), step, from] };
+    const found = this.outOf(this.door);
+    if (!found) return void (this.wait = 1.2);
+    const { things } = this.st, { from, way, home } = found, h = Math.atan2(this.door.nz, this.door.nx);
+    const her = { x: from[0], z: from[1], h, look: barista(), phase: 0, stride: 0, wave: 0, umbrella: false, v: 0, on: false, way, home };
     her.apron = things.put('smock', from[0], -50, from[1], h, { far: 60, s: her.look.size });
     her.cup = things.put('takeaway', from[0], -50, from[1], h, { far: 50, s: 1.15 });
     her.reader = things.put('reader', from[0], -50, from[1], h, { far: 40 });
