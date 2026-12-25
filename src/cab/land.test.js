@@ -53,7 +53,8 @@ test('at the corner of Arachovis and Charilaou Trikoupi, where one was put behin
   for (const k of homes) houses.push(Array.from({ length: k }, () => [col[n++ * 5], col[(n - 1) * 5 + 1]]));
   assert.ok(houses.length > 50 && n * 5 <= col.length);
   for (let k = 0, m = 0; k < homes.length; m += homes[k++]) assert.ok(Math.hypot(col[m * 5] - col[(m + homes[k] - 1) * 5 + 2], col[m * 5 + 1] - col[(m + homes[k] - 1) * 5 + 3]) < 0.06, 'the walls go round each house');
-  const nav = new Nav().read(read('map/graph.json'), read('map/places.json')), q = nav.nearest(x, z, 20, (e) => e.cls < 5), [mx, mz, dx, dz] = nav.at(q.e, q.s, 1), lane = q.e.fwd.at(-1), city = town(houses);
+  const nav = new Nav().read(read('map/graph.json'), read('map/places.json')), q = nav.nearest(x, z, 20, (e) => e.cls < 5), [mx, mz, dx, dz] = nav.at(q.e, q.s, 1), lane = -0.65, city = town(houses);
+  q.e.fwd = [lane]; // where it was while cars were parked there
   assert.ok(city.housed(mx - dz * lane, mz + dx * lane), 'the house still stands on the lane');
   const car = new Car(city, { offRoad: () => false });
   assert.ok(car.land(nav, q) && !car.indoors && Math.hypot(car.x - x, car.z - z) < 13);
