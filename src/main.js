@@ -207,6 +207,8 @@ view.onThin = () => {
   Object.assign(traffic, { most: cars }), Object.assign(people, { count: walkers }), (city.sx = NaN); // the skyline is counted again
   record.note('thin', { to: about, scale: Math.round(view.scale * 100) / 100 });
 };
+/** As far as the level says while somebody waits for the city, and further once it is there. Not on a machine that has to draw fewer pixels as it is. */
+const NEAR = Q.radius, sees = (far) => { if (about === LEVEL) Q.radius = far && Q.further && view.scale >= 0.8 ? Q.further : NEAR; };
 people.setRider(null);
 shaders();
 const landmarks = (city.landmarks = await got(sights));
@@ -548,6 +550,7 @@ let going = 0, goes = 0; // which move it is, or 0 when it is over; and how many
 async function go(spot, place) {
   const mine = (going = ++goes), to = inTown(spot);
   wasReady = pieces.calm = landmarks.calm = false; // the page is all there is to wait for
+  sees(false);
   if (began < Infinity) for (const o of [hud, licence]) o.progress(0);
   for (let e; (e = await Promise.all([pieces.stand(to, spot.ride?.dest), landmarks.stand(to, Q.skyline)]).then(() => null, (e) => e)); ) { // without the streets there is no way on
     if (going !== mine || (e.status === 404 && renew())) return;
@@ -615,6 +618,7 @@ const set = {
   /** on: from now on the pictures are the film's. */
   hold(on) {
     film = on;
+    sees(!on);
     sound.pause(on);
     sunAt = dialAt = 0;
     if (on) Object.assign(car, { v: 0, side: 0, yaw: 0 });
@@ -720,7 +724,7 @@ function tick(dt, now) {
       void bringRest?.(worlds()).then(() => record.note('whole', { ms: Math.round(performance.now() - now) })), (bringRest = null);
       pieces.calm = landmarks.calm = city.far.calm = true;
       city.sx = NaN; // what else one sees from here can come now
-      if (about === LEVEL && Q.further && view.scale >= 0.8) Q.radius = Q.further; // not for a machine that had to draw fewer pixels the last time
+      sees(true);
       void map.fetch(map.about(car));
       for (const work of unhurried.splice(0)) void sure(work, (e) => record.fault('loading', e));
       if (Q !== LEVELS.least) people.passenger.load().catch((e) => record.fault('loading', e.message));

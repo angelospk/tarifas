@@ -21,11 +21,11 @@ export class Glints {
           vec4 v = viewMatrix * vec4(position, 1.); float d = length(v.xyz); vec2 to = cameraPosition.xz - position.xz;
           v.xyz *= 1. - min(.5, .8 / d); // before its own lamp
           gl_Position = projectionMatrix * v;
-          gl_PointSize = px;
+          gl_PointSize = max(1.6, px * min(1., 180. / d)); // the last ones of an avenue stand so close together that they would be one white line
           // way: a traffic light is seen from in front, by day as well; a lamp from all sides, at night
           bool lamp = way.x == 0. && way.y == 0.;
           float f = d * fogDensity, k = lamp ? uNight : (.35 + .65 * uNight) * smoothstep(.1, .5, dot(normalize(to), way));
-          k *= smoothstep(${FROM}., ${TO}., d) * smoothstep(uEdge.w, uEdge.z, distance(position.xz, uEdge.xy)) * exp(-f * f) * min(1.4, 160. / d);
+          k *= smoothstep(${FROM}., ${TO}., d) * smoothstep(uEdge.w, uEdge.z, distance(position.xz, uEdge.xy)) * exp(-f * f) * min(1.2, 2e4 / (d * d));
           vC = tone * k;
           if (k < .004) gl_Position = vec4(2., 2., 2., 1.);
         }`,
@@ -39,7 +39,7 @@ export class Glints {
     mesh.frustumCulled = false;
     mesh.renderOrder = 4;
     mesh.onBeforeRender = (r) => {
-      mesh.material.uniforms.px.value = Math.max(1.8, (r.getRenderTarget()?.height ?? r.domElement.height) * 0.0026);
+      mesh.material.uniforms.px.value = (r.getRenderTarget()?.height ?? r.domElement.height) * 0.0032;
       mesh.material.uniformsNeedUpdate = true;
     };
     scene.add(mesh);
