@@ -1,6 +1,7 @@
 // The talking half of the game. A passenger asks, the driver holds a key and tells them how things really are.
 // The words go to app/talk, which answers in three layers: a recorded reaction at once, a recorded follow-up question
 // or a new line in the passenger's own voice right behind it, and marks for the tip.
+import { Coder } from './adpcm.js';
 import { sight } from './admire.js';
 import { NOTHING, hears } from './aloud.js';
 import { DEALERS } from './dealer.js';
@@ -157,7 +158,8 @@ export class Mic {
   }
 }
 
-let shut = false; // this browser cannot reach ElevenLabs by itself: found out the first time, so that the next ones do not wait for it
+let round = ''; // why this page goes by our server and not straight to ElevenLabs. Found out the first time, so that the next ones do not wait for it. shut: a blocker in this browser, or the network it is in, does not let it through. slow: its line carries less than somebody says meanwhile
+const patience = (secs) => Math.round(2000 + 50 * secs); // milliseconds for the straight way. Of 316 times on good lines, 308 were through by then
 /**
  * One press of the key, written down by ElevenLabs twice: while it is being said, to notice when the driver has stopped and as a spare,
  * and all of it once more at the end, by the model that hears best.
@@ -167,6 +169,7 @@ export class Ear {
   constructor(pass, { english, onText }) {
     Object.assign(this, { pass, english, queue: [], all: [], sure: '', part: '' });
     this.live = new Promise((ok) => (this.finish = ok));
+    if ((this.round = round)) return void this.finish(); // there it would only be in the way of the whole story, at the end
     pass.then(({ token }) => {
       const u = new URL('wss://api.elevenlabs.io/v1/speech-to-text/realtime');
       const set = { model_id: 'scribe_v3_live', token, audio_format: 'pcm_16000', commit_strategy: 'manual' };
@@ -187,7 +190,7 @@ export class Ear {
           // a long story is written down in more than one go
           this.sure += ' ' + m.text;
           this.part = '';
-          if (this.over) this.finish();
+          if (this.over) (this.done = true), this.finish();
         } else if (/error|exceeded|limited|unaccepted|insufficient/i.test(m.message_type)) (this.error = m.error || m.message_type), this.finish();
       };
       ws.onclose = ws.onerror = () => this.finish();
@@ -217,17 +220,24 @@ export class Ear {
     return this.text;
   }
   async whole() {
-    const { whole } = await this.pass, pcm = new Blob(this.all), { english } = this;
+    const { whole } = await this.pass, { all, english } = this, secs = all.reduce((n, pcm) => n + pcm.length, 0) / 16000;
     if (!whole) throw new Error('no pass for the whole story');
-    if (!shut || this.up) try {
-      return await scribe(pcm, { token: whole, english, signal: AbortSignal.timeout(5000) });
+    let way = round;
+    const signal = AbortSignal.timeout(patience(secs));
+    if (!way) try {
+      return await scribe(new Blob(all), { token: whole, english, signal });
     } catch (e) {
-      if (e.status || this.up) throw e; // they were reached
+      if (e.status) throw e; // they were reached
+      way = signal.aborted ? (round = 'slow') : 'shut';
+      if (this.done) throw e; // the spare one is ready, and nobody has to wait for the better one
     }
-    // a blocker in this browser, or the network it is in, does not let it through to ElevenLabs. Our server is let through, and passes it on
-    const r = await fetch('talk/hear' + (english ? '?english' : ''), { method: 'POST', headers: { 'content-type': 'application/octet-stream', 'x-pass': whole }, body: pcm, signal: AbortSignal.timeout(10e3) });
+    this.ws?.close(); // it would share the line with what goes now
+    // a quarter of the size: on 25 Dec 2026 a driver with a pass had to wait 6.5 seconds after everything they said, and every third time they were not understood
+    const pcm = new Int16Array(Math.round(secs * 16000));
+    all.reduce((at, piece) => (pcm.set(piece, at), at + piece.length), 0);
+    const r = await fetch('talk/hear?fine' + (english ? '&english' : ''), { method: 'POST', headers: { 'content-type': 'application/octet-stream', 'x-pass': whole }, body: new Coder(true).code(pcm), signal: AbortSignal.timeout(Math.round(10e3 + 500 * secs)) });
     if (!r.ok) throw new Error('hear ' + r.status);
-    this.round = shut = true;
+    this.round = round = way; // only now: it may have been the whole network
     return (await r.json()).text;
   }
   close() {
@@ -585,7 +595,7 @@ export class Talk {
     this.state = 'listening';
     this.latched = false;
     this.finger = finger;
-    this.t = this.quietFor = this.loud = this.most = 0;
+    this.t = this.quietFor = this.loud = this.most = this.voice = 0;
     this.peak = 0.02;
     if (!this.next || performance.now() - this.passAt > 13 * 60e3) this.pass();
     const ear = (this.ear = new Ear(this.next, { english: R?.tourist && !this.f.answers.now?.window, onText: () => this.ear === ear && (this.quietFor = 0) }));
@@ -595,7 +605,7 @@ export class Talk {
       this.peak = Math.max(this.peak * 0.995, level);
       this.most = Math.max(this.most, level);
       this.loud = level / this.peak; // microphones differ: loud is loud for this one
-      if (!ear.up && this.loud > 0.4) this.quietFor = 0; // nobody writes it down as it is said, so this is how we know that they are still talking
+      if (!ear.up && this.loud > 0.4) (this.quietFor = 0), this.voice++; // nobody writes it down as it is said, so this is how we know that they are still talking
       ear.hear(pcm, !!last);
     };
     hud.advice(null);
@@ -622,7 +632,7 @@ export class Talk {
     this.ear = null;
     this.pass();
     const heard = Math.round(performance.now() - t0);
-    this.g.record.note('said', { held: +held.toFixed(1), letters: text.length, heard, by: this.finger ? 'finger' : 'key', loudest: +this.peak.toFixed(3), ...(ear.round && { round: true }) });
+    this.g.record.note('said', { held: +held.toFixed(1), letters: text.length, heard, by: this.finger ? 'finger' : 'key', loudest: +this.peak.toFixed(3), ...(ear.round && { round: true }), ...(ear.round === 'slow' && { slow: true }) });
     if (ear.error) this.g.record.fault('talk ear', ear.error);
     if (text.length < 2) {
       this.state = 'idle';
@@ -637,7 +647,7 @@ export class Talk {
   listening(dt) {
     this.t += dt;
     this.quietFor += dt;
-    if (this.t > LONGEST || (this.latched && this.quietFor > (this.ear?.text ? 1.9 : 6))) return this.release();
+    if (this.t > LONGEST || (this.latched && this.quietFor > (this.ear?.text ? 1.9 : this.voice > 4 && !this.ear?.up ? 2.6 : 6))) return this.release();
   }
   // ---- an answer
   line(set) {
