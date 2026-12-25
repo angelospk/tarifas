@@ -2,13 +2,12 @@ import Link from 'next/link';
 import { requireAdmin } from '@/lib/admin';
 import { headcount } from '@/lib/city';
 import { history } from '@/lib/crowd';
-import { type Talk, talk } from '@/lib/events';
+import type { Talk } from '@/lib/events';
 import { live } from '@/lib/live';
-import { money } from '@/lib/money';
 import { settled } from '@/lib/settings';
-import { daily } from '@/lib/stats';
 import { Cash } from './cash';
 import { Columns } from './charts';
+import { earned, played, spoke } from './kept';
 import { LiveMap } from './live';
 import { CLOCK, DAY, at, dayName, euro, n1, pick } from './say';
 
@@ -47,9 +46,9 @@ function Air({ t, days, on }: { t: Talk; days: number; on: boolean }) {
 export default async function Page({ searchParams }: PageProps<'/admin'>) {
   await requireAdmin();
   const days = pick((await searchParams).days, DAYS, 14);
-  const [played, cash, t, playing, city, crowd, { radio, south }] = await Promise.all([daily(days), money(days), talk(days), live(), headcount(), history(1), settled()]);
+  const [list, cash, t, playing, city, crowd, { radio, south }] = await Promise.all([played(days), earned(days), spoke(days), live(), headcount(), history(1), settled()]);
   const heard = (d: { day: string }) => !!t.since && d.day >= day(t.since);
-  const [before, now] = played.slice(-2), [paidBefore, paid] = cash.list.slice(-2), [saidBefore, said] = t.days.slice(-2), most = crowd.list.reduce((a, b) => (b.online > a.online ? b : a)), ends = [dayName(played[0].day), dayName(now.day)];
+  const [before, now] = list.slice(-2), [paidBefore, paid] = cash.list.slice(-2), [saidBefore, said] = t.days.slice(-2), most = crowd.list.reduce((a, b) => (b.online > a.online ? b : a)), ends = [dayName(list[0].day), dayName(now.day)];
   return (
     <>
       <div className="head">
@@ -75,7 +74,7 @@ export default async function Page({ searchParams }: PageProps<'/admin'>) {
       <section>
         <div className="head"><h2>Παίκτες</h2><Link href="/admin/players">Όλα τα στατιστικά</Link></div>
         <div className="two">
-          <Columns title="Παίκτες την ημέρα" data={played.map((d) => ({ at: dayName(d.day), n: d.players, more: d.minutes ? `${n1(d.minutes / 60)} ώρες παιχνιδιού, ${n1(d.rides)} ${d.rides === 1 ? 'ολοκληρωμένη κούρσα' : 'ολοκληρωμένες κούρσες'}` : undefined }))} unit={['παίκτης', 'παίκτες']} ends={ends} last />
+          <Columns title="Παίκτες την ημέρα" data={list.map((d) => ({ at: dayName(d.day), n: d.players, more: d.minutes ? `${n1(d.minutes / 60)} ώρες παιχνιδιού, ${n1(d.rides)} ${d.rides === 1 ? 'ολοκληρωμένη κούρσα' : 'ολοκληρωμένες κούρσες'}` : undefined }))} unit={['παίκτης', 'παίκτες']} ends={ends} last />
           <Columns title="Πόσοι οδηγούσαν μαζί, τις τελευταίες 24 ώρες" sub={most.online ? `Οι πιο πολλοί: ${most.online}, ${at(most.from, CLOCK)}–${at(most.to, CLOCK)}` : undefined} data={crowd.list.map((m) => ({ at: `${at(m.from, CLOCK)}–${at(m.to, CLOCK)}`, n: m.online }))} unit={['οδηγός', 'οδηγοί']} ends={[0, 1, 2, 3, 4].map((i) => at(crowd.list[Math.round((i * (crowd.list.length - 1)) / 4)].from, CLOCK))} />
         </div>
       </section>

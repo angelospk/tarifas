@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { requireAdmin } from '@/lib/admin';
-import { COPIES, FEE, RATE, SERVER, VAT, money, total, type Day } from '@/lib/money';
+import { COPIES, FEE, RATE, SERVER, VAT, total, type Day } from '@/lib/money';
 import { testing } from '@/lib/pay';
 import { settled } from '@/lib/settings';
 import { answered } from '@/lib/stats';
@@ -9,6 +9,7 @@ import { CENTS, HOURS, MORE, NAME } from '@/src/game/fine.js';
 import { lasts } from '@/src/game/lasts.js';
 import { finer } from '../../actions';
 import { Cash } from '../cash';
+import { earned } from '../kept';
 import { cents, dayName, euro, n1, pick } from '../say';
 
 export const metadata: Metadata = { title: 'Έσοδα και κέρδος' };
@@ -24,7 +25,7 @@ const Row = ({ d, name }: { d: Day; name: string }) => (
 
 export default async function Page({ searchParams }: PageProps<'/admin/money'>) {
   await requireAdmin();
-  const days = pick((await searchParams).days, DAYS, 30), [cash, today, { fine }] = await Promise.all([money(days), answered(), settled()]), sum = total(cash.list), known = cash.list.filter((d) => cash.since && d.day >= cash.since);
+  const days = pick((await searchParams).days, DAYS, 30), [cash, today, { fine }] = await Promise.all([earned(days), answered(), settled()]), sum = total(cash.list), known = cash.list.filter((d) => cash.since && d.day >= cash.since);
   const left = sum.paid - sum.vat - sum.stripe, percent = (v: number) => `${n1(v * 100)}%`;
   return (
     <>
