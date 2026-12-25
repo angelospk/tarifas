@@ -3,24 +3,23 @@
 import { sql } from 'drizzle-orm';
 import { rows } from './db';
 import { count, today } from './guard';
-import { type Settings } from './settings';
 
-export const ENOUGH = 0.6; // of Jev, from 0 to 1: from here on it is in role. Scraps of a sentence that could be anything lie around 0.5
+export const ENOUGH = 0.65; // of Jev, from 0 to 1: from here on it is in role. Scraps of a sentence that could be anything lie around 0.5
 export const APART = 15; // minutes between two of them for the same driver
 export const DAILY = 3; // and so many in a day of Athens
-/** What came of a line that is in role. sent: they were thanked. watch: they would have been, but nobody is yet. soon: the last time was not long ago. most: they have had all of today's. */
-export type Outcome = 'sent' | 'watch' | 'soon' | 'most';
+/** What came of a line that is in role. sent: they were thanked. soon: the last time was not long ago. most: they have had all of today's. */
+export type Outcome = 'sent' | 'soon' | 'most';
 
-/** at: when it was said. first: no other today. While it is only being tried, what would have been sent counts as if it had been. */
-export async function due(player: string, at: number, mode: Settings['thanks']): Promise<{ outcome: Outcome; first: boolean }> {
+/** at: when it was said. first: no other today. */
+export async function due(player: string, at: number): Promise<{ outcome: Outcome; first: boolean }> {
   const said = sql`${new Date(at).toISOString()}::timestamptz`, day = (t: ReturnType<typeof sql>) => sql`(${t} at time zone 'Europe/Athens')::date`;
   const [{ n, soon }] = await rows<{ n: number; soon: boolean }>(sql`
     select count(*) filter (where ${day(sql`at`)} = ${day(said)})::int as n, coalesce(bool_or(at > ${said} - make_interval(mins => ${APART})), false) as soon
-    from talks where player_id = ${player} and (thanks = 'sent' or thanks = ${mode === 'watch' ? 'watch' : 'sent'}) and at > ${said} - interval '25 hours'`);
-  return { outcome: soon ? 'soon' : n >= DAILY ? 'most' : mode === 'on' ? 'sent' : 'watch', first: !n };
+    from talks where player_id = ${player} and thanks = 'sent' and at > ${said} - interval '25 hours'`);
+  return { outcome: soon ? 'soon' : n >= DAILY ? 'most' : 'sent', first: !n };
 }
 /** By day and for good, because the lines are gone after 48 hours. Nothing in it says who. */
-export const tally = (outcome: Outcome | null, first: boolean) => count({ 'thanks:lines': 1, ...(outcome && { 'thanks:role': 1, [`thanks:${outcome}`]: 1 }), ...((outcome === 'sent' || outcome === 'watch') && first && { 'thanks:drivers': 1 }) });
+export const tally = (outcome: Outcome | null, first: boolean) => count({ 'thanks:lines': 1, ...(outcome && { 'thanks:role': 1, [`thanks:${outcome}`]: 1 }), ...(outcome === 'sent' && first && { 'thanks:drivers': 1 }) });
 
 /** An admin says that Jev was wrong about a line, or takes that back. id: of the line, or how it begins. False: there is none, or that is what it says already. */
 export async function correct(id: string, wrong: boolean) {
@@ -32,9 +31,9 @@ export async function correct(id: string, wrong: boolean) {
   return !!r;
 }
 
-export type Thanked = { day: string; lines: number; role: number; sent: number; watch: number; soon: number; most: number; drivers: number; wrong: number; missed: number };
-/** The last days on which somebody spoke, today first. lines: judged. role: of those, in role. sent, watch: thanked, or would have been. soon, most: not again yet, or not again that day. drivers: how many different ones that was. wrong, missed: what an admin has marked, in role but should not be, and the other way round. */
+export type Thanked = { day: string; lines: number; role: number; sent: number; soon: number; most: number; drivers: number; wrong: number; missed: number };
+/** The last days on which somebody spoke, today first. lines: judged. role: of those, in role. sent: thanked. soon, most: not again yet, or not again that day. drivers: how many different ones that was. wrong, missed: what an admin has marked, in role but should not be, and the other way round. */
 export async function thanked(days = 7): Promise<Thanked[]> {
   const list = await rows<{ day: string; key: string; n: number }>(sql`select to_char(day, 'YYYY-MM-DD') as day, substr(key, 8) as key, n from usage where key like 'thanks:%' and day > ${today} - ${days}::int order by day desc`);
-  return [...Map.groupBy(list, (r) => r.day)].map(([day, those]) => ({ day, lines: 0, role: 0, sent: 0, watch: 0, soon: 0, most: 0, drivers: 0, wrong: 0, missed: 0, ...Object.fromEntries(those.map((r) => [r.key, r.n])) }));
+  return [...Map.groupBy(list, (r) => r.day)].map(([day, those]) => ({ day, lines: 0, role: 0, sent: 0, soon: 0, most: 0, drivers: 0, wrong: 0, missed: 0, ...Object.fromEntries(those.map((r) => [r.key, r.n])) }));
 }

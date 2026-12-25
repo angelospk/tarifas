@@ -41,7 +41,6 @@ import { MOST, settled } from './settings';
 import { NAME } from './site';
 import { done, guesses, hourly, stats, type Asked, type Shares } from './stats';
 import { RHYTHMS } from './talk/ask';
-import { ROLE } from './talk/referee';
 import { WRITERS, services, type Writer } from './talk/services';
 import { EVER, type Term, until } from './terms';
 import { APART, DAILY, ENOUGH, correct, thanked } from './thanks';
@@ -413,7 +412,7 @@ export const TOOLS: Record<string, Tool> = {
       finer_pass_for_sale: z.boolean().optional().describe(`Whether players can buy ${FINER}. Those who have it keep it`),
       driver_radio: z.boolean().optional().describe('Whether drivers can talk to each other. Off cuts it for all at once'),
       wireless_moderation: z.boolean().optional().describe(`Whether what drivers say to each other is written down and checked by AI: attacks on others, hatred and extreme obscenity bring a warning, ${STRIKES} of them in ${SPAN} days take the driver off the radio for ${OFF} days. read_wireless shows what was said and what came of it`),
-      wireless_thanks: z.enum(['off', 'watch', 'on']).optional().describe(`Whether drivers who talk to each other like real cabbies are thanked with a message and half a star, at most once in ${APART} minutes and ${DAILY} times a day. watch: nobody is, but read_wireless shows who would be. It only works while wireless_moderation is on`),
+      wireless_thanks: z.enum(['off', 'on']).optional().describe(`Whether drivers who talk to each other like real cabbies are thanked with a message and half a star, at most once in ${APART} minutes and ${DAILY} times a day. It only works while wireless_moderation is on`),
       minutes_between_radio_breaks: z.number().int().min(EVERY[0]).max(EVERY[1]).optional().describe('Minutes of music between two breaks with adverts'),
     }),
     async run(i) {
@@ -446,7 +445,7 @@ export const TOOLS: Record<string, Tool> = {
   }),
   read_wireless: tool({
     title: 'What drivers said on the radio', reads: true,
-    about: `What drivers said to each other in the last ${KEEP} hours, word for word as speech recognition wrote it, the latest first and 100 at a time (search_wireless finds something in it); the strikes that AI gave in the last ${SPAN} days, with the reason, also by driver, and how many got another one after their first; who may not speak now; and who was thanked for talking like a real cabbie. in_role: how much a line sounds like one, from 0 to 1. thanks: what came of it from ${ENOUGH} on: sent, watch (would have been, but it is only being tried), soon (thanked less than ${APART} minutes before) or most (${DAILY} times today already). Something is written down only while change_settings has wireless_moderation on, and after ${KEEP} hours the words are deleted: do not keep them elsewhere.`,
+    about: `What drivers said to each other in the last ${KEEP} hours, word for word as speech recognition wrote it, the latest first and 100 at a time (search_wireless finds something in it); the strikes that AI gave in the last ${SPAN} days, with the reason, also by driver, and how many got another one after their first; who may not speak now; and who was thanked for talking like a real cabbie. in_role: how much a line sounds like one, from 0 to 1. thanks: what came of it from ${ENOUGH} on: sent, soon (thanked less than ${APART} minutes before) or most (${DAILY} times today already). Something is written down only while change_settings has wireless_moderation on, and after ${KEEP} hours the words are deleted: do not keep them elsewhere.`,
     takes: z.strictObject({ driver: Driver.optional().describe('Only this one, by the short name'), page: Page }),
     async run({ driver: name, page }) {
       const player = name && (await speaker(name)), [w, t, days] = await Promise.all([wireless(), transcript({ page, player }), thanked()]);
@@ -456,8 +455,8 @@ export const TOOLS: Record<string, Tool> = {
         strikes: w.strikes.map((t) => ({ id: t.id, at: when(t.at), ...cab(t), ...wrong(t), ...brief({ from_players: t.text }) })),
         strikes_by_driver: { drivers: w.drivers.length, got_another_one: w.drivers.filter((d) => d.at.length > 1).length, list: w.drivers.map((d) => ({ ...cab(d), strikes: d.at.map((at, i) => `${when(at)} ${d.kinds[i]}`), fine_lines_since_the_first: d.since })) },
         thanks: {
-          now: w.thanks, means: 'By day. lines: that were judged. in_role: of those. thanked: drivers were told so. would_have_been: the same while it was only being tried. drivers: different ones. wrongly_in_role, missed: marked with mark_thanks',
-          columns: ['day', 'lines', 'in_role', 'thanked', 'would_have_been', 'drivers', 'wrongly_in_role', 'missed'], rows: days.map((d) => [d.day, d.lines, d.role, d.sent, d.watch, d.drivers, d.wrong, d.missed]),
+          now: w.thanks, means: 'By day. lines: that were judged. in_role: of those. thanked: drivers were told so. drivers: different ones. wrongly_in_role, missed: marked with mark_thanks',
+          columns: ['day', 'lines', 'in_role', 'thanked', 'drivers', 'wrongly_in_role', 'missed'], rows: days.map((d) => [d.day, d.lines, d.role, d.sent, d.drivers, d.wrong, d.missed]),
         },
         ...(t.sooner && { next_page: page + 1 }), from_players: t.talks.map(line),
       };
@@ -492,29 +491,15 @@ export const TOOLS: Record<string, Tool> = {
     takes: z.strictObject({ id: z.string().regex(/^[\da-f]{8}$/).describe('Of the line, from read_wireless'), wrong: z.boolean().default(true).describe('false takes it back') }),
     run: async ({ id, wrong }) => ((await correct(id, wrong)) ? { ok: wrong ? 'Σημειώθηκε ως λάθος.' : 'Δεν είναι πια σημειωμένο.' } : { error: 'Δεν υπάρχει, ή αυτό λέει ήδη.' }),
   }),
-  try_thanks: tool({
-    title: 'Try who would be thanked', reads: true, world: true,
-    about: `Asks Jev how much lines sound like a real cabbie, from 0 to 1, exactly as it is asked about the radio between drivers: made-up ones, or 100 of those that drivers really said in the last ${KEEP} hours. From ${ENOUGH} on a driver is thanked. Nobody is, here, and nothing is written down. With ask it is another question, to find a better one.`,
-    takes: z.strictObject({
-      lines: z.array(z.string().min(1).max(500)).min(1).max(100).optional().describe('Made-up ones'), page: Page.describe('Without lines: which 100 of the real ones, 0 is the latest'),
-      ask: z.strictObject({ question: z.string().min(10).max(600), yes: z.string().min(3).max(1500), no: z.string().min(3).max(1500) }).optional().describe('In English. The words of the driver are called `said`'),
-    }),
-    async run({ lines, page, ask }) {
-      const S = services(key), real = lines ? null : await transcript({ page }), them = lines ? lines.map((text) => ({ id: null, text })) : real!.talks.filter((t) => t.text).map((t) => ({ id: t.id.slice(0, 8), text: t.text }));
-      const how = ask ? { ...ROLE, instructions: ask.question, criteria: { true: ask.yes, false: ask.no } } : ROLE, scores: (number | string | null)[] = [];
-      for (let i = 0; i < them.length; i += 10) scores.push(...(await Promise.all(them.slice(i, i + 10).map(({ text }) => S.doubt(text, how).then((d) => n1(d.role, 2), (e) => why(e).slice(0, 80))))));
-      return { warning: PLAYERS, asked: { question: how.instructions, yes: how.criteria.true, no: how.criteria.false }, enough: ENOUGH, ...(real?.sooner && { next_page: page + 1 }), columns: ['in_role', 'id', 'said'], from_players: them.map((t, i) => [scores[i], t.id, t.text]) };
-    },
-  }),
   try_moderation: tool({
     title: 'Try the referee of the radio', reads: true, world: true,
-    about: `Asks the AI that listens to the radio between drivers what it would say to made-up lines. Nobody gets a strike and nothing is written down. doubt: what Jev says, from 0 to 1; from ${DOUBT} on Claude is asked, whose verdict is the one that counts. Here Claude is always asked, so that the two can be compared. in_role: how much it sounds like a real cabbie, see try_thanks.`,
+    about: `Asks the AI that listens to the radio between drivers what it would say to made-up lines. Nobody gets a strike and nothing is written down. doubt: what Jev says, from 0 to 1; from ${DOUBT} on Claude is asked, whose verdict is the one that counts. Here Claude is always asked, so that the two can be compared.`,
     takes: z.strictObject({ lines: z.array(z.string().min(1).max(500)).min(1).max(40), before: z.array(z.string().min(1).max(500)).max(6).default([]).describe('What another driver has said just before each of them') }),
     async run({ lines, before }) {
       const S = services(key, (what, n) => void use({ ['used:' + what]: n }).catch(() => {})), timed = async <T,>(work: Promise<T>) => { const from = Date.now(); return work.then((v) => ({ ...v, ms: Date.now() - from }), (e) => ({ error: why(e) })); };
       return { tried: await Promise.all(lines.map(async (text) => {
-        const [doubt, claude] = await Promise.all([timed(S.doubt(text, ROLE)), timed(S.referee({ licence: 7, text }, before.map((t) => ({ licence: 12, text: t }))))]);
-        return { line: text, doubt: 'error' in doubt ? doubt : { attack: n1(doubt.doubt.attack, 2), hate: n1(doubt.doubt.hate, 2), filth: n1(doubt.doubt.filth, 2), ms: doubt.ms }, ...('error' in doubt ? {} : { in_role: n1(doubt.role, 2) }), claude };
+        const [doubt, claude] = await Promise.all([timed(S.doubt(text, true)), timed(S.referee({ licence: 7, text }, before.map((t) => ({ licence: 12, text: t }))))]);
+        return { line: text, doubt: 'error' in doubt ? doubt : { attack: n1(doubt.doubt.attack, 2), hate: n1(doubt.doubt.hate, 2), filth: n1(doubt.doubt.filth, 2), ms: doubt.ms }, claude };
       })) };
     },
   }),

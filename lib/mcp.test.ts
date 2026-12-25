@@ -21,7 +21,7 @@ await new Promise((r) => city.once('listening', r));
 const HOME = 'https://game.example', SECRETS = { SESSION_SECRET: 'geheim'.repeat(8), ADMIN_PASSWORD: 'ο κωδικός μου εδώ', STRIPE_SECRET_KEY: 'sk_test_verysecret', STRIPE_WEBHOOK_SECRET: 'whsec_verysecret', ANTHROPIC_API_KEY: 'sk-ant-verysecret' };
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '', SITE_URL: HOME, CITY_URL: `http://127.0.0.1:${(city.address() as { port: number }).port}`, ...SECRETS });
 const { db } = await import('./db'), s = await import('../db/schema'), { RESOURCE, agree } = await import('./connect'), { BY_HAND, TOOLS, serve } = await import('./mcp'), { settled } = await import('./settings'), { loudness } = await import('./files'), { sheet } = await import('./moderate');
-const { POST } = await import('../app/oauth/[what]/route'), { shown } = await import('./codes');
+const { POST } = await import('../app/oauth/[what]/route'), { shown } = await import('./codes'), { services } = await import('./talk/services');
 
 // nobody outside is asked anything. The one who writes questions answers with what we want to hear
 const real = globalThis.fetch, written = { questions: [{ el: 'Τι τρέχει με τα φανάρια;', en: 'What is it with the lights?', start_el: 'Ξέρω εγώ…', start_en: 'I know…', moment: 'jam', old: false }] };
@@ -29,7 +29,7 @@ globalThis.fetch = async (to, init) => {
   const u = new URL(to instanceof Request ? to.url : to);
   if (u.hostname === '127.0.0.1') return real(to, init);
   if (u.hostname === 'api.elevenlabs.io') return Response.json({ text: `ένα ${(init!.body as FormData).getAll('keyterms').join()}` });
-  if (u.hostname === 'api.typesafe.ai') return Response.json({ answers: { ...('role' in JSON.parse(init!.body as string).questions && (JSON.parse(init!.body as string).questions.role.instructions.startsWith('Another') ? { role: { noul: 0.1 }, game: { noul: 0.9 } } : { role: { noul: 0.8 }, game: { noul: 0.4 } })), attack: { noul: 0.8 }, hate: { noul: 0.01 }, filth: { noul: 0.3 } } });
+  if (u.hostname === 'api.typesafe.ai') return Response.json({ answers: { ...('role' in JSON.parse(init!.body as string).questions && { role: { noul: 0.8 }, game: { noul: 0.4 } }), attack: { noul: 0.8 }, hate: { noul: 0.01 }, filth: { noul: 0.3 } } });
   if (u.hostname !== 'api.anthropic.com') throw new Error('nobody there');
   if (!JSON.parse(String(init!.body)).stream) return Response.json({ id: 'm', type: 'message', role: 'assistant', model: 'x', content: [{ type: 'text', text: '{"verdict":"attack","why":"Απείλησε τον 12"}' }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 900, output_tokens: 90 } });
   const events = [{ type: 'message_start', message: { id: 'm', type: 'message', role: 'assistant', model: 'x', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1000, output_tokens: 0 } } }, { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }, { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: JSON.stringify(written) } }, { type: 'content_block_stop', index: 0 }, { type: 'message_delta', delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: 200 } }, { type: 'message_stop' }];
@@ -283,18 +283,17 @@ test('what drivers said on the radio, and what came of it', async () => {
   await good('silence_driver', { driver: '11111111', silent: false }); // who does not drive now
   assert.deepEqual((await settled()).quiet, {});
   const { tried } = await good('try_moderation', { lines: ['ένα', 'δύο'], before: ['κάτι'] });
-  assert.deepEqual([tried.length, tried[0].line, tried[0].doubt.attack, tried[0].in_role, tried[0].claude.verdict], [2, 'ένα', 0.8, 0.7, 'attack']);
+  assert.deepEqual([tried.length, tried[0].line, tried[0].doubt.attack, tried[0].claude.verdict], [2, 'ένα', 0.8, 'attack']);
   // who talks like a cabbie
+  const S = services(() => 'key');
+  assert.deepEqual([(await S.doubt('έχει κίνηση', true)).role, (await S.doubt('έχει κίνηση')).role], [0.7, null]); // the mean of how much it is in role and how little about the game
   const RAIN = '22222222-0000-4000-8000-000000000001', HELLO = '33333333-0000-4000-8000-000000000001';
-  await d.insert(s.talks).values([{ ...said, id: RAIN, playerId: ME, at: ago(0.2), text: 'βρέχει πολύ', role: 0.8, thanks: 'watch' }, { ...said, id: HELLO, playerId: ME, at: ago(0.1), text: 'ακούει κανείς', role: 0.1 }]);
-  assert.deepEqual((await good('read_wireless')).from_players.slice(0, 2).map((t: Got) => [t.id, t.in_role, t.thanks, t.said]), [['33333333', 0.1, undefined, 'ακούει κανείς'], ['22222222', 0.8, 'watch', 'βρέχει πολύ']]);
+  await d.insert(s.talks).values([{ ...said, id: RAIN, playerId: ME, at: ago(0.2), text: 'βρέχει πολύ', role: 0.8, thanks: 'sent' }, { ...said, id: HELLO, playerId: ME, at: ago(0.1), text: 'ακούει κανείς', role: 0.1 }]);
+  assert.deepEqual((await good('read_wireless')).from_players.slice(0, 2).map((t: Got) => [t.id, t.in_role, t.thanks, t.said]), [['33333333', 0.1, undefined, 'ακούει κανείς'], ['22222222', 0.8, 'sent', 'βρέχει πολύ']]);
   assert.deepEqual([await look({ only: 'thanked' }), await look({ only: 'not_in_role' })], [['βρέχει πολύ'], ['ακούει κανείς']]);
   await good('mark_thanks', { id: '22222222' }), await bad('mark_thanks', { id: '22222222' }, /ήδη/), await good('mark_thanks', { id: '33333333', wrong: true }), await good('mark_thanks', { id: '33333333', wrong: false });
   const { thanks } = await good('read_wireless');
-  assert.deepEqual([thanks.now, thanks.rows.map((r: unknown[]) => r.slice(1))], ['on', [[0, 0, 0, 0, 0, 1, 0]]]);
-  assert.deepEqual((await good('try_thanks', { lines: ['έχει κίνηση'] })).from_players, [[0.7, null, 'έχει κίνηση']]);
-  const other = await good('try_thanks', { ask: { question: 'Another question', yes: 'this', no: 'that' } });
-  assert.deepEqual([other.asked, other.from_players[1]], [{ question: 'Another question', yes: 'this', no: 'that' }, [0.1, '22222222', 'βρέχει πολύ']]);
+  assert.deepEqual([thanks.now, thanks.rows.map((r: unknown[]) => r.slice(1))], ['on', [[0, 0, 0, 0, 1, 0]]]);
   const { file } = sheet([new Float32Array(16000).fill(0.5), new Float32Array(9000), new Float32Array(8000).fill(0.5)], 16000), base64 = Buffer.from(file).toString('base64');
   assert.deepEqual((await good('try_hearing', { recording: { base64 }, copy: 'microphone', expected: ['ταξί'] })).heard, [{ secs: 1, said: 'ένα ταξί' }, { secs: 0.5, said: 'ένα ταξί' }]);
   await bad('try_hearing', { recording: { base64: 'AAAA' } }, /WAV/);

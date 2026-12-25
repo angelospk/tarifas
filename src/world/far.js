@@ -4,7 +4,7 @@ import { LEAN } from '../level.js';
 import { breathe } from '../breathe.js';
 import { load } from '../files.js';
 
-const CLOSE = 1.4; // times as far as one sees all houses: from there on those round the map are asked for
+const CLOSE = 1.4, AWAY = 1.8; // times as far as one sees all houses: from there on those round the map are asked for, and there they are let go again
 const AT_ONCE = 6; // files on their way, the nearest first
 const SHARES = [0.18, 0.5, 1]; // of the houses of a square: in the first file, in the first two, in all three
 /** How many of n houses the files have, up to that one. */
@@ -78,7 +78,11 @@ export class Far {
     for (const s of this.squares) s.d = Math.hypot(s.x - x, s.z - z) - s.r;
     for (const s of this.squares.sort((a, b) => a.d - b.d)) {
       const share = Math.min(1, full / Math.max(1, s.d)), n = Math.ceil(s.n * (LEAN ? Math.max(0.03, share ** 2) : Math.max(SHARES[0], share))), last = s.files.length - 1;
-      if (s.late && s.d > full * CLOSE) { if (s.g) s.g.instanceCount = 0; continue; }
+      if (s.late && s.d > full * CLOSE) {
+        if (s.g) s.g.instanceCount = 0;
+        if (s.g && s.d > full * AWAY) this.onGone(s), Object.assign(s, { files: [], have: 0, g: null, mesh: null });
+        continue;
+      }
       if (n > s.have) void this.more(s);
       else if (last > 0 && left && n < 0.8 * upTo(s.n, last - 1)) s.files.pop(), this.make(s), left--;
       if (s.g) s.g.instanceCount = Math.min(n, s.have);
