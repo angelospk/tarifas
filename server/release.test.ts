@@ -13,7 +13,7 @@ function droplet() {
   for (const d of [repo, srv, join(srv, 'hello'), bin, said]) mkdirSync(d);
   const git = (...a: string[]) => execFileSync('git', ['-c', 'user.name=x', '-c', 'user.email=x@x', '-C', repo, ...a], { encoding: 'utf8' }).trim();
   const tool = (name: string, text: string) => writeFileSync(join(bin, name), `#!/bin/bash\n${text}\n`, { mode: 0o755 });
-  for (const name of ['systemctl', 'systemd-run', 'nsenter', 'getent']) tool(name, 'exit 0');
+  for (const name of ['systemctl', 'systemd-run', 'nsenter', 'getent', 'cmp']) tool(name, 'exit 0'); // with cmp the timer for the backups is there already: nothing is written to the real /etc
   tool('docker', `echo "$*" >> ${log}
 case "$1 $2" in 'pull -q' | 'manifest inspect') grep -qsx success "${said}/\${3##*:}-${MADE}" ;; esac`);
   tool('curl', `url="\${*: -1}"; of=\${url#*commits/}; f="${said}/\${of%%/*}-\${url##*=}"; [ ! -f "$f" ] || echo "{\\"conclusion\\": \\"$(cat "$f")\\"}"`);
