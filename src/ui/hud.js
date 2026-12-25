@@ -288,7 +288,11 @@ export class Hud {
   }
   /** Something else is there to be read. */
   get busy() {
-    return [this.hint, this.hp, this.ad, this.ch, this.rc].some((e) => e.classList.contains('on')) || !!this.wr || !!this.card;
+    return this.hint.classList.contains('on') || this.full;
+  }
+  /** And more than a hint in the corner. */
+  get full() {
+    return [this.hp, this.ad, this.ch, this.rc].some((e) => e.classList.contains('on')) || !!this.wr || !!this.card;
   }
   receipt(r) {
     this.rc.classList.toggle('on', !!r);

@@ -10,7 +10,7 @@ import { Seller } from './seller.js';
 
 const PACE = 2.7, SLOW = 14; // m/s; seconds that he may take to get there
 const AHEAD = 2.82, FROM = -0.6, TO = 0.1; // metres ahead of the middle of the cab, where nothing pushes him aside (carols.js), and to its right: he goes along the bumper with his work
-const LONG = 10, WAITS = 3; // seconds that the light has to stay red from when he sets out, though he may take longer, and for which he waits for an answer once he is done
+const LONG = 8, WAITS = 3; // seconds that the light has to stay red from when he sets out, though he may take longer, and for which he waits for an answer once he is done
 const HOLDS = [0.54, 1.22, 0.19]; // metres before him, above the ground and to either side: his hands, see folk.js
 const BLUE = 0x34587c, SKIN = 0xd0a07e, GREY = 0x7f7b76; // always the same man, in his overalls
 const YES = /(^| )(πλυν\S*|καθαρισ\S*|συνεχισ\S*|τελειων\S*|ασ ειναι|αφου αρχισ\S*)( |$)/; // said to him that is a yes as well
@@ -37,7 +37,7 @@ export class Washer extends Seller {
   }
   may() {
     const { fares, clock } = this.g;
-    return !fares.ride?.repair && !may({ ...this.facts, money: fares.money, since: bought.since('washer', clock.now), refused: bought.refused(['glass']), red: fares.red(LONG) });
+    return !fares.ride?.repair && !may({ ...this.facts, busy: this.engaged, money: fares.money, since: bought.since('washer', clock.now), refused: bought.refused(['glass']), red: fares.red(LONG) });
   }
   /** From the pavement, but to the front of the cab. */
   way(n = this.tries++) {
@@ -76,15 +76,16 @@ export class Washer extends Seller {
     }
     if (S === 'come' && (!this.who[0].way.length || this.t > SLOW)) {
       if (this.t > SLOW || !soap.ready || fares.talk.busy) return this.leave();
-      this.said = null, this.does = '', this.spoke = 0;
+      this.said = null, this.does = '', this.spoke = 0, this.put = false;
       soap.start(), this.go('wash');
     } else if (S === 'wash') {
       fares.hush = Math.max(fares.hush, 0.6); // the passenger watches as well
       const { does } = hand(this.t);
       if (does !== this.does && /soap|wipe/.test((this.does = does))) sound.wipe();
-      if (this.t - dt < ASKS && this.t >= ASKS) {
+      if (this.t >= ASKS && !this.put && ((fares.hush <= 0.6 && !fares.asking) || this.t >= DONE)) { // not into the words of the passenger, if there is time
         const { t } = this;
-        this.asks('washer', ANSWERS, () => this.say(this.again ? 'more' : 'ask'), YES, DONE - ASKS + WAITS);
+        this.put = true;
+        this.asks('washer', ANSWERS, () => this.say(this.again ? 'more' : 'ask'), YES, Math.max(DONE - t, 0) + WAITS);
         (this.step = S), (this.t = t); // which does not stop him
       }
       this.spoke -= dt;
