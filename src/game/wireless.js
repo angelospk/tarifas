@@ -1,5 +1,6 @@
 // The radio between the drivers. Only downloaded while an admin has it switched on (licence.js), with its texts and its looks: until then
 // nothing on the page knows about it.
+import { aloud } from './aloud.js';
 import { Coder, Gate, Queue, RATE, Stretch, decode } from './adpcm.js';
 import { Line } from './line.js';
 import { BASE } from './wire.js';
@@ -183,6 +184,7 @@ export class Listener {
     this.up = false;
     this.theirs = null;
     this.why = why;
+    aloud('ear', on);
     if (on) {
       this.A = new AudioContext(); // in the click itself, or it stays silent
       this.speaker = new Speaker(this.A, new GainNode(this.A, { gain: 0.7 })); // as loud as in the game
@@ -273,6 +275,7 @@ export default class Wireless {
     this.life.abort();
     for (const e of [this.e, this.css, this.help, this.sign]) e?.remove();
     this.sign = null;
+    aloud('wireless', false);
     this.speaker?.into.disconnect();
   }
 
@@ -305,6 +308,7 @@ export default class Wireless {
   tune(on) {
     if (!on) this.stop();
     this.on = on;
+    aloud('wireless', on);
     this.seat.line.say({ t: 'radio', on });
     this.show();
   }
@@ -381,8 +385,8 @@ export default class Wireless {
   }
   /** A tenth of a second of somebody. */
   sound(piece) {
-    if (!this.on || !this.theirs) return;
     const { sound } = this.g;
+    if (!this.on || !this.theirs || sound.ctx.state !== 'running') return; // after a call an iPhone waits for the next touch: until then nothing piles up, to be told all at once
     this.speaker ??= new Speaker(sound.ctx, sound.master);
     this.speaker.play(piece, sound.listening ? 0 : 1); // not into the driver's own microphone
   }
@@ -392,8 +396,8 @@ export default class Wireless {
   }
   /** For the notes: how well somebody was heard ... */
   heard() {
-    const { record } = this.g, { holes, silent, need } = this.speaker?.queue || {};
-    record.use('air heard');
+    const { record, sound } = this.g, { holes, silent, need } = this.speaker?.queue || {};
+    record.use(sound.ctx.state === 'running' ? 'air heard' : 'air unheard');
     if (holes) record.note('rough', { licence: this.theirs, holes, silent: +silent.toFixed(1), late: Math.round(need * 1000) });
   }
   /** ... and how the driver's own words got there. city: the longest pause between two pieces when they arrived. None: the line was cut before we heard. */
@@ -496,12 +500,13 @@ export default class Wireless {
   show() {
     this.hush();
     const shut = !this.on && !this.asked, { ears, number } = this.seat, now = shut ? 'shut' : this.mine ? 'mine' : this.theirs ? 'theirs' : 'free', { e } = this, mute = e.querySelector('.mute');
-    // One thing at a time: somebody new first learns to drive. Whoever has closed it finds it with the L key, and with thumbs there is only this button to open it again
+    // One thing at a time: somebody new first learns to drive. From then on it says that it is off: with only a number and «12 ακούν» on it they took it for on, and heard nothing.
+    // Whoever has closed it finds it with the L key, and with thumbs there is only this button to open it again
     e.hidden = shut ? !this.g.touch : !this.on && !this.g.fares.done;
     if (e.dataset.now === 'free' && now !== 'free') e.style.setProperty('--wide', `${this.key.offsetWidth}px`);
     e.dataset.now = now;
     this.key.querySelector('span').textContent = { mine: `Είστε το ταξί ${number}`, theirs: this.theirs === BASE ? BASE : `Ταξί ${this.theirs}`, free: 'Ασύρματος', shut: 'Ασύρματος' }[now];
-    this.key.querySelector('small').textContent = now === 'free' ? [number && `ταξί ${number}`, hearing(ears)].filter(Boolean).join(' · ') : now === 'mine' ? (ears ? `σας ${ears === 1 ? 'ακούει' : 'ακούν'} ${ears}` : 'στον αέρα') : '';
+    this.key.querySelector('small').textContent = now === 'free' ? [this.on ? number && `ταξί ${number}` : 'κλειστός', (this.on || ears) && hearing(ears)].filter(Boolean).join(' · ') : now === 'mine' ? (ears ? `σας ${ears === 1 ? 'ακούει' : 'ακούν'} ${ears}` : 'στον αέρα') : '';
     this.key.ariaLabel = shut ? 'Ανοίξτε τον ασύρματο' : null;
     e.querySelector('.off').hidden = this.asked || shut || now === 'mine';
     mute.hidden = now !== 'theirs' || this.theirs === BASE;

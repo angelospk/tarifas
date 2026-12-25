@@ -1,5 +1,6 @@
 // Engine, rain, wipers and horn are synthesised. The radio plays Athens stations live, and a cassette.
 import { file } from '../files.js';
+import { aloud } from './aloud.js';
 import { key, levelled } from './cast.js';
 import { Relay } from './flash.js';
 import { Rain } from './rain.js';
@@ -259,6 +260,7 @@ export class Sound {
     this.burst(2400, 0.7, 0.22, 0.05, 'bandpass', 900); // static between stations
     const st = STATIONS[to];
     this.dialAt = st ? to : -1;
+    aloud('radio', !!st);
     if (!st) return tell(null);
     tell(st, 'tuning');
     const a = (this.live = new Audio());
