@@ -19,47 +19,26 @@ test('a phone that closed the game for want of memory comes back with less, a co
   assert.equal(after('phone', null), 'phone');
   assert.equal(after('phone', { after: 137, ago: 9000 }), 'phone', 'the battery was empty, perhaps');
 });
-test('half of the iPhones are in the trial of a plainer picture, always the same ones, and nobody else is', async () => {
-  const kept = {}, was = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
-  let n = 0;
-  const as = async (platform, search) => {
-    Object.defineProperty(globalThis, 'navigator', { value: { platform, userAgent: '', vendor: '' }, configurable: true });
-    location.search = search;
-    return (await import('../level.js?' + n++)).PLAIN;
+test('half of the players are in a trial, always the same ones, also where the browser keeps nothing', async () => {
+  let n = 0, kept = {};
+  const calm = async (search = '') => {
+    location.search = '?q=low' + search;
+    return (await import('../level.js?calm' + n++)).CALM;
   };
-  globalThis.localStorage = { getItem: (k) => kept[k] ?? null, setItem: (k, v) => void (kept[k] = v) };
   try {
-    const first = await as('iPhone', '?q=phone');
-    assert.equal(kept['tarifas-plain'], first ? '1' : '0');
-    for (let k = 0; k < 5; k++) assert.equal(await as('iPhone', '?q=phone'), first);
-    assert.deepEqual([await as('iPhone', '?q=phone&plain'), await as('iPhone', '?q=light'), await as('iPhone', '?q=phone&plain=0')], [true, true, false]);
-    kept['tarifas-plain'] = '1';
-    assert.deepEqual([await as('Linux armv8l', '?q=phone'), await as('MacIntel', '?q=high')], [false, false]);
-  } finally {
-    delete globalThis.localStorage;
-    location.search = '?q=low';
-    if (was) Object.defineProperty(globalThis, 'navigator', was);
-  }
-});
-test('each trial draws for itself, also where the browser keeps nothing', async () => {
-  const was = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
-  let n = 0, kept;
-  Object.defineProperty(globalThis, 'navigator', { value: { platform: 'iPhone', userAgent: '', vendor: '' }, configurable: true });
-  location.search = '?q=phone';
-  try {
-    for (const store of [{ getItem: (k) => kept[k] ?? null, setItem: (k, v) => void (kept[k] = v) }, { getItem: () => { throw new Error('not allowed'); } }]) {
+    globalThis.localStorage = { getItem: (k) => kept[k] ?? null, setItem: (k, v) => void (kept[k] = v) };
+    const first = await calm();
+    assert.equal(kept['tarifas-calm'], first ? '1' : '0');
+    for (let k = 0; k < 5; k++) assert.equal(await calm(), first);
+    assert.deepEqual([await calm('&calm'), await calm(), await calm('&calm=0'), await calm()], [true, true, false, false]);
+    for (const store of [globalThis.localStorage, { getItem: () => { throw new Error('not allowed'); } }]) {
       globalThis.localStorage = store;
       const seen = new Set();
-      for (let k = 0; k < 80; k++) {
-        kept = {};
-        const { CALM, PLAIN } = await import('../level.js?each' + n++);
-        seen.add(`${CALM} ${PLAIN}`);
-      }
-      assert.equal(seen.size, 4);
+      for (let k = 0; k < 40; k++) (kept = {}), seen.add(await calm());
+      assert.equal(seen.size, 2);
     }
   } finally {
     delete globalThis.localStorage;
     location.search = '?q=low';
-    if (was) Object.defineProperty(globalThis, 'navigator', was);
   }
 });
