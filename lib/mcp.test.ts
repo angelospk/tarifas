@@ -293,6 +293,7 @@ test('a passenger answers in a made-up conversation, once for each model, and it
   const scene = { name: 'Νίκος', about: 'works in an office', ride: '21:10, dry, minute 3 of the ride to Thissio', talk: ['Τι γίνεται εκεί έξω;', 'Τίποτα, κίνηση.'] }, { tried } = await good('try_passenger', { scenes: [scene, scene] });
   assert.deepEqual([tried.length, tried[0].driver_said, Object.keys(tried[0]).slice(1)], [2, 'Τίποτα, κίνηση.', ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5']]);
   assert.deepEqual(Object.values(tried[1]).slice(1).map((l) => (l as Got).dollars), [0.008, 0.004, 0.0002]); // 1000 tokens in and 200 out
+  assert.equal((await good('try_passenger', { scenes: [scene], models: ['claude-haiku-5-5'], thinks: false, add: 'Σύντομα.' })).tried[0]['claude-haiku-5-5'].dollars, 0.0002);
   await bad('try_passenger', { scenes: [] }, /mall/), await bad('try_passenger', { scenes: [scene], models: ['gpt'] }, /nvalid/);
 });
 test('news of the game wait as a draft, go out, are corrected and taken back', async () => {
