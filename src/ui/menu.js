@@ -263,7 +263,7 @@ export class Menu {
     const list = await fetch('updates').then((r) => r.json()).catch(() => null), into = e.querySelector('.page > div');
     into.innerHTML = list?.map((u) => `<article><time>${u.day}</time><h3>${esc(u.title)}</h3>${u.html}</article>`).join('') || '<p>Δεν ήρθαν. Ξαναδοκιμάστε σε λίγο.</p>';
     for (const a of into.querySelectorAll('a')) a.target = '_blank'; // nobody leaves a page that is still loading
-    into.nextSibling.hidden = !list;
+    into.nextSibling.hidden = !(list?.length >= 8); // here are the last eight
   }
   /** The form for the driver's own keys. */
   own(e) {

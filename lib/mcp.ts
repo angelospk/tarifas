@@ -517,7 +517,7 @@ export const TOOLS: Record<string, Tool> = {
     about: `Writes a piece of the game's own news, or with an id changes one; what is left out stays as it is. A new one is a draft until out is true. Then it is at ${HOME}/nea and on the start page, and everybody who is driving is told its title: let it go only once the change itself is online. In Greek, formal plural, dry, and very short: this is no blog. The opening of the southern suburbs, for example, only says so and names the areas.`,
     takes: z.strictObject({
       id: Id.optional().describe('Of the one to change. Leave it out for a new one'), title: z.string().max(200).optional().describe(`What happened, in one line of up to ${LETTERS.title} letters. Needed for a new one`),
-      text: z.string().max(5000).optional().describe(`One to three short sentences, up to ${LETTERS.text} letters. A link is [words](https://…), or [words](/odigos) for a page of our own`),
+      text: z.string().max(5000).optional().describe(`Usually one to three short sentences, never more than ${LETTERS.text} letters. A link is [words](https://…), or [words](/odigos) for a page of our own`),
       reload: z.boolean().optional().describe('Whether a page that was open already has to be loaded again to have the change. True for whatever is in the code of the page (src/), and for the southern suburbs. False for what the server alone decides, such as questions, adverts and prices. The game then offers to do it, and the shift goes on'),
       out: z.boolean().optional().describe('true: it goes out now. false: a draft, also for one that was out'), at: z.string().max(19).optional().describe('In place of now: the time of Athens at which it goes out by itself, or went out, as 2026-12-25 12:00'),
     }),

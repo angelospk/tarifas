@@ -17,7 +17,7 @@ export function Write({ u }: { u?: Typed }) {
       {!u && <h2>Γράψτε ένα</h2>}
       {u && <input type="hidden" name="id" value={u.id} />}
       <label>Τίτλος <span>Τι έγινε, σε μία γραμμή. Αυτόν βλέπουν στην αρχική και μέσα στο παιχνίδι.</span><input name="title" maxLength={60} required defaultValue={was?.title} placeholder="Άνοιξαν τα νότια προάστια" /></label>
-      <label>Κείμενο <span>Μία ως τρεις μικρές προτάσεις. Σύνδεσμος: [λέξεις](https://…), ή σκέτη η διεύθυνση.</span><textarea name="text" maxLength={280} rows={3} defaultValue={was?.text} /></label>
+      <label>Κείμενο <span>Σύντομο, λίγες μικρές προτάσεις. Σύνδεσμος: [λέξεις](https://…), ή σκέτη η διεύθυνση.</span><textarea name="text" maxLength={500} rows={3} defaultValue={was?.text} /></label>
       <label className="check"><input type="checkbox" name="reload" defaultChecked={was?.reload} />Χρειάζεται ανανέωση της σελίδας<span>Όποιος έχει ήδη ανοιχτό το παιχνίδι βλέπει και κουμπί που την ανανεώνει. Η βάρδια του μένει.</span></label>
       <label>Πότε <span>Κενό: μόλις το δημοσιεύσετε. Με ώρα που δεν ήρθε ακόμα βγαίνει μόνο του. Ώρα Αθήνας.</span><input name="at" type="datetime-local" defaultValue={was?.at} style={{ maxWidth: 240 }} /></label>
       <div className="act">

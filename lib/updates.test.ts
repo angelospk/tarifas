@@ -25,7 +25,7 @@ test('other words do not send it out again, and what is out can be taken back', 
   await saveUpdate({ id, out: false }), assert.equal((await is()).at, null);
 });
 test('too long, without a title or at no hour is refused, and says why', async () => {
-  for (const [wrong, why] of [[{}, /τίτλο/], [{ title: 'x'.repeat(61) }, /61.*60/], [{ title: 'x', text: 'x'.repeat(281) }, /281.*280/], [{ title: 'x', at: '25/12' }, /ώρα/], [{ id: 'nothing', title: 'x' }, /Δεν υπάρχει/]] as const) {
+  for (const [wrong, why] of [[{}, /τίτλο/], [{ title: 'x'.repeat(61) }, /61.*60/], [{ title: 'x', text: 'x'.repeat(501) }, /501.*500/], [{ title: 'x', at: '25/12' }, /ώρα/], [{ id: 'nothing', title: 'x' }, /Δεν υπάρχει/]] as const) {
     const said = await saveUpdate(wrong);
     assert.ok('error' in said && why.test(said.error), JSON.stringify(said));
   }

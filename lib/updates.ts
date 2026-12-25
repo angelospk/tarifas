@@ -8,7 +8,7 @@ import { db } from './db';
 import { handy } from './handy';
 
 export type Update = typeof updates.$inferSelect;
-export const LONGEST = { title: 60, text: 280 }; // letters. The title has one line in the menu and in the game, and the text is one to three sentences: this is no blog
+export const LONGEST = { title: 60, text: 500 }; // letters. The title has one line in the menu and in the game, and the text is a few short sentences: this is no blog
 const NEW = 7 * 86400e3; // after that nobody is told any more that it is new
 const LAST = 3; // and never of more than these
 
