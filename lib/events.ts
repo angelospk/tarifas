@@ -14,6 +14,7 @@ export const KINDS = {
   omen: ['Παράξενα στον δρόμο', 'strange_sights', { aliens: 'είδαν ιπτάμενο δίσκο' }],
   air: ['Ασύρματος', 'wireless', { spoke: 'μίλησαν', heard: 'άκουσαν' }],
   smoke: ['Τσιγάρο', 'cigarette', {}],
+  frappe: ['Φραπές', 'frappe', {}],
   cross: ['Σταυρός έξω από εκκλησία', 'crossed_themselves', {}],
   fireworks: ['Πυροτεχνήματα της Πρωτοχρονιάς', 'fireworks', {}],
 } as const satisfies Record<string, readonly [string, string, Record<string, string>]>;
@@ -41,6 +42,7 @@ export function found(items: Note[]): Row[] {
     else if (what === 'used') {
       if (m['air heard']) add('air', 'heard');
       if (m.smoke) add('smoke', 'lit');
+      if (m.frappe) add('frappe', 'sipped');
       if (m.cross) add('cross', 'made');
     }
   }
