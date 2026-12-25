@@ -11,7 +11,7 @@ import { both } from './sheets.js';
 const read = (f) => JSON.parse(readFileSync(new URL(`../../public/${f}.json`, import.meta.url), 'utf8'));
 const sheet = (n) => ({ graph: read(`${n}/graph`), places: read(`${n}/places`), stops: read(`${n}/stops`) }), { graph, places, stops } = both(sheet('map'), sheet('south'));
 const nav = new Nav().read(graph, places).serve(stops);
-const lifted = nav.edges.filter((e) => e.up), CITY = { H: () => 0, around: () => [] };
+const lifted = nav.edges.filter((e) => e.up), CITY = { H: () => 0, around: () => [{}] }; // squares that are here, but without their walls
 
 /** Every place where a lifted street crosses another without meeting it: [one, metres along it, the other, metres along that]. */
 const crossings = (() => {
