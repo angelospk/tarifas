@@ -15,15 +15,16 @@ import { Adverts } from './adverts';
 import { type Bought, City, type Saved, type ToPlayer } from './city';
 import { books, count, remember, returned, shifts } from './past';
 import { Streets, streets } from './traffic';
+import { isFine } from '../src/game/adpcm.js';
 import { BASE, SOUND } from '../src/game/wire.js';
 
 const PORT = +(process.env.CITY_PORT || 5181), HOST = process.env.CITY_HOST || 'localhost';
 const CROWD = 3000, EACH = 6; // connections, and those of one player
 const EARS = 500; // of those connections, for people on the menu who only listen to the radio: the others are for players
 const SHY = 10_000; // milliseconds: who has not said what they want by then may go
-const RATE = 30, BURST = 60; // messages a second from one page: ten places, ten pieces of sound, and whatever is pressed
+const RATE = 45, BURST = 90; // messages a second from one page: ten places, ten pieces of sound, as many finer ones, and whatever is pressed
 const SLOW = 128 * 1024; // bytes nobody has fetched yet: this one gets no more places until they have
-const PIECE = 500; // bytes: a tenth of a second of the radio is 404
+const PIECE = 500, FINER = 900; // bytes: a tenth of a second of the radio is 404, and 804 in the copy that only we get
 const SILENCE = 20_000;
 const VOICE = Buffer.from([SOUND]);
 
@@ -61,6 +62,7 @@ const city = new City({
   spoke: (what) => void moderator.heard(what),
   waited: (place, eta, minutes) => void (key('DATABASE_URL') && remember(place, eta, minutes).catch((e) => console.warn('[city] waited:', why(e)))),
   closed: (x, z) => traffic.closed(x, z),
+  street: (x, z) => traffic.street(x, z),
 });
 
 const moderator = new Moderator({
@@ -219,13 +221,13 @@ function connected(ws: WebSocket, id: string) {
     if (closing) return;
     if (l.tokens-- < 1) return ws.close(1008, 'too much');
     const who = l === desk ? BASE : here.get(id) === l && id;
-    if (binary) return void (who && (data as Buffer).length <= PIECE && city.sound(who, data as Buffer));
+    if (binary) return void (who && (data as Buffer).length <= (isFine(data) ? FINER : PIECE) && city.sound(who, data as Buffer));
     let m: unknown;
     try {
       m = JSON.parse(String(data));
     } catch {}
     if (Array.isArray(m)) return void (here.get(id) === l && city.at(id, m)); // where the cab is: the only thing that comes often
-    const { t, ticket, paid, voice, on, licence, car, n, back, at, way, force } = (m || {}) as Record<'ticket' | 'paid' | 'voice' | 'on' | 'licence' | 'car' | 'n' | 'back' | 'at' | 'way' | 'force', unknown> & { t?: string };
+    const { t, ticket, paid, voice, on, licence, car, n, back, at, way, force, from, to, name } = (m || {}) as Record<'ticket' | 'paid' | 'voice' | 'on' | 'licence' | 'car' | 'n' | 'back' | 'at' | 'way' | 'force' | 'from' | 'to' | 'name', unknown> & { t?: string };
     if (t === 'join' && !l.joined) {
       const other = here.get(id);
       l.joined = true;
@@ -260,6 +262,7 @@ function connected(ws: WebSocket, id: string) {
     else if (t === 'mute' && typeof licence === 'number') city.mute(id, licence, on === true);
     else if (t === 'hit' && typeof car === 'number') traffic.hit(id, car);
     else if (t === 'bump' && typeof licence === 'number' && typeof force === 'number') city.bump(id, licence, way, force);
+    else if (t === 'ride') city.ride(id, from, to, name);
     else if (t === 'walk') traffic.walk(id, at);
     else if (t === 'dial') adverts.dial(id, on === true);
     else if (t === 'heard') adverts.heard(id, at as number);

@@ -28,7 +28,7 @@ function Line({ t, q = '', here, apart, children }: { t: Talk; q?: string; here?
       <Link className="plate free" href={to({ player: t.player })} title="Μόνο όσα είπε αυτός ο παίκτης">{t.licence}</Link>
       <div>
         {t.text ? found(t.text, q).map((s, i) => (i % 2 ? <mark key={i}>{s}</mark> : s)) : <span className="soft">{t.trouble ? `Δεν γράφτηκε: ${t.trouble}` : `Το κείμενο και η κουβέντα έχουν σβηστεί, κρατιούνται ${KEEP} ώρες.`}</span>}
-        {t.text && t.trouble && <span className="soft"> Δεν ελέγχθηκε: {t.trouble}</span>}
+        {t.text && t.trouble && <span className="soft"> Χωρίς απόφαση: {t.trouble}</span>}
         {t.strike && <span className="why"><b>{KIND[t.strike]}</b> {t.why}{!t.counts && ' Δεν μετράει.'}</span>}
         {children}
       </div>

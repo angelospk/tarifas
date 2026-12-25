@@ -104,9 +104,18 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 .menu h1 span { display: inline-block; vertical-align: top; animation: drop .6s .15s cubic-bezier(.2,.8,.2,1) backwards; }
 .menu h1 span + span { animation-delay: .25s; font-size: 1.105em; margin-left: -.01em; } /* both lines come out equally wide. Inline, and broken by the width alone: as two blocks they read as two words to Google, which takes the name of the site from here too */
 .lead { width: calc(100% + 4.5vh); margin: 16px 0 0; font-size: 18px; line-height: 1.36; font-weight: 500; text-wrap: pretty; }
-.fresh { display: block; width: max-content; max-width: 100%; margin: 14px 0 0; color: inherit; font-size: 16px; line-height: 1.35; font-weight: 700; text-decoration: none; } /* the last thing that is new in the game */
-.fresh span { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.fresh { display: block; width: max-content; max-width: calc(var(--edge) - var(--left) + 5vh); margin: 14px 0 0; color: inherit; font-size: 16px; line-height: 1.6; font-weight: 700; text-decoration: none; } /* the last thing that is new in the game, and how many more there are */
+.fresh > span { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 .fresh b { margin-right: 8px; padding: 1px 7px 2px; background: var(--red); color: #fff; font-weight: 800; }
+.fresh em { display: inline-block; font-size: 15px; font-style: normal; font-weight: 500; white-space: nowrap; }
+.fresh i { font-style: normal; }
+@media (max-width: 720px), (max-height: 520px) { /* in few words, and only where the line has room for them: otherwise they fall below its edge */
+  .fresh { display: flex; align-items: baseline; width: 100%; max-width: 100%; line-height: 1.35; }
+  .fresh b { flex: none; }
+  .fresh em { flex: 1 1 0; display: flex; flex-wrap: wrap; min-width: 0; height: 1.35em; margin-left: 6px; overflow: hidden; font-size: 13.5px; }
+  .fresh em::before { content: '\200b'; }
+  .fresh i { display: none; }
+}
 .set { width: calc(100% + 7vh); } /* the shape is wider down there */
 .set p { margin: 0; }
 .pal { padding-bottom: 12px; font-size: 15px; line-height: 1.4; font-weight: 700; text-wrap: pretty; }
@@ -541,6 +550,8 @@ button.chrome { width: 100%; border: 0; text-align: left; cursor: pointer; } /* 
   .touch .playing:has(.talkbar.on .off:not([hidden])) .sub { bottom: 264px !important; }
   .touch .choices { bottom: 320px; width: 92%; }
   .touch .advice { top: 194px; width: calc(100% - 28px); max-width: none; }
+  /* the stars under the money: beside it they would stand under the buttons */
+  .touch .stats { flex-direction: column; gap: 4px; }
   /* one below the other: the buttons, the passenger's note, the sign, a message */
   .touch .job { top: 66px; }
   .touch :is(.prompt, .plate) { top: 70px; }
@@ -684,6 +695,8 @@ button.chrome { width: 100%; border: 0; text-align: left; cursor: pointer; } /* 
 }
 /* and in the window of another app there is less of everything */
 @media (orientation: portrait) and (max-height: 600px) { .touch .sub { bottom: 212px !important; font-size: 16px; } }
+@media (orientation: portrait) and (max-width: 389px) { .extras { right: 10px; gap: 3px; } }
+@media (orientation: portrait) and (max-width: 340px) { .extras { gap: 2px; } .extras button { width: 40px; } .touch .stats b { font-size: 22px; } }
 
 /* the black screen between the menu and the street */
 .door { --cab: #ffc400; --ink: #16150f; position: fixed; inset: 0; z-index: 15; display: grid; place-items: center; padding: max(28px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left)); overflow-y: auto; background: #0b0b0a; color: #f3eee0; font-family: var(--text); visibility: hidden; opacity: 0; transition: opacity .7s, visibility 0s .7s; pointer-events: auto; }

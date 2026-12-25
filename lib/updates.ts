@@ -11,6 +11,7 @@ export type Update = typeof updates.$inferSelect;
 export const LONGEST = { title: 60, text: 500 }; // letters. The title has one line in the menu and in the game, and the text is a few short sentences: this is no blog
 const NEW = 7 * 86400e3; // after that nobody is told any more that it is new
 const LAST = 3; // and never of more than these
+const DAY = 86400e3, MANY = 40; // the menu counts those of the last day
 
 /** For the admin: also the drafts, which come first. */
 export const everyUpdate = async (): Promise<Update[]> => (await db()).select().from(updates).orderBy(sql`${updates.at} desc nulls first`, desc(updates.createdAt));
@@ -19,14 +20,14 @@ export const out = async (most = 200, ...first: SQL[]): Promise<Update[]> => (aw
 /** The same as the page has them: the pinned one before the others. */
 export const shown = (most?: number) => out(most, desc(updates.pinned));
 
-const last = handy('updates', async () => ({ list: await out(LAST), pin: (await shown(1)).find((u) => u.pinned) }), { list: [], pin: undefined });
-/** The one that the menu names: the pinned one for as long as it is pinned, otherwise the last one. fresh: it is still new, or pinned. Null: there has never been one. */
-export async function latest(): Promise<{ title: string; fresh: boolean } | null> {
+const last = handy('updates', async () => ({ list: await out(MANY), pin: (await shown(1)).find((u) => u.pinned) }), { list: [], pin: undefined });
+/** The one that the menu names: the pinned one for as long as it is pinned, otherwise the last one. fresh: it is still new, or pinned. more: how many others came out in the last 24 hours. Null: there has never been one. */
+export async function latest(): Promise<{ title: string; fresh: boolean; more: number } | null> {
   const { list, pin } = await last(), u = pin || list[0];
-  return u ? { title: u.title, fresh: !!pin || Date.now() - +u.at! < NEW } : null;
+  return u ? { title: u.title, fresh: !!pin || Date.now() - +u.at! < NEW, more: list.filter((o) => o.id !== u.id && Date.now() - +o.at! < DAY).length } : null;
 }
 /** What whoever is driving hears of. ago: milliseconds since it went out, because no two clocks agree. */
-export const told = async () => (await last()).list.flatMap(({ id, title, reload, at }) => { const ago = Date.now() - +at!; return ago < NEW ? [{ id, title, reload, ago }] : []; });
+export const told = async () => (await last()).list.slice(0, LAST).flatMap(({ id, title, reload, at }) => { const ago = Date.now() - +at!; return ago < NEW ? [{ id, title, reload, ago }] : []; });
 
 /** out: true lets it go, false takes it back. at: when it went out or will, in Athens; an empty one is no answer. What is left out stays as it is. */
 export type Change = { id?: string; title?: string; text?: string; reload?: boolean; out?: boolean; at?: string };

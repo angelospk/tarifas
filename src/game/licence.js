@@ -151,7 +151,7 @@ export class Licence {
     if (m.t === 'offer') return this.offer(m);
     if (m.t === 'ad') return g.onair.hear(m);
     if (m.t === 'seat' || m.t === 'back') {
-      this.dial = false; // whoever has just let us in knows nothing of our radio
+      (this.dial = false), (this.goal = null); // whoever has just let us in knows nothing of our radio, nor of our passenger
       if (g.fares.talk.can.paid) g.fares.talk.look(true); // what they have may have changed meanwhile
       if (m.t === 'back' && this.state !== 'drive' && !this.moved) this.go(this.at || (m.at ? { x: m.at[0], z: m.at[1], h: m.at[2] } : null)); // the page was loaded again meanwhile
       return this.drive(m.licence, m.t === 'back');
@@ -274,6 +274,8 @@ export class Licence {
     if (this.state !== 'drive' || !this.started || !this.line.up) return;
     if (record.input > this.alive && now - this.alive > ALIVE) (this.alive = now), this.line.say({ t: 'alive' });
     if (sound.tuned !== this.dial) this.line.say({ t: 'dial', on: (this.dial = !this.dial) }); // the car's radio: who has it on, and not at nothing, hears the adverts
+    const { start, dest } = fares.ride || {};
+    if (this.goal !== (dest || null)) (this.goal = dest || null), this.line.say({ t: 'ride', ...(dest && { from: [start.x, start.z], to: [dest.px, dest.pz], name: dest.el }) }); // for the map in /admin. Another one, too, when its street has closed
     if (now - this.said < EVERY) return;
     this.said = now;
     const turn = this.g.flash.side || (Math.abs(car.steer) > 0.2 && Math.abs(car.v) < 9 ? Math.sign(car.steer) : 0); // who does not touch the stalk still shows where they turn

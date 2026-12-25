@@ -54,6 +54,8 @@ import { arriving, early, load, sure } from './files.js';
 import { MBPS, PHOTOS } from './world/photo.js';
 import { Street } from './street/index.js';
 import { Smoke } from './cab/smoke.js'; // smoking
+import { Dial } from './cab/dial.js';
+import { Freddo } from './cab/freddo.js';
 import { Cross } from './cab/cross.js';
 import { Better } from './cab/better.js';
 import { Own } from './cab/own.js';
@@ -265,6 +267,8 @@ shaders();
 const smoke = (cabin.smoker = new Smoke(game)); // smoking: now and then the driver lights one, and on F
 await breathe();
 const cross = (cabin.crosser = new Cross(game, smoke.fingers));
+const freddo = (cabin.drinker = new Freddo(game, cross.fingers)); // now and then a sip, and on J
+const dial = (cabin.tuning = new Dial(game, cross.fingers)); // the hand on the radio
 const better = new Better(game, view); // the finer cab, for those with the pass
 const own = new Own(game, view); // and what the driver has bought for it
 hud.stats(fares);
@@ -391,19 +395,26 @@ const tuner = () => {
   else hud.radio(text, sound.volume, LOUDEST);
 };
 const nextStation = () => {
-  if (!sound.volume) sound.setVolume(USUAL_VOLUME); // who looks for a station wants to hear it
-  tune();
+  dial.ask('tuner', 1, () => {
+    if (!sound.volume) sound.setVolume(USUAL_VOLUME); // who looks for a station wants to hear it
+    tune();
+  });
 };
-const volume = (hud.onVolume = (to) => {
+/** by: steps from where it is. Or to: where it should be. */
+const volume = (by, to) => {
   if (!station?.st) return hud.toast('Το ραδιόφωνο είναι κλειστό. Με το N ανοίγει');
   if (sound.fixedVolume) return hud.toast('Εδώ η ένταση αλλάζει μόνο από τα κουμπιά της συσκευής');
   tips.used('volume');
-  sound.setVolume(to);
-  face(), tuner();
-});
+  dial.ask('volume', Math.sign(to === undefined ? by : to - sound.volume), () => {
+    sound.setVolume(to ?? sound.volume + by);
+    face(), tuner();
+  });
+};
+hud.onVolume = (to) => volume(0, to);
 /** With thumbs there is one button for all of it: the first press shows what is on and how loud, the next ones change the station. */
 const radioButton = () => (!station?.st || sound.fixedVolume || hud.tuner ? nextStation() : tuner());
 const light = () => (tips.used('smoke'), smoke.ask() || hud.toast('Τσιγάρο, μόλις αδειάσει το χέρι σας'));
+const sip = () => freddo.ask() || hud.toast(freddo.day ? 'Φρέντο, μόλις αδειάσει το χέρι σας' : 'Καφέ τέτοια ώρα; Το πρωί πάλι');
 /** The receipt, for a friend, while it is there. After a good talk its film (src/clip) comes first. */
 async function send(paper) {
   const { slip } = fares, clip = paper !== true && slip?.clip;
@@ -430,7 +441,7 @@ function browse(from) {
   void shop.open(from);
 }
 hud.onShop = browse;
-const touch = TOUCH && new Touch(root, { horn: (on) => (tips.used('horn'), sound.horn(on)), map: () => (tips.used('map'), map.toggle()), radio: () => (tips.used('radio'), radioButton()), smoke: light, wheel: (end) => record.use(end ? 'wheel end' : 'wheel') });
+const touch = TOUCH && new Touch(root, { horn: (on) => (tips.used('horn'), sound.horn(on)), map: () => (tips.used('map'), map.toggle()), radio: () => (tips.used('radio'), radioButton()), smoke: light, freddo: sip, wheel: (end) => record.use(end ? 'wheel end' : 'wheel') });
 const first = (game.first = new First(game));
 const tips = (game.tips = new Tips(game, touch));
 const flash = (game.flash = new Flash(sound));
@@ -444,7 +455,7 @@ addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (/^(Arrow|Space)/.test(e.code) && playing && !hud.card) e.preventDefault();
   const louder = { '+': 1, '=': 1, '-': -1, _: -1 }[e.key]; // what is printed on it: these keys are not in the same place everywhere
-  if (louder && playing) return volume(sound.volume + louder);
+  if (louder && playing) return volume(louder);
   if (e.repeat) return;
   keys.add(e.code);
   if (e.key === '?' || e.code === 'Slash') return record.use('help'), hud.help();
@@ -463,6 +474,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Escape') map.toggle(false), hud.help(false);
   if (e.code === 'KeyN') nextStation();
   if (e.code === 'KeyF') light();
+  if (e.code === 'KeyJ') sip();
   if (e.code === 'KeyZ' || e.code === 'KeyX') flash.press(e.code === 'KeyZ' ? -1 : 1);
   if (e.code === 'KeyP') void send();
   if (e.code === 'KeyO') hud.visit();
@@ -588,7 +600,7 @@ async function go(spot, place) {
 }
 /** again: the old shift goes on. Otherwise a new one starts from nothing. */
 function begin(again) {
-  if (!again) fares.reset(), last.clear(), hud.stats(fares);
+  if (!again) fares.reset(), last.clear(), hud.stats(fares), freddo.fill();
   if (!again && was) known.forget();
   record.start({ touch: !!TOUCH, quality: LEVEL, hour: clock.hour, weather: weather.rain > 0.1 ? 'rain' : 'dry', loadMs: hud.readyAt || 0 }, car);
   playing = true;
@@ -764,6 +776,7 @@ function tick(dt, now) {
     }
   }
   car.gaze = car.h - gaze.yaw;
+  if (fares.tape.on && fares.ride) fares.tape.trace(car);
   if (fares.tape.on && fares.ride && fares.talk.on) fares.tape.drive(dt, car, [...traffic.cars, ...others.near], traffic.time);
   others.update(dt, car, licence.away);
   traffic.update(dt, car, weather.wet, U.night.value, clock.hour, clock.frame / 1000, others.near);
@@ -797,6 +810,8 @@ function tick(dt, now) {
   own.update(dt);
   smoke.update(dt, playing); // smoking: after the cabin, before the sounds
   cross.update(dt, playing);
+  freddo.update(dt, playing);
+  dial.update(dt, playing);
   sound.update(car, input.gas, weather.felt, weather.wet);
 
   street.update(dt, playing);
@@ -818,7 +833,7 @@ next('street');
 
 if (DEBUG) {
   // Debug handle for testing from the console.
-  window.dbg = { set, took, better, own, bought, shop, others, trams, metro, licence, door, first, follow, updates, last, was, smoke, record, tips, THREE, renderer, scene, camera, view, city, nav, car, traffic, people, weather, gleam, sky, cabin, fares, clock, input, keys, stats, U, tick, frame, paints: [TAXI, paintOf(40), paintOf(3)], gaze, sound, map, landmarks, street, pieces, south, start: enter, go };
+  window.dbg = { set, took, better, own, bought, shop, others, trams, metro, licence, door, first, follow, updates, last, was, smoke, freddo, dial, record, tips, THREE, renderer, scene, camera, view, city, nav, car, traffic, people, weather, gleam, sky, cabin, fares, clock, input, keys, stats, U, tick, frame, paints: [TAXI, paintOf(40), paintOf(3)], gaze, sound, map, landmarks, street, pieces, south, start: enter, go };
 }
 
 shaders();

@@ -42,6 +42,17 @@ test('how a voice got through is noted: by whoever spoke, and by whoever heard h
   Object.assign(queue, { holes: 2, silent: 0.4321, need: 0.6 }), (w.theirs = 7), w.hear({ t: 'air', licence: null });
   assert.deepEqual(notes, [['rough', { licence: 7, holes: 2, silent: 0.4, late: 600 }]]);
 });
+test('the finer copy goes out only if the city asks for it, and never at the cost of what the others hear', () => {
+  const sent = [], line = { waiting: 0, send: (b) => sent.push(b) }, w = { on: true, seat: { number: 3, line }, show() {}, g: { hud: {} } };
+  Object.setPrototypeOf(w, Wireless.prototype);
+  const begin = (fine) => (Object.assign(w, { asking: true, kept: [['a', 'A'], ['b', 'B']] }), w.hear({ t: 'air', licence: 3, ...(fine && { fine }) }), sent.splice(0).join(''));
+  assert.equal(begin(false), 'ab');
+  assert.equal(begin(true), 'aAbB');
+  line.waiting = 20_000, w.send(['c', 'C']);
+  line.waiting = 0, w.send(['d', 'D']); // half of it is of no use to anybody
+  assert.equal(sent.splice(0).join(''), 'cd');
+  assert.equal(begin(true), 'aAbB');
+});
 test('an admin is «Κέντρο» wherever the number of a cab would be, and cannot be muted', () => {
   const look = (theirs) => {
     const parts = {}, part = (q) => (parts[q] ??= {}), w = { e: { dataset: {}, querySelector: part }, on: true, theirs, key: { querySelector: part }, hush() {}, seat: { queued() {} }, g: { fares: { done: 1 } } };

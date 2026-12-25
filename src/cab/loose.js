@@ -10,15 +10,15 @@ const ease = (t) => ((t = Math.min(Math.max(t, 0), 1)), t * t * t * (t * (t * 6 
 const MIRROR = new THREE.Matrix4().makeScale(1, 1, -1).setPosition(0, 0, 2 * EYE.z), FLIP = new THREE.Matrix4().makeScale(-1, 1, 1); // the car, and a hand
 
 export class Loose {
-  /** k: 0 the left hand, 1 the right one. twin: the fingers of the other hand, if there are any. */
-  constructor(game, k, twin) {
+  /** k: 0 the left hand, 1 the right one. twin: the fingers of the other hand, if there are any. fingers: those of this one, if it has some already. */
+  constructor(game, k, twin, fingers) {
     this.g = game;
     this.k = k;
     const { cabin } = game;
     this.few = !!cabin.view.q.slow; // phones
     this.hand = cabin.hands[k];
     this.home = { p: this.hand.position.clone(), q: this.hand.quaternion.clone() };
-    this.fingers = new Fingers(this.hand, this.hand.userData.grain, textured, this.few, twin);
+    this.fingers = fingers ?? new Fingers(this.hand, this.hand.userData.grain, textured, this.few, twin);
     this.head = new THREE.Matrix4();
     this.now = { p: V(), q: new THREE.Quaternion(), free: 0 }; // where the hand is
     this.t = 0;
@@ -46,8 +46,12 @@ export class Loose {
   }
   /** Leaves out everything before the next step that goes there. A move is made to its end, a pause is over at once. */
   skip(to) {
-    const S = this.steps, k = S.findIndex((s, i) => i > this.step && s.to === to), s = S[this.step];
-    if (k < 0) return;
+    this.cut(this.steps.findIndex((s, i) => i > this.step && s.to === to));
+  }
+  /** The same, by the number of the step. */
+  cut(k) {
+    const S = this.steps, s = S[this.step];
+    if (k <= this.step) return;
     if (S[this.step - 1]?.to === s.to) s.secs = Math.min(s.secs, this.t - s.at);
     S.splice(this.step + 1, k - this.step - 1);
     let at = s.at + s.secs;
@@ -67,6 +71,11 @@ export class Loose {
   free() {
     const { car, fares, sound } = this.g;
     return !sound.listening && Math.abs(car.steer) < 0.2 && Math.abs(car.lateral) < 2.6 && fares.talk.state !== 'listening' && (fares.state === 'free' || fares.state === 'ride');
+  }
+  /** For the right hand: the other one has the wheel, or lies on it with a cigarette, and stays there for so many seconds. */
+  steady(secs) {
+    const { smoker } = this.g.cabin, s = smoker.steps?.[smoker.step];
+    return !s || (s.to === 'rest' && s.at + s.secs - smoker.t > secs);
   }
   left(R) {
     const { car } = this.g;
