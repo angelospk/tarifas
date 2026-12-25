@@ -2,7 +2,7 @@
 // shadow and for the mirror. So first we ask for the whole piece: most of them are behind the driver, and then nobody has to look at what stands there.
 import * as THREE from 'three';
 
-const eyes = new THREE.Frustum(), to = new THREE.Matrix4(), ball = new THREE.Sphere(), one = new THREE.Sphere();
+const eyes = new THREE.Frustum(), to = new THREE.Matrix4(), one = new THREE.Sphere();
 let sight = null; // what is being drawn just now, or nothing: whoever else walks through the scene finds everything there
 
 /** Has to hear of every picture of the scene. The rings of shadow tell us by themselves (rings.js). */
@@ -33,7 +33,7 @@ export function flock(group) {
   Object.defineProperty(group, 'visible', { configurable: true, enumerable: true, set: (v) => (on = v), get() {
     if (!on || !sight) return on;
     if (all === undefined) all = around(group);
-    return !all || sight.intersectsSphere(ball.copy(all));
+    return !all || sight.intersectsSphere(all);
   } });
   group.updateMatrixWorld = function (force) {
     if (!fresh && !force && !this.matrixWorldNeedsUpdate) return;

@@ -443,7 +443,7 @@ export class City {
     this.built++;
     const k = i + '_' + j;
     const c = this.chunks.get(k);
-    if (!c) return void [r.signs, r.stops].forEach((S) => S && empty(S.image));
+    if (!c || (type === 'detail' && c.base !== 'on')) return void [r.signs, r.stops].forEach((S) => S && empty(S.image));
     const ox = X0 + i * CHUNK, oz = Z0 + j * CHUNK;
     if (type === 'base') {
       c.group.position.set(ox, 0, oz);

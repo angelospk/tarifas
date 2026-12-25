@@ -43,6 +43,20 @@ test('when a worker breaks, now or in the middle of something, nothing is lost',
   alike(await ask('grip', COARSE)); // and it is not asked again
   alike(await (await painter(broken((w, id) => w.onmessage({ data: { id, error: 'no canvas' } })))).ask('grip', COARSE));
 });
+test('one that cannot be told anything counts as broken', async () => {
+  alike(await (await painter(class { postMessage() { throw new Error('no memory'); } terminate() {} })).ask('grip', COARSE));
+});
+test('one that still paints when they may go does that first', async () => {
+  const ended = [];
+  let say;
+  const { ask, rest } = await painter(class { postMessage({ id }) { say = () => this.onmessage({ data: { id, r: 'late' } }); } terminate() { ended.push(this); } });
+  const got = ask('surfaces');
+  rest();
+  assert.equal(ended.length, 0);
+  say();
+  assert.equal(await got, 'late');
+  assert.equal(ended.length, 1);
+});
 test('one that never says anything counts as none', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const { ask } = await painter(class { postMessage() {} terminate() {} }), got = ask('grip', COARSE);

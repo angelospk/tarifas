@@ -5,14 +5,14 @@ let own;
 
 function hire() {
   const h = { asked: new Map() };
-  const fire = () => {
+  const fire = (h.fire = () => {
     if (h.gone) return;
     h.gone = true;
     clearTimeout(h.late);
     h.W?.terminate();
     for (const a of h.asked.values()) a.ok(alone(a.what, a.how));
     h.asked.clear();
-  };
+  });
   try {
     if (typeof OffscreenCanvas === 'undefined') throw new Error('nothing to paint on');
     h.W = new Worker(new URL('./paint.worker.js', import.meta.url), { type: 'module' });
@@ -22,6 +22,7 @@ function hire() {
       const a = h.asked.get(id);
       h.asked.delete(id);
       a?.ok(error ? alone(a.what, a.how) : r); // a canvas that cannot be painted on there may do here
+      if (h.last && !h.asked.size) fire();
     };
     // the page may have been busy all this time, with the answer waiting: one more moment
     h.late = setTimeout(() => (h.late = setTimeout(fire, 1000)), SILENT);
@@ -39,10 +40,14 @@ export function ask(what, ...how) {
   if (h.gone) return alone(what, how);
   return new Promise((ok) => {
     h.asked.set(++n, { what, how, ok });
-    h.W.postMessage({ id: n, what, how });
+    try {
+      h.W.postMessage({ id: n, what, how });
+    } catch {
+      h.fire(); // no memory for the copy
+    }
   });
 }
-/** Everything is painted: they can go, with all they hold. */
+/** Nothing more will be asked for: they can go, with all they hold, whoever still paints once that is done. */
 export function rest() {
-  for (const h of hands) if (h && !h.asked.size) (h.gone = true), clearTimeout(h.late), h.W?.terminate();
+  for (const h of hands) if (h) (h.last = true), h.asked.size || h.fire();
 }

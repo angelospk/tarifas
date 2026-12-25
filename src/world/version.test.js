@@ -17,6 +17,7 @@ test('what belongs together has one version, and what does not has its own', () 
   assert.notEqual(group('south/c/7_8.bin'), group('south/c/8_8.bin'));
   assert.notEqual(group('south/c/8_8.bin'), group('map/c/8_8.bin'));
   assert.equal(group('voices/anna/hello.mp3'), 'voices/anna');
+  assert.equal(group('pieces/rim/0_10.bin'), 'pieces/rim');
 });
 test('a piece with a mark in its name never needs another version, and one without does', () => {
   assert.equal(group('pieces/side/3_4.0a1b2c.json'), MARKED);

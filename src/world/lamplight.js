@@ -6,7 +6,7 @@ import { streetLight } from './lights.js';
 const N = 256; // texels across, and metres
 const CELL = 4, YIELD = 24; // metres to a texel in the second map, for the street further on; and so many lamps of it at a time
 const REACH = 440, STEP = 48; // metres: as far as it is read, and what one drives before it is made anew. The three together have to fit into its half
-const LEAP = 28, FEW = 4; // metres from where the first map was made: nobody drives as far while it is made anew. And so many lamps of that one at a time: up close each is large
+const LEAP = 48, FEW = 4; // metres from where the first map was made: nobody drives as far while it is made anew. And so many lamps of that one at a time: up close each is large
 
 /** Adds the lamp at k in L to a map whose corner is at (x0, z0), with so many metres to a texel. */
 function splat(S, L, k, x0, z0, base, cell) {

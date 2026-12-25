@@ -3,7 +3,7 @@
     by blocks of eight by eight, the voices each by itself. A page has the list with it, and it should stay short. */
 export function group(path) {
   const [folder, sub, ...more] = path.split('/'), name = more.at(-1) ?? sub;
-  if (folder === 'pieces') return /\.[0-9a-f]{6}\.[a-z]+$/.test(name) ? MARKED : path; // the name says what is in it already (tools/pieces.mjs)
+  if (folder === 'pieces' && /\.[0-9a-f]{6}\.[a-z]+$/.test(name)) return MARKED; // the name says what is in it already (tools/pieces.mjs)
   if (!more.length) return path;
   if (sub !== 'c') return `${folder}/${sub}`;
   const [i, j] = name.split('_').map((n) => parseInt(n) >> 3);
