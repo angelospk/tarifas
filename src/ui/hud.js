@@ -476,13 +476,11 @@ export function folds(g, W, H) {
 }
 
 const PEN = '#1d3fae', TAP = 7, FINGER = 24; // what is written on it, and in pixels: how far a tap may slip, and how exact it is
+/** Pixels to a metre: nobody can take the map further away than that. All of it fits on a screen then. */
+export const LEAST = 0.02;
 /** A fold-out paper map. It shows where the others are, and the two ends of a ride. Where you are it says only once, when a shift begins.
     from: { x, z, el }, mark: { x, z, el } where the passenger goes, here: { x, z, h } you, as long as the first page is open. */
 export class PaperMap {
-  /** Pixels to a metre: nobody can take it further away than that. The whole map fits on a screen then, also with the southern suburbs. */
-  get least() {
-    return this.nav.towns ? 0.02 : 0.07;
-  }
   /** car: whose map it is. The one in /admin is nobody's. */
   constructor(root, nav, pieces, car) {
     this.nav = nav;
@@ -514,7 +512,7 @@ export class PaperMap {
       const [u, v, now] = grip(), { view } = this, box = this.c.getBoundingClientRect(), cx = box.x + box.width / 2, cy = box.y + box.height / 2;
       // what was under the fingers stays under them
       const wx = view.x + (x - cx) / view.k, wz = view.z + (y - cy) / view.k;
-      if (far > 20 && now > 20) view.k = Math.min(1.6, Math.max(this.least, (view.k * now) / far));
+      if (far > 20 && now > 20) view.k = Math.min(1.6, Math.max(LEAST, (view.k * now) / far));
       view.x = wx - (u - cx) / view.k;
       view.z = wz - (v - cy) / view.k;
       this.moved();
@@ -528,7 +526,7 @@ export class PaperMap {
   }
   /** So many times as large. */
   zoom(by) {
-    this.view.k = Math.min(1.6, Math.max(this.least, this.view.k * by));
+    this.view.k = Math.min(1.6, Math.max(LEAST, this.view.k * by));
   }
   toggle(on = !this.open) {
     this.open = on;
@@ -619,7 +617,7 @@ export class PaperMap {
   }
   both() {
     const { from: a, mark: b } = this, W = (this.c.clientWidth || innerWidth * 0.86) - 150, H = (this.c.clientHeight || innerHeight * 0.86) - 150;
-    const k = Math.min(0.7, Math.max(this.least, Math.min(W / Math.abs(a.x - b.x || 1), H / Math.abs(a.z - b.z || 1))));
+    const k = Math.min(0.7, Math.max(LEAST, Math.min(W / Math.abs(a.x - b.x || 1), H / Math.abs(a.z - b.z || 1))));
     return { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 - 28 / k, k }; // a little lower than the middle: the button that closes the map is at the top
   }
   /** A word on the map that has to be read before the street names around it. */
@@ -688,7 +686,7 @@ export class PaperMap {
     this.c.height = H * pr;
     const g = this.c.getContext('2d'), { x, z, k } = this.view;
     g.scale(pr, pr);
-    if (!this.sea && this.nav.towns) void this.shore();
+    if (!this.sea) void this.shore();
     this.turned = this.nav.shut.turn;
     const { X, Z } = chart(g, this.nav, this.view, [W, H], { sea: this.sea, known: [...this.known.on.values()], shut: this.nav.shut.on });
     for (const { mid, title } of this.nav.shut.on) this.label(g, title, X(mid.x), Z(mid.z) - 24, '#b3261e');

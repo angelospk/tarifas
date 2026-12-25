@@ -7,8 +7,6 @@ import { away } from './game/south.js';
 import { letter } from './actors/heavy.js';
 import { ambient } from './world/ambient.js';
 
-/** The folder in public/pieces with the first files of the map that has them (tools/pieces.mjs). */
-export const NOTIA = 'notia/';
 const AHEAD = 800, LEAVE = 2200; // metres further than one can see: they come at the one distance and go at the other
 const AGAIN = 20; // seconds until the next try, if they did not come
 
@@ -33,7 +31,7 @@ export class South {
     for (await this.want(); !this.here && !gone(); await this.want()) await new Promise((ok) => setTimeout(ok, 2000));
   }
   async bring() {
-    const { city, metro, record, people } = this.g, from = performance.now(), get = (f, as) => load(`south/${f}`, as), far = (f, as) => load(`pieces/${NOTIA}far.${f}`, as);
+    const { city, metro, record, people } = this.g, from = performance.now(), get = (f, as) => load(`south/${f}`, as), far = (f, as) => load(`pieces/notia/far.${f}`, as);
     const [height, index, cover, boats, rail, squares, houses] = await Promise.all([get('height.bin'), get('index.json', 'json'), get('cover.bin'), get('boats.json', 'json'), get('rail.json', 'json'), far('json', 'json'), far('bin')]);
     const came = performance.now();
     await city.join({ height, index, cover, boats, houses: [squares, houses] });

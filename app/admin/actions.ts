@@ -149,11 +149,6 @@ export async function wireless(f: FormData) {
   await changeCity({ radio: text(f, 'to') === 'on' });
   revalidatePath('/admin/city');
 }
-export async function south(f: FormData) {
-  await requireAdmin();
-  await changeCity({ south: text(f, 'to') === 'on' });
-  revalidatePath('/admin/city');
-}
 export async function moderate(f: FormData) {
   await requireAdmin();
   await changeCity({ moderate: text(f, 'to') === 'on' });
