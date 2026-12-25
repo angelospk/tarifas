@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { chrome, named, posted, system } from './where.js';
+import { chrome, named, outside, posted, system } from './where.js';
 
 test('an app is called by its name on Android too, where all of them say that they are a web view', () => {
   const android = (more) => `Mozilla/5.0 (Linux; Android 14; SM-A546B Build/UP1A.231005.007; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/143.0.0.0 Mobile Safari/537.36 ${more}`;
@@ -14,6 +14,15 @@ test('the code from a letter waits in the address, and goes along to Chrome, whe
   const at = (to) => ((globalThis.location = new URL('https://www.tarifas.cab' + to)), [posted(), chrome().replace(/#.*/, '')]);
   assert.deepEqual(['/#code=AEHK-3479', '/?q=light#code=AEHK-3479', '/?code=AEHK-3479', '/#x', '/'].map(at), [
     ['AEHK-3479', 'intent://www.tarifas.cab/?code=AEHK-3479'], ['AEHK-3479', 'intent://www.tarifas.cab/?q=light&code=AEHK-3479'], ['', 'intent://www.tarifas.cab/?code=AEHK-3479'], ['', 'intent://www.tarifas.cab/'], ['', 'intent://www.tarifas.cab/'],
+  ]);
+});
+test('the way out of X and Instagram takes along what the address says, and which app it was', () => {
+  globalThis.location = new URL('https://www.tarifas.cab/?sent=AB12&fbclid=x1#code=AEHK-3479');
+  const at = (app) => `https://www.tarifas.cab/?sent=AB12&code=AEHK-3479&app=${app}`;
+  assert.deepEqual([outside('Twitter', false), outside('Instagram', false), outside('Instagram', true)].map(({ plain, to }) => [plain, to]), [
+    [at('Twitter'), 'x-safari-' + at('Twitter')],
+    [at('Instagram'), 'instagram://extbrowser/?url=' + encodeURIComponent(at('Instagram'))],
+    [at('Instagram'), at('Instagram').replace('https', 'intent') + '#Intent;scheme=https;package=com.android.chrome;end'],
   ]);
 });
 test('whoever plays on a computer in a browser made of Chrome is told where its graphics card is switched on', () => {

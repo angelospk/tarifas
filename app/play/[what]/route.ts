@@ -26,7 +26,11 @@ export async function POST(req: Request, { params }: RouteContext<'/play/[what]'
     const q = raw ? JSON.parse(raw) : {};
     if (what === 'open') { // sent: the address of a receipt that a friend has sent them. via: where we have put the link ourselves
       const sent = Code.safeParse(q.sent).data, via = VIA.find((v) => v === q.via), site = source(q);
-      return await count({ open: 1, [`from:${site}`]: 1, ...(q.reload ? { [`reload:${site}`]: 1 } : player && { [`again:${site}`]: 1 }), ...(sent && (await came(sent)) && { 'share:came': 1 }), ...(via && { [`via:${via}`]: 1 }) }), ok();
+      return await count({ open: 1, [`from:${site}`]: 1, ...(q.reload ? { [`reload:${site}`]: 1 } : player && { [`again:${site}`]: 1 }), ...(sent && (await came(sent)) && { 'share:came': 1 }), ...(via && { [`via:${via}`]: 1 }), ...(q.left && { [`shut:${site}:came`]: 1 }) }), ok();
+    }
+    if (what === 'shut') { // the page that sends people out of an app, src/ui/shut.js
+      const site = source(q);
+      return await count({ [`shut:${site}${q.pressed === 'open' || q.pressed === 'copy' ? `:${q.pressed}` : ''}`]: 1 }), ok();
     }
     if (what === 'seen') { // a receipt was read, on its own page
       const sent = Code.safeParse(q.sent).data;

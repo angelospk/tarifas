@@ -46,7 +46,7 @@ export class Record {
     this.since = Date.now();
     const by = came();
     quiet(send('open', by));
-    this.note('open', { build: process.env.BUILD, ...browser(), ...(south && { south }), ...(CALM && { calm: true }), ...(by.sent && { sent: true }), ...(by.via && { via: by.via }) });
+    this.note('open', { build: process.env.BUILD, ...browser(), ...(south && { south }), ...(CALM && { calm: true }), ...(by.sent && { sent: true }), ...(by.via && { via: by.via }), ...(by.left && { left: by.app }) });
     if (killed) this.note('killed', killed);
     this.alive();
     addEventListener('error', (e) => this.fault('page', `${e.message} ${e.filename?.split('?')[0].split('/').pop() || ''}:${e.lineno}:${e.colno}`));
