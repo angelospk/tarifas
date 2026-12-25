@@ -80,6 +80,7 @@ const TRIES = 6; // destinations looked at for a beginner
 export const TOWARDS = [['προς Ζωγράφου', 'towards Zografou'], ['προς Παγκράτι και Βύρωνα', 'towards Pangrati and Vyronas'], ['προς τη θάλασσα', 'towards the sea'], ['προς Πειραιά', 'towards Piraeus'], ['προς Αιγάλεω', 'towards Egaleo'], ['προς Περιστέρι', 'towards Peristeri'], ['προς Πατήσια', 'towards Patisia'], ['προς Αμπελοκήπους', 'towards Ambelokipi']];
 // known to everyone, missing from the map's list of famous places
 export const EXTRA = [['στο Καλλιμάρμαρο', 'Kallimarmaro Stadium', 553, 800], ['στα Εξάρχεια', 'Exarchia', 10, -1200]];
+const RATES = { 1: 0.9, 2: 1.25 }, WAITING = 20; // euros for a kilometre and for an hour of waiting, as in app/(text)/tarifes/fares.ts: the double tariff, from midnight to five, is not quite double
 
 export class Fares {
   constructor(game) {
@@ -607,14 +608,15 @@ export class Fares {
     R.travel = car.travel;
     R.km += step;
     if (speed < 3) R.wait += dt;
-    const night = clock.hour >= 0 && clock.hour < 5;
-    const rate = night ? 1.25 : 0.9, fare = Math.max(1.8 + R.km * rate + (R.wait / 3600) * 15, 1.8);
-    R.most = 1.8 + Math.min(R.km, (R.dist * 1.4 + 200) / 1000) * rate + (R.wait / 3600) * 15; // nobody pays for a tour of the city
+    const tariff = clock.hour < 5 ? 2 : 1;
+    R.way = (R.way ?? (R.km - step) * RATES[tariff]) + step * RATES[tariff]; // each kilometre at the tariff of its own hour: what has been driven gets no dearer at midnight, and no cheaper at five
+    const still = 1.8 + (R.wait / 3600) * WAITING, fare = still + R.way;
+    R.most = still + R.way * Math.min(1, (R.dist * 1.4 + 200) / 1000 / (R.km || 1)); // nobody pays for a tour of the city
     const shown = Math.floor(fare * 20) / 20;
-    if (shown !== R.shown) {
+    if (shown !== R.shown || tariff !== R.tariff) {
       if (R.shown !== undefined) sound.meter();
-      R.shown = shown;
-      cabin.drawMeter(shown, night ? 2 : 1, true);
+      Object.assign(R, { shown, tariff });
+      cabin.drawMeter(shown, tariff, true);
     }
     const d = Math.min(Math.hypot(R.dest.x - car.x, R.dest.z - car.z), Math.hypot(R.dest.px - car.x, R.dest.pz - car.z));
     if (d < R.dest.radius && !R.told && !R.quits) {
@@ -1006,7 +1008,7 @@ export class Fares {
     if (pass) this.g.record.note('pass', { at: 'receipt' });
     if (verdict?.mean) this.tape.mark(0, true);
     const film = this.tape.cut(), paper = { remark: words(line), to: plain(R.dest.el.replace(/^(στ[ηο]ν?|στους|στις|στα) /, '')), fare, tour, tip, extra, cut, bumps, half, stars, story: R.turns ? { sum: story, times, el: verdict?.title, remark: verdict?.remark } : null };
-    this.slip = this.g.record.session ? { ride: R.key, line, clip: film && { ...film, paper, meter: [R.shown, this.g.clock.hour < 5 ? 2 : 1], who: R.p, mood: R.mood } } : null;
+    this.slip = this.g.record.session ? { ride: R.key, line, clip: film && { ...film, paper, meter: [R.shown, R.tariff], who: R.p, mood: R.mood } } : null;
     hud.receipt({ ...paper, pass, sends: this.slip && (film ? 'clip' : 'slip'), next: this.next, rank: this.rank > before ? { ...this.level, el: title(this.level) } : null });
     sound.cash();
     this.goodbye(R, R.dest.walk);
