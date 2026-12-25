@@ -165,6 +165,7 @@ scene.add(beam, beam.target);
 const cabin = new Cabin(view);
 await inSteps(cabin.build());
 const lean = LEAN && lighter(cabin.scene, 0.0007); // less than a pixel, at arm's length
+hud.onDriver = (woman) => cabin.dress(woman);
 view.glass = cabin.glass;
 view.resize();
 if (!APPLE || soon) sky.set(clock.hour, 0), cabin.refreshEnv(sky), await breathe(); // the first light: no shader can be made without it
