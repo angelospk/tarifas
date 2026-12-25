@@ -9,7 +9,7 @@ import { chains, everything } from './dividers.mjs';
 
 const here = (f) => new URL(`../${f}`, import.meta.url), { cos, floor, hypot, max, min, round, sin } = Math, Q = 1 / 50;
 const WEST = -4750, SHARE = 0.34; // x of the Kifisos; east of it that many of the streets
-export const APART = 33, REACH = 47; // metres from one to the next, and the longest cable
+export const APART = 33, REACH = 47, NEXT = 12; // metres from one to the next, the longest cable, and how near another pole may stand
 const TRY = [0, 2, -2, 4, -4, 6, -6, 8, -8, 10], KERB = 0.32, CORNER = 7, THICK = 0.2; // metres: where else along the street, from the kerb, from a street that crosses, half a pole and some air
 const CLEAR = 0.45, HIGH = 5.4; // how far cables stay from the walls of houses that are higher than this
 
@@ -78,7 +78,7 @@ export function rows(nav, { things, houses, south }) {
         got = p; break;
       }
       if (!got) { end(); continue; }
-      row.push(got), things.insert(got[0] - 1, got[1] - 1, got[0] + 1, got[1] + 1, [...got, 1]);
+      row.push(got), things.insert(got[0] - NEXT, got[1] - NEXT, got[0] + NEXT, got[1] + NEXT, [...got, NEXT]);
     }
     end();
   }
