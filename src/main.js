@@ -17,7 +17,6 @@ import { Trams } from './actors/trams.js';
 import { View } from './view.js';
 import { Cabin, EYE } from './cab/cabin.js';
 import { Car } from './cab/drive.js';
-import { straighten } from './cab/help.js';
 import { CELL, CENTRE, SOUTH } from '../tools/geo.mjs';
 import { heads, NOTIA, South } from './south.js';
 import { Nav } from './game/nav.js';
@@ -32,7 +31,7 @@ import { Others } from './actors/others.js';
 import { People } from './actors/people.js';
 import { Hud, PaperMap } from './ui/hud.js';
 import { Door } from './ui/door.js';
-import { APPLE, BELOW, FEW, HELD, HELP, LEAN, LEVEL, LEVELS, PLAIN, lower, restart, restarted, SMALL } from './level.js';
+import { APPLE, BELOW, FEW, LEAN, LEVEL, LEVELS, PLAIN, lower, restart, restarted, SMALL } from './level.js';
 import { lighter } from './world/lean.js';
 import { TOUCH, Touch, hold } from './ui/touch.js';
 import { buy } from './ui/pay.js';
@@ -64,7 +63,6 @@ const DATE = (DEBUG && Date.parse(params.get('date') + '+02:00')) || undefined; 
 const OPENED = 'south' in document.documentElement.dataset; // an admin has opened the southern suburbs for everybody. Until then only whoever has the link with ?notia can drive there, and ?notia=0 is always without them
 const SET = params.get('notia') !== '0' && (OPENED || params.has('notia')) ? NOTIA : '';
 const Q = LEVELS[LEVEL];
-Q.held = HELD;
 
 // all at once, and not each when its turn comes: first what the most has to be made of, and last what one can drive without
 early([`pieces/${SET}first.json`, `pieces/${SET}landmarks.json`, ...['height.bin', 'index.json', 'cover.bin', 'rail.json', 'backdrop.bin'].map((f) => 'map/' + f), ...(NEW ? PHOTOS : []), 'pieces/far.json', 'pieces/far.bin']);
@@ -137,7 +135,7 @@ renderer.toneMapping = THREE.AgXToneMapping;
 {
   const gl = renderer.getContext(), more = gl.getExtension('WEBGL_debug_renderer_info');
   const card = String(gl.getParameter(more ? more.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).slice(0, 90);
-  record.note('picture', { level: LEVEL, ...(few && { few: true }), ...(HELD && { held: true }), ...(HELP && { help: true }), ...(PLAIN && { plain: true }), card });
+  record.note('picture', { level: LEVEL, ...(few && { few: true }), ...(PLAIN && { plain: true }), card });
   // Windows draws in place of the card, at less than two pictures a second: better to say what to switch on than to let them load all of it for that
   if (/Basic Render/.test(card)) await stuck('flat', 'picture', new Error('drawn without a graphics card'));
 }
@@ -529,11 +527,6 @@ function readInput(dt) {
   if (input.brake < 0.02) input.brake = 0;
   if (input.gas < 0.02) input.gas = 0;
   input.steer = steer;
-  if (HELP) {
-    input.alone = !steer && !touch.holds;
-    if (input.alone) input.steer = straighten(nav, car);
-    input.ease = fares.talk.state !== 'listening'; // the thumb that gives gas also holds the button to talk
-  }
   input.stay = fares.state === 'boarding' || fares.state === 'paying'; // nobody rolls back while somebody is getting in or out
   input.hand = on('ShiftLeft', 'ShiftRight') || !!pad?.buttons[0]?.pressed || !!hud.card?.holds;
   const talk = !!pad?.buttons[4]?.pressed;

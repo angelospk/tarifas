@@ -24,7 +24,6 @@ export class Touch {
   /** on: { horn(down), map(), radio(), smoke(), wheel(end) } */
   constructor(root, on) {
     this.gas = this.brake = this.steer = 0;
-    this.holds = false; // a thumb is on the wheel, also straight ahead
     const box = document.createElement('div');
     box.className = 'pads';
     box.innerHTML = `<div class="wheel" aria-label="Τιμόνι"><b><i></i></b></div>
@@ -44,7 +43,6 @@ export class Touch {
       room = (r.width - knob.offsetWidth) / 2;
       from = ahead(e.clientX, drawn ? r.left + r.width / 2 : null);
       on.wheel(from !== e.clientX);
-      this.holds = true;
       turn(e.clientX);
     };
     const press = (e, down, move, up) => {
@@ -66,7 +64,7 @@ export class Touch {
       });
       e.addEventListener('contextmenu', (ev) => ev.preventDefault());
     };
-    press(wheel, grab, (e) => from !== null && turn(e.clientX), () => ((this.steer = 0), (this.holds = false), (from = null), (knob.style.translate = '')));
+    press(wheel, grab, (e) => from !== null && turn(e.clientX), () => ((this.steer = 0), (from = null), (knob.style.translate = '')));
     // or an iPhone takes a thumb that comes in from the edge for a wish to leave the page
     wheel.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
     press(box.querySelector('.gas'), () => (this.gas = 1), null, () => (this.gas = 0));

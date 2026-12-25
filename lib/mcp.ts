@@ -39,7 +39,7 @@ import { MOST, settled } from './settings';
 import { NAME } from './site';
 import { guesses, hourly, stats, type Asked } from './stats';
 import { services } from './talk/services';
-import { LONGEST as LETTERS, dropUpdate, everyUpdate, saveUpdate } from './updates';
+import { LONGEST as LETTERS, dropUpdate, everyUpdate, pinUpdate, saveUpdate } from './updates';
 import { why } from './why';
 
 const LONG = 60_000; // letters of an answer: Claude takes no more than about that much at once
@@ -268,11 +268,11 @@ export const TOOLS: Record<string, Tool> = {
   }),
   list_updates: tool({
     title: 'What is new in the game', reads: true,
-    about: `The game's own news, as they stand at ${HOME}/nea: drafts first, then those that are out, the last one first. The start page names the last one, and whoever is driving hears of a new one within half a minute, once the cab is empty. Today's headlines, which passengers talk about, are in get_news.`,
+    about: `The game's own news, as they stand at ${HOME}/nea: drafts first, then those that are out, the last one first. The start page names the last one, or the one that is pinned, and whoever is driving hears of a new one within half a minute, once the cab is empty. Today's headlines, which passengers talk about, are in get_news.`,
     takes: z.strictObject({ page: Page }),
     async run({ page }) {
       const { list, ...rest } = part(await everyUpdate(), page, 30);
-      return { ...rest, updates: list.map((u) => ({ id: u.id, title: u.title, text: u.text, state: !u.at ? 'draft' : +u.at > Date.now() ? 'goes out at its time' : 'out', at: when(u.at), reload: u.reload, address: `${HOME}/nea#${u.id}` })) };
+      return { ...rest, updates: list.map((u) => ({ id: u.id, title: u.title, text: u.text, state: !u.at ? 'draft' : +u.at > Date.now() ? 'goes out at its time' : 'out', at: when(u.at), reload: u.reload, pinned: u.pinned, address: `${HOME}/nea#${u.id}` })) };
     },
   }),
   read_log: tool({
@@ -522,6 +522,12 @@ export const TOOLS: Record<string, Tool> = {
       out: z.boolean().optional().describe('true: it goes out now. false: a draft, also for one that was out'), at: z.string().max(19).optional().describe('In place of now: the time of Athens at which it goes out by itself, or went out, as 2026-12-25 12:00'),
     }),
     run: async (u) => saveUpdate(u),
+  }),
+  pin_update: tool({
+    title: 'Pin a piece of news', does: ['pinUpdate'], ends: true, again: true,
+    about: 'Keeps one piece of the game\'s own news on the start page, however old it is, in place of the last one. Only one is pinned at a time, so the one before is no longer. With pinned: false the start page names the last one again. A draft that is pinned counts once it is out.',
+    takes: z.strictObject({ id: Id, pinned: z.boolean().default(true) }),
+    run: async ({ id, pinned }) => ((await pinUpdate(id, pinned)) ? { ok: pinned ? 'Καρφιτσώθηκε στην αρχική.' : 'Ξεκαρφιτσώθηκε.' } : { error: GONE }),
   }),
   delete_update: tool({
     title: 'Delete a piece of news', does: ['dropUpdate'], ends: true, again: true,
