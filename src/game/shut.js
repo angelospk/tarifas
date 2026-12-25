@@ -45,6 +45,10 @@ export function plan(day) {
   return out;
 }
 
+const HEAD = { march: (cause) => `Πορεία ${CAUSES[cause]}`, market: () => 'Λαϊκή αγορά' };
+/** The same in words, for whoever has no map: what, where, and from when until when no car gets through. */
+export const agenda = (day) => plan(day).map(([kind, n, cause]) => ({ title: HEAD[kind](cause), where: (kind === 'march' ? MARCHES : MARKETS)[n][1], shut: momentOf(day, HOURS[kind].shut), open: momentOf(day, HOURS[kind].open) }));
+
 /** One street while it is closed. */
 class Closing {
   constructor(nav, day, kind, n, cause) {
@@ -61,7 +65,7 @@ class Closing {
   }
   /** «Πορεία κατά της Δευτέρας» */
   get title() {
-    return this.kind === 'march' ? `Πορεία ${CAUSES[this.cause]}` : 'Λαϊκή αγορά';
+    return HEAD[this.kind](this.cause);
   }
   /** Point so many metres along it: [x, z, dx, dz], and in `e` and `s` which street of the map and where in it. */
   at(s, out = {}) {
