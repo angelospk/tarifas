@@ -398,12 +398,12 @@ function fit(e, trees = false) {
 }
 for (const e of edges) fit(e);
 
-// Largest strongly connected component: everywhere in it is reachable while obeying one-ways.
+// Largest strongly connected component: everywhere in it is reachable while obeying one-ways. Without the streets that leave the map (out): nobody is sent to where nothing is drawn.
 function reachable() {
 const out = gNodes.map(() => []);
 const rev = gNodes.map(() => []);
 for (const e of edges) {
-  if (e.priv) continue;
+  if (e.priv || e.out) continue;
   out[e.a].push(e.b);
   rev[e.b].push(e.a);
   if (!e.one) {
@@ -425,7 +425,7 @@ for (let s = 0; s < gNodes.length && bestN < gNodes.length * 0.4; s += 97) {
   const m = f.map((v, i) => (v && r[i] ? (n++, 1) : 0));
   if (n > bestN) (best = m), (bestN = n);
 }
-for (const e of edges) e.main = (!e.priv && best[e.a] && best[e.b]) || e.wasMain ? 1 : 0;
+for (const e of edges) e.main = (!e.priv && !e.out && best[e.a] && best[e.b]) || e.wasMain ? 1 : 0;
 log('connected nodes', bestN, 'of', gNodes.length);
 }
 reachable();
@@ -479,6 +479,7 @@ if (SOUTH) {
   const moved = middle({ nodes: gNodes, edges, houses: buildings, inside: insideBuilding, lines, still: (e) => tied.has(e), held: (i) => i < base.nodes.length });
   for (const e of edges) if (!tied.has(e)) fit(e, true);
   log('streets moved to the middle', moved.size, 'of', edges.length - old);
+  for (const e of edges) e.out = !e.wasMain && !e.pts.every((p) => S.drawn(...p));
   reachable();
   nav = new Nav().read(graph());
 }

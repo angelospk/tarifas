@@ -117,8 +117,7 @@ change() { # <version of the web> <version of the city>
   if [ "$city1" != "$city0" ] && runs "$city0"; then docker stop "tarifas-$city0-1" > /dev/null; fi
   keep "$web0" || say "no files kept of the web before"
   systemctl stop tarifas-tidy.timer tarifas-tidy.service 2> /dev/null || true
-  # Eight hours and not one as long as half of the phones get their page from it: see @half in caddy/Caddyfile
-  systemd-run --quiet --collect --unit=tarifas-tidy --on-active="${STAY:-8h}" --setenv=SRV="$SRV" "$PWD/deploy/up.sh" tidy || say "the web before stays until the next time"
+  systemd-run --quiet --collect --unit=tarifas-tidy --on-active="${STAY:-1h}" --setenv=SRV="$SRV" "$PWD/deploy/up.sh" tidy || say "the web before stays until the next time"
   say "online: $web, city $city"
 }
 
