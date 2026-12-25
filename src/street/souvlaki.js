@@ -12,8 +12,6 @@ const REACH = 5.5, TURNS = 60, SMOKES = 75, WET = 0.55; // metres of pavement be
 const SPIN = 0.55; // radians in a second
 const SPIT = [0.05, -0.34], MAN = -1.03; // where on the counter the meat turns, ahead and along it, and where he stands, beyond its end
 const HANDS = [0.47, 1.22, 0.19]; // metres before him, above the ground and to either side, as in folk.js
-const LEFT = [[1.1, -1.45], [1.9, -1.5], [0.3, -1.5]], RIGHT = [[1.9, 1.55], [2.5, 1.65], [0.9, 1.55]]; // where he stands at the cab, as in chestnuts.js
-const OVER = [2.4, 3.2, 0.8, 4.2, -0.4, -1.8, 5.4, -3.2, 6.8, -4.6, 8.2, -6]; // how far ahead of the middle of the cab he tries to get through between those who have parked
 const WHITE = 0xf2f1ec, STEEL = 0xc3c7c9;
 
 /** The counter: x is forward, and its back is to the wall of the shop. The meat stands on it by itself, because it turns. */
@@ -68,9 +66,10 @@ export function pita() {
 export function papercap() {
   return new Kit().at(-0.004, 1.66, 0, 0, 0.09, 0, [1.17, 1, 0.98]).lathe([[0.107, 0], [0.111, 0.085], [0.104, 0.085], [0.09, 0.055], [0, 0.05]], WHITE, { rough: 0.9 }, 16).done();
 }
-export function apron() {
-  const k = new Kit(), g = new THREE.CylinderGeometry(0.17, 0.215, 0.72, 14, 1, true, Math.PI / 2 - 1.15, 2.3).scale(1, 1, 1.05).translate(0.004, 0.93, 0);
-  return k.add(g, 0xe9e8e2, { rough: 0.95 }).done();
+/** top and foot: how wide it is, to either side. */
+export function apron(colour = 0xe9e8e2, top = 0.17, foot = 0.215) {
+  const k = new Kit(), g = new THREE.CylinderGeometry(top, foot, 0.72, 14, 1, true, Math.PI / 2 - 1.15, 2.3).scale(1, 1, 1.05).translate(0.004, 0.93, 0);
+  return k.add(g, colour, { rough: 0.95 }).done();
 }
 export const grillModels = () => ({ counter: counter(), gyros: gyros(), pita: pita(), papercap: papercap(), apron: apron() });
 
@@ -162,16 +161,8 @@ export class Souvlaki extends Seller {
     this.grill = this.st.grills.all.filter((q) => q.man && this.far(q) < NEAR).sort((a, b) => this.far(a) - this.far(b))[0] || null;
     return !!this.grill && this.grill !== this.served && fares.state === 'free' && !may({ ...this.facts, money: fares.money, red: fares.red(), since: bought.since('grill', clock.now) });
   }
-  /** Along the pavement, through between two parked cars and up to the window on his side: [places], or null if there is no way. */
-  path({ man }) {
-    const { car } = this.g, c = Math.cos(car.h), s = Math.sin(car.h), dx = man.x - car.x, dz = man.z - car.z, u = dx * c + dz * s, v = dz * c - dx * s, side = Math.sign(v) || 1;
-    const over = [...OVER].sort((a, b) => Math.abs(a - 1.9) + Math.abs(a - u) * 0.6 - Math.abs(b - 1.9) - Math.abs(b - u) * 0.6), ways = [];
-    for (const in_ of [0.35, 0.9]) for (const o of over) ways.push([side > 0 ? RIGHT : LEFT, [[o, v - side * in_], [o, side * 1.75]]]);
-    const found = this.clearest(ways.map(([slots, way]) => [[slots.find((p) => this.free(...this.at(...p))) || slots[0]], way]));
-    return found && [...found.way, found.to[0]];
-  }
   come() {
-    const { grill } = this, { man } = grill, path = this.path(grill), { things } = this.st;
+    const { grill } = this, { man } = grill, path = this.across(man), { things } = this.st;
     if (!path) return void (this.wait = 1.2);
     const him = { x: man.x, z: man.z, h: man.h, look: man.look, phase: 0, stride: 0, wave: 0, umbrella: false, v: 0, on: false, way: path, home: [...path.slice(0, -1).reverse(), [man.x, man.z]] };
     grill.away = man.off = true; // it is he who walks now

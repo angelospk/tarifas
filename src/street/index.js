@@ -27,6 +27,7 @@ import { guardModels, Guards } from './guards.js';
 import { doorLamp, Night } from './night.js';
 import { Grannies, grannyModels } from './granny.js';
 import { grillModels, Grills, Souvlaki } from './souvlaki.js';
+import { Coffee, coffeeModels } from './coffee.js';
 export { STREET_LINES } from './lines.js';
 
 const SHARE = { high: 1, medium: 0.75, low: 0.45, phone: 0.4, light: 0.25, least: 0.2 };
@@ -47,7 +48,7 @@ export class Street {
     this.today();
     const print = printSheet();
     yield;
-    this.things = new Things(g.scene, streetMaterial(g.mats, print), { ...(yield* models(g.city.lamp.head)), fir: fir(), ...(yield* guardModels()), ...(yield* checkModels()), tray: tray(), cone: cone(), doorLamp: doorLamp(), bottle: bottle(), mop: mop(), flatcap: flatcap(), ...grannyModels(), ...grillModels() }, Math.round(1100 * this.k), g.vehicles.blobMat, g.city);
+    this.things = new Things(g.scene, streetMaterial(g.mats, print), { ...(yield* models(g.city.lamp.head)), fir: fir(), ...(yield* guardModels()), ...(yield* checkModels()), tray: tray(), cone: cone(), doorLamp: doorLamp(), bottle: bottle(), mop: mop(), flatcap: flatcap(), ...grannyModels(), ...grillModels(), ...coffeeModels() }, Math.round(1100 * this.k), g.vehicles.blobMat, g.city);
     yield;
     this.puffs = new Puffs(g.scene, g.sky, 190);
     this.folk = new Folk(g.scene, g.people, this.k);
@@ -74,6 +75,7 @@ export class Street {
     this.seller = new Seller(this);
     this.nuts = new Chestnuts(this);
     this.souvlaki = new Souvlaki(this);
+    this.coffee = new Coffee(this);
     this.washer = new Washer(this);
     yield;
     this.evzones = new Evzones(this, [yield* evzone(true), yield* evzone(false)]);
@@ -99,7 +101,7 @@ export class Street {
   /** Call when the driver has told a story; a little later the city proves it. Unknown themes are ignored. */
   omen(theme) { return this.omens.tell(theme); }
   /** Who shows the driver something at the window: main.js turns the head a little. */
-  get shows() { return this.seller.shows || this.nuts.shows || this.souvlaki.shows; }
+  get shows() { return this.seller.shows || this.nuts.shows || this.souvlaki.shows || this.coffee.shows; }
   /** near: 1 beside the cab, towards 0 far away. */
   shout(who, near = 1) { return !this.g.sound.listening && this.g.sound.say(...SHOUTS[who], near); }
 
@@ -115,6 +117,7 @@ export class Street {
     for (const c of [this.kalanta, this.washer, this.seller].filter(Boolean).sort((a, b) => a.came - b.came)) c.update(dt, playing); // whoever has not been there for longest may come first, and of those who have not been there at all the washer before the seller: most shifts have one long red light and no more
     this.nuts.update(dt, playing);
     this.souvlaki.update(dt, playing);
+    this.coffee.update(dt, playing);
     this.fireworks?.update(playing);
     this.wheels.update(playing ? dt : 0);
     this.omens.update(dt, playing);

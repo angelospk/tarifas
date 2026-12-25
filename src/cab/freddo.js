@@ -1,13 +1,13 @@
 // The driver drinks his freddo, as every driver in Athens does: by day only, now and then by himself, and whenever the player asks for it.
-// It is the right hand's work, so that the left one can keep its cigarette. It means nothing for the game.
+// It is the right hand's work, so that the left one can keep its cigarette. It means nothing for the game, but an empty cup can be exchanged for a full one outside a café (game/coffee.js).
 import { whole } from '../files.js';
+import { awake } from '../game/coffee.js';
 import { lerp, V } from './kit.js';
 import { frame, Loose } from './loose.js';
 
-const AGAIN = [200, 420], FIRST = [60, 110]; // seconds
-const DAY = [6, 20]; // hours: later than that nobody would sleep
+const AGAIN = [200, 420], FIRST = [60, 110], NEW = [5, 9]; // seconds: from one time to the next, and until the first one, or the first of one that has just been bought
 const WISH = 30; // seconds in which a hand has to be free for the sip that was asked for
-const SIP = 0.09, LAST = 0.1; // of a full cup. The last of it is never finished: a freddo has to last all shift
+const SIP = 0.18, LAST = 0.1; // of a full cup. The last of it is never finished: whoever wants to can slurp at it all shift
 // What tools/freddo.py prints: where each sound begins in the file, and how long it is
 const FILE = new URL('./freddo.mp3', import.meta.url);
 export const SOUNDS = {
@@ -31,17 +31,16 @@ export class Freddo extends Loose {
     this.has = frame(V(0.015, 0, 0).addScaledVector(on, 0.004).addScaledVector(up, -HELD), up, on);
     this.fill();
   }
-  /** A new one, for a new shift. */
-  fill() {
-    this.level = 1;
+  /** A new one: for a new shift, or bought, and then nobody waits long for the first sip. */
+  fill(paid) {
+    this.level = this.from = this.to = 1;
     this.wish = 0;
-    this.wait = between(FIRST);
+    this.wait = between(paid ? NEW : FIRST);
     this.cup.liquid.userData.fill(1);
   }
-  get day() {
-    const { hour } = this.g.clock;
-    return hour >= DAY[0] && hour < DAY[1];
-  }
+  get day() { return awake(this.g.clock.hour); }
+  /** Only foam and ice are left. */
+  get empty() { return this.level < LAST + 0.02; }
   /** Nothing else going on, and the wheel in the other hand. */
   can() {
     const { cabin, street } = this.g;
