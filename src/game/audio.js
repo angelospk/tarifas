@@ -292,7 +292,7 @@ export class Sound {
   /** The radio's, whatever it plays. However loud they like it, it does not drown anybody who speaks. */
   get loud() {
     const { knob } = this, under = Math.min(1, knob);
-    return this.paused ? 0 : this.listening ? 0.02 * under : this.speaking || this.aired ? 0.06 * under : 0.38 * knob;
+    return this.paused ? 0 : this.listening ? 0.02 * under : this.speaking || this.aired ? 0.06 * under : this.guided ? 0.16 * under : 0.38 * knob;
   }
   /** The station's: during an advert there is nothing left of it. */
   level() {
@@ -362,10 +362,15 @@ export class Sound {
     this.aired = on;
     this.mix();
   }
+  /** The GPS speaks (cab/gps-voice.js). */
+  guide(on) {
+    this.guided = on;
+    this.mix();
+  }
   mix() {
     if (!this.ctx) return;
-    const t = this.now, { listening, speaking, aired } = this;
-    this.street.gain.setTargetAtTime(listening ? 0.2 : aired ? 0.4 : speaking ? 0.5 : 1, t, 0.06);
+    const t = this.now, { listening, speaking, aired, guided } = this;
+    this.street.gain.setTargetAtTime(listening ? 0.2 : aired ? 0.4 : speaking ? 0.5 : guided ? 0.65 : 1, t, 0.06);
     this.said.gain.setTargetAtTime(aired ? SAID * 0.25 : SAID, t, 0.08);
     if (this.live) (this.live.volume = this.level()), (this.live.muted = this.silent);
     for (const s of this.spots) s.gain.setTargetAtTime(this.fixedVolume ? (this.listening ? 0 : this.loud / 0.38) : this.loud, t, 0.05); // where stations are always at full volume, so is this
