@@ -28,7 +28,7 @@ function street({ money = 20, red = 60, v = 2, ...fares } = {}) {
   };
   let left = red;
   Object.assign(f, { g, money, done: 3, state: 'free', hush: -5, queue: [], hail: [], talk: {}, stars: [], red: (secs = 0) => left > secs, stuck: () => true, ride: null, answers: new Answers(f), ...fares });
-  Object.defineProperty(f, 'turning', { value: false });
+  Object.defineProperty(f, 'turning', { value: false, configurable: true });
   const st = { t: 1e3, g, things: { put: (name) => { const t = { name }; return put.add(t), t; }, set() {}, drop: (t) => put.delete(t) }, places: { clear: () => true }, folk: { hold: { who: new Set() } }, sounds: { once() {} } }, washer = (st.washer = new Washer(st));
   const wipers = { on: false, swing: 0 };
   const go = (secs, v = 0) => {
@@ -93,6 +93,31 @@ test('the light may turn green while he is at it: then he says so', () => {
 test('he comes only at a light that is red for long enough, to somebody with a euro, in dry weather and by day', () => {
   for (const s of [street({ money: 0 }), street({ red: 5 }), street({ done: 0 }), street({ state: 'boarding' })]) s.go(30), assert.equal(s.washer.who.length, 0);
   for (const change of [(g) => (g.weather.rain = 0.4), (g) => (g.clock.hour = 3)]) { const s = street(); change(s.g), s.go(20), assert.equal(s.washer.who.length, 0); }
+});
+test('he does not wait until the passenger is silent, as the others do, but he asks when they are', () => {
+  const far = { x: 100, z: 250, px: 100, pz: 250 }, s = street({ state: 'ride', ride: { t: 12, dest: far, p: {} } }), seller = (s.st.seller = new Seller(s.st));
+  seller.shift = 500, (s.g.hud.busy = true); // a hint in the corner
+  Object.defineProperty(s.f, 'turning', { value: true }); // a turn is near, as at most lights
+  const talks = (secs) => { for (let i = 0; i < secs * 20; i++) (s.f.hush = 2), s.go(0.05), seller.update(0.05, true); };
+  talks(8);
+  assert.deepEqual([s.washer.step, seller.step], ['wash', null]);
+  talks(DONE - 3 - s.washer.t + 1.5);
+  assert.deepEqual([s.heard, s.seen], [[], []], 'not into their words');
+  s.go(1.6);
+  assert.deepEqual([s.heard, s.seen.at(-1)], [SAY.ask, ANSWERS]);
+  assert.ok(s.f.answers.give(0, 'key'));
+  assert.ok(s.until('bye'));
+  assert.deepEqual([s.f.money, s.notes], [19, [['washer', { yes: true }]]]);
+  // and if they never stop he asks when he is done
+  const long = street();
+  for (let i = 0; i < 400 && !long.heard.length; i++) (long.f.hush = 2), long.go(0.05);
+  assert.deepEqual([long.heard, long.washer.t >= DONE, long.washer.step], [SAY.ask, true, 'wash']);
+  assert.ok(long.until('bye'));
+});
+test('he stays away from a driver who has a question to answer, who has just set out, or who is there', () => {
+  const ride = (t, z) => ({ state: 'ride', ride: { t, dest: { x: 100, z, px: 100, pz: z }, p: {} } });
+  for (const s of [street(ride(3, 400)), street(ride(60, 110)), street({ asking: {} }), street({ hail: [{ x: 110, z: 60 }] })]) s.go(2.5), assert.equal(s.washer.who.length, 0);
+  for (const now of [ride(9, 400), ride(60, 160), { hail: [{ x: 140, z: 60 }] }]) { const s = street(now); s.go(2.5), assert.equal(s.washer.who.length, 1); }
 });
 test('he and the others who come to the window take turns', () => {
   const s = street({ red: 1e4 });
