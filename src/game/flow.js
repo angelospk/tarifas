@@ -51,11 +51,13 @@ class Piece {
 
 const MANY = 20000; // pieces of street kept for the next car, before those that nobody drives on are thrown away
 const CELL = 80; // metres: nobody looks further than this for whoever may be in the way
+const WARY = 90; // metres: nobody minds a cab further away, however fast they are
 const NEAR = 380; // metres from a driver: the cars that count as theirs
 const FAR = 345; // metres: none comes into being further away
 const SIGHT = 300; // metres: nobody sees a car come out of nothing beyond that
 const FAST = 6, RIM = 372, STEP = 10; // metres a second from which on the street ahead is filled before one gets there, as far as that, looked at in bits of so many metres
-const CLOSE = 160; // metres: beyond that nobody sees whether somebody moves ten times a second or five
+const CLOSE = 160, FARTHER = 250; // metres: beyond that nobody sees whether somebody moves ten times a second or five, or whether it is only every fourth time, which is how often the page hears of them
+const TURN = 0.5; // seconds: whoever is next at a junction and has not said so for longer has gone. Longer than from one turn of a far one to the next
 export const BLACK = 1001, POLICE = 1002; // looks besides the thousand ordinary ones. None of them is a taxi: every one in town is driven by a player
 // Kinds. 0 to 2 are the cars of actors/vehicles.js. TRUCK is the scrap collector's, VAN brings parcels, LORRY has a box behind the cab, REFUSE takes the rubbish away at night.
 export const MOTO = 3, TRUCK = 4, VAN = 5, LORRY = 6, REFUSE = 7, BUS = 8, TROLLEY = 9, COACH = 10;
@@ -86,18 +88,18 @@ const DRAW = 10; // so much counts a lane with an alcohol test in it, whatever i
 const PATIENCE = 25; // seconds that they stay behind a cab which does not move on in the queue of an alcohol test
 const CALL = 25, OFTEN = 8; // from how many metres behind they hear a horn, and within how many seconds three honks make them go
 
-/** Who of the drivers may be NEAR a place: everybody, if there are few. With a hundred of them in all of the city most cars would be compared with 99 for nothing. */
-function beside(drivers) {
+/** Who of the drivers may be so near to a place: everybody, if there are few. With a hundred of them in all of the city most cars would be compared with 99 for nothing. */
+function beside(drivers, far = NEAR) {
   if (drivers.length < 6) return () => drivers;
   const squares = new Map(), nobody = [];
   for (const p of drivers) {
-    const i = Math.floor(p.x / NEAR), j = Math.floor(p.z / NEAR);
+    const i = Math.floor(p.x / far), j = Math.floor(p.z / far);
     for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) {
       const k = a * 100003 + b;
       squares.has(k) ? squares.get(k).push(p) : squares.set(k, [p]);
     }
   }
-  return (x, z) => squares.get(Math.floor(x / NEAR) * 100003 + Math.floor(z / NEAR)) || nobody;
+  return (x, z) => squares.get(Math.floor(x / far) * 100003 + Math.floor(z / far)) || nobody;
 }
 
 export class Flow {
@@ -108,7 +110,7 @@ export class Flow {
     this.rush = 1e9; // how many tries at once for the cars around somebody who has just got here, and how many times
     this.turns = 4;
     this.until = Infinity; // not after this moment
-    this.thrift = false; // whoever is far from every driver moves only every other time
+    this.thrift = false; // whoever is far from every driver, or stands, is worked out less often
     this.beat = this.born = 0;
     this.cars = [];
     this.cabs = []; // driven by people: everybody here has to mind them
@@ -124,16 +126,18 @@ export class Flow {
     this.people = null; // { walkers }: those who are `on` a crossing
     this.cells = new Map(); // which cars are in which square of the city
     this.nine = new Map(); // the same for a square and the eight around it, as far as anybody has asked
+    this.mind = new Map(); // and which of them everybody there has to mind
   }
   /** Notes where everybody is. */
   sort() {
     this.cells.clear();
     this.nine.clear();
+    this.mind.clear();
     for (const c of this.cars) this.note(c);
   }
   note(c) {
     const k = Math.floor(c.x / CELL) * 100003 + Math.floor(c.z / CELL), l = this.cells.get(k);
-    if (l) l.push(c);
+    if (l) l.push(c), (l.odd = null);
     else this.cells.set(k, [c]);
   }
   /** Calls f with every car that may be within r metres of a place, as they were noted last. */
@@ -141,22 +145,36 @@ export class Flow {
     const i1 = Math.floor((x + r) / CELL), j1 = Math.floor((z + r) / CELL);
     for (let i = Math.floor((x - r) / CELL); i <= i1; i++) for (let j = Math.floor((z - r) / CELL); j <= j1; j++) this.cells.get(i * 100003 + j)?.forEach(f);
   }
-  /** The cars in the square of a place and in the eight around it. In `odd` those of them that are not in the middle of their lane, in `still` those that stand at the kerb. */
+  /** The cars in the square of a place and in the eight around it. */
   around(x, z) {
     const i = Math.floor(x / CELL), j = Math.floor(z / CELL), k = i * 100003 + j;
     let near = this.nine.get(k);
     if (!near) {
       near = [];
-      near.odd = [];
-      near.still = [];
-      for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) for (const c of this.cells.get(a * 100003 + b) || []) {
-        near.push(c);
-        if (Math.abs(c.side) > 0.7) near.odd.push(c);
-        if (c.halt > PULL) near.still.push(c);
+      for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) {
+        const l = this.cells.get(a * 100003 + b);
+        if (l) for (const c of l) near.push(c);
       }
       this.nine.set(k, near);
     }
     return near;
+  }
+  /** What everybody in the square of a place has to mind besides whoever is ahead in the lane: in `odd` the cars that are not in the middle of theirs, in `still` those at the kerb. */
+  minds(x, z) {
+    const i = Math.floor(x / CELL), j = Math.floor(z / CELL), k = i * 100003 + j;
+    let mind = this.mind.get(k);
+    if (!mind) {
+      mind = { odd: [], still: [] };
+      for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) {
+        const l = this.cells.get(a * 100003 + b);
+        if (!l) continue;
+        if (!l.odd) (l.odd = l.filter((c) => Math.abs(c.side) > 0.7)), (l.still = l.filter((c) => c.halt > PULL));
+        for (const c of l.odd) mind.odd.push(c);
+        for (const c of l.still) mind.still.push(c);
+      }
+      this.mind.set(k, mind);
+    }
+    return mind;
   }
 
   // ---------------------------------------------------------------- paths
@@ -576,10 +594,10 @@ export class Flow {
     const spots = this.rim(p), c = Math.cos(p.h), s = Math.sin(p.h);
     if (!spots.sum) return;
     let n = (p.want / Math.max(this.survey(p).sum, 1)) * spots.sum;
-    for (const o of this.cars) {
+    this.eachNear(p.x, p.z, RIM, (o) => {
       const dx = o.x - p.x, dz = o.z - p.z, d = dx * dx + dz * dz;
       if (d > SIGHT * SIGHT && d < RIM * RIM && dx * c + dz * s > Math.sqrt(d) * 0.35) n--;
-    }
+    });
     n = Math.floor(n + Math.random());
     for (let k = n * 2; k > 0 && n > 0 && p.has < p.want * MORE; k--) if (this.spawn(p, drivers, false, hour, spots)) p.has++, n--;
   }
@@ -669,7 +687,7 @@ export class Flow {
   make(L, s, o) {
     const kind = o.kind || 0, c = {
       route: [L], i: 0, s, v: 0, kind, look: 0, len: LENS[kind], hw: HALF[kind], eager: 1, n: this.born++, late: 0,
-      halt: 0, spot: 0, berth: 0, left: 0, heard: -99, before: -99, reply: 0, temper: 0, got: 0, asked: -99, past: false, pace: 99, quay: null, last: null, rails: null, side: 0, pass: null, slip: null, wait: 0, spin: 0, brake: 0, blink: 0, stuck: 0, struck: 0, fed: 0, think: 0, x: 0, z: 0, h: 0, way: 0, slope: 0, a: 0, roll: 0, ahead: 0, beat: 0, queued: 0, since: undefined, pd: undefined, id: undefined, honk: 0, clear: 0, tested: 0,
+      halt: 0, spot: 0, berth: 0, left: 0, heard: -99, before: -99, reply: 0, temper: 0, got: 0, asked: -99, past: false, pace: 99, quay: null, last: null, rails: null, side: 0, pass: null, slip: null, wait: 0, spin: 0, brake: 0, blink: 0, stuck: 0, struck: 0, fed: 0, think: 0, x: 0, z: 0, h: 0, way: 0, slope: 0, a: 0, roll: 0, front: null, ahead: 0, beat: 0, queued: 0, since: undefined, pd: undefined, id: undefined, honk: 0, clear: 0, tested: 0,
       boxes: null, slipOn: null, pass0: 0, round: null, why: '', no: '', done: false, atLight: false, honked: false, free: false, end: false, ...o, // all of them from the start: the same kind of object is what makes this fast
     };
     c.side ||= this.shy(c, L);
@@ -680,6 +698,7 @@ export class Flow {
     this.cars.push(c);
     this.note(c);
     this.nine.clear();
+    this.mind.clear();
   }
 
   // ---------------------------------------------------------------- geometry of one car
@@ -806,9 +825,9 @@ export class Flow {
     // whoever has waited long enough goes next, or a steady stream would keep them there for ever. Where one has to cross two junctions at once, being next at the first will do if one has waited longer than whoever is next at the second, and whoever stands in one already has to get out
     const first = box.first;
     if (!chain) (c.since ??= this.time), (c.queued = (c.queued || 0) + this.dt) > 9 && (next ||= 1);
-    if (first && first.c !== c && next < 2 && !(next && c.since < first.c.since) && this.time - first.t < 0.4 && this.clash(T, first.T)) return (c.no = 'turn'), false;
+    if (first && first.c !== c && next < 2 && !(next && c.since < first.c.since) && this.time - first.t < TURN && this.clash(T, first.T)) return (c.no = 'turn'), false;
     if (!chain && c.queued > 9) {
-      if (first?.c === c && this.time - first.t < 0.4) {
+      if (first?.c === c && this.time - first.t < TURN) {
         first.t = this.time;
         if (this.time - first.from > 10) (box.first = null), (c.queued = 0); // did not work out: let somebody else try
       } else box.first = { c, T, t: this.time, from: this.time };
@@ -1127,6 +1146,7 @@ export class Flow {
     const walkers = this.people ? [...this.people.walkers, ...(this.people.others || [])].filter((w) => w.on) : [];
 
     const near = beside(drivers);
+    this.wary = beside(this.cabs, WARY);
     for (let n = cars.length - 1; n >= 0; n--) {
       const c = cars[n];
       if ((beat + c.n) % 5 === 0 || c.pd === undefined) {
@@ -1147,7 +1167,8 @@ export class Flow {
           continue;
         }
       }
-      if (this.thrift && c.pd > CLOSE && (beat + c.n) & 1) {
+      // the city has many to work out: who stands behind somebody who stands, or is far from everybody, gets their turn less often, and then for all that time
+      if (this.thrift && (beat + c.n) & (!(c.v || c.struck > 0 || c.front?.v) || c.pd > FARTHER ? 3 : c.pd > CLOSE ? 1 : 0)) {
         c.late += tick;
         continue;
       }
@@ -1210,7 +1231,7 @@ export class Flow {
     for (let i = c.i; i < c.route.length && run < reach + 25; i++) {
       const Q = c.route[i];
       if (i > c.i) wish = Math.min(wish, Math.sqrt(Q.v * Q.v * c.eager ** 2 + 2 * brakes * Math.max(0, run - 1)));
-      for (const [s, v] of Q.slow) if (run + s > -2) wish = Math.min(wish, Math.sqrt(v * v + 2 * brakes * Math.max(0, run + s)));
+      for (let q = 0; q < Q.slow.length; q++) { const [s, v] = Q.slow[q]; if (run + s > -2) wish = Math.min(wish, Math.sqrt(v * v + 2 * brakes * Math.max(0, run + s))); }
       // whoever is in front
       if (!lead && Q.cars.length) {
         let best = 1e9;
@@ -1251,13 +1272,15 @@ export class Flow {
       run += Q.len;
     }
     c.pace = lead && gapTo < 20 ? lead.v : 99;
+    c.front = lead;
     if (lead) follow(Math.max(gapTo, 0.05), lead.v, lead.kind === MOTO || moto ? 1.3 : 1.9, 'lead');
 
     // a cab with somebody at the wheel, wherever it is, and where it will be in a moment, or a car at the kerb: the nearest that is in the way
     let mine = null, cab = null;
-    const { odd, still } = this.around(c.x, c.z);
-    for (const list of [this.cabs, still]) for (const o of list) {
-      if ((c.x - o.x) ** 2 + (c.z - o.z) ** 2 > (reach + half + 12) ** 2) continue;
+    const { odd, still } = this.minds(c.x, c.z), cabs = this.wary(c.x, c.z), far = (reach + half + 12) ** 2;
+    for (let q = 0, n = cabs.length + still.length; q < n; q++) {
+      const o = q < cabs.length ? cabs[q] : still[q - cabs.length];
+      if ((c.x - o.x) ** 2 + (c.z - o.z) ** 2 > far) continue;
       let b = this.blockage(c, o, o.halt ? o.len : 4.6, reach + 6, 0.1);
       if (!b && Math.abs(o.v) > 1.5) {
         Object.assign(soon, { x: o.x + Math.cos(o.h) * o.v * 0.7, z: o.z + Math.sin(o.h) * o.v * 0.7, h: o.h, v: o.v, deck: o.deck });

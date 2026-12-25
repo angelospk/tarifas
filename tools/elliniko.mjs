@@ -18,7 +18,7 @@ function bar(S, a, b, t, col, o) {
 /** A shade darker. */
 const dim = (c) => [16, 8, 0].reduce((t, k) => t + (Math.round(((c >> k) & 255) * 0.8) << k), 0);
 /** A tower crane, `high` metres to its jib, which is so long and points towards h. It stays whole however far away: its bars would be the first to go (lean.js). */
-function crane(S, p, high, long, h, col) {
+export function crane(S, p, high, long, h, col) {
   const P = at(p, h), o = { whole: true, flood: 0.03 }, M = 0.85, up = (u, v, y) => { const [x, z] = P(u, v); return [x, y, z]; }, B = (a, b, t, c = col) => bar(S, up(...a), up(...b), t, c, o), C = [[-M, -M], [M, -M], [M, M], [-M, M]];
   S.prism(box(P, -2.6, 2.6, -2.6, 2.6), 0, 0.9, RAW, { flood: 0.03 }), S.block(box(P, -2.7, 2.7, -2.7, 2.7));
   for (const [u, v] of C) B([u, v, 0.8], [u, v, high], 0.28);
@@ -37,7 +37,7 @@ function crane(S, p, high, long, h, col) {
   S.prism(box(P, hook - 0.8, hook + 0.8, -0.7, 0.7), J - 0.45, J - 0.1, 0x3a3d40, o), B([hook, 0, J - 0.4], [hook, 0, low], 0.07, 0x2a2c2e), S.prism(box(P, hook - 0.3, hook + 0.3, -0.2, 0.2), low - 0.8, low, 0xd9a21e, o);
   for (const [u, y] of [[0, top], [long - 0.5, J + 0.2], [-15, J + 0.3]]) S.prism(box(P, u - 0.3, u + 0.3, -0.3, 0.3), y, y + 0.55, LAMP, { whole: true, flood: 1 });
 }
-const YELLOW = 0xe0a81c, REDDISH = 0xc23c26, PALE = 0xe6e3da;
+export const YELLOW = 0xe0a81c, REDDISH = 0xc23c26, PALE = 0xe6e3da;
 /** [place, height, length of the jib, which way it points, colour] */
 const CRANES = [
   [[-968, 9022], 104, 58, 0.5, YELLOW], [[-866, 9068], 92, 52, 2.7, YELLOW], // the casino
