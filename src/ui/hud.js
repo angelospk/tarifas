@@ -4,6 +4,7 @@ import { hold } from './touch.js';
 import { PAGE } from '../game/follow.js';
 import { brief } from '../game/onair.js';
 
+export const FONT = 'Commissioner, "Helvetica Neue", Arial, sans-serif'; // --text of style.css
 const BROKEN = {
   much: 'Η συσκευή σας δεν τα βγάζει πέρα με τα γραφικά. Κλείστε άλλες καρτέλες και εφαρμογές και ξαναδοκιμάστε, ή παίξτε από υπολογιστή.',
   flat: 'Ο browser σας δεν δείχνει τρισδιάστατα γραφικά. Ανοίξτε την «επιτάχυνση υλικού» (hardware acceleration) στις ρυθμίσεις του και ξαναδοκιμάστε, ή παίξτε από άλλον browser.',
@@ -415,7 +416,7 @@ export class PaperMap {
   }
   /** A word on the map that has to be read before the street names around it. */
   label(g, t, a, b, ink) {
-    g.font = '800 15px "Avenir Next", "Helvetica Neue", Arial, sans-serif';
+    g.font = `800 15px ${FONT}`;
     const w = g.measureText(t).width + 18;
     g.fillStyle = ink;
     g.beginPath();
@@ -439,7 +440,7 @@ export class PaperMap {
     g.drawImage(this.paper, (drawn.x - x) * k + (W / 2) * (1 - by), (drawn.z - z) * k + (H / 2) * (1 - by), W * by, H * by);
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.font = '800 13px "Avenir Next", "Helvetica Neue", Arial, sans-serif';
+    g.font = `800 13px ${FONT}`;
     for (const c of this.cabs?.values() || []) {
       const a = (c.x - x) * k + W / 2, b = (c.z - z) * k + H / 2;
       g.fillStyle = '#ffc400';
@@ -515,7 +516,7 @@ export class PaperMap {
     const free = (cx, cy, r) => boxes.every((b) => Math.hypot(b[0] - cx, b[1] - cy) > b[2] + r) && boxes.push([cx, cy, r]);
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.font = '700 13px "Avenir Next", "Helvetica Neue", Arial, sans-serif';
+    g.font = `700 13px ${FONT}`;
     for (const f of this.nav.places.famous) {
       const a = X(f[5] / 10), b = Z(f[6] / 10), t = f[0].replace(/^(στ[ηο]ν?|στους|στα) /, '').split(',')[0], w = g.measureText(t).width;
       if (a < 0 || a > W || b < 0 || b > H || !free(a, b, w * 0.42)) continue;
@@ -528,7 +529,7 @@ export class PaperMap {
       g.strokeText(t, a, b - 11);
       g.fillText(t, a, b - 11);
     }
-    g.font = '600 11.5px "Avenir Next", "Helvetica Neue", Arial, sans-serif';
+    g.font = `600 11.5px ${FONT}`;
     for (const e of [...best.values()].sort((a, b) => a.cls - b.cls || b.len - a.len)) {
       const [mx, mz, dx, dz] = this.nav.at(e, e.len / 2, 1), a = X(mx), b = Z(mz), t = this.nav.names[e.name][0], w = g.measureText(t).width;
       if (a < 10 || a > W - 10 || b < 10 || b > H - 10 || !free(a, b, w * 0.42)) continue;
@@ -601,11 +602,11 @@ export class PaperMap {
     }
     g.fillStyle = 'rgba(61,52,35,.7)';
     g.textAlign = 'left';
-    g.font = '500 12px "Avenir Next", "Helvetica Neue", Arial, sans-serif';
+    g.font = `500 12px ${FONT}`;
     g.fillText('© OpenStreetMap contributors', 16, H - 16);
     if (this.known.on.size && this.known.ready) {
       const { n, of } = this.known;
-      g.font = '700 14px "Avenir Next", "Helvetica Neue", Arial, sans-serif';
+      g.font = `700 14px ${FONT}`;
       // on a touch screen the pedals stand over the lower edge, so it is said under the button that closes the map
       const touch = document.body.classList.contains('touch');
       const many = n === 1 ? 'ένας δρόμος' : `${n} δρόμοι`;

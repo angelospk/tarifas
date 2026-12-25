@@ -2,7 +2,7 @@
 // Sizes are those of a picture 1080 across. What must be read stays clear of what TikTok puts there: 130 at the top, 370 at the bottom, 140 on the right.
 import { euro } from '../ui/bits.js';
 
-const TEXT = 'Commissioner, "Avenir Next", "Helvetica Neue", Arial, sans-serif', PRINT = 'ui-monospace, "SF Mono", Menlo, "DejaVu Sans Mono", monospace';
+const TEXT = 'Commissioner, "Helvetica Neue", Arial, sans-serif', PRINT = 'ui-monospace, "SF Mono", Menlo, "DejaVu Sans Mono", monospace';
 const INK = '#1b1a17', CAB = '#f2b008', BLUE = '#123f94', SHADE = 'rgba(18,18,22,.78)';
 
 /** The letters of the game have to be there before anything is written with them. */

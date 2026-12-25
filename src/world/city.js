@@ -4,11 +4,13 @@ import { casts, CLOSE, MIDDLE, WIDE } from './rings.js';
 import { X0, Z0, CHUNK, CELL, CENTRE, SOUTH, WHOLE, central, makeHeight, Hash, TINTS } from '../../tools/geo.mjs';
 import { treeKinds, lampGeometry, bracketGeometry, signalGeometry, distantScooter, tombGeometry } from './props.js';
 import { scooterGeometry } from './scooters.js';
-import { U, lamplight } from './materials.js';
+import { FRESH, U, lamplight } from './materials.js';
 import { LampLight } from './lamplight.js';
 import { Lod, STRIDE } from './lod.js';
 import { NEW } from '../look.js';
 import { LEAN, SMALL } from '../level.js';
+import { paintOf } from '../actors/vehicles.js';
+import { COP } from './grounds.js';
 import { ambient } from './ambient.js';
 import { arriving, load, whole } from '../files.js';
 import { breathe, inSteps } from '../breathe.js';
@@ -43,6 +45,10 @@ const gone = (...a) => attr(...a).onUpload(function () { this.array = null; });
 const spot = (i, j) => (j - WHOLE.j0) * WHOLE.ni + i - WHOLE.i0;
 const IN = `- vec2(${WHOLE.x0}., ${WHOLE.z0}.)) / vec2(${WHOLE.ni * CHUNK}., ${WHOLE.nj * CHUNK}.)`;
 const OPEN_SEA = 7; // in cover.bin
+const LATE = 30; // metres: so much nearer than the pieces come are the first trees seen. At 30 m/s a piece takes that long to be built
+const TRUNKS = LEAN ? 380 : 560; // metres: further away a trunk is thinner than a pixel
+const COMES = 0.8; // seconds: how long the details of a piece take to appear
+const AFAR = [null, 0x0b0c0e, 0x2b2e32, 0x5f6568, 0x16281f].map((c) => c && new THREE.Color(c)), WHITE = new THREE.Color(0xffffff); // cars have their own paint; then windows, scooters, posts, traffic lights
 
 export class City {
   constructor(scene, mats, quality) {
@@ -66,8 +72,18 @@ export class City {
     this.tombLods = [0, 1].map((k) => new Lod(scene, [[tombGeometry(k), (this.q.near || 42) + 6, 260]], this.m.stone));
     this.lods = [...this.treeLods, this.scooterLod, ...this.tombLods];
     this.built = 0; // pieces put in their place so far
+    this.pieces = 0; // bumped whenever one comes or goes
+    this.sight = quality.radius; // how far trees are seen, see EDGE in materials.js
+    this.box = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+    this.box.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(this.box.attributes.position.count * 3).fill(255), 3, true));
+    this.box.setIndex([...this.box.index.array].filter((_, i) => i < 18 || i > 23)); // nobody sees the bottoms
     this.version = 0; // bumped whenever street lights come or go
     this.wireMat = new THREE.LineBasicMaterial({ color: 0x17181a, transparent: true, opacity: 0.8 });
+    this.wireMat.onBeforeCompile = (s) => {
+      s.uniforms.uFresh = U.fresh;
+      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying float vHere;\n${FRESH}`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvHere = shown();');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vHere;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vHere;');
+    };
     this.signals = new Map(); // chunk key -> list
     this.mask = new Uint8Array(WHOLE.ni * WHOLE.nj);
     this.maskTex = new THREE.DataTexture(this.mask, WHOLE.ni, WHOLE.nj, THREE.RedFormat);
@@ -109,7 +125,7 @@ export class City {
     const had = this.scene.children.length;
     await this.addTerrain(new Uint8Array(cover), grid, SOUTH);
     const ground = new Uint8Array(cover), wet = (x, z) => ground[Math.round((z - SOUTH.z0) / CELL) * SOUTH.nx + Math.round((x - SOUTH.x0) / CELL)] === OPEN_SEA;
-    south.sea = new Sea(this.q, this.sky, ambient.tCity, await inSteps(waves()), await inSteps(shelter(ground, OPEN_SEA, SOUTH, boats, grid)), wet);
+    south.sea = new Sea(this.q, this.sky, ambient.tCity, await inSteps(waves()), await inSteps(shelter(ground, OPEN_SEA, SOUTH, boats)), wet);
     await this.prepare?.(south.sea.mesh);
     this.scene.add(south.sea.mesh);
     await breathe();
@@ -417,12 +433,20 @@ export class City {
     (U.crown.value.x = x), (U.crown.value.y = z);
     for (const l of this.lods) l.update(x, z);
     this.south?.sea?.update(x, z);
-    if (U.night.value > 0.01) lamplight.update(x, z, [...this.around(x, z, 150), { d: this.dressing }, { d: this.south }], this.version, this.H.bind(this));
+    this.sight += Math.max(-80 * dt, Math.min(80 * dt, R - this.sight)); // whoever sees further or less far from now on does not see all of it come at once
+    U.edge.value.set(x, z, (this.sight - LATE) * 0.7, this.sight - LATE);
+    U.trunk.value.set(x, z, TRUNKS * 0.75, TRUNKS);
+    for (const f of U.fresh.value) f.z = Math.min(1, f.z + dt / COMES);
+    if (U.night.value > 0.01) {
+      const H = (this.high ??= (x, z) => this.H(x, z));
+      lamplight.update(x, z, [...this.around(x, z, 150), { d: this.dressing }, { d: this.south }], this.version, H);
+      lamplight.further(x, z, () => [...this.chunks.values()].map((c) => c.lights).filter(Boolean), this.pieces, H, this.sight - LATE);
+    }
     this.pending = want.length + this.ready.length + this.workers.reduce((s, w) => s + w.asked.size, 0);
     for (let b = 0; b < budget && this.ready.length; b++) this.mount(this.ready.shift());
     for (const [k, c] of this.chunks) {
       const d = dist(c.i, c.j);
-      c.trunks?.forEach((m) => (m.visible = d < 380)); // further away a trunk is thinner than a pixel, and a bush not much more
+      c.trunks?.forEach((m) => (m.visible = d < TRUNKS));
       if (d > R + 200 && c.base === 'on' && c.detail !== 'loading') this.unload(k, c);
       else if (c.detail === 'on' && d > D + 130) this.dropDetail(k, c);
     }
@@ -448,9 +472,9 @@ export class City {
       };
       let g = new THREE.BufferGeometry();
       g.setAttribute('position', attr(r.surf.pos, 3));
-      g.setAttribute('normal', attr(r.surf.nrm, 4, true));
+      g.setAttribute('normal', gone(r.surf.nrm, 4, true));
       g.setAttribute('layer', attr(r.surf.lay, 1));
-      if (NEW) g.setAttribute('turn', attr(r.surf.turn, 1, true)), ambient.put(i, j, r.rast);
+      if (NEW) g.setAttribute('turn', gone(r.surf.turn, 1, true)), ambient.put(i, j, r.rast);
       g.setIndex(attr(r.surf.idx, 1));
       mirrored(mk(g, this.m.ground, false));
       if (r.decks) {
@@ -471,10 +495,10 @@ export class City {
       }
       if (r.marks.idx.length) {
         g = new THREE.BufferGeometry();
-        g.setAttribute('position', attr(r.marks.pos, 3));
-        g.setAttribute('normal', attr(Float32Array.from(r.marks.pos, (_, q) => (q % 3 === 1 ? 1 : 0)), 3));
-        g.setAttribute('kind', attr(r.marks.typ, 1));
-        g.setIndex(attr(r.marks.idx, 1));
+        g.setAttribute('position', gone(r.marks.pos, 3));
+        g.setAttribute('normal', gone(Int8Array.from({ length: (r.marks.pos.length / 3) * 4 }, (_, q) => (q % 4 === 1 ? 127 : 0)), 4, true));
+        g.setAttribute('kind', gone(r.marks.typ, 1));
+        g.setIndex(gone(r.marks.idx, 1));
         mk(g, this.m.paint, false);
       }
       if (r.bld.idx.length) {
@@ -502,7 +526,7 @@ export class City {
           if (geo === t.far) mesh.customDepthMaterial = this.m.leafShades[t.leaf];
           c.group.add(mesh);
           if (geo === t.far) c.lod.push(this.treeLods[kind].add(mesh, ox, oz));
-          if (geo !== t.far || !t.wood) (c.trunks ??= []).push(mesh);
+          else (c.trunks ??= []).push(mesh);
         }
       });
       r.tombs.forEach((mat, kind) => {
@@ -516,6 +540,7 @@ export class City {
         else c.lod.push(this.tombLods[kind].add(mesh, ox, oz));
         c.group.add(mesh);
       });
+      this.stand(c, r.afar, ox, oz);
       // collision data in 12 m cells
       c.walls = new Hash(12);
       const W = r.bld.col;
@@ -527,6 +552,7 @@ export class City {
       c.base = 'on';
       this.mask[spot(i, j)] = 255;
       this.maskTex.needsUpdate = true;
+      this.pieces++;
       return;
     }
     // ---- detail
@@ -534,7 +560,8 @@ export class City {
     c.group.add(d.group);
     const P = r.props;
     if (P.idx.length) {
-      const all = { position: attr(P.pos, 3), normal: attr(P.nrm, 4, true), uv: attr(P.uv, 2), layer: attr(P.lay, 1), tint: attr(P.col, 4, true) }, idx = attr(P.idx, 1);
+      const all = { position: gone(P.pos, 3), normal: gone(P.nrm, 4, true), uv: gone(P.uv, 2), layer: gone(P.lay, 1), tint: gone(P.col, 4, true) }, idx = gone(P.idx, 1);
+      d.built = { pos: P.pos, nrm: P.nrm, lay: P.lay }; // until places.js has read the balconies. All of P is the largest thing a phone keeps
       for (const [from, n, x, y, z, R] of P.cells) {
         const g = new THREE.BufferGeometry().setIndex(idx);
         for (const k in all) g.setAttribute(k, all[k]);
@@ -548,10 +575,10 @@ export class City {
     }
     if (r.litter?.idx.length) {
       const g = new THREE.BufferGeometry();
-      g.setAttribute('position', attr(r.litter.pos, 3));
-      g.setAttribute('normal', attr(r.litter.nrm, 4, true));
-      g.setAttribute('uv', attr(r.litter.uv, 2));
-      g.setIndex(attr(r.litter.idx, 1));
+      g.setAttribute('position', gone(r.litter.pos, 3));
+      g.setAttribute('normal', gone(r.litter.nrm, 4, true));
+      g.setAttribute('uv', gone(r.litter.uv, 2));
+      g.setIndex(gone(r.litter.idx, 1));
       g.computeBoundingSphere();
       const m = new THREE.Mesh(g, this.m.litter);
       m.receiveShadow = true;
@@ -568,11 +595,12 @@ export class City {
       const g = new THREE.BufferGeometry();
       const uv = S.uv;
       for (let q = 1; q < uv.length; q += 2) uv[q] = 1 - uv[q]; // bitmaps upload unflipped
-      g.setAttribute('position', attr(S.pos, 3));
-      g.setAttribute('normal', attr(S.nrm, 4, true));
-      g.setAttribute('uv', attr(uv, 2));
-      g.setAttribute('glow', attr(S.glow, 1));
-      g.setIndex(attr(S.idx, 1));
+      g.setAttribute('position', gone(S.pos, 3));
+      g.setAttribute('normal', gone(S.nrm, 4, true));
+      g.setAttribute('uv', gone(uv, 2));
+      g.setAttribute('glow', gone(S.glow, 1));
+      g.setIndex(gone(S.idx, 1));
+      g.computeBoundingSphere(); // now: the start hands shapes over before it asks how large they are
       const mat = this.m.sign(t);
       d.group.add(new THREE.Mesh(g, mat));
       d.own.push(g, t, { dispose: () => (this.m.csm.shaders.delete(mat), mat.dispose(), t.image.close?.()) });
@@ -607,6 +635,8 @@ export class City {
         d.group.add(mesh);
       }
     }
+    if (ox || oz) U.fresh.value.sort((a, b) => b.z - a.z)[0].set(ox, oz, 0); // in place of the one that is there already. At 0, 0 stands whatever has no place of its own
+    if (c.afar) c.afar.visible = false;
     if (r.signals.length) this.signals.set(k, r.signals.map((s) => [s[0] + ox, s[1], s[2] + oz, ...s.slice(3)]));
     d.glows = LampLight.ofChunk(r.lamps, r.glows, ox, oz);
     this.version++;
@@ -615,7 +645,31 @@ export class City {
     c.detail = 'on';
   }
 
+  /** Cars, posts and lights of a piece from afar. The boxes are there until its details are. */
+  stand(c, { boxes, count, ids, lights, signals }, ox, oz) {
+    for (let k = 0; k < lights.length; k += 7) (lights[k] += ox), (lights[k + 2] += oz);
+    c.lights = lights;
+    c.signals = [];
+    for (const [x, y, z, a, cl, ph, , arm] of signals) {
+      const cs = Math.cos(a), sn = Math.sin(a), one = { x: x + ox, y, z: z + oz, cs, sn, key: cl * 4 + ph };
+      c.signals.push(one);
+      if (arm) c.signals.push({ ...one, x: one.x - sn * (arm - 0.1), y: y + this.signal.lift, z: one.z + cs * (arm - 0.1) });
+    }
+    const n = boxes.length / 16;
+    if (!n) return;
+    const mesh = new THREE.InstancedMesh(this.box, this.m.gloss, 0), tint = new Float32Array(n * 3);
+    let q = 0;
+    count.forEach((many, kind) => { for (let i = 0; i < many; i++) (AFAR[kind] ?? (ids[i] === COP ? WHITE : paintOf(ids[i]))).toArray(tint, q++ * 3); });
+    const once = (a, n) => new THREE.InstancedBufferAttribute(a, n).onUpload(function () { this.array = null; });
+    mesh.instanceMatrix = once(boxes, 16);
+    mesh.instanceColor = once(tint, 3);
+    mesh.count = n;
+    mesh.computeBoundingSphere();
+    c.group.add((c.afar = mesh));
+  }
+
   dropDetail(k, c) {
+    if (c.afar) c.afar.visible = true;
     c.group.remove(c.d.group);
     c.d.group.traverse((o) => o.isInstancedMesh && o.dispose());
     for (const drop of c.d.lod) drop();
@@ -636,6 +690,7 @@ export class City {
     this.mask[spot(c.i, c.j)] = 0;
     this.maskTex.needsUpdate = true;
     this.chunks.delete(k);
+    this.pieces++;
   }
 
   /** Loaded chunks overlapping a circle. */

@@ -257,6 +257,12 @@ export class Nav {
     return hit;
   }
 
+  /** The name of the street that a place is in, or ''. A large one if there is one, and not the lane behind it. */
+  called(x, z) {
+    const on = this.nearest(x, z, 40, (e) => e.name && e.main) || this.nearest(x, z, 60, (e) => e.name);
+    return on ? this.names[on.e.name][0] : '';
+  }
+
   /** The longest part of a pavement where the street is still on the ground, if that is worth a walk. */
   level(e, [from, to, ...wide]) {
     let best = null, a = null;

@@ -29,17 +29,25 @@ const plain = (s) => s.toLocaleUpperCase('el').normalize('NFD').replace(/\u0301/
 //   dent        stars lost for a crash
 //   ear         how easily a story impresses: below one is easy
 //   call        seconds without a passenger before the dispatcher helps out
+//   quiet       seconds without anybody in sight, since the last passenger, before somebody stands a little further down the road
 //   reach       metres from which people come over to a cab that has stopped
 export const RANKS = [
-  { from: 0, el: 'Πρωτάρης', what: 'Μέρη που τα ξέρουν όλοι', free: 2, cost: 0.1, lead: 3, pace: 5.5, stray: 700, dent: 0.4, ear: 0.75, call: 18, reach: 22 },
-  { from: 4, el: 'Του κέντρου', what: 'Μουσεία, νοσοκομεία, θέατρα', free: 1, cost: 0.15, lead: 2, pace: 6.3, stray: 600, dent: 0.5, ear: 0.9, call: 30, reach: 17 },
-  { from: 9, el: 'Παλιός', what: 'Νούμερα στις μεγάλες λεωφόρους', free: 0, cost: 0.15, lead: 2, pace: 7, stray: 500, dent: 0.6, ear: 1, call: 45, reach: 13 },
-  { from: 15, el: 'Ταρίφας', what: 'Όποια διεύθυνση θέλετε στην Αθήνα', free: 0, cost: 0.2, lead: 1, pace: 7.6, stray: 450, dent: 0.7, ear: 1.15, call: 60, reach: 11 },
+  { from: 0, el: 'Πρωτάρης', what: 'Μέρη που τα ξέρουν όλοι', free: 2, cost: 0.1, lead: 3, pace: 5.5, stray: 700, dent: 0.4, ear: 0.75, call: 36, quiet: 32, reach: 22 },
+  { from: 4, el: 'Του κέντρου', what: 'Μουσεία, νοσοκομεία, θέατρα', free: 1, cost: 0.15, lead: 2, pace: 6.3, stray: 600, dent: 0.5, ear: 0.9, call: 60, quiet: 180, reach: 17 },
+  { from: 9, el: 'Παλιός', what: 'Νούμερα στις μεγάλες λεωφόρους', free: 0, cost: 0.15, lead: 2, pace: 7, stray: 500, dent: 0.6, ear: 1, call: 90, quiet: 190, reach: 13 },
+  { from: 15, el: 'Ταρίφας', what: 'Όποια διεύθυνση θέλετε στην Αθήνα', free: 0, cost: 0.2, lead: 1, pace: 7.6, stray: 450, dent: 0.7, ear: 1.15, call: 120, quiet: 200, reach: 11 },
 ];
 const MOST = 0.6; // of the tip, however much was asked
 const ARROW = 0.5; // of the fare, for the arrow that shows the way
 // The first ride of all is a lesson: the arrow is free and comes by itself, the passenger gives the first turn unasked, and a wrong way is put right early and costs no stars.
 const EARLY = { reach: 36, stray: 200, sure: 2.5, moan: 20, lead: 3, most: 2 }; // metres from which the first passenger comes over, metres of detour, seconds off the way before a word, seconds between two, turns seen through after one, how many in all
+// One has to look for a passenger. Only somebody new finds the first of all at once.
+//   free, ride  how many wait somewhere around an empty cab, and around one with a passenger
+//   quiet       as in RANKS
+//   again       seconds until yet another one stands there, if that one was not seen either
+//   start       metres ahead of the cab where the first ones of a shift are
+const SPARSE = { free: 3, ride: 2, again: 8, start: [110, 220] }, FIRST = { free: 7, ride: 3, quiet: 3, again: 0, start: [45, 95] };
+const GONE = 250; // metres: those further off have left when there are too many
 // Whoever likes to drive around does so in peace: a passenger says a few things, less and less often, and then looks out of the window.
 const SMALL = [17, 40, 80], MOANS = 2, MISSED = 3; // seconds before each bit of small talk, complaints about the way, turns not taken before they stop telling
 
@@ -82,7 +90,7 @@ export class Fares {
     this.queue = [];
     this.hush = 0;
     this.heard = [];
-    this.empty = 0;
+    this.empty = this.unseen = 0; // seconds without anybody in sight: lately, and since the last passenger got out
     this.detour = new Detour(this);
     this.slip = null; // the receipt that is there to be read: { ride, line, clip }, and clip is what its film would be made of
     this.freeAt = this.shift = 0; // since when there is no passenger, and how many rides on this shift
@@ -405,16 +413,18 @@ export class Fares {
     const wetNow = weather.rain > 0.12;
     if (this.bound && Math.hypot(this.bound.x - car.x, this.bound.z - car.z) > 2 * AROUND) this.bound = null;
 
+    const W = this.done ? SPARSE : FIRST, quiet = this.done ? this.level.quiet : FIRST.quiet, free = this.state === 'free', few = free ? W.free : W.ride;
     for (const p of [...this.hail]) {
       const d = Math.hypot(p.x - car.x, p.z - car.z);
       p.umbrella = wetNow;
       p.wave += ((this.state === 'free' && d < 120 ? 1 : 0) - p.wave) * Math.min(1, dt * 4);
       if (p.wave > 0.5) p.h += Math.atan2(Math.sin(Math.atan2(car.z - p.z, car.x - p.x) - p.h), Math.cos(Math.atan2(car.z - p.z, car.x - p.x) - p.h)) * Math.min(1, dt * 2);
-      if (d > 560 || (p.away && (d > 90 || (p.x - car.x) * Math.cos(car.h) + (p.z - car.z) * Math.sin(car.h) < 0))) this.drop(p);
+      if (d > (!free && this.hail.length > few ? GONE : 560) || (p.away && (d > 90 || (p.x - car.x) * Math.cos(car.h) + (p.z - car.z) * Math.sin(car.h) < 0))) this.drop(p);
     }
-    // on the first fares there is always somebody a little further down the road
-    if (!this.rank && this.state === 'free' && this.empty > 3 && this.hail.length < 10 && Math.random() < 0.1) this.addHailer(80, 170, true);
-    else if (this.hail.length < (this.state === 'free' ? 7 : 3)) this.addHailer(this.t < 2 ? 45 : 150, this.t < 2 ? 95 : 430, this.t < 2 || Math.random() < 0.4);
+    // whoever has seen nobody for long enough finds somebody a little further down the road
+    if (free && this.unseen > quiet && this.hail.length < 10 && Math.random() < 0.1) {
+      if (this.addHailer(80, 170, true)) this.unseen = quiet - W.again;
+    } else if (this.hail.length < few) this.t < 2 ? this.addHailer(...W.start, true) : this.addHailer(150, 430, Math.random() < 0.4);
 
     if (this.state === 'free') {
       let near = null, bd = 130;
@@ -494,6 +504,7 @@ export class Fares {
     }
     hud.prompt(first.on ? first.line('') : '');
     this.empty += dt;
+    this.unseen += dt;
     if (this.empty < this.level.call || !this.hail.length) return;
     this.empty = -this.level.call / 2;
     const h = [...this.hail].sort((a, b) => Math.hypot(a.x - car.x, a.z - car.z) - Math.hypot(b.x - car.x, b.z - car.z))[0];
@@ -962,7 +973,7 @@ export class Fares {
     this.answer(null);
     this.g.map.ride(null, null);
     hud.job(null);
-    this.empty = 0;
+    this.empty = this.unseen = 0;
     cabin.drawMeter(0, 1, false);
     hud.stats(this);
     this.talk.leave();

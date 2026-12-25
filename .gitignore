@@ -11,6 +11,8 @@ data
 .DS_Store
 # who is online on this server: deploy/up.sh
 deploy/caddy/now
+# files of the versions before: the same
+deploy/caddy/kept*
 public/packed
 # cut from public/map: tools/pieces.mjs
 public/pieces

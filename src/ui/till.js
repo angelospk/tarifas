@@ -34,7 +34,7 @@ const stripe = () => (script ??= new Promise((ok, no) => {
   document.head.append(e);
 }).catch((e) => ((script = null), Promise.reject(e))));
 
-/** what: as in pay.js. from: the button it grows out of. on: what the button says that leads back, and then(can) what it does.
+/** what: as in pay.js. from: the button it grows out of. on: what the button says that leads back. then(can): what comes next for whoever has a pass now, however they close the page. The screen is filled again only after it, because it may ask for something.
     note(is, more): writes down how far they have come. paid(): the pass is in this browser, and gets what the server says of it now, or nothing if it does not answer. late(): the same, but the page was closed by then.
     Resolves when it is over: to nothing, or to why nobody can pay. */
 export async function till(what, from, sheets, { on = 'Εντάξει', then, note, paid, late }) {
@@ -50,7 +50,7 @@ export async function till(what, from, sheets, { on = 'Εντάξει', then, no
   const [page, form, says, other] = ['.page', '.form', '[role=status]', '.else button'].map((s) => e.querySelector(s)), began = performance.now(), secs = () => Math.round((performance.now() - began) / 100) / 10;
   const wide = TOUCH && !!document.fullscreenElement; // the keyboard and the bank's own page need the phone as it is
   if (wide) document.exitFullscreen().catch(() => {});
-  let form_, loaded = false, empty = 0, px = 0, up = false, done = false, open = true;
+  let form_, loaded = false, empty = 0, px = 0, up = false, done = false, open = true, has;
   note('open');
   const drop = () => (form_?.destroy(), (form_ = null));
   const slow = setTimeout(() => (note('slow'), (says.textContent = 'Αργεί να ανοίξει. Μπορείτε να πληρώσετε και στη σελίδα της Stripe.')), SLOW);
@@ -96,17 +96,19 @@ export async function till(what, from, sheets, { on = 'Εντάξει', then, no
     const { is, says, can } = await fetched(AGAIN), { until: end, code } = can?.paid || {};
     note('pass', { is: is === 'ok' && !can ? 'unread' : is });
     if (!open) return can && late?.(can);
+    has = can;
     page.innerHTML = `<h2>Πληρώθηκε.</h2><p role="status">${can ? `Το πάσο είναι δικό σας${end ? `, ως ${until(end)}` : ''}.` : esc(says || 'Το πάσο είναι δικό σας, αλλά η σύνδεση κόπηκε. Ανανεώστε τη σελίδα.')}</p>
       ${code ? `<div class="code"><span>Κωδικός για άλλη συσκευή</span><strong>${esc(code)}</strong></div>` : ''}<button class="on">${esc(can ? on : 'Πίσω')}</button>`;
-    page.querySelector('.on').onclick = () => (sheets.back(), can && then?.(can));
+    page.querySelector('.on').onclick = () => sheets.back();
   };
 
   return new Promise((over) => {
     sheets.gone = async () => {
       open = false;
       clearTimeout(slow), tall.disconnect(), drop();
-      if (wide) void Touch.wide();
       over('');
+      if (has) await then?.(has);
+      if (wide) void Touch.wide();
       if (done) return;
       note('closed', { ready: up, secs: secs(), px });
       const { can } = px < UP ? {} : await fetched(ONCE);

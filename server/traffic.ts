@@ -50,6 +50,10 @@ export class Streets {
     this.flow.onHonk = (c: Car) => (c.honk = this.last);
   }
 
+  /** The street that a cab is in, for /admin. */
+  street(x: number, z: number): string {
+    return this.nav.called(x, z);
+  }
   /** One step of the whole traffic, ten times a second. */
   tick(now: number, drivers: Driver[]) {
     const from = performance.now(), { flow } = this, dt = Math.min(0.25, (now - this.last) / 1000), hour = hourAt(now), seen = new Set(drivers.map((d) => d.id));

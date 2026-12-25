@@ -117,7 +117,7 @@ export class Tracks {
     this.letter();
     this.mat = buildMaterial(mats, this.map);
     this.works = new Works(scene, this.mat);
-    this.wire = new THREE.LineBasicMaterial({ color: 0x17181a, transparent: true, opacity: 0.8 });
+    this.wire = city.wireMat;
   }
   /** What is written on it all. */
   letter() {
