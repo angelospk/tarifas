@@ -791,7 +791,7 @@ function tick(dt, now) {
   const turnIn = THREE.MathUtils.clamp(-car.steer * 0.42, -0.24, 0.24);
   // eyes drift back to the road once the car moves and the mouse rests
   if (gaze.free && (idle += dt) > 2.2 && Math.abs(car.v) > 4) (gaze.ty -= gaze.ty * Math.min(1, dt * 1.6)), (gaze.tp += (-0.06 - gaze.tp) * Math.min(1, dt * 1.6));
-  const byHand = drag || gaze.free, wantYaw = gaze.glance ? gaze.glance * 1.2 : byHand ? gaze.ty + turnIn * Math.max(0, 1 - Math.abs(gaze.ty) * 3) : turnIn + towards(street.seller.shows);
+  const byHand = drag || gaze.free, wantYaw = gaze.glance ? gaze.glance * 1.2 : byHand ? gaze.ty + turnIn * Math.max(0, 1 - Math.abs(gaze.ty) * 3) : turnIn + towards(street.shows);
   gaze.yaw += (wantYaw - gaze.yaw) * Math.min(1, dt * (gaze.free ? 22 : gaze.glance || drag ? 9 : 4));
   gaze.pitch += (gaze.tp - gaze.pitch) * Math.min(1, dt * (gaze.free ? 22 : 9));
   look(dt, now, car, gaze);

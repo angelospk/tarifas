@@ -20,6 +20,7 @@ import { raised } from './decks.js';
 import { away, border } from './south.js';
 import { FINE, PASSED, WRONG, Way, bare, bareEn, metres } from './way.js';
 import { Workshop } from './workshop.js';
+import { Treat } from './chestnuts.js';
 import { dressed, quarter } from '../world/quarters.js';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -109,6 +110,7 @@ export class Fares {
     this.tape = new Tape();
     this.refusal = new Refusal(this);
     this.workshop = new Workshop(this);
+    this.treat = new Treat(this);
     this.talk = new Talk(this);
   }
   save() {
@@ -655,6 +657,7 @@ export class Fares {
     this.bump(R, dt);
     if (R.quits) return;
     this.workshop.update(R, d);
+    this.treat.update(R, d);
     // the driver has nothing to say: first the passenger brings something up, after that it is only small talk
     if (R.chats < SMALL.length && this.hush < -1.5 && !this.asking && !this.queue.length && !this.talk.on && (R.chat -= dt) < 0 && !this.turning && !this.refusal.step && !R.quits && !this.g.onair?.soon && !this.workshop.waits(R, d)) {
       if (d > 260) {

@@ -1,9 +1,13 @@
 // What a street seller has at a red light, as it is once it is in the cab: a scented tree at the mirror, a magnet on the taximeter, and company for the dog under the rear window (back.js).
+// And a paper cone of chestnuts from the street, which gets emptier with every passenger who takes one.
 // Fetched by own.js for those who have bought any of it. All of it wears the shaders the cab has already, so nothing has to be compiled for it.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { inSteps } from '../breathe.js';
+import { bought, PIECES } from '../game/bought.js';
 import { driver } from '../game/driver.js';
 import { SMALL } from '../level.js';
+import { TOUCH } from '../ui/touch.js';
 import { carve, compiled, mesh, panel, puff, rbox, stuff } from './kit.js';
 
 const FACE = -Math.PI / 2; // towards the back of the cab
@@ -98,12 +102,30 @@ function* dog() {
   return all;
 }
 
+// ---------------------------------------------------------------- the chestnuts
+const CONE = { r: 0.036, h: 0.115 };
+/** Where they lie, from the bottom up: whoever takes one takes the uppermost. [across, up, towards the driver, how it is turned] */
+const PILE = [[-0.013, -0.017, -0.008, 0.4], [0.013, -0.016, 0.009, 2.1], [-0.017, 0.002, 0.012, 1.2], [0.018, 0.003, -0.009, 3.6], [-0.004, 0.005, -0.017, 5.1], [0.003, 0.017, 0.006, 2.7]];
+function nuts() {
+  const { r, h } = CONE, all = new THREE.Group(), { g, t } = canvas(256, 128), of = (l) => l.map(([x, y]) => new THREE.Vector2(x, y));
+  g.fillStyle = '#c3a878', g.fillRect(0, 0, 256, 128);
+  for (let i = 0; i < 260; i++) (g.fillStyle = i % 2 ? 'rgba(120,90,50,.10)' : 'rgba(255,240,210,.10)'), g.fillRect((i * 97) % 256, (i * 53) % 128, 14 + (i % 9), 1);
+  (g.fillStyle = 'rgba(90,64,34,.55)'), g.fillRect(70, 0, 3, 128); // where the paper ends
+  mesh(new THREE.LatheGeometry(of([[0.002, -h], [r * 0.52, -h * 0.5], [r, 0], [r * 1.02, 0.0014], [r * 0.95, 0.0006], [r * 0.5, -h * 0.5]]), 28), stuff({ map: t, roughness: 0.85 }), all);
+  const one = (x, y, z, turn) => new THREE.SphereGeometry(0.0128, 14, 10).scale(1.12, 0.8, 1).rotateX(0.5).rotateY(turn).translate(x, y, z), shell = stuff({ color: 0x3f1d0d, roughness: 0.3, clearcoat: 0.5 });
+  const pile = mesh(mergeGeometries(PILE.map((p) => one(...p))), shell, all), cut = mesh(mergeGeometries(PILE.map(([x, y, z, turn]) => new THREE.SphereGeometry(0.0062, 8, 6).scale(1, 0.5, 0.42).translate(0, 0.0088, 0).rotateX(0.5).rotateY(turn).translate(x, y, z))), stuff({ color: 0xe0c38a, roughness: 0.7 }), all, false); // slit before they go on the fire
+  Object.assign(all.userData, { parts: [pile, cut] });
+  return all;
+}
+
 // ---------------------------------------------------------------- where it goes
 /** x: ahead, y: up, z: to the right of the middle of the cab; turn: towards the driver, lean: back. up: on a phone held upright, which sees less to the right. */
+const BEHIND = { at: [0.705, 1.03, 0.025], turn: 0.2, lean: 0.05 }; // stuck behind the taximeter, next to the magnet
 const PLACE = {
   tree: { at: [0.342, 1.3, 0.006], turn: 0.42, up: { at: [0.335, 1.3, -0.142], turn: 0.3 } },
   magnet: { at: [0.6665, 1.0075, -0.055], turn: 0.34, lean: 0.12 }, // on top of the taximeter
   dog: { at: [0.742, 0.905, 0.25], turn: 0.55, up: { at: [0.635, 0.906, -0.183], turn: 0.2 } }, // to the right of the icon, or between the dials and the taximeter
+  nuts: TOUCH ? BEHIND : { at: [0.476, 0.868, 0.062], turn: 0.3, lean: -0.25, up: BEHIND }, // its tip between the slats of a vent, to the right of the driver's arm. On a phone the pedals are there
 };
 
 export class Trinkets {
@@ -114,7 +136,7 @@ export class Trinkets {
   }
   /** Makes one of them and hands it to the card. It is seen once `update` says so. */
   async make(id) {
-    const { cabin } = this, thing = id === 'dog' ? await inSteps(dog()) : { tree, magnet }[id](cabin.mat), g = new THREE.Group();
+    const { cabin } = this, thing = id === 'dog' ? await inSteps(dog()) : { tree, magnet, nuts }[id](cabin.mat), g = new THREE.Group();
     g.add(thing);
     this.put(id, g);
     thing.visible = false;
@@ -131,7 +153,7 @@ export class Trinkets {
     g.children[0].rotation.set(-lean, g.userData.turn, 0, 'YXZ');
   }
   update(dt, car, has) {
-    const { tree, magnet, dog } = this.made, d = Math.min(dt, 0.033), { swing: S, nod: N, cabin } = this, { accel, lateral } = car;
+    const { tree, magnet, dog, nuts } = this.made, d = Math.min(dt, 0.033), { swing: S, nod: N, cabin } = this, { accel, lateral } = car;
     const up = cabin.camera.aspect < 1, turned = up !== this.up;
     this.up = up;
     for (const [id, g] of Object.entries(this.made)) (g.children[0].visible = has.has(id)), turned && this.put(id, g);
@@ -147,6 +169,11 @@ export class Trinkets {
     if (magnet && magnet.children[0].userData.woman !== driver.woman) {
       const { face } = Object.assign(magnet.children[0].userData, { woman: driver.woman });
       face.map.dispose(), (face.map = plate(driver.woman));
+    }
+    if (nuts && nuts.userData.left !== bought.nuts) {
+      const { parts } = nuts.children[0].userData;
+      nuts.userData.left = bought.nuts;
+      for (const { geometry: q } of parts) q.setDrawRange(0, (q.index.count / PIECES) * bought.nuts);
     }
     if (dog) {
       // a weight on a pin: braking throws the nose down, a bump sets it going, and the road never lets it rest entirely

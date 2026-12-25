@@ -1,5 +1,5 @@
 // Somebody who comes to the driver's window while the cab stands still and nobody has anything important to say, and goes again: children with carols in kalanta.js,
-// a street seller in seller.js. They belong to this cab alone, like the people who hail it.
+// a street seller in seller.js, and in chestnuts.js the one who leaves his fire for a cab that has stopped beside it. They belong to this cab alone, like the people who hail it.
 import { walk } from '../actors/gait.js';
 import { beware } from '../game/carols.js';
 
@@ -17,10 +17,10 @@ export class Caller {
   }
   /** What has to do with whether anybody may come now. */
   get facts() {
-    const { car, fares, hud, map, weather, clock, cabin, nav } = this.g, { first } = fares.g, { kalanta, seller, police } = this.st, R = fares.ride, T = fares.talk, at = (p) => Math.hypot(p.x - car.x, p.z - car.z);
+    const { car, fares, hud, map, weather, clock, cabin, nav } = this.g, { first } = fares.g, { kalanta, seller, nuts, police } = this.st, R = fares.ride, T = fares.talk, at = (p) => Math.hypot(p.x - car.x, p.z - car.z);
     return {
       hour: clock.hour, rain: weather.rain, still: this.still, shift: this.shift, done: fares.done, learning: !!first?.on,
-      busy: hud.busy || map.open || T.busy || !!fares.asking || !!fares.queue.length || fares.hush > -0.5 || !!R?.waiting || fares.turning || !!cabin.smoker?.on || !!cabin.crosser?.on || !!police?.holds || [kalanta, seller].some((c) => c && c !== this && c.step)
+      busy: hud.busy || map.open || T.busy || !!fares.asking || !!fares.queue.length || fares.hush > -0.5 || !!R?.waiting || fares.turning || !!cabin.smoker?.on || !!cabin.crosser?.on || !!police?.holds || [kalanta, seller, nuts].some((c) => c && c !== this && c.step)
         || !!(nav.shut.on.length && nav.shut.has(nav.nearest(car.x, car.z, 20)?.e)), // nor against the drum of a march
       state: fares.state, ride: R?.t ?? 0, left: R ? Math.min(at(R.dest), Math.hypot(R.dest.px - car.x, R.dest.pz - car.z)) : 1e9, hailer: Math.min(1e9, ...fares.hail.map(at)),
     };

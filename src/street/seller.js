@@ -28,10 +28,11 @@ export function tray() {
   return k.done();
 }
 
+/** says: his lines, who: what stands above them, take: the button that buys. chestnuts.js has another of them. */
 export class Seller extends Caller {
-  constructor(street) {
-    super(street, PACE);
-    this.ware = null;
+  constructor(street, { pace = PACE, says = SAY, who = 'Πλανόδιος', take = 'Το παίρνω' } = {}) {
+    super(street, pace);
+    Object.assign(this, { ware: null, says, name: who, take });
   }
   may() {
     const { fares, clock } = this.g;
@@ -49,7 +50,7 @@ export class Seller extends Caller {
     const him = { x, z, h: 0, look: l, phase: 0, stride: 0, wave: 0, umbrella: false, v: 0, on: false, way: [...way.slice(1), slot], home: [...way].reverse() };
     him.tray = this.st.things.put('tray', x, -50, z, 0, { far: 60 });
     this.voice = pick(VOICES.filter((v) => v !== fares.ride?.p.voice));
-    sound.preload([...SAY[this.offer], ...SAY[this.ware + '_sold']], this.voice);
+    sound.preload([...this.says[this.offer], ...this.says[this.ware + '_sold']], this.voice);
     this.who.push(him), this.g.people.actors.push(him);
     this.hold(him, true);
     this.go('come');
@@ -72,7 +73,7 @@ export class Seller extends Caller {
     if (S === 'come' && (!this.who[0].way.length || this.t > SLOW)) {
       if (this.t > SLOW || fares.talk.busy) return this.leave();
       this.say(this.offer), this.go('ask');
-      hud.choices([[`Το παίρνω, ${PRICES[this.ware]} €`], ['Όχι, ευχαριστώ']]);
+      hud.choices([[`${this.take}, ${PRICES[this.ware]} €`], ['Όχι, ευχαριστώ']]);
     } else if (S === 'ask') {
       fares.hush = Math.max(fares.hush, 0.6); // the passenger listens as well
       if (this.t > PATIENCE) this.answer(1, true);
@@ -85,17 +86,19 @@ export class Seller extends Caller {
     if (this.step !== 'ask') return false;
     const { ware, g: { hud, fares } } = this, sold = !i && fares.buy(ware, NAMES[ware]);
     hud.choices(null);
-    if (sold) this.clink();
+    if (sold) this.clink(), this.sold();
     else bought.no(ware);
     this.say(sold ? ware + '_sold' : 'no');
     this.note({ yes: sold, ...(late && { late }) });
     this.go('bye');
     return true;
   }
+  sold() {}
   note(what) { this.g.record.note('seller', { ware: this.ware, ...what }); }
   say(what) {
-    const line = pick(SAY[what]), { sound, hud, fares } = this.g;
-    hud.subtitle(line, 'Πλανόδιος');
+    if (!this.says[what]) return;
+    const line = pick(this.says[what]), { sound, hud, fares } = this.g;
+    hud.subtitle(line, this.name);
     if (!sound.listening) sound.say(line, this.voice, 'soft');
     if (this.step !== 'go') fares.hush = Math.max(fares.hush, 1.1 + line.length * 0.066);
   }
