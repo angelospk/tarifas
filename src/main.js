@@ -21,6 +21,7 @@ import { CELL, CENTRE, SOUTH } from '../tools/geo.mjs';
 import { heads, NOTIA, South } from './south.js';
 import { Nav } from './game/nav.js';
 import { Pieces } from './game/pieces.js';
+import { bought } from './game/bought.js';
 import { Fares } from './game/fares.js';
 import { status } from './game/talk.js';
 import { able } from './clip/able.js';
@@ -55,6 +56,7 @@ import { Street } from './street/index.js';
 import { Smoke } from './cab/smoke.js'; // smoking
 import { Cross } from './cab/cross.js';
 import { Better } from './cab/better.js';
+import { Own } from './cab/own.js';
 
 const DEBUG = import.meta.env.DEV || !!process.env.NEXT_PUBLIC_DEBUG; // window.dbg, for the tests
 const params = new URLSearchParams(location.search);
@@ -264,6 +266,7 @@ const smoke = (cabin.smoker = new Smoke(game)); // smoking: now and then the dri
 await breathe();
 const cross = (cabin.crosser = new Cross(game, smoke.fingers));
 const better = new Better(game, view); // the finer cab, for those with the pass
+const own = new Own(game, view); // and what the driver has bought for it
 hud.stats(fares);
 fares.talk.ready.then(() => hud.talks(fares.talk.can));
 let ear; // for something an admin can switch on, and only then
@@ -299,7 +302,7 @@ const voices = () => (record.use('voices'), sound.quiet(!sound.mute), hud.voices
 hud.onVoices = voices;
 hud.onArrow = () => fares.arrow();
 hud.onRefuse = () => fares.refusal.no('button');
-const answer = (hud.onAnswer = (i) => street.kalanta?.answer(i) || fares.answer(i)); // children at the window, or the passenger
+const answer = (hud.onAnswer = (i) => street.answer(i) || fares.answer(i)); // somebody at the window, or the passenger
 {
   // the talk button works with a finger or the mouse as well
   const b = hud.tk.querySelector('.hold');
@@ -665,6 +668,12 @@ function frame(now) {
   tick(dt, now);
   stats.page += (performance.now() - from - stats.page) * 0.05;
 }
+/** How far the head has to turn (to the left) for somebody who stands beside the cab to be inside the picture, arms and all: a little on a wide screen, more on an upright phone. */
+function towards(p) {
+  if (!p) return 0;
+  const dx = p.x - car.x, dz = p.z - car.z, c = Math.cos(car.h), s = Math.sin(car.h), a = Math.atan2(EYE.z - dz * c + dx * s, dx * c + dz * s - EYE.x);
+  return Math.sign(a) * THREE.MathUtils.clamp(Math.abs(a) + 0.24 - Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect), 0, 0.8);
+}
 /** Where the driver's eyes are, and all that depends on it. car, gaze: ours, or those of a film (src/clip). */
 function look(dt, now, car, gaze) {
   eul.set(gaze.pitch - car.accel * 0.0035, -Math.PI / 2 + gaze.yaw, car.lateral * -0.004);
@@ -782,11 +791,12 @@ function tick(dt, now) {
   const turnIn = THREE.MathUtils.clamp(-car.steer * 0.42, -0.24, 0.24);
   // eyes drift back to the road once the car moves and the mouse rests
   if (gaze.free && (idle += dt) > 2.2 && Math.abs(car.v) > 4) (gaze.ty -= gaze.ty * Math.min(1, dt * 1.6)), (gaze.tp += (-0.06 - gaze.tp) * Math.min(1, dt * 1.6));
-  const byHand = drag || gaze.free, wantYaw = gaze.glance ? gaze.glance * 1.2 : byHand ? gaze.ty + turnIn * Math.max(0, 1 - Math.abs(gaze.ty) * 3) : turnIn;
+  const byHand = drag || gaze.free, wantYaw = gaze.glance ? gaze.glance * 1.2 : byHand ? gaze.ty + turnIn * Math.max(0, 1 - Math.abs(gaze.ty) * 3) : turnIn + towards(street.seller.shows);
   gaze.yaw += (wantYaw - gaze.yaw) * Math.min(1, dt * (gaze.free ? 22 : gaze.glance || drag ? 9 : 4));
   gaze.pitch += (gaze.tp - gaze.pitch) * Math.min(1, dt * (gaze.free ? 22 : 9));
   look(dt, now, car, gaze);
   better.update(dt, hud.mn?.shown === 'fine');
+  own.update(dt);
   smoke.update(dt, playing); // smoking: after the cabin, before the sounds
   cross.update(dt, playing);
   sound.update(car, input.gas, weather.felt, weather.wet);
@@ -810,7 +820,7 @@ next('street');
 
 if (DEBUG) {
   // Debug handle for testing from the console.
-  window.dbg = { set, took, better, shop, others, trams, metro, licence, door, first, follow, updates, last, was, smoke, record, tips, THREE, renderer, scene, camera, view, city, nav, car, traffic, people, weather, gleam, sky, cabin, fares, clock, input, keys, stats, U, tick, frame, paints: [TAXI, paintOf(40), paintOf(3)], gaze, sound, map, landmarks, street, pieces, south, start: enter, go };
+  window.dbg = { set, took, better, own, bought, shop, others, trams, metro, licence, door, first, follow, updates, last, was, smoke, record, tips, THREE, renderer, scene, camera, view, city, nav, car, traffic, people, weather, gleam, sky, cabin, fares, clock, input, keys, stats, U, tick, frame, paints: [TAXI, paintOf(40), paintOf(3)], gaze, sound, map, landmarks, street, pieces, south, start: enter, go };
 }
 
 shaders();

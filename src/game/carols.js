@@ -61,6 +61,10 @@ export function may({ carol, hour, rain, still, since, shift, done, learning, bu
   if (hour < 8.2 || hour > 18.4) return 'dark';
   if (rain > 0.3) return 'rain';
   if (since < APART || shift < SOON) return 'too soon';
+  return quiet({ still, done, learning, busy, state, ride, left, hailer });
+}
+/** Whether anybody at all may come to the window now, or why not. */
+export function quiet({ still, done, learning, busy, state, ride, left, hailer }) {
   if (done < 1 || learning) return 'first ride';
   if (still < 2.2) return 'moving';
   if (busy) return 'busy';

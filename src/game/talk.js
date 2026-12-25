@@ -9,6 +9,7 @@ import { Ears } from '../ui/ears.js';
 import { euros, fetchPass } from '../ui/pay.js';
 import { APP, DEAF, SAFARI, refused } from '../ui/where.js';
 import { ABROAD, ADVICE, ASK, HEAVY, NODS, OPENERS, OPENERS_EN, PARDON, PEOPLE, REACT, isGreek, worth } from './tales.js';
+import { OWNERS } from './workshop.js';
 
 const RATE = 24000; // of the live voice, as in lib/talk/voices.ts
 const LONGEST = 45; // seconds of holding the key
@@ -413,7 +414,7 @@ export class Talk {
   // ---- a ride
   board(R, was) {
     this.leave();
-    const who = pick(PEOPLE.filter((p) => p.is === R.p.voice));
+    const who = pick((R.repair ? OWNERS : PEOPLE).filter((p) => p.is === R.p.voice));
     R.person = { ...who, woman: R.p.woman, facts: [...who.facts].sort(() => Math.random() - 0.5).slice(0, 2) };
     Object.assign(R, { talk: [], asked: [], used: new Set(), worth: 0, turns: 0, openAt: this.tales.length ? 14 + Math.random() * 7 : 11, still: 0, run: 0, shy: 0 });
     if (was) {
@@ -637,6 +638,7 @@ export class Talk {
     const { refusal } = this.f, fresh = refusal.on, told = sends(text, this.f.here);
     if (fresh && (told || declines(text, `${R.dest.el} ${R.dest.en}`))) return (this.state = 'idle'), refusal.no('voice');
     if (told) return (this.state = 'idle'), this.f.out();
+    if (this.f.workshop.hears(R, text)) return void (this.state = 'idle');
     this.state = 'thinking';
     R.turns++;
     R.run++;

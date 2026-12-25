@@ -25,6 +25,7 @@ function page() {
   f.talk = Object.assign(Object.create(Talk.prototype), { f, g: f.g, tales: [], state: 'idle', mic: { open: none }, leave: none, stop: none, update: none, weigh: () => null, streets: async () => {} });
   Object.defineProperties(f.talk, { on: { value: false }, busy: { value: false } });
   f.refusal = new Refusal(f);
+  f.workshop = { board() {}, update() {}, waits() {}, arrive() {}, end() {} };
   const go = (secs, v = 0) => {
     for (let i = 0; i < secs * 10 && f.state === 'ride'; i++) (car.v = v), (f.t += 0.1), (f.stopFor = v < 0.6 ? f.stopFor + 0.1 : 0), f.riding(0.1, v);
   };
