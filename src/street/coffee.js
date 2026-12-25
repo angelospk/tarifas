@@ -24,7 +24,7 @@ export function reader() {
   const k = new Kit().at(0, 0, 0, 0, 0.9);
   return k.box(0.078, 0.022, 0.15, 0, 0, 0, 0x26282c, { rough: 0.4 }).box(0.036, 0.003, 0.058, 0.014, 0.022, 0, 0xbfd6cf, { rough: 0.2, glow: 10.35 }).box(0.04, 0.003, 0.05, -0.028, 0.022, 0, 0x8d9094).box(0.05, 0.0015, 0.09, 0.05, 0.012, 0, 0xf3f1ea).done();
 }
-export const coffeeModels = () => ({ takeaway: takeaway(), reader: reader(), smock: apron(0x8a5f38, 0.172, 0.188) });
+export const coffeeModels = () => ({ takeaway: takeaway(), reader: reader(), smock: apron(0x2c4a3e, 0.166, 0.182) });
 
 /** The same one everywhere: with prices like that there is money for one. */
 export function barista() {
