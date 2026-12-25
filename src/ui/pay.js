@@ -48,7 +48,7 @@ export async function leave(what, still = () => true) {
   return new Promise(() => {}); // on the way
 }
 let desk;
-/** Fetches the page for paying before anybody pays, because it stays the page of this version of the game. After two new ones the server no longer has it, and whoever has had the game open since then would have to leave it to pay. */
+/** Fetches the page for paying before anybody pays, because it stays the page of this version of the game. The server has it for a day after that, and whoever has had the game open for longer would have to leave it to pay. */
 export const early = () => (desk ??= import('./till.js').catch(() => (desk = null))); // the next one tries again
 /** Pays for a pass on a page over whatever is open (till.js). The menu is up before the game is: that hears of it as soon as it listens. renew: they are in the city already, which has to hear of it. */
 export async function buy(hud, what, from, sheets, { renew, ...more } = {}) {
