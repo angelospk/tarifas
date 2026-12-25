@@ -63,6 +63,18 @@ test('an admin is «Κέντρο» wherever the number of a cab would be, and ca
   assert.deepEqual(look(7), ['Ταξί 7', false, 'Στον ασύρματο μιλάει το ταξί 7.']);
   assert.deepEqual(look(BASE), ['Κέντρο', true, 'Στον ασύρματο μιλάει το κέντρο.']);
 });
+test('the button says how many would hear it, and nothing as long as nobody knows', () => {
+  const look = (ears, more = {}) => {
+    const parts = {}, part = (q) => (parts[q] ??= {}), w = { e: { dataset: {}, querySelector: part }, on: true, key: { querySelector: part }, hush() {}, seat: { ears, queued() {} }, g: { fares: { done: 1 } }, ...more };
+    Object.setPrototypeOf(w, Wireless.prototype);
+    w.show();
+    return [parts.span.textContent, parts.small.textContent].join('|');
+  };
+  assert.deepEqual([null, 0, 1, 12].map((n) => look(n)), ['Ασύρματος|', 'Ασύρματος|κανείς άλλος', 'Ασύρματος|1 ακούει', 'Ασύρματος|12 ακούν']);
+  assert.equal(look(12, { on: false, asked: true }), 'Ασύρματος|12 ακούν'); // also to whoever has never opened it
+  assert.deepEqual([look(12, { theirs: 7 }), look(12, { on: false, g: { touch: {}, fares: { done: 1 } } })], ['Ταξί 7|', 'Ασύρματος|']); // but not beside the number of a cab, nor when it is closed
+  assert.deepEqual([null, 0, 1, 12].map((n) => look(n, { mine: 1 })), ['Είστε στον αέρα|', 'Είστε στον αέρα|', 'Σας ακούει 1|', 'Σας ακούν 12|']);
+});
 test('whoever has closed it can open it again, with thumbs too', () => {
   const look = (touch, on, asked, done) => {
     const parts = {}, part = (q) => (parts[q] ??= {}), e = { dataset: {}, querySelector: part }, w = { e, on, asked, key: { querySelector: part }, hush() {}, seat: { queued() {} }, g: { touch, fares: { done } } };

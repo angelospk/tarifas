@@ -18,6 +18,9 @@ body:not(.touch) .playing:has(> .air:not([hidden])) > .toast { bottom: 84px; } /
 .air button { font: inherit; color: #fff; background: var(--panel); border: 0; border-radius: 4px; padding: 9px 13px; cursor: pointer; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
 .air button:hover { background: #0a0e16; }
 .air .key { position: relative; overflow: hidden; display: flex; align-items: center; gap: 9px; }
+.air p { display: flex; gap: 9px; margin: 0; white-space: nowrap; }
+.air small { font-size: inherit; color: #ffc400; }
+.air small:empty { display: none; }
 .air .key::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: #6d7480; }
 .air[data-now=theirs] .key { background: #ffc400; color: #16150f; }
 .air[data-now=theirs] .key::before { background: #16150f; }
@@ -30,6 +33,9 @@ body:not(.touch) .playing:has(> .air:not([hidden])) > .toast { bottom: 84px; } /
 .touch .air { right: auto; left: 24px; bottom: 100px; }
 .touch .air kbd { display: none; }
 .touch .air button { min-height: 44px; }
+.touch .air .key { padding-block: 5px; }
+.touch .air p { flex-direction: column; gap: 1px; align-items: flex-start; line-height: 1.15; } /* one below the other: beside it is the brake */
+.touch .air small { font-size: 13px; }
 .allkeys.on ~ .air { visibility: hidden; }
 .door[data-look=choice] .sign { padding: .2em .5em .24em; border-radius: 5px; background: #d3281c; color: #fff; font-size: 34px; letter-spacing: .02em; box-shadow: 0 0 60px rgba(211,40,28,.65); }
 .door[data-look=choice] .says b { color: #ff8a7d; }
@@ -68,6 +74,8 @@ const saved = () => {
   }
 };
 
+/** «Ακούει κανείς;» is what they ask on it. n: how many others, or null as long as the city has not said it. */
+export const hearing = (n) => (n == null ? '' : n ? `${n} ${n === 1 ? 'ακούει' : 'ακούν'}` : 'κανείς άλλος');
 /** Who speaks, in a sentence. */
 export const whom = (licence) => (licence === BASE ? 'το κέντρο' : `το ταξί ${licence}`);
 
@@ -210,7 +218,7 @@ export default class Wireless {
     this.css = document.head.appendChild(Object.assign(document.createElement('style'), { textContent: LOOKS }));
     const e = (this.e = document.createElement('div'));
     e.className = 'air';
-    e.innerHTML = '<button class="mute" hidden></button><button class="key"><kbd>C</kbd><span></span><i></i></button><button class="off" aria-label="Κλείστε τον ασύρματο">✕</button>';
+    e.innerHTML = '<button class="mute" hidden></button><button class="key"><kbd>C</kbd><p><span></span><small></small></p><i></i></button><button class="off" aria-label="Κλείστε τον ασύρματο">✕</button>';
     this.g.hud.root.append(e);
     this.key = e.querySelector('.key');
     this.help = document.createElement('div');
@@ -450,11 +458,12 @@ export default class Wireless {
   /** What the button says. In the queue the black screen says it. */
   show() {
     this.hush();
-    const shut = !this.on && !this.asked, now = shut ? 'shut' : this.mine ? 'mine' : this.theirs ? 'theirs' : 'free', { e } = this, mute = e.querySelector('.mute');
+    const shut = !this.on && !this.asked, { ears } = this.seat, now = shut ? 'shut' : this.mine ? 'mine' : this.theirs ? 'theirs' : 'free', { e } = this, mute = e.querySelector('.mute');
     // One thing at a time: somebody new first learns to drive. Whoever has closed it finds it with the L key, and with thumbs there is only this button to open it again
     e.hidden = shut ? !this.g.touch : !this.on && !this.g.fares.done;
     e.dataset.now = now;
-    this.key.querySelector('span').textContent = { mine: 'Σας ακούν όλοι', theirs: this.theirs === BASE ? BASE : `Ταξί ${this.theirs}`, free: 'Ασύρματος', shut: 'Ασύρματος' }[now];
+    this.key.querySelector('span').textContent = { mine: ears ? `Σας ${ears === 1 ? 'ακούει' : 'ακούν'} ${ears}` : 'Είστε στον αέρα', theirs: this.theirs === BASE ? BASE : `Ταξί ${this.theirs}`, free: 'Ασύρματος', shut: 'Ασύρματος' }[now];
+    this.key.querySelector('small').textContent = now === 'free' ? hearing(ears) : '';
     this.key.ariaLabel = shut ? 'Ανοίξτε τον ασύρματο' : null;
     e.querySelector('.off').hidden = this.asked || shut || now === 'mine';
     mute.hidden = now !== 'theirs' || this.theirs === BASE;
