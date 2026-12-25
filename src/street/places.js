@@ -120,6 +120,8 @@ export class Places {
     bag.things.forEach((t) => things.drop(t)), bag.folk.forEach((w) => folk.drop(w)), bag.flocks.forEach((f) => pigeons.drop(f)), bag.puffs.forEach((p) => puffs.drop(p));
     bag.ticks.forEach((f) => this.ticks.delete(f)), bag.cats.forEach((c) => this.cats.delete(c)), bag.dishes.forEach((d) => this.dishes.delete(d));
   }
+  /** Those who roast chestnuts near enough to be there. */
+  get fires() { return [...this.bags.values()].flatMap((b) => (b.fire?.man ? [b.fire] : [])); }
   put(bag, name, x, y, z, h, o) {
     const t = this.st.things.put(name, x, y, z, h, o);
     if (t) bag.things.push(t);
@@ -211,7 +213,7 @@ export class Places {
     let wait = 2 + Math.random() * 5;
     this.tick(bag, (dt) => {
       const { car } = this.st.g, d = Math.hypot(car.x - x, car.z - z);
-      if (d < far && (wait -= dt) < 0) (wait = 11 + Math.random() * 14), this.st.shout(who, 1 - (0.75 * d) / far);
+      if (d < far && !bag.fire?.man?.off && (wait -= dt) < 0) (wait = 11 + Math.random() * 14), this.st.shout(who, 1 - (0.75 * d) / far);
     });
   }
 
@@ -228,7 +230,8 @@ export class Places {
     };
     if (kind === 'koulouri') this.put(bag, 'koulouri', x, y, z, h, { blob: [0.95, 1.4], far: 130 }), man(-0.72, 0.15, 0, 'hold');
     if (kind === 'brazier') {
-      this.put(bag, 'brazier', x, y, z, h, { blob: [1.1, 1.3], far: 150 }), man(-0.72, -0.1, 0.1, 'hold');
+      this.put(bag, 'brazier', x, y, z, h, { blob: [1.1, 1.3], far: 150 });
+      bag.fire = { x, z, h, man: man(-0.72, -0.1, 0.1, 'hold') }; // chestnuts.js: he comes over to a cab that stops
       bag.puffs.push(this.st.puffs.add(x, y + 0.72, z, 'smoke', 0.55));
       this.tick(bag, () => this.st.sounds.keep('sizzle', x, z, 0.022, 5));
     }

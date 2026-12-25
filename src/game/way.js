@@ -287,9 +287,9 @@ export class Way {
     if (t.stay) return [`${a}, συνεχίζει ${the(t.stay[0])}`, `${b}, staying on ${t.stay[1]}`];
     return [a, b];
   }
-  /** «Στο δεύτερο φανάρι, σε διακόσια μέτρα,» at: metres from here. */
-  place(t, at) {
-    const far = metres(at), add = at > 140 ? [`, σε ${far[0]},`, `, in ${far[1]},`] : ['', ''], and = ([el, en]) => [el + add[0], en + add[1]];
+  /** «Στο δεύτερο φανάρι, σε διακόσια μέτρα,» at: metres from here. short: no metres where there is something to count. */
+  place(t, at, short) {
+    const far = metres(at), add = at > 140 && !short ? [`, σε ${far[0]},`, `, in ${far[1]},`] : ['', ''], and = ([el, en]) => [el + add[0], en + add[1]];
     if (at < 32) return t.light ? LIGHT : HERE;
     if (t.light && t.lights < 5) return and(nth.light(t.lights));
     if (t.nth && t.nth < 4 && at < 320 && (t.kind === 'turn' || t.kind === 'sharp')) return and((t.cls > 3 ? nth.lane : nth.street)(t.nth));
@@ -319,6 +319,15 @@ export class Way {
     if (u) out.push(u.gap < 90 ? [`Και αμέσως μετά ${this.act(u)[0]}.`, `And right after that ${this.act(u)[1]}.`] : u.gap < 950 ? this.after(u) : ON);
     else out.push(w.dist - t.at < 260 ? this.there(w) : END);
     return out;
+  }
+  /** For somebody who asks again at once: names of streets were no help, so only straight on or turn, and where. */
+  plain(w) {
+    const [t] = w.turns;
+    if (w.back || !t) return this.now(w).slice(0, w.back ? 1 : 2);
+    const act = this.act({ ...t, street: null, stay: null }), on = ['Όλο ευθεία.', 'Straight on.'];
+    if (t.at > 550) return [[`Όλο ευθεία, ${about(metres(t.at))[0]}.`, `Straight on, ${about(metres(t.at))[1]}.`], [`Μετά ${act[0]}.`, `Then ${act[1]}.`]];
+    const p = this.place(t, t.at, true), turn = [`${p[0]} ${act[0]}.`, `${p[1]} ${act[1]}.`];
+    return t.at < 80 ? [turn] : [on, turn];
   }
   after(u) {
     const p = this.place(u, u.gap), a = this.act(u);

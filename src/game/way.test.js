@@ -36,7 +36,7 @@ test('from anywhere to anywhere, all that a passenger says about the way is reco
     const w = ways.plan({ x, z, h: Math.atan2(dz, dx) + (n % 5 ? 0 : Math.PI) }, { x: px, z: pz, px: px + 9, pz, e: b, s: b.len / 2, en: '' });
     if (!w) continue;
     w.turns.forEach((t) => kinds.add(t.kind));
-    for (const l of [...ways.now(w), ...(w.turns.length ? [ways.remind(w)] : [])]) for (const [who, i] of Object.entries(all)) assert.equal(heard(l[i], who), key(cut(l[i], w)).replace(/[,.;!]/g, ''), l[i]);
+    for (const l of [...ways.now(w), ...ways.plain(w), ...(w.turns.length ? [ways.remind(w)] : [])]) for (const [who, i] of Object.entries(all)) assert.equal(heard(l[i], who), key(cut(l[i], w)).replace(/[,.;!]/g, ''), l[i]);
   }
   assert.equal(kinds.size, 8);
 });
@@ -59,6 +59,16 @@ test('the streets that come up most are heard by name, and never half a name', (
     for (const t of ways.plan({ x, z, h: Math.atan2(dz, dx) }, { x: px, z: pz, px: px + 9, pz, e: b, s: b.len / 2, en: '' })?.turns ?? []) for (const [who, i] of Object.entries(all)) if (t.street) streets++, (heard += named.clips(ways.act(t)[i], who).some((c) => c.street) ? 1 : 0);
   }
   assert.ok(heard / streets > 0.7, `${heard} of ${streets}`);
+});
+
+test('whoever asks again at once hears only where to turn, without a name', () => {
+  const plain = (at, more, w) => ways.plain({ dist: 1500, side: 1, back: false, turns: [{ at, kind: 'turn', side: -1, cls: 4, street: called(['Σέκερη', 'Sekeri']), light: false, lights: 0, nth: 0, near: ['στο Χίλτον', 'the Hilton'], ...more }], ...w });
+  assert.deepEqual(plain(15), [['Εδώ αριστερά.', 'Here turn left.']]);
+  assert.deepEqual(plain(300), [['Όλο ευθεία.', 'Straight on.'], ['Σε τριακόσια μέτρα αριστερά.', 'In 300 metres turn left.']]);
+  assert.deepEqual(plain(210, { light: true, lights: 2 })[1], ['Στο δεύτερο φανάρι αριστερά.', 'At the second set of lights turn left.']);
+  assert.deepEqual(plain(1200), [['Όλο ευθεία, γύρω στα χίλια μέτρα.', 'Straight on, about one kilometre.'], ['Μετά αριστερά.', 'Then turn left.']]);
+  assert.deepEqual(plain(300, {}, { back: true }), [['Πρέπει να γυρίσουμε. Κάντε αναστροφή όπου μπορείτε.', 'We have to go back. Turn around when you can.']]);
+  assert.deepEqual(plain(0, {}, { turns: [], dist: 90 }).length, 2);
 });
 
 test('a road that is not in the genitive goes into the right case, and nobody says initials', () => {

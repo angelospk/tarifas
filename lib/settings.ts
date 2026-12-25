@@ -26,8 +26,10 @@ export async function settled(): Promise<Settings> {
   const l = await rows<{ key: string; value: unknown }>(sql`select key, value from settings`);
   return Settings.parse(Object.fromEntries(l.map((r) => [r.key, r.value])));
 }
+/** The same for the pages that everybody opens. */
+export const current = handy('settings', settled, DEFAULTS);
 /** Whether the southern suburbs are open, for the page of the game. */
-export const southern = handy('south', async () => (await settled()).south, DEFAULTS.south);
+export const southern = async () => (await current()).south;
 export async function settle(change: Partial<Settings>) {
   const d = await db();
   for (const [key, value] of Object.entries(change)) await d.insert(settings).values({ key, value }).onConflictDoUpdate({ target: settings.key, set: { value, updatedAt: sql`now()` } });

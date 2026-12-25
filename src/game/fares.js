@@ -20,6 +20,7 @@ import { raised } from './decks.js';
 import { away, border } from './south.js';
 import { FINE, PASSED, WRONG, Way, bare, bareEn, called as street, metres } from './way.js';
 import { Workshop } from './workshop.js';
+import { Treat } from './chestnuts.js';
 import { dressed, quarter } from '../world/quarters.js';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -56,7 +57,7 @@ const EARLY = { reach: 36, stray: 200, sure: 2.5, moan: 20, lead: 3, most: 2 }; 
 const SPARSE = { free: 3, ride: 2, again: 8, start: [110, 220] }, FIRST = { free: 7, ride: 3, quiet: 3, again: 0, start: [45, 95] };
 const GONE = 250; // metres: those further off have left when there are too many
 // Whoever likes to drive around does so in peace: a passenger says a few things, less and less often, and then looks out of the window.
-const SMALL = [17, 40, 80], MOANS = 2, MISSED = 3; // seconds before each bit of small talk, complaints about the way, turns not taken before they stop telling
+const SMALL = [17, 40, 80], MOANS = 2, MISSED = 3, TWICE = 25; // seconds before each bit of small talk, complaints about the way, turns not taken before they stop telling, seconds within which asking the way again means that the answer was no help
 
 export const OUCH = [
   ['Προσέχετε, άνθρωπέ μου!', 'Watch it, man!'],
@@ -109,6 +110,7 @@ export class Fares {
     this.tape = new Tape();
     this.refusal = new Refusal(this);
     this.workshop = new Workshop(this);
+    this.treat = new Treat(this);
     this.talk = new Talk(this);
   }
   save() {
@@ -662,6 +664,7 @@ export class Fares {
     this.bump(R, dt);
     if (R.quits) return;
     this.workshop.update(R, d);
+    this.treat.update(R, d);
     // the driver has nothing to say: first the passenger brings something up, after that it is only small talk
     if (R.chats < SMALL.length && this.hush < -1.5 && !this.asking && !this.queue.length && !this.talk.on && (R.chat -= dt) < 0 && !this.turning && !this.refusal.step && !R.quits && !this.g.onair?.soon && !this.workshop.waits(R, d)) {
       if (d > 260) {
@@ -842,10 +845,12 @@ export class Fares {
     const R = this.ride;
     if (this.state !== 'ride') return;
     R.ask = null;
-    this.g.record.note('way', { kind, cost: kind === 'far' || kind === 'again' ? 0 : this.price(R) });
+    const which = kind !== 'far' && kind !== 'again', plain = which && kind !== 'place' && R.t - R.askedAt < TWICE; // they did not follow, or did not know the streets
+    if (which) R.askedAt = R.t;
+    this.g.record.note('way', { kind, cost: which ? this.price(R) : 0, ...(plain && { plain }) });
     if (kind === 'again') return this.repeat();
-    if (kind !== 'far') this.charge(R);
-    const lines = Object.assign([], { 3: true, way: () => this.lines(R, kind) });
+    if (which) this.charge(R);
+    const lines = Object.assign([], { 3: true, way: () => this.lines(R, kind, plain) });
     this.queue.unshift(lines);
   }
   charge(R) {
@@ -865,11 +870,11 @@ export class Fares {
     this.follow(R, w);
     return this.ways.now(w).slice(0, w.back ? 2 : 1);
   }
-  lines(R, kind) {
+  lines(R, kind, plain) {
     const w = this.way(R);
     if (!w) return [["Ούτε κι εγώ ξέρω από εδώ...", "I don't know from here either..."]];
     if (kind === 'far') return [[`Έχουμε ακόμα ${metres(w.dist)[0]}.`, `We still have ${metres(w.dist)[1]}.`]];
-    const now = this.ways.now(w);
+    const now = plain ? this.ways.plain(w) : this.ways.now(w);
     this.follow(R, w);
     if (kind === 'place') return [...this.where(R, w), ...(this.rank < 2 ? now.slice(0, w.back ? 2 : 1) : [])];
     if (kind === 'right') return [w.back || w.dist > R.best + 250 ? WRONG : FINE, ...now];
