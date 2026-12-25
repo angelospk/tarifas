@@ -24,14 +24,15 @@ const intent = (u) => `intent://${u.host}${u.pathname}${u.search}#Intent;scheme=
 /** Opens it in Chrome. */
 export const chrome = () => intent(along());
 /** The way out of an app, to the phone's own browser. plain: the address, for whoever takes it there by hand; it says which app they come from, because no browser will. to: what opens it at a press.
-    An app on an iPhone does not say how: Twitter's follows Safari's own word for it, and Instagram has one of its own and asks once more. Both were read about, not tried (25 Dec 2026). */
-export function outside(app, android = ANDROID) {
+    code: of the pass that they have in here, and would not have there. An app on an iPhone does not say how: Twitter's follows Safari's own word for it, and Instagram has one of its own and asks once more. Both were read about, not tried (25 Dec 2026). */
+export function outside(app, android = ANDROID, code) {
   const u = along();
+  if (code) u.searchParams.set('code', code);
   for (const k of ['fbclid', 'browser']) u.searchParams.delete(k); // what the app has added, and what only shows the page that leads out
   u.searchParams.set('app', app);
   const plain = String(u);
-  if (android) return { plain, to: intent(u), name: 'στον Chrome' };
-  return app === 'Instagram' ? { plain, to: `instagram://extbrowser/?url=${encodeURIComponent(plain)}`, name: 'στον browser' } : { plain, to: 'x-safari-' + plain, name: 'στο Safari' };
+  if (android) return { plain, code, to: intent(u), name: 'στον Chrome' };
+  return app === 'Instagram' ? { plain, code, to: `instagram://extbrowser/?url=${encodeURIComponent(plain)}`, name: 'στον browser' } : { plain, code, to: 'x-safari-' + plain, name: 'στο Safari' };
 }
 
 let from;

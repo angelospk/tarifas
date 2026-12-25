@@ -2,14 +2,14 @@
 // The words go to app/talk, which answers in three layers: a recorded reaction at once, a recorded follow-up question
 // or a new line in the passenger's own voice right behind it, and marks for the tip.
 import { sight } from './admire.js';
-import { hears } from './aloud.js';
+import { NOTHING, hears } from './aloud.js';
 import { DEALERS } from './dealer.js';
 import { MOMENTS } from './moments.js';
 import { sends } from './out.js';
 import { TERMS, scribe } from './scribe.js';
 import { Ears } from '../ui/ears.js';
 import { euros, fetchPass } from '../ui/pay.js';
-import { APP, DEAF, SAFARI, refused } from '../ui/where.js';
+import { APP, DEAF, SAFARI, outside, refused } from '../ui/where.js';
 import { ABROAD, ADVICE, ASK, HEAVY, NODS, OPENERS, OPENERS_EN, PARDON, PEOPLE, REACT, isGreek, worth } from './tales.js';
 import { OWNERS } from './workshop.js';
 
@@ -105,8 +105,17 @@ export class Mic {
     URL.revokeObjectURL(url);
     if (late()) return;
     this.tracks = stream.getAudioTracks();
-    for (const t of this.tracks) t.onended = () => this.drop(); // unplugged: the next press opens another
+    for (const t of this.tracks) t.onended = () => ((this.tried = null), this.drop()); // unplugged: the next press opens another
     this.listen(ctx, ctx.createMediaStreamSource(stream));
+  }
+  /** For one that gives nothing at all, not even the noise of a room: the others that are there, each of them once, and at the end the usual one opened anew. Whether there was any left to try. */
+  async next(ctx) {
+    const all = (await navigator.mediaDevices.enumerateDevices().catch(() => [])).filter((d) => d.kind === 'audioinput' && d.deviceId), tried = (this.tried ??= new Set([this.tracks?.[0]?.getSettings?.().deviceId]));
+    const id = all.find((d) => !tried.has(d.deviceId))?.deviceId ?? '';
+    if (tried.has(id)) return false;
+    tried.add(id);
+    await this.change(ctx, id);
+    return true;
   }
   drop() {
     for (const t of this.tracks || []) (t.onended = null), t.stop();
@@ -397,6 +406,17 @@ export class Talk {
     this.mic.open(this.on && this.near);
     return why;
   }
+  /** On 25 Dec 2026 two drivers on iPhones paid, and their microphone was open and gave nothing. One of them chose another one from the list, and was heard at once. The other one never was: so we do it for them.
+      Not on computers, where whoever has switched the microphone off did mean this one. */
+  async another() {
+    const { mic, g: { sound, record, touch, hud } } = this, [t] = mic.tracks || [];
+    if (!touch || !SAFARI) return false;
+    const was = { muted: !!t?.muted, rate: t?.getSettings?.().sampleRate, ours: sound.ctx.sampleRate }, found = await mic.next(sound.ctx).catch((e) => e.name);
+    record.note('mic', { next: found, ...was });
+    mic.open(this.on && this.near);
+    if (found === true) hud.toast('Το μικρόφωνο δεν έδινε ήχο και το ανοίξαμε ξανά. Πείτε το άλλη μία φορά.', 7);
+    return found === true;
+  }
   /** A one-time pass for the next press, fetched ahead of time. They last fifteen minutes. */
   pass() {
     this.passAt = performance.now();
@@ -596,7 +616,7 @@ export class Talk {
     this.mic.on = null;
     this.g.sound.listen(false);
     this.state = 'thinking';
-    const dead = this.most < 0.001, text = held < 0.35 || dead ? '' : await ear.words(); // a dead microphone: there is nothing to wait for
+    const dead = this.most < NOTHING, text = held < 0.35 || dead ? '' : await ear.words(); // a dead microphone: there is nothing to wait for
     if (this.ear !== ear || R !== this.f.ride) return;
     ear.close();
     this.ear = null;
@@ -609,7 +629,8 @@ export class Talk {
       if (held < 0.35) return this.g.hud.toast(this.finger ? 'Πείτε και κάτι' : `Κρατήστε το ${this.g.pad?.on ? this.g.pad.names.lb : 'Space'} όσο μιλάτε`);
       if (!dead && (this.most > 0.02 || ear.error)) return this.f.answers.now?.window ? this.f.answers.now.again() : this.f.say(...pick(PARDON));
       this.g.record.note('mic', 'silent');
-      return this.check(this.g.hud.deaf(() => this.check(null)), () => setTimeout(() => (this.check(null), this.g.hud.deaf(null)), 1800));
+      if (dead && (await this.another())) return;
+      return this.check(this.g.hud.deaf(() => this.check(null), APP && !DEAF && outside(APP, undefined, this.can.paid?.code)), () => setTimeout(() => (this.check(null), this.g.hud.deaf(null)), 1800));
     }
     this.turn(text, heard, ear.all);
   }
