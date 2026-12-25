@@ -6,7 +6,7 @@ export const SHOUTS = {
   lottery: ['Λαχεία! Σήμερα κληρώνει!', 'miltiadis'],
   march: ['Πέντε λεπτά ακόμα! Πέντε λεπτά ακόμα!', 'stavros'],
   referee: ['Κάρτα! Τον είδα!', 'stavros'],
-  under: ['Κι άλλον έναν φραπέ, παρακαλώ!', 'miltiadis'],
+  under: ['Κι άλλον έναν φρέντο, παρακαλώ!', 'miltiadis'],
   ghost: ['Μπου.', 'chrysa'],
 };
 
@@ -47,7 +47,7 @@ export const SIGHTS = {
   under: [
     ['Το καπάκι στο πεζοδρόμιο άνοιξε λίγο και ξανάκλεισε. Κάτω είχε φως.', 'That lid on the pavement opened a crack and closed again. There was light down there.'],
     ['Περισκόπιο! Βγήκε περισκόπιο από το φρεάτιο!', 'A periscope! A periscope came out of the manhole!'],
-    ['Βγήκε ένα χέρι από το φρεάτιο και ζητάει κι άλλον φραπέ.', 'A hand came out of the manhole. It wants another iced coffee.'],
+    ['Βγήκε ένα χέρι από το φρεάτιο και ζητάει κι άλλον φρέντο.', 'A hand came out of the manhole. It wants another iced coffee.'],
   ],
   cats: [
     ['Γιατί κάθονται οι γάτες στη σειρά; Και γιατί μας κοιτάνε;', 'Why are the cats sitting in a row? And why are they looking at us?'],

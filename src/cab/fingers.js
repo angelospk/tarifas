@@ -35,6 +35,8 @@ export const POSES = {
   cocked: [[1, 34, 46, 22], [-3, 30, 34, 16], [-8, 44, 50, 24], [-14, 52, 54, 26], [10, 0, 0, 20, 0, 26, 0]],
   flicked: [[1, 2, 4, 2], [-3, 14, 14, 8], [-8, 40, 46, 24], [-14, 48, 52, 26], [2, 0, 0, 4, 0, 6, 0]],
   cross: [[-6, 46, 42, 20], [2, 46, 41, 13], [-10, 72, 74, 40], [-16, 74, 74, 40], [-9, 0, -11, 7, -10, 3, -4]], // the tips of the thumb and the first two meet
+  cup: [[2, 15, 45, 28], [0, 22, 25, 34], [-3, 25, 8, 36], [-6, 20, 8, 22], [-14, -24, -32, 57, -6, -12, 4]], // around something as thick as a glass
+  dial: [[-9, 58, 44, 23], [8, 51, 48, 9], [-10, 60, 62, 34], [-16, 64, 64, 36], [-8, 3, -1, -5, -11, 7, -3]], // around a knob of the radio
   lighter: [[-34, 12, 66, 48], [-36, 12, 68, 48], [-35, 14, 68, 46], [-38, 16, 66, 44], [8, 0, 0, 10, 0, 22, 0]],
 };
 /** Where each bone of a pose is turned to, from its parent: four fingers of three, then the thumb. */
@@ -181,6 +183,13 @@ export class Fingers {
     const { done, value } = this.work.next();
     if (done) (this.free[0].geometry = value), (this.ready = true), (this.work = null);
     return this.ready;
+  }
+  /** So many milliseconds of it now, for who waits for the hand: a busy page has next to no idle time, and make() can take a minute there. */
+  hurry(ms) {
+    if (this.twin) return this.twin.hurry(ms);
+    this.work ??= this.ready ? null : sculpt(this.grid);
+    const till = performance.now() + ms;
+    while (!this.step() && performance.now() < till);
   }
   /** Right now, if there is no time left. */
   finish() {

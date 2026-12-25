@@ -6,6 +6,7 @@ import { buildBack } from './back.js';
 import { buildBody } from './body.js';
 import { WIPE } from './glass.js';
 import { driver } from '../game/driver.js';
+import { drink } from './cup.js';
 import { buildHands, dress, FOREARM, WRIST } from './hands.js';
 import { BARE, curve, felt, frame, hide, lerp, oval, pane, panel, puff, rbox, sheer, skin, sm, sown, stuff, sweep, textured, tube, V, weave } from './kit.js';
 import { packing } from './pack.js';
@@ -458,7 +459,7 @@ export class Cabin {
       return g;
     };
     this.volume = knob(-0.099, 0.054, 0.0115, 0.013);
-    knob(0.099, 0.054, 0.0115, 0.013);
+    this.tuner = knob(0.099, 0.054, 0.0115, 0.013);
     for (let i = 0; i < 6; i++) add(rbox(0.0205, 0.0125, 0.006, 0.0022), M.plastic, -0.0615 + i * 0.0246, 0.0195, 0.0008, stack);
     for (const x of [-0.078, 0, 0.078]) knob(x, -0.041, 0.0195, 0.017);
     const hz = add(rbox(0.019, 0.015, 0.006, 0.003), stuff({ color: 0x8c0f0a, roughness: 0.35, clearcoat: 0.6 }), 0.0985, 0.0195, 0.0008, stack);
@@ -480,7 +481,7 @@ export class Cabin {
     add(new THREE.CylinderGeometry(0.006, 0.006, 0.07, 14), M.chrome, 0, 0.12, 0, gear);
     add(puff(0.022, 0.029, 0.021, 0.8, 0.9), M.leather, 0, 0.17, 0, gear);
     add(new THREE.CylinderGeometry(0.0125, 0.0135, 0.004, 28), M.chrome, 0, 0.197, 0, gear);
-    const cup = new THREE.Group();
+    const cup = (this.cup = new THREE.Group());
     cup.position.set(0.4, 0.522, 0.045);
     S.add(cup);
     const freddo = canvas(8, 256);
@@ -488,8 +489,12 @@ export class Cabin {
     [[0, '#efe3cf'], [0.26, '#e3cda9'], [0.36, '#9c6b41'], [0.55, '#4a2814'], [1, '#2a140a']].forEach(([o, c0]) => gr.addColorStop(o, c0));
     freddo.g.fillStyle = gr;
     freddo.g.fillRect(0, 0, 8, 256);
-    add(new THREE.CylinderGeometry(0.0375, 0.027, 0.11, 40), stuff({ map: freddo.t, roughness: 0.18, clearcoat: 1 }), 0, 0.06, 0, cup);
+    cup.liquid = drink(freddo.t);
+    cup.liquid.position.y = 0.006;
+    cup.liquid.castShadow = cup.liquid.receiveShadow = cup.liquid.userData.loose = true;
+    cup.add(cup.liquid);
     const clear = pane({ color: 0xffffff, opacity: 0.2, roughness: 0.08, clearcoat: 1, side: THREE.DoubleSide });
+    add(new THREE.CylinderGeometry(0.0378, 0.0273, 0.111, 40, 1, true), pane({ color: 0xffffff, opacity: 0.04, roughness: 0.08, clearcoat: 1, side: THREE.DoubleSide }), 0, 0.0605, 0, cup).castShadow = false;
     add(new THREE.SphereGeometry(0.0385, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.72, 1), clear, 0, 0.116, 0, cup).castShadow = false;
     add(new THREE.TorusGeometry(0.0392, 0.0018, 8, 40).rotateX(Math.PI / 2), clear, 0, 0.116, 0, cup).castShadow = false;
     add(new THREE.CylinderGeometry(0.003, 0.003, 0.17, 12), M.rubber, 0.004, 0.125, 0.006, cup).rotation.z = -0.1;
@@ -581,7 +586,7 @@ export class Cabin {
     this.swing = { a: 0, va: 0, b: 0, vb: 0 };
 
     this.sew(M);
-    yield* packing([S, col, wheel, grip, ...this.hands, ...this.needles, mir, this.charm, ...this.hideRear.filter((o) => o.isGroup && o !== mir && o !== this.charm)]);
+    yield* packing([S, col, wheel, grip, cup, ...this.hands, ...this.needles, mir, this.charm, ...this.hideRear.filter((o) => o.isGroup && o !== mir && o !== this.charm)]);
     S.traverse((m) => (m.material === M.chrome || m.material === M.thread) && (m.castShadow = false)); // too thin for a shadow anyone sees
     // half of the dashboard's corners were worked out for the mirror, which looks the other way
     const room = new THREE.Box3();
@@ -973,6 +978,10 @@ export class Cabin {
     t.needsUpdate = true;
   }
 
+  /** The right hand is off the wheel. */
+  get rightBusy() {
+    return !!(this.crosser?.on || this.drinker?.on || this.tuning?.on);
+  }
   /** Sleeves leave the wrist in line with the hand, then curve back to the elbow. */
   poseArms(from = 0, to = 2) {
     const a = V(), dir = V(), c = V(), T = V(), X = V(), Z = V(), q = new THREE.Quaternion();
@@ -1007,7 +1016,7 @@ export class Cabin {
     // past half a turn the hands let the rim slide through
     this.grip.rotation.z = -Math.tanh(s.wheelAngle * 0.8) * 0.62;
     this.column.updateWorldMatrix(true, true);
-    if (Math.abs(s.wheelAngle - (this.posed ?? 9)) > 0.002) (this.posed = s.wheelAngle), this.poseArms(this.smoker?.on ? 1 : 0, this.crosser?.on ? 1 : 2); // a hand that is busy looks after its own sleeve
+    if (Math.abs(s.wheelAngle - (this.posed ?? 9)) > 0.002) (this.posed = s.wheelAngle), this.poseArms(this.smoker?.on ? 1 : 0, this.rightBusy ? 1 : 2); // a hand that is busy looks after its own sleeve
     // beads and glass eye: a small pendulum pushed around by the car. It hangs straight down, whichever way the car leans
     const w = this.swing, nose = T.v.set(1, 0, 0).applyQuaternion(s.quat).y, side = T.v.set(0, 0, 1).applyQuaternion(s.quat).y;
     w.va += (-(w.a + nose) * 62 - w.va * 1.5 - s.accel * 4.5) * dt;
