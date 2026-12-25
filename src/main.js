@@ -192,7 +192,7 @@ const behind = few && (was?.spot ? [] : BEHIND), later = behind && (was?.spot ? 
 const shaders = () => APPLE || (ahead(renderer, view.cab, cabin.scene, cabin.camera, later), ahead(renderer, view.current, scene, camera, later));
 shaders();
 
-const city = new City(scene, mats, Q);
+const city = new City(scene, mats, Q, clock.moment);
 city.sky = sky;
 city.onMissed = (e) => record.fault('loading', e.split('\n')[0]);
 next('map');
