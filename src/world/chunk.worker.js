@@ -1,6 +1,6 @@
 // Turns chunk files into GPU-ready geometry off the main thread.
 import earcut from 'earcut';
-import { X0, Z0, CHUNK, CELL, SOUTH, central, makeHeight, rnd, TINTS, tintIndex, yard } from '../../tools/geo.mjs';
+import { X0, Z0, CHUNK, CELL, SOUTH, central, makeHeight, pointInRing, rnd, TINTS, tintIndex, yard } from '../../tools/geo.mjs';
 import { arriving, load as fetched } from '../files.js';
 import { FACES, openLetters, type } from './letters.js';
 import { bayOf, trade, lookOf, pick, paintBoard, paintBlade, paintCross, paintPlate, paintWay, PLATES, lift, shine } from './signs.js';
@@ -8,6 +8,7 @@ import { BAYS, known, SEATS } from './rooms.js';
 import { busStops } from './stops.js';
 import { GONE } from './gone.js';
 import { KNOWN } from './known.js';
+import { asTrees, gardens } from './gardens.js';
 import { build, HEDGE, layer, tend, walls } from './grounds.js';
 import { PIECES } from '../game/lifts.js';
 import { bars, draw, palms } from './median.js';
@@ -596,6 +597,7 @@ function matrix(out, o, x, y, z, heading, s, n) {
 
 function base(c, i, j) {
   const ox = X0 + i * CHUNK, oz = Z0 + j * CHUNK;
+  if (FINE) planted(c); // before the trees are counted
   const T = c.s.trees || NONE;
   // the map has more mulberries than Athens: in two of three corners of the town they are bitter oranges, which take up less room
   for (let k = 0; k < T.length; k += 4) if (T[k + 2] === 1 && rnd(Math.floor((ox + T[k] * Q) / 70), Math.floor((oz + T[k + 1] * Q) / 70), 9) < 0.66) T[k + 2] = 0;
@@ -620,6 +622,26 @@ function base(c, i, j) {
   });
   const decks = spans(c, ox, oz);
   return { surf: surfaces(c, ox, oz, decks?.road), decks: decks && { ...decks, road: null }, bars: bars(i, j, H), tombs, marks: markings(c, ox, oz), bld: buildings(c, ox, oz), trees, solid: Float32Array.from(solid), rast: NEW ? raster(c, ox, oz) : null, afar: afar(c, ox, oz) };
+}
+
+/** Whether the front of a house is one of those with a hedge, where there is room for it. Weak machines have only every second one. */
+const hedged = (b) => rnd(b.seed, 98) >= 0.25 && (FINE || b.seed % 2 === 0);
+/** What grows round the flats of quiet streets (gardens.js). On good machines it joins the trees of the map; weak ones get the bushes alone, as flat as the pots by the doors, see `detail`. */
+function planted(c) {
+  if (c.garden) return c.garden;
+  const T = c.s.trees || NONE, taken = [c.s.stuff, c.s.lamps, T].flatMap((s) => Array.from({ length: (s?.length || 0) / 4 }, (_, k) => [s[k * 4] * Q, s[k * 4 + 1] * Q]));
+  const paved = (x, z) => ['walk', 'ped', 'asphalt'].some((kind) => {
+    const P = c.s[kind + 'P'], I = c.s[kind + 'I'] || NONE, u = x / Q, v = z / Q;
+    for (let k = 0; k < I.length; k += 3) {
+      const a = I[k] * 2, b = I[k + 1] * 2, d = I[k + 2] * 2, A = P[a] - u, B = P[b] - u, D = P[d] - u; // most of them lie to one side
+      if ((A > 0 && B > 0 && D > 0) || (A < 0 && B < 0 && D < 0)) continue;
+      if (pointInRing(u, v, [a, b, d].map((e) => [P[e], P[e + 1]]))) return true;
+    }
+  });
+  const door = (b, len) => { const w = wallPlan(b, 1, len); return w.door ? ((w.door - 0.5) * len) / w.n : -9; };
+  const all = gardens(eachBuilding(c), { hedged, door, toKerb: (x, z, most) => toKerb(c, [x, 0, z], most), taken, paved });
+  if (FINE && all.length) c.s.trees = Int16Array.from([...T, ...asTrees(all)]);
+  return (c.garden = FINE ? [] : all.filter(([, , kind]) => kind >= 6));
 }
 
 // ------------------------------------------------------------------ detail (only near the player)
@@ -794,7 +816,7 @@ function facadeProps(P, b, ox, oz, c) {
             const y = b.y + b.gf + (f - 1) * b.fh + 2.2;
             P.box(at((k + 0.04) * bay + 0.35, 0.2, y), [rx, rz], [nx, nz], 0.4, 0.16, 0.56, L.plain, 0xdedcd4, L.ac, 0xffffff, false);
           }
-      if (b.homely && b.style === 0 && FINE && !hidden) back ? lit(P, back, b, bay, at, N3) : hedge(P, b, w, i, len, at, { R: [rx, rz], F: [nx, nz], N3, R3, LL, UP }, c, ox, oz);
+      if (b.homely && b.style === 0 && !hidden) back ? lit(P, back, b, bay, at, N3) : hedge(P, b, w, i, len, at, { R: [rx, rz], F: [nx, nz], N3, R3, LL, UP }, c, ox, oz);
       if (NEW && w.flag === 1 && len > 2.4 && b.levels > 1 && b.style !== 7 && !back) doorway(P, b, w, i, len, at, { rx, rz, nx, nz, N3 }, ox, oz);
       // where the front door is, for the lamps round Φυλής (street/late.js); an old house has it in the middle, see pickLayer in materials.js
       const door = b.style === 1 ? (w.n >> 1) + 1 : w.door;
@@ -863,10 +885,11 @@ function lit(P, back, b, bay, at, N3) {
   }
 }
 
-const GREEN = layer(HEDGE, true), BUSH = 0.55; // the picture of a clipped hedge, and how far out one has to reach at least
+const BUSH = 0.55; // how far out a hedge has to reach at least
 /** Before flats on the ground floor: a low wall with a railing on it and a hedge behind, on either side of the front door, where the pavement is wide enough to spare it. */
 function hedge(P, b, w, i, len, at, { R, F, N3, R3, LL, UP }, c, ox, oz) {
-  if (w.flag !== 1 || len < 4 || rnd(b.seed, 98) < 0.25) return;
+  if (w.flag !== 1 || len < 4 || !hedged(b)) return;
+  const GREEN = layer(HEDGE, FINE); // the picture of a clipped hedge
   const room = Math.min(...[0.1, 0.5, 0.9].map((q) => toKerb(c, at(len * q, 0, 0)))), D = Math.min(1.15, room - (room > 2.3 ? 1.75 : 1.4)), bay = len / w.n; // whoever walks by keeps the rest
   if (D < BUSH) return;
   const iron = [0x2b2f31, 0x27402f, 0xd9d6cc][b.seed % 3], things = [c.s.stuff, c.s.lamps, c.s.trees].map((s) => s || NONE), ground = (u) => { const g = at(u, D, 0); return H(ox + g[0], oz + g[2]) + KERB - 0.02; }, [X, , Z] = at(0, 0, 0);
@@ -1374,10 +1397,12 @@ function roomy(S) {
 }
 
 /** How far it is from here to the nearest kerb. */
-function toKerb(c, [x, , z]) {
+function toKerb(c, [x, , z], best = 99) {
   const K = c.s.kerb || NONE;
-  let best = 99;
-  for (let k = 0; k < K.length; k += 4) best = Math.min(best, beside([x, z], [K[k] * Q, K[k + 1] * Q], [K[k + 2] * Q, K[k + 3] * Q]));
+  for (let k = 0; k < K.length; k += 4) {
+    const ax = K[k] * Q - x, az = K[k + 1] * Q - z, bx = K[k + 2] * Q - x, bz = K[k + 3] * Q - z;
+    if (Math.min(ax, bx) < best && Math.max(ax, bx) > -best && Math.min(az, bz) < best && Math.max(az, bz) > -best) best = Math.min(best, beside([0, 0], [ax, az], [bx, bz]));
+  }
   return best;
 }
 /** The map hung its lamps on walls of seven metres and more, and some of those houses are lower by now. How much lower the lamp at this place has to hang. */
@@ -1457,6 +1482,13 @@ function afar(c, ox, oz) {
 function detail(c, i, j) {
   const ox = X0 + i * CHUNK, oz = Z0 + j * CHUNK;
   const P = new Props(), shops = fronts(c, ox, oz);
+  for (const [x, z, , size, q] of planted(c)) {
+    const y = H(ox + x, oz + z) + KERB - 0.3 * size; // the picture is a round bush, and this one grows out of the ground
+    for (let k = 0; k < 3; k++) {
+      const t = q * 30 + k * 1.05, dx = Math.cos(t) * size, dz = Math.sin(t) * size, top = y + 1.9 * size;
+      P.quad([x - dx, y, z - dz], [x + dx, y, z + dz], [x + dx, top, z + dz], [x - dx, top, z - dz], [0, 1, 0], L.plant, [0xbccbaa, 0x9db08a, 0xadbe9a][k]);
+    }
+  }
   for (const b of eachBuilding(c)) {
     if (b.style === 6) continue;
     layout(b, ox, oz);
