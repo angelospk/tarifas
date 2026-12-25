@@ -7,6 +7,7 @@ const IN = { Twitter: 'στο X', Instagram: 'στο Instagram' };
 /** Counted, and nothing else: no visit is written down for a page that is no game. pressed: open or copy. */
 const tell = (pressed) => void fetch('play/shut', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ app: APP, pressed }) }).catch(() => {});
 
+const TRIED = new URLSearchParams(location.search).has('browser'); // the address to try this page at shows it to everybody
 /** Who has something in here that would not come along: fares that they have earned, or a payment that they are just coming back from. */
 function stays() {
   try {
@@ -19,7 +20,7 @@ let once;
 /** Shows the page. True if it stays there, false if this one may play in here after all. */
 export const shut = () => (once ??= close());
 async function close() {
-  if (stays()) return false;
+  if (!TRIED && stays()) return false;
   const { plain, to, name } = outside(APP), root = document.getElementById('ui');
   const page = el('div', 'menu shut', `
     <div class="panel">
@@ -35,7 +36,7 @@ async function close() {
     target.textContent = (await navigator.clipboard?.writeText(plain).then(() => true, () => false)) ? 'η διεύθυνση αντιγράφηκε' : 'γράψτε tarifas.cab στον browser σας';
   };
   // a pass is a cookie, and that stays in here as well
-  const can = await fetch('talk/status').then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const can = !TRIED && await fetch('talk/status').then((r) => (r.ok ? r.json() : null)).catch(() => null);
   if (can?.think) return page.remove(), false;
   tell();
   return true;

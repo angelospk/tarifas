@@ -27,7 +27,7 @@ export const chrome = () => intent(along());
     An app on an iPhone does not say how: Twitter's follows Safari's own word for it, and Instagram has one of its own and asks once more. Both were read about, not tried (25 Dec 2026). */
 export function outside(app, android = ANDROID) {
   const u = along();
-  u.searchParams.delete('fbclid');
+  for (const k of ['fbclid', 'browser']) u.searchParams.delete(k); // what the app has added, and what only shows the page that leads out
   u.searchParams.set('app', app);
   const plain = String(u);
   if (android) return { plain, to: intent(u), name: 'στον Chrome' };

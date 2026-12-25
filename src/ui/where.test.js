@@ -17,7 +17,7 @@ test('the code from a letter waits in the address, and goes along to Chrome, whe
   ]);
 });
 test('the way out of X and Instagram takes along what the address says, and which app it was', () => {
-  globalThis.location = new URL('https://www.tarifas.cab/?sent=AB12&fbclid=x1#code=AEHK-3479');
+  globalThis.location = new URL('https://www.tarifas.cab/?sent=AB12&browser=&fbclid=x1#code=AEHK-3479');
   const at = (app) => `https://www.tarifas.cab/?sent=AB12&code=AEHK-3479&app=${app}`;
   assert.deepEqual([outside('Twitter', false), outside('Instagram', false), outside('Instagram', true)].map(({ plain, to }) => [plain, to]), [
     [at('Twitter'), 'x-safari-' + at('Twitter')],
