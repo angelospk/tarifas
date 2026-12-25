@@ -16,7 +16,7 @@ const bone = (x, y, z, a, b, ra, rb) => {
   return Math.hypot(px - bx * t, py - by * t, pz - bz * t) - (ra + (rb - ra) * t);
 };
 /** bones: [a, b, ra, rb, blend]; pairs are mirrored across z when both ends say so. */
-export const flesh = (bones) => (x, y, z) => {
+const flesh = (bones) => (x, y, z) => {
   let d = 1;
   for (const [a, b, ra, rb, k, twin] of bones) d = smin(d, bone(x, y, twin ? Math.abs(z) : z, a, b, ra, rb), k);
   return d;
