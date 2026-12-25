@@ -666,6 +666,7 @@ class Props {
   constructor() {
     this.k = 0; // quads so far
     this.doors = []; // [x, y, z, which way it looks in x and z, 1 for an old house]: only those that somebody asks for
+    this.seats = []; // [x, z, which way the wall looks in x and z]: beside the doors of low houses on a quiet pavement, for street/granny.js
     room ??= this.grow(24000);
   }
   grow(n) {
@@ -837,6 +838,10 @@ function facadeProps(P, b, ox, oz, c) {
       if (door && w.flag === 1 && len > 2.4 && b.levels > 1 && b.style < 2 && !b.kept && !empty && !hidden && !back) {
         const [x, , z] = at((door - 0.5) * bay, 0, 0);
         if (aside(ox + x, oz + z) !== null) P.doors.push(ox + x, b.y, oz + z, nx, nz, b.style);
+      }
+      if (door && b.own?.i === i && !b.own.back && A[3] < 2 && !b.kept && !empty && !hidden && !back) {
+        const u = (door - 0.5) * bay, side = [1.1, -1.1].find((v) => u + v > 0.4 && u + v < len - 0.4);
+        if (side) { const [x, , z] = at(u + side, 0.42, 0); P.seats.push(ox + x, oz + z, nx, nz); }
       }
       if (NEW && b.q && !empty && !hidden && b.style < 4 && w.flag === 1 && len > 2.4 && !back) {
         const ground = (u, o) => { const g = at(u, o, 0); return H(ox + g[0], oz + g[2]) + KERB; };
@@ -1591,7 +1596,7 @@ function detail(c, i, j) {
   return {
     litter,
     props: P.mesh(),
-    glows, spots: Float32Array.from(spots), scooters, wires, signs, stops, cars, lamps, brackets, signals: signalsOf(c, ox, oz), solid: Float32Array.from(solid), doors: Float32Array.from(P.doors),
+    glows, spots: Float32Array.from(spots), scooters, wires, signs, stops, cars, lamps, brackets, signals: signalsOf(c, ox, oz), solid: Float32Array.from(solid), doors: Float32Array.from(P.doors), seats: Float32Array.from(P.seats),
   };
 }
 

@@ -26,11 +26,11 @@ export function columns(b, fine) {
   return out;
 }
 
-/** Puts them on the roof. */
+/** Puts them on the roof, high enough to be seen from the street over its edge. */
 export function waiting(P, b, fine) {
-  const y = b.top, h = 1.05 + 0.35 * rnd(b.seed, 911), iron = RUST[b.seed % 3], s = 0.02;
+  const y = b.top, h = 1.45 + 0.4 * rnd(b.seed, 911), iron = RUST[b.seed % 3], s = 0.02;
   for (const [x, z, d, n, k] of columns(b, fine)) {
-    const c = [x, y, z], long = 0.6 + 0.5 * rnd(b.seed, k, 912);
+    const c = [x, y, z], long = 0.5 + 0.45 * rnd(b.seed, k, 912);
     if (fine) P.box(c, d, n, HALF, HALF, h, PLAIN, CONCRETE);
     else P.thin(c, [x, y + h, z], HALF, [n[0], 0, n[1]], [d[0], 0, d[1]], CONCRETE);
     // four bars, each bent its own way; a quad shows from both sides, so every second one looks along the wall
