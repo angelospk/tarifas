@@ -14,9 +14,9 @@ const LAMPS = SMALL ? 8 : 16; // so many street lamps at a time are mirrored
 export class Sea {
   /** q: what the machine can do, level.js. ground: the city as a map one metre fine, on which the coast is marked (ambient.js). wet: whether a place is in the sea. */
   constructor(q, sky, ground, waves, shelter, wet) {
-    Object.assign(this, { sky, wet, wait: 0, want: new Map() });
+    Object.assign(this, { sky, wet, many: q.sea ?? 0, wait: 0, want: new Map() });
     this.lamps = Array.from({ length: LAMPS }, () => ({ at: new THREE.Vector4(0, 1, 0, 0), tone: new THREE.Vector3(), key: null }));
-    const many = q.sea ?? 0, small = !many || q.sea < 8, picture = (data, w, h, format, wrap) => Object.assign(new THREE.DataTexture(data, w, h, format), { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: wrap, wrapT: wrap, needsUpdate: true, onUpdate: (t) => ((t.image.data = null), (t.onUpdate = null)) }); // the card has it then
+    const { many } = this, small = !many || q.sea < 8, picture = (data, w, h, format, wrap) => Object.assign(new THREE.DataTexture(data, w, h, format), { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: wrap, wrapT: wrap, needsUpdate: true, onUpdate: (t) => ((t.image.data = null), (t.onUpdate = null)) }); // the card has it then
     this.waves = Object.assign(picture(waves, N, N, THREE.RGBAFormat, THREE.RepeatWrapping), { minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: small ? 4 : 8 });
     this.shelter = picture(shelter, SOUTH.nx, SOUTH.nz, THREE.RGBAFormat, THREE.ClampToEdgeWrapping);
     this.light = { value: new THREE.Vector3() };
@@ -66,7 +66,7 @@ export class Sea {
           vec3 n = normalize(vec3(f.x * t + f.y * side, 1., f.y * t - f.x * side));
           float nv = clamp(dot(n, V), 0., 1.), F = .02 + .98 * pow(1. - nv, 5.) / (1. + 9. * lost);
           vec3 R = reflect(-V, n); R.y = abs(R.y);
-          float wall = 0.; // how high something stands before the sun, seen from down there
+          vec2 wall = vec2(0., 1e9); // how high something stands there, seen from down here, and how far away: it hides the sun and the lamps behind it
           vec3 sky = heaven(normalize(R + vec3(0., .5 * sg, 0.)));
           ${many ? /* glsl */ `
           // whatever stands beyond the water, from the last picture: straight up from here in it, every step is a slope that would show us that place
@@ -80,7 +80,7 @@ export class Sea {
               if (q.w < 1. || min(s.x + .1, s.y) < 0. || max(s.x - .1, s.y) > 1.) continue; s.x = clamp(s.x, .01, .99); // a little over the edge we go by what stands at the edge
               float b = textureLod(prevDepth, s, 0.).r, far = clip.x * clip.y / (clip.y - b * (clip.y - clip.x)) / ahead; if (far * ahead < .4) continue; // the cab
               vec3 to = E + w * far - vP; if (far < D * 1.01 || to.y < .12) continue; // before it, or water again
-              vec3 h = normalize(to) + V; float need = dot(h.xz, f) / h.y, wide = clamp(need - was, 0., .2); was = max(was, need); if (b < .99999) wall = max(wall, to.y / length(to.xz));
+              vec3 h = normalize(to) + V; float need = dot(h.xz, f) / h.y, wide = clamp(need - was, 0., .2); was = max(was, need); float away = length(to.xz); if (b < .99999 && to.y > wall.x * away) wall = vec2(to.y / away, away);
               float s2 = lost + wide * wide * .3, k = max(c + need, 0.) * exp(-.5 * (need - t0) * (need - t0) / s2) * sg / sqrt(s2) * wide;
               sum += k * min(textureLod(prevColor, s, max(lod, 0.)).rgb, vec3(14.)); all += k;
             }
@@ -92,10 +92,13 @@ export class Sea {
           vec3 water = mix(deep, shoal, shallow) * (1. + .35 * clamp(high / wind, -1., 2.) * open);
           vec3 dome = mix(horizon, zenith, .5), sum = (uLight * max(uSun.y, 0.) * .9 + 2.2 * mix(dome, vec3(.74, .78, .84) * dot(dome, vec3(.3, .5, .2)), cover)) * RECIPROCAL_PI;
           // the sun or the moon, and the lamps along the coast
-          float glint = mirrored(uSun, V, c) * smoothstep(-.012, .012, uSun.y / max(length(uSun.xz), .01) - wall);
+          float glint = mirrored(uSun, V, c) * smoothstep(-.012, .012, uSun.y / max(length(uSun.xz), .01) - wall.x);
           vec3 lamps = vec3(0.);
-          if (night > .05) for (int i = 0; i < ${LAMPS}; i++) if (uLamp[i].w > 0.) { vec3 to = uLamp[i].xyz - vP; float far = dot(to, to); lamps += uTone[i] * uLamp[i].w * mirrored(to / sqrt(far), V, c) / far; }
-          lamps *= .7 * night / (1. + .6 * max(lamps.r, lamps.g));
+          ${many ? /* glsl */ `if (night > .05) for (int i = 0; i < ${LAMPS}; i++) if (uLamp[i].w > 0.) {
+            vec3 to = uLamp[i].xyz - vP; float far = dot(to, to), away = length(to.xz);
+            lamps += uTone[i] * uLamp[i].w * mirrored(to / sqrt(far), V, c) / far * max(smoothstep(-.012, .012, to.y / away - wall.x), step(away, wall.y + 4.));
+          }
+          lamps *= .7 * night / (1. + .6 * max(lamps.r, lamps.g));` : ''}
           vec3 col = mix(water * sum, sky, F) + uLight * min(glint, 6.) + lamps;
           // foam: a seam along the land, small breakers that run up to it, and out there a few white horses when it blows
           float grit = texture2D(tNoise, p * .31 + time * .013).b * .6 + texture2D(tNoise, p.yx * .083 - time * .009).g * .4, run = fract(near * 1.8 - time * .11 + g2.g * 1.3 + grit * .4);
@@ -122,7 +125,7 @@ export class Sea {
   }
   /** Which of the street lamps the water mirrors for whoever looks through this camera: those with sea between them and it. They come and go softly. */
   shine(eye, chunks, dt) {
-    if (U.night.value < 0.05) return;
+    if (!this.many || U.night.value < 0.05) return;
     if ((this.wait -= dt) < 0) {
       this.wait = 0.3;
       const { x, y, z } = eye.position, f = eye.getWorldDirection(_f), found = [];
