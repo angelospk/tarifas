@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 const asked = [], soon = () => new Promise((ok) => setTimeout(ok, 5));
+Object.assign(globalThis, { matchMedia: () => ({ matches: false, addEventListener() {} }), localStorage: { getItem: () => null, setItem() {} }, document: { createElement: () => ({ getContext: () => null }) }, window: globalThis, location: { search: '?q=high', href: 'http://x/', protocol: 'http:', host: 'x' } });
 globalThis.fetch = async (url) => (asked.push(+/scrap(\d)/.exec(url)[1]), new Response(new Uint8Array(8)));
 const { Sounds } = await import('./sounds.js');
 

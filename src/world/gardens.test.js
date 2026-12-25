@@ -25,8 +25,9 @@ test('nobody has to climb over a bush to get to the door', () => {
   assert.ok(fronts.length > 2 && fronts.every(([x]) => row().every((b) => Math.abs(x - (b.rings[0][0][0] + b.rings[0][2][0]) / 2) > 1.5)));
 });
 
-test('houses with shops have none, and a front with a hedge has nothing before it', () => {
+test('houses with shops or a yard of their own have none, and a front with a hedge has nothing before it', () => {
   assert.equal(street(row({ homely: false })).length, 0);
+  assert.equal(street(row({ own: { i: 0, back: 2 } })).length, 0);
   assert.ok(street(row(), { hedged: () => true }).every(([, z]) => z > 44));
 });
 

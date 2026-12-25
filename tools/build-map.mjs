@@ -25,6 +25,7 @@ import { floors, old as ancient, tall } from './floors.mjs';
 import { lights } from './lights.mjs';
 import { middle, spared } from './middle.mjs';
 import { unmapped } from './unmapped.mjs';
+import { greenery, infill, kindAt } from './infill.mjs';
 import { churches } from './churches.mjs';
 import { signs } from './signs.mjs';
 import { COURT, walls } from './cemetery.mjs';
@@ -646,17 +647,26 @@ for (const e of els.values()) {
   pois.push({ x: p[0], z: p[1], name: t.name.slice(0, 26), kind });
 }
 pois.push(...kiosks);
-// the houses that OpenStreetMap does not have, now that the streets are as wide as they are going to be
-const houses = path.join(RAW, 'south/houses.json');
-if (SOUTH && fs.existsSync(houses)) {
-  const spot = ([x, z]) => [[x, z], [x + 0.1, z]];
-  const more = unmapped(houses, {
-    houses: bHash, streets: eHash, ours: (x, z) => S.isOurs(x, z) && !G.central(x, z),
-    ways: [...peds.filter((p) => !p.area).map((p) => [p.pts, 1.5]), ...railLines.map((r) => [r, 5]), ...trams.strips.map((r) => [r, 2]), ...[coast.ring, ...coast.islands].map((r) => [r, 6]), ...[...trees, ...pois.filter((p) => p.kind === 3).map((p) => [p.x, p.z])].map((p) => [spot(p), 1.5]), ...rails.filter((e) => e.type === 'node' && /entrance/.test(e.tags?.railway)).map((e) => [spot(P(e)), 6])],
-    grounds: [...parks.map((p) => p.ring), ...peds.filter((p) => p.area).map((p) => p.pts), ...coast.beaches],
-  });
-  for (const b of more.houses) buildings.push(b), bHash.insert(...b.bb, b);
-  log('houses from Microsoft', more.houses.length, 'left out:', JSON.stringify(more.count));
+// the houses that OpenStreetMap does not have, now that the streets are as wide as they are going to be: those on aerial pictures, and those that nobody has
+const houses = path.join(RAW, 'south/houses.json'), satellite = path.join(RAW, 'south/satellite.png');
+if (SOUTH) {
+  const spot = ([x, z]) => [[x, z], [x + 0.1, z]], ours = (x, z) => S.isOurs(x, z) && !G.central(x, z), add = (more) => { for (const b of more) buildings.push(b), bHash.insert(...b.bb, b); };
+  const ways = [...peds.filter((p) => !p.area).map((p) => [p.pts, 1.5]), ...railLines.map((r) => [r, 5]), ...trams.strips.map((r) => [r, 2]), ...[coast.ring, ...coast.islands].map((r) => [r, 6]), ...[...trees, ...pois.filter((p) => p.kind === 3).map((p) => [p.x, p.z])].map((p) => [spot(p), 1.5]), ...rails.filter((e) => e.type === 'node' && /entrance/.test(e.tags?.railway)).map((e) => [spot(P(e)), 6])];
+  const grounds = [...parks.map((p) => p.ring), ...peds.filter((p) => p.area).map((p) => p.pts), ...coast.beaches];
+  if (fs.existsSync(houses)) {
+    const more = unmapped(houses, { houses: bHash, streets: eHash, ours, ways, grounds });
+    add(more.houses), log('houses from Microsoft', more.houses.length, 'left out:', JSON.stringify(more.count));
+  }
+  if (fs.existsSync(satellite)) {
+    // the stops of the buses and the stairs of the metro, where players know them: they are placed after the houses, and would step aside
+    const file = (f) => { const at = path.resolve('public/south', f); return fs.existsSync(at) ? JSON.parse(fs.readFileSync(at, 'utf8')) : null; }, known = [...(file('stops.json') || []).filter((s) => s[5]).map((s) => [spot([s[3] / 10, s[4] / 10]), 5]), ...(file('rail.json')?.stations || []).flatMap((s) => s.ents.map((e) => [spot(e), 9]))];
+    const all = [...els.values()], more = infill({
+      edges, houses: bHash, streets: eHash, ours, kind: kindAt, green: greenery(satellite),
+      ways: [...ways, ...known, ...[coast.ring, ...coast.islands].map((r) => [r, 40]), ...all.filter((e) => e.type === 'node' && /^(fuel|parking|marketplace|bus_station)$/.test(e.tags?.amenity)).map((e) => [spot(P(e)), 14])],
+      grounds: [...grounds, ...all.filter((e) => e.type === 'way' && e.geometry?.length > 3 && !e.tags?.building && (e.tags?.place === 'square' || /^(sports_centre|stadium|common|golf_course)$/.test(e.tags?.leisure) || /^(greenfield|brownfield|construction)$/.test(e.tags?.landuse))).map((e) => e.geometry.map(P))],
+    });
+    add(more.houses), log('houses that are made up', more.houses.length, 'not built:', JSON.stringify(more.count));
+  }
 }
 // where the map says nothing and nothing stands: only in the south, the centre has no such places. It reaches a little under the pavements, which are cut out of it later
 let fields = [];

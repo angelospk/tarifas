@@ -33,8 +33,8 @@ const FREE = 3; // one day in so many has no march
 
 export const ROUND = 30; // on the map a closed street is as long as so many open ones: only whoever starts or ends in it drives there
 export const PACE = 1.15; // m/s: as fast as a march walks
-export const CROWD = 62; // metres from its first banner to the last of its people
-const ROOM = 14; // metres from the junction at either end that it keeps free
+export const CROWD = 90; // metres from its first banner to the last of its people, where the street is long enough
+const ROOM = 14, EDGE = 6; // metres from the junction where it ends, and from the one where it begins, that it keeps free
 const AWAY = 450, FEWER = 0.7; // metres, and see `share`
 const BEFORE = 10, AFTER = 5; // metres from the first and the last of them at which nobody crosses its way
 
@@ -62,6 +62,7 @@ class Closing {
     this.len = this.from.pop();
     [this.first, this.last] = [[...this.nodes.keys()][0], [...this.nodes.keys()].at(-1)];
     this.mid = this.at(this.len / 2);
+    this.tail = Math.min(CROWD, this.len - ROOM - EDGE - (PACE * (this.done - this.go)) / 1000); // metres from its first banner to the last of its people. A market has none
   }
   /** «Πορεία κατά της Δευτέρας» */
   get title() {
@@ -79,7 +80,7 @@ class Closing {
   span(ms) {
     if (this.kind !== 'march' || ms < this.set || ms > this.open) return null;
     const head = this.len - ROOM - (PACE * (this.done - Math.min(Math.max(ms, this.go), this.done))) / 1000;
-    return [head - CROWD, head];
+    return [head - this.tail, head];
   }
   /** Is somebody walking over this junction? */
   over(node, ms) {

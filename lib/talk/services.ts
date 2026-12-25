@@ -20,6 +20,8 @@ const SMALL = 'claude-haiku-5-5';
 /** Who can write a passenger's line, and under which name what they use is counted: each has its own price in lib/money.ts. Players hear MODEL. The others can be tried with try_passenger (lib/mcp.ts). */
 export const WRITERS = { [MODEL]: 'claude', 'claude-sonnet-5-6': 'sonnet', [SMALL]: 'haiku' } as const;
 export type Writer = keyof typeof WRITERS;
+/** What can be tried with a writer. rules: in place of PASSENGER. add: said once more at the very end. thinks: whether it may think first, which only the small one can leave out. */
+export type Trial = { model?: Writer; effort?: 'low' | 'medium' | 'high'; rules?: string; add?: string; thinks?: boolean };
 const SURE = 0.6; // of Jev, from 0 to 1
 const ONCE = { model: MODEL, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } satisfies Partial<Anthropic.Beta.MessageCreateParams>;
 
@@ -103,17 +105,18 @@ export function services(key: (name: string) => string, spent: (what: string, n:
         marks: { absurd: ten(a.absurd), real: ten(a.real), taxi: ten(a.taxi), mean: a.mood.choice === 'cold' && a.mood.confidence > SURE },
       };
     },
-    /** The passenger's own words, piece by piece. begun: called when Claude has read it all and begins. It may think for a moment before the first word. model, effort: only to try others. */
-    async *think(q: Question, signal: AbortSignal, begun = () => {}, { model = MODEL, effort = 'low' }: { model?: Writer; effort?: 'low' | 'medium' | 'high' } = {}) {
-      const { kept, now } = scene(q), text = (t: string) => ({ type: 'text' as const, text: t }), cache_control = { type: 'ephemeral' as const };
+    /** The passenger's own words, piece by piece. begun: called when Claude has read it all and begins. It may think for a moment before the first word. The last one is only for trying something else than what players hear. */
+    async *think(q: Question, signal: AbortSignal, begun = () => {}, { model = MODEL, effort = 'low', rules = PASSENGER, add = '', thinks = true }: Trial = {}) {
+      const { kept, now: last } = scene(q), now = last + (add && '\n' + add), text = (t: string) => ({ type: 'text' as const, text: t }), cache_control = { type: 'ephemeral' as const };
       const s = (await client()).beta.messages.stream({
-        ...(model === SMALL ? { model } : { ...ONCE, model }), max_tokens: 1500, output_config: { effort }, // nobody stands in for the small one
+        // nobody stands in for the small one. After an empty line it would go on with what it thinks of its own line, and only a tourist's has a second part
+        ...(model === SMALL ? { model, ...(!q.english && { stop_sequences: ['\n\n'] }), ...(!thinks && { thinking: { type: 'disabled' as const } }) } : { ...ONCE, model }), max_tokens: 1500, output_config: { effort },
         // two marks for the cache. What is the same for every passenger and every player stays for an hour: it was read in anew after every five quiet minutes. This conversation so far stays for five minutes
-        system: [{ ...text(PASSENGER), cache_control: { ...cache_control, ttl: '1h' } }],
+        system: [{ ...text(rules), cache_control: { ...cache_control, ttl: '1h' } }],
         messages: [{ role: 'user', content: [...kept.map((t, i) => ({ ...text(t), ...(i === kept.length - 1 && { cache_control }) })), text(now)] }],
       }, { signal });
       // dropped half way it costs what was read and written until then; before the first word of it arrives, that is a guess
-      let u: Used = { input_tokens: Math.round((now.length + kept.at(-1)!.length) / 3), cache_creation_input_tokens: 0, cache_read_input_tokens: Math.round((PASSENGER.length + kept.join('').length) / 3), output_tokens: 0 };
+      let u: Used = { input_tokens: Math.round((now.length + kept.at(-1)!.length) / 3), cache_creation_input_tokens: 0, cache_read_input_tokens: Math.round((rules.length + kept.join('').length) / 3), output_tokens: 0 };
       try {
         for await (const e of s) {
           if (e.type === 'message_start') (u = { ...e.message.usage, output_tokens: 0 }), begun();
