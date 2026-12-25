@@ -2,7 +2,7 @@
 import { createServer, type IncomingMessage } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { PLAYER, count as use, reopened, seal, signed } from '../lib/guard';
-import { look as machine, meter, note, pulse } from '../lib/box';
+import { lent, look as machine, meter, note, pulse, stroll, ticks } from '../lib/box';
 import { DESK, FRESH, type OnAir, WEB, stamp } from '../lib/city';
 import { note as credits } from '../lib/credits';
 import { key, secret } from '../lib/keys';
@@ -320,14 +320,14 @@ if (key('DATABASE_URL')) {
   const past = () => (void prune().catch((e) => console.warn('[city] wireless:', why(e))), shifts().then((l) => void (city.shifts = l)).catch((e) => console.warn('[city] shifts:', why(e))));
   void past();
   setInterval(past, 600_000);
-  const busy = meter();
-  let minutes = 0;
+  const busy = meter(), walk = stroll();
+  let minutes = 0, was = await ticks();
   setInterval(() => {
     if (!open || closing) return;
     const paid = city.drivers.filter((d) => d.paid).length, { driving, waiting } = city.counts;
     void count({ free: driving - paid, paid, waiting }).catch((e) => console.warn('[city] count:', why(e)));
     void spread(city.drivers.flatMap((d) => (d.at && !d.away ? [Math.hypot(...d.at)] : []))).catch((e) => console.warn('[city] spread:', why(e)));
-    void machine().then(({ memory, swap, disk }) => note({ cpu: busy(), memory, swap, disk, ...health.since() })).catch((e) => console.warn('[city] machine:', why(e)));
+    void Promise.all([machine(), ticks()]).then(([{ memory, swap, disk }, is]) => note({ cpu: busy(), memory, swap, disk, ...health.since(), ...traffic.since(), lent: lent(is, was), walk: walk() }).finally(() => (was = is))).catch((e) => console.warn('[city] machine:', why(e)));
     void reopened().then((yes) => yes && city.anew()).catch((e) => console.warn('[city] reopened:', why(e)));
     if (minutes++ % 15 === 0) void credits().catch((e) => console.warn('[city] credits:', why(e)));
   }, 60_000);
