@@ -61,4 +61,4 @@ export const html = (text: string) => text.split(/\n\s*\n/).filter((p) => p.trim
   .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+|\/(?!\/)[^\s)]*)\)|(https?:\/\/[^\s<]*[^\s<.,;:!?)])/g, (_, words, to, bare) => (bare ? link(bare, bare.replace(/^https?:\/\/(www\.)?|\/$/g, '')) : link(to, words)))
   .replace(/\n/g, '<br>')}</p>`).join('');
 /** When it went out, as the page says it: 25 Δεκεμβρίου 2026, 10:30. */
-export const when = ({ at, pinned }: Update) => `${pinned ? 'Καρφιτσωμένο, ' : ''}${at!.toLocaleDateString('el', { timeZone: 'Europe/Athens', day: 'numeric', month: 'long', year: 'numeric' })}, ${at!.toLocaleTimeString('el', { timeZone: 'Europe/Athens', hour: '2-digit', minute: '2-digit', hour12: false })}`;
+export const when = ({ at }: Update) => `${at!.toLocaleDateString('el', { timeZone: 'Europe/Athens', day: 'numeric', month: 'long', year: 'numeric' })}, ${at!.toLocaleTimeString('el', { timeZone: 'Europe/Athens', hour: '2-digit', minute: '2-digit', hour12: false })}`;

@@ -262,7 +262,7 @@ export class Menu {
   /** What is new in the game. The whole list has a page of its own, app/(text)/nea. */
   async news(e) {
     const list = await fetch('updates').then((r) => r.json()).catch(() => null), into = e.querySelector('.page > div');
-    into.innerHTML = list?.map((u) => `<article><time>${u.day}</time><h3>${esc(u.title)}</h3>${u.html}</article>`).join('') || '<p>Δεν ήρθαν. Ξαναδοκιμάστε σε λίγο.</p>';
+    into.innerHTML = list?.map((u) => `<article${u.pinned ? ' class="pinned"><b>Καρφιτσωμένο</b' : ''}><time>${u.day}</time><h3>${esc(u.title)}</h3>${u.html}</article>`).join('') || '<p>Δεν ήρθαν. Ξαναδοκιμάστε σε λίγο.</p>';
     for (const a of into.querySelectorAll('a')) a.target = '_blank'; // nobody leaves a page that is still loading
     into.nextSibling.hidden = !(list?.length >= 8); // here are the last eight
   }
