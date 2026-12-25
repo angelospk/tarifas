@@ -114,10 +114,11 @@ export class Hud {
     this.mn?.talks(can);
   }
   /** Where the passenger wants to go, on a sticky note, with the button for the lost. */
-  job(dest, lost, free) {
+  job(dest, lost, free, extra) {
     this.jb.classList.toggle('on', !!dest);
     if (!dest) return;
     this.note.innerHTML = `<b>${esc(bare(dest.el))}</b>`;
+    if (extra) this.promise(extra);
     this.new.hidden = !lost;
     this.new.querySelector('i').textContent = free ? 'δωρεάν στην πρώτη' : 'μισή κούρσα';
   }
