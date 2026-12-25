@@ -126,17 +126,18 @@ export const TOOLS: Record<string, Tool> = {
   }),
   get_city: tool({
     title: 'The city now', reads: true,
-    about: 'Who is driving right now, in which street, how fast and whether with a passenger, who of them has paid (pass: `bought`, or the kind of free code that they drive with now; paid_euros: for all passes so far, also those that are over), how many wait in the queue or are just getting in, what time it is in the city, whether it rains there and which streets a market or a march closes, how many other cars there are (with too much to do for the server they become fewer by themselves, not slower), the settings of the city, how often the waiting time that was promised came true, the last payments, and how full the server is (more in get_server). Gives the short name of each driver that silence_driver and expel_driver want.',
+    about: 'Who is driving right now, in which street, how fast and whether with a passenger, who of them has paid (pass: `bought`, or the kind of free code that they drive with now; paid_euros: for all passes so far, also those that are over), how many wait in the queue or are just getting in, what time it is in the city, whether it rains there and which streets a market or a march closes, how many other cars there are (with too much to do for the server they become fewer by themselves, not slower), how soon everybody was back on the line when a new version of the city server last took over (last_new_version; whoever is missing there had closed the page or was on a phone that slept), the settings of the city, how often the waiting time that was promised came true, the last payments, and how full the server is (more in get_server). lost_connection: for more than three seconds. Gives the short name of each driver that silence_driver and expel_driver want.',
     takes: z.strictObject({}),
     async run() {
       const [s, city, eta, sold, b, last, copy, voice, street] = await Promise.all([settled(), state(), guesses(), sales(), look(), lately(), copied(), left(), streets()]), wrong = [...worries(b, last, copy), ...short(voice)], has = await holders(city?.drivers.map((d) => d.id) || []);
       const pass = (id: string) => { const h = has.get(id), now = h?.now; return { pass: now && (now.kind === 'paid' ? 'bought' : now.kind), finer: now?.fine, pass_until: when(now?.until), paid_euros: h?.bought ? euro(h.bought) : null }; };
-      const now = Date.now(), hour = hourAt(now), today = dayAt(now), all = city && heads(city);
+      const now = Date.now(), hour = hourAt(now), today = dayAt(now), all = city && heads(city), moved = city?.handover;
       return {
         settings: { free_licences: s.licences, free_licences_at_most: MOST, finer_pass_for_sale: s.fine, prices: [...PLAIN, DEAR].map((p) => ({ pass: p.fine ? FINER : 'plain', euros: euro(p.cents), hours: p.hours })), driver_radio: !!s.radio, wireless_moderation: s.moderate, southern_suburbs: s.south, minutes_between_radio_breaks: s.breaks },
         ...(city ? {
           waiting: city.waiting, getting_in: city.offered, driving: city.drivers.length, of_them: { for_nothing: all!.free, with_a_code: all!.paid, not_at_the_wheel_or_cut_off: all!.left },
           ...(city.traffic && { other_cars: { now: city.traffic.cars, percent_of_the_usual_number: full(city.traffic.thin, 1) } }),
+          ...(moved && { last_new_version: { at: when(moved.at), were_driving: moved.drove, back_within_3_seconds: moved.back.filter((ms) => ms <= 3000).length, half_of_them_after_ms: moved.back[moved.back.length >> 1] ?? null, back_later: moved.back.filter((ms) => ms > 3000).length } }),
           drivers: city.drivers.map((d) => ({ driver: d.id.slice(0, 8), taxi: d.licence, since: when(d.since), at_metres_east_and_south_of_syntagma: d.at, ...brief({ street: street?.[d.licence], with_a_passenger: d.ride, km_per_hour: d.idle || d.away ? null : Math.round(Math.abs(d.v || 0) * 3.6), with_code: d.paid, ...pass(d.id), lost_connection: d.away, not_at_the_wheel: d.idle, radio_on: d.radio, silenced: d.quiet }) })),
         } : { city: CITY }),
         in_the_game: {

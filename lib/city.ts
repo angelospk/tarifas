@@ -1,7 +1,7 @@
 // What the web asks of the city server (server/index.ts), for /admin. The city believes a request that is signed and a few seconds old at most.
 import { seal } from './guard';
 
-/** h, v: which way it drives, and how fast, in metres a second. ride: somebody is in the back. */
+/** h, v: which way it drives, and how fast, in metres a second. ride: somebody is in the back. away: cut off for more than three seconds. A new version of the city cuts everybody off for less than one. */
 export type Driver = { id: string; licence: number; since: number; at: Place | null; h: number; v: number; ride: boolean; idle: boolean; away: boolean; paid: boolean; radio: boolean; quiet: boolean };
 /** The same for the big map, which does not need to know whose cab it is. */
 export type Taxi = Omit<Driver, 'id'>;
@@ -9,7 +9,9 @@ export type Place = [x: number, z: number];
 /** Metres from Syntagma, to the east or the south: nobody is further out than this. The last street of the southern suburbs is at 15,152. */
 export const EDGE = 20_000;
 /** traffic: the other cars, and thin: which part of the usual number the city can keep up with, 1 unless it has too much to do (server/traffic.ts). */
-export type State = { licences: number; offered: number; waiting: number; drivers: Driver[]; traffic?: { cars: number; thin: number } };
+export type State = { licences: number; offered: number; waiting: number; drivers: Driver[]; traffic?: { cars: number; thin: number }; handover?: Handover | null };
+/** The last time that a new version of the city took over: how many drove, and after how many milliseconds each of them was back, the quickest first. */
+export type Handover = { at: number; drove: number; back: number[] };
 /** WEB: what the web asks. DESK: that an admin may speak on the drivers' radio, which their browser shows to the city (app/admin/voice/route.ts). */
 export const WEB = 'web to city ', DESK = 'desk to city ', FRESH = 15_000;
 const CITY = process.env.CITY_URL || 'http://localhost:5181';
