@@ -31,7 +31,7 @@ export async function POST(req: Request, { params }: RouteContext<'/play/[what]'
     }
     if (what === 'shut') { // the page that sends people out of an app, src/ui/shut.js
       const site = source(q);
-      return await count({ [`shut:${site}${q.pressed === 'open' || q.pressed === 'copy' ? `:${q.pressed}` : ''}`]: 1 }), ok();
+      return await count({ [`shut:${site}${['open', 'copy', 'here'].includes(q.pressed) ? `:${q.pressed}` : ''}`]: 1 }), ok();
     }
     if (what === 'seen') { // a receipt was read, on its own page
       const sent = Code.safeParse(q.sent).data;

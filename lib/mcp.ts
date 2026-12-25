@@ -11,7 +11,7 @@ import { NAME as FINER } from '../src/game/fine.js';
 import { MOMENTS } from '../src/game/moments.js';
 import { EVERY, LIMIT as LOUD, LONGEST } from '../src/game/onair.js';
 import { agenda } from '../src/game/shut.js';
-import { MOST as PANELS, SHELTERS, spread } from '../src/world/posters.js';
+import { MOST as PANELS, shelters, spread } from '../src/world/posters.js';
 import { KEPT, adverts, light, picture, takeDown, words } from './ads';
 import { copied, full, lately, look, meter, past, weight, worries } from './box';
 import { count as heads, onAir, putOut, state, streets } from './city';
@@ -236,11 +236,11 @@ export const TOOLS: Record<string, Tool> = {
   }),
   list_posters: tool({
     title: 'Adverts at the bus stops', reads: true,
-    about: `What hangs in the bus shelters: the game's own twelve and up to ${KEPT} pictures of the admin, which are on, and how the ${SHELTERS} shelters are shared out. A poster without a share takes turns with the others.`,
+    about: `What hangs in the bus shelters: the game's own twelve and up to ${KEPT} pictures of the admin, which are on, and how the shelters are shared out, with those of the southern suburbs while these are open. A poster without a share takes turns with the others.`,
     takes: z.strictObject({}),
     async run() {
-      const all = await adverts(), on = all.filter((a) => a.on), at: Record<string, number> = spread(on.map((a) => a.id), Object.fromEntries(on.flatMap((a) => (a.share ? [[a.id, a.share]] : []))));
-      return { on: on.length, at_most_on: PANELS, shelters: SHELTERS, posters: all.map((a) => ({ id: a.id, name: a.name, on: a.on, ...(a.share && { share_percent: a.share }), ...(a.on && { shelters: Math.round(at[a.id]) }), ...(a.hash ? { picture: `${HOME}/posters/${a.hash}` } : { drawn_by_the_game: true }) })) };
+      const [all, { south }] = await Promise.all([adverts(), settled()]), on = all.filter((a) => a.on), at: Record<string, number> = spread(on.map((a) => a.id), Object.fromEntries(on.flatMap((a) => (a.share ? [[a.id, a.share]] : []))), south);
+      return { on: on.length, at_most_on: PANELS, shelters: shelters(south), posters: all.map((a) => ({ id: a.id, name: a.name, on: a.on, ...(a.share && { share_percent: a.share }), ...(a.on && { shelters: Math.round(at[a.id]) }), ...(a.hash ? { picture: `${HOME}/posters/${a.hash}` } : { drawn_by_the_game: true }) })) };
     },
   }),
   see_poster: tool({
