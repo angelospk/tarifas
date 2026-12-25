@@ -84,6 +84,8 @@ const SPRAYED = 6; // the last two are painted with a roller, large, for high up
 const SPRAY = [0x17181b, 0x17181b, 0xa81a1e, 0x1b3a86, 0x17181b, 0xe9e9e4, 0x5a2f7c], ROLLER = [0xefeee8, 0x17181b, 0xb3202a, 0xefeee8];
 /** One line of writing: which, and so the part of the picture it is on. */
 const write = (P, fine, k, a, b, c, d, n, col) => P.quad(a, b, c, d, n, layer(PIC.words, fine), col).part(0, k / 8, 1, 1 / 8);
+/** The same on whatever else there is to write on; q, from 0 to 1, says in which colour. */
+export const spray = (P, fine, k, corners, n, q) => write(P, fine, k, ...corners, n, pick(SPRAY, q));
 /** One of the four small things: 0 and 1 bougainvillea, 2 what souvenir shops put on the pavement, 3 a box tree. */
 const bit = (P, fine, k, a, b, c, d, n, col = 0xffffff) => P.quad(a, b, c, d, n, layer(PIC.bits, fine), col).part((k % 2) / 2, (k >> 1) / 2, 0.5, 0.5);
 

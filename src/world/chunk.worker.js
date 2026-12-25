@@ -19,6 +19,7 @@ import { aged, AWNINGS, CLOTH, dishes, EXARCHIA, HOMELY, KOLONAKI, KOUKAKI, loca
 import { boards, build as seafront, walls as fenced } from './seafront.js';
 import * as yards from './yards.js';
 import * as airfield from './airfield.js';
+import * as metro from './works.js';
 import { arrows, gantry, hangs, POINT } from './avenues.js';
 import { roofNames } from './roofnames.js';
 import { cinemasIn, marquee, stretch } from './cinema.js';
@@ -51,6 +52,7 @@ async function load(i, j, from = 'map') {
     palms(c, i, j);
     pave(c, c.ox, c.oz, FINE);
     airfield.tend(c, i, j, FINE);
+    metro.tend(c, i, j);
     arrows(c, c.ox, c.oz);
   files.set(name, c);
   if (files.size > 120) files.delete(files.keys().next().value);
@@ -557,7 +559,7 @@ function buildings(c, ox, oz) {
   }
   part = 255;
   fences(c, ox, oz, tri, idx, p, col);
-  for (const each of [draw, airfield.draw]) each((ox - X0) / CHUNK, (oz - Z0) / CHUNK, H, FINE, (a, b, d, e, n, tint) => {
+  for (const each of [draw, airfield.draw, metro.draw]) each((ox - X0) / CHUNK, (oz - Z0) / CHUNK, H, FINE, (a, b, d, e, n, tint) => {
     const v = p.length / 3;
     for (const [x, y, z] of [a, b, d, e]) tri(x - ox, y, z - oz, ...n, (x + z) / 3, 0.5, 40, 1, 0, 1, blank, tint);
     idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
@@ -571,7 +573,7 @@ function buildings(c, ox, oz) {
 /** The walls of cemeteries, plastered, under a marble coping. Their gates are drawn with the other ironwork in detail(). */
 function fences(c, ox, oz, tri, idx, p, col) {
   const at = [(ox - X0) / CHUNK, (oz - Z0) / CHUNK];
-  for (const [ax, az, bx, bz] of [...walls(...at), ...fenced(...at), ...yards.walls(...at), ...airfield.walls(...at)]) col.push(ax, az, bx, bz, Math.max(H(ax, az), H(bx, bz)) + 2);
+  for (const [ax, az, bx, bz] of [...walls(...at), ...fenced(...at), ...yards.walls(...at), ...airfield.walls(...at), ...metro.walls(...at)]) col.push(ax, az, bx, bz, Math.max(H(ax, az), H(bx, bz)) + 2);
   for (const b of eachBuilding(c)) if (b.own) for (const [a, z] of lowly.walls(b)) col.push(ox + a[0], oz + a[1], ox + z[0], oz + z[1], b.y + 1.5);
   const W = c.s.quay || NONE; // nobody drives into the sea
   for (let k = 0; k < W.length; k += 4) { const [ax, az, bx, bz] = [W[k], W[k + 1], W[k + 2], W[k + 3]].map((v) => v * Q); col.push(ox + ax, oz + az, ox + bx, oz + bz, Math.max(H(ox + ax, oz + az), H(ox + bx, oz + bz)) + 0.6); }
@@ -1096,7 +1098,7 @@ function signsMesh(c, ox, oz, P, shops) {
       both(j, px + d[0] * 0.78, y + up + h, pz + d[1] * 0.78, d, 0.72, 0.18, NAMES);
     });
   }
-  for (const b of [boards, yards.boards, airfield.boards].flatMap((of) => of((ox - X0) / CHUNK, (oz - Z0) / CHUNK, H))) b.gap ? both(want(b.key, b.w, b.h, b.draw), b.x, b.y, b.z, b.r, b.hw, b.hh, b.lit, SQUARE, b.gap) : flat(want(b.key, b.w, b.h, b.draw), b.x, b.y, b.z, b.r, b.hw, b.hh, b.lit);
+  for (const b of [boards, yards.boards, airfield.boards, metro.boards].flatMap((of) => of((ox - X0) / CHUNK, (oz - Z0) / CHUNK, H))) b.gap ? both(want(b.key, b.w, b.h, b.draw), b.x, b.y, b.z, b.r, b.hw, b.hh, b.lit, SQUARE, b.gap) : flat(want(b.key, b.w, b.h, b.draw), b.x, b.y, b.z, b.r, b.hw, b.hh, b.lit);
   for (const s of shops) {
     if (s.cinema) {
       marquee(P, L, s, want, flat);
@@ -1547,7 +1549,7 @@ function detail(c, i, j) {
     const [px, pz] = s.at((s.u0 + s.u1) / 2, 1.4);
     glows.push(px, H(ox + px, oz + pz) + KERB, pz, Math.min(3.4, 1.8 + (s.u1 - s.u0) / 5), ...(t < 0.3 ? [2.1, 1.55, 0.95] : [1.5, 1.7, 1.8]));
   }
-  for (const own of [build(P, i, j, H, FINE), seafront(P, i, j, H, FINE, c.s.quay), yards.build(P, i, j, H, FINE)]) glows.push(...own.glows), spots.push(...own.spots);
+  for (const own of [build(P, i, j, H, FINE), seafront(P, i, j, H, FINE, c.s.quay), yards.build(P, i, j, H, FINE), metro.build(P, i, j, H, FINE)]) glows.push(...own.glows), spots.push(...own.spots);
   const WR = c.s.wires || NONE, more = poles(P, c.list, ox, oz, (x, z) => H(x, z) + KERB, FINE), wires = new Float32Array(WR.length + more.length);
   wires.set(more, WR.length);
   for (let k = 0; k < WR.length; k += 3) {
