@@ -64,7 +64,8 @@ html, body { margin: 0; height: 100%; background: #0d1016; overflow: hidden; fon
 .allkeys { position: absolute; right: 22px; top: 58px; display: none; gap: 9px; padding: 16px 22px 17px 18px; background: rgba(10,14,22,.94); border-radius: 4px; font-size: 14px; font-weight: 500; z-index: 3; pointer-events: auto; cursor: pointer; }
 .playing .allkeys.on { display: grid; }
 .allkeys span { display: grid; grid-template-columns: 86px 1fr; align-items: center; }
-.allkeys kbd { justify-self: start; }
+.allkeys div { display: contents; }
+.allkeys kbd, .allkeys i { justify-self: start; }
 .keys:has(+ .allkeys.on) :is(.hint, .onair) { opacity: 0; }
 kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); border-radius: 4px; padding: 2px 7px; margin-right: 9px; }
 .stats, .keys, .prompt { visibility: hidden; }
@@ -448,7 +449,7 @@ button.chrome { width: 100%; border: 0; text-align: left; cursor: pointer; } /* 
 .plain .no-talk { display: inline !important; }
 .for-touch, .pads { display: none; }
 .touch .for-touch { display: inline; }
-.touch .for-keys, .touch .hold kbd, .touch .new kbd, .touch .choices kbd { display: none; }
+.touch .for-keys, .touch .hold kbd, .touch .new kbd, .touch .choices kbd, .touch .fold kbd { display: none; }
 .touch { overscroll-behavior: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .touch .playing .pads { display: block; }
 .touch #ui { inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
@@ -779,3 +780,14 @@ button.chrome { width: 100%; border: 0; text-align: left; cursor: pointer; } /* 
 .warn { position: fixed; left: 50%; top: max(18px, env(safe-area-inset-top)); z-index: 17; width: max-content; max-width: min(92vw, 560px); padding: 14px 20px; background: #0b0b0a; color: #f3eee0; font-size: 17px; line-height: 1.4; font-variant-numeric: tabular-nums; transform: translate(-50%, -160%); transition: transform .4s; }
 .warn.on { transform: translate(-50%, 0); }
 .warn b { color: #ffc400; }
+
+/* a controller (ui/pad.js, which says what is printed on its buttons). As long as somebody drives with one, its buttons stand where the keys do, and nothing is left for thumbs */
+body:not(.padded) .for-pad, .padded :is(.for-keys, .for-touch) { display: none !important; }
+.padded .cap { display: inline-block !important; font-size: 0; white-space: nowrap; }
+.padded .cap::after { content: var(--cap); font-size: 13px; }
+:is(.all, .allkeys) i { font-style: normal; }
+:is(.all, .allkeys) i kbd + kbd { margin-left: 6px; }
+.padded :is(a, button):focus { outline: 3px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 7px var(--ink); } /* to be seen on yellow, on paper and on black */
+.padded.touch .playing .pads { display: none; }
+.padded.touch .help { display: block; }
+@media (max-height: 620px) { .padded .playing .allkeys.on { grid-template-columns: auto auto; column-gap: 26px; } }

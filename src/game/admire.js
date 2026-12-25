@@ -57,7 +57,7 @@ export function sight(hour, { has } = bought) {
   return all.length ? ` In the cab the passenger sees ${all.join(', ')}.` : '';
 }
 
-/** Part of Fares. R.admired: what this passenger has had a word about, or 'nothing' if they have none. */
+/** Part of Fares. R.looked: this passenger has had a look round, R.admired: and has said something about what. */
 export class Admire {
   constructor(fares) {
     this.f = fares;
@@ -74,14 +74,14 @@ export class Admire {
   update(R, d) {
     const { f } = this, { clock } = f.g;
     if (this.fresh && (!bought.has.has(this.fresh) || this.fresh === 'lights' && !dark(clock.hour))) this.fresh = null;
-    if (R.t < (this.fresh ? NEW : SOONEST) || !this.fresh && (R.admired || R.smelled) || d < END || f.workshop.waits(R, d) || !open(f, R)) return;
+    if (R.t < (this.fresh ? NEW : SOONEST) || !this.fresh && (R.looked || R.smelled > 0) || d < END || f.workshop.waits(R, d) || !open(f, R)) return;
     if (!seen(clock.hour, bought.has).length) return;
-    if (!this.fresh && Math.random() > OFTEN) return void (R.admired = 'nothing');
+    if (!this.fresh && Math.random() > OFTEN) return void (R.looked = true);
     const it = this.pick(R);
     if (!it) return; // it may fit later
     this.fresh = null;
     this.told = [...this.told, it.l].slice(-9);
-    R.admired = it.id;
+    R.looked = true, R.admired = it.id;
     R.mood++;
     R.openAt = Math.max(R.openAt || 0, R.t + 15); // no other subject right after it
     f.say(it.l.el, it.l.en);

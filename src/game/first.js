@@ -16,9 +16,9 @@ export class First {
   }
   /** What the sign says while the cab is empty. at: '' as long as nobody is in sight, 'here' where they come over to a cab that stops, otherwise their side of the road. */
   line(at) {
-    const { touch } = this.g;
-    if (this.still) return touch ? 'Γκάζι δεξιά, τιμόνι αριστερά' : 'Γκάζι με το W, τιμόνι με A και D, ή με τα βελάκια';
-    if (at === 'here') return `Σταματήστε εδώ${touch ? '' : ', με το S'}. Θα έρθει ο πελάτης`;
+    const { touch, pad } = this.g, { rt, lt } = pad?.on ? pad.names : {};
+    if (this.still) return rt ? `Γκάζι με το ${rt}, τιμόνι με τον αριστερό μοχλό` : touch ? 'Γκάζι δεξιά, τιμόνι αριστερά' : 'Γκάζι με το W, τιμόνι με A και D, ή με τα βελάκια';
+    if (at === 'here') return `Σταματήστε εδώ${lt ? `, με το ${lt}` : touch ? '' : ', με το S'}. Θα έρθει ο πελάτης`;
     return at ? `Κάποιος κάνει νόημα ${at}. Σταματήστε κοντά του` : 'Ψάξτε κάποιον που σηκώνει το χέρι';
   }
 }

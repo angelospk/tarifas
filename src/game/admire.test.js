@@ -33,10 +33,10 @@ test('nobody says anything in a cab like any other, and in another one some do, 
   luck(0.1, () => { for (let i = 0; i < 50; i++) some.a.update(some.R, 900); });
   assert.deepEqual([some.said.length, some.about(), some.R.admired, some.R.mood, some.R.openAt, some.notes], [1, 'leopard', 'leopard', 1, 75, [['admired', { ware: 'leopard' }]]]);
   luck(0.7, () => others.a.update(others.R, 900)), luck(0, () => others.a.update(others.R, 900));
-  assert.deepEqual([others.said, others.R.admired], [[], 'nothing'], 'whoever has nothing to say does not think of it later');
+  assert.deepEqual([others.said, others.R.looked, others.R.admired], [[], true, undefined], 'whoever has nothing to say does not think of it later');
 });
 test('not at once, not at the end, not after a word about the smell, and not while anybody talks', () => {
-  for (const [more, d, set] of [[{ t: 5 }, 900], [{}, 120], [{ smelled: true }, 900], [{}, 900, (r) => (r.f.hush = 3)], [{}, 900, (r) => (r.f.talk.busy = true)], [{}, 900, (r) => (r.f.workshop.waits = () => true)]]) {
+  for (const [more, d, set] of [[{ t: 5 }, 900], [{}, 120], [{ smelled: 31 }, 900], [{}, 900, (r) => (r.f.hush = 3)], [{}, 900, (r) => (r.f.talk.busy = true)], [{}, 900, (r) => (r.f.workshop.waits = () => true)]]) {
     const r = ride(more);
     set?.(r), luck(0, () => r.a.update(r.R, d));
     assert.deepEqual([r.said, r.R.admired], [[], undefined]);
@@ -44,7 +44,7 @@ test('not at once, not at the end, not after a word about the smell, and not whi
 });
 test('the first who sees something new says so, also if they have just talked about something else', () => {
   bought.add('rug');
-  const r = ride({ admired: 'leopard', smelled: true });
+  const r = ride({ admired: 'leopard', looked: true, smelled: 40 });
   (r.a.fresh = 'rug'), luck(0.99, () => r.a.update(r.R, 900));
   assert.deepEqual([r.about(), r.a.fresh], ['rug', null]);
   luck(0, () => r.a.update(r.R, 900)), assert.equal(r.said.length, 1);
@@ -68,7 +68,7 @@ test('nobody repeats what the last ones said as long as there is something else,
   bought.add('doily'), bought.add('fringe');
   const r = ride(), all = [];
   r.g.car.v = 0;
-  for (let i = 0; i < 4; i++) Object.assign(r.R, { t: r.R.t + 100, admired: null }), luck(0.3, () => r.a.update(r.R, 900)), all.push(r.said.at(-1)[0]);
+  for (let i = 0; i < 4; i++) Object.assign(r.R, { t: r.R.t + 100, looked: false }), luck(0.3, () => r.a.update(r.R, 900)), all.push(r.said.at(-1)[0]);
   assert.equal(new Set(all).size, 4, 'two about each: nobody is old here, and the cab stands');
   assert.ok(!all.some((l) => l.includes('στροφή') || l.includes('πόντος')));
   bought.clear();

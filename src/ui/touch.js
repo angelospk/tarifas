@@ -14,6 +14,16 @@ export function hold(button, { pointerId }) {
   } catch {}
 }
 
+let lit = false;
+/** The screen does not go dark halfway through a story: neither a thumb that rests nor a controller counts as somebody being there. */
+export function awake() {
+  if (lit) return;
+  lit = true;
+  const wake = () => navigator.wakeLock?.request('screen').catch(() => {});
+  wake();
+  document.addEventListener('visibilitychange', () => !document.hidden && wake());
+}
+
 const icon = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 const HORN = 'M3 10v4h4l6 5V5L7 10H3zm13.5 2a4 4 0 0 0-2-3.4v6.8a4 4 0 0 0 2-3.4zm-2-8v2.1a6.2 6.2 0 0 1 0 11.8V20a8.2 8.2 0 0 0 0-16z';
 const MAP = 'M9 4 3 6.2V20l6-2.2 6 2.2 6-2.2V4l-6 2.2L9 4zm.8 2.2 4.4 1.6v10l-4.4-1.6v-10z';
@@ -101,11 +111,9 @@ export class Touch {
     // by the time the microphone has been allowed, the tap that started the shift may be too old for this: then the next one will do
     if (document.fullscreenEnabled && !document.fullscreenElement) addEventListener('pointerup', go, { once: true });
   }
-  /** That, and no dimming halfway through a story. */
+  /** That, and no dimming. */
   static async settle() {
     await Touch.wide();
-    const wake = () => navigator.wakeLock?.request('screen').catch(() => {});
-    wake();
-    document.addEventListener('visibilitychange', () => !document.hidden && wake());
+    awake();
   }
 }

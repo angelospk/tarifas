@@ -1001,7 +1001,7 @@ export class Cabin {
 
   /** The right hand is off the wheel. */
   get rightBusy() {
-    return !!(this.crosser?.on || this.drinker?.on || this.tuning?.on);
+    return !!(this.crosser?.on || this.drinker?.on || this.eater?.on || this.tuning?.on);
   }
   /** Sleeves leave the wrist in line with the hand, then curve back to the elbow. */
   poseArms(from = 0, to = 2) {

@@ -225,6 +225,13 @@
       "when": 1798205327913,
       "tag": "0031_box_queue",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798208360973,
+      "tag": "0032_afar",
+      "breakpoints": true
     }
   ]
 }

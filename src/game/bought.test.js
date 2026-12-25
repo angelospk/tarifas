@@ -7,7 +7,7 @@ globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
 const kept = {};
 globalThis.localStorage = { getItem: (k) => kept[k] ?? null, setItem: (k, v) => void (kept[k] = v), removeItem: (k) => void delete kept[k] };
 const { Bought, bought, NAMES, PRICES } = await import('./bought.js'), { Fares } = await import('./fares.js');
-const { may, offers, SAY, WARES } = await import('./seller.js'), { could, DONE, LINES, OFFER, OWNERS, PARTS, REPLY, Workshop } = await import('./workshop.js'), { agrees, Answers } = await import('./answers.js'), dealer = await import('./dealer.js');
+const { may, offers, SAY, WARES } = await import('./seller.js'), { could, DONE, HINT, LINES, OFFER, OWNERS, PARTS, REPLY, wonders, Workshop } = await import('./workshop.js'), { agrees, Answers } = await import('./answers.js'), dealer = await import('./dealer.js');
 const { Car, PARTS: BETTER, TUNES } = await import('../cab/drive.js');
 
 test('the seller offers what the driver can pay and does not have, the finest that takes no more than half of it, and what was refused last', () => {
@@ -158,6 +158,19 @@ test('a GPS is offered to who can pay it, and mentioned once a day to who is on 
   b.call('dealer', at.now - 1201e3), assert.ok(is());
   b.add('gps'), assert.equal(is(), undefined);
   b.clear();
+});
+test('whoever has money and has met nobody who sells hears once what it is for', () => {
+  const b = new Bought(), is = (more) => wonders({ money: 12, tourist: false, ...more }, b);
+  assert.deepEqual([is(), is({ money: 9.9 }), is({ tourist: true })], [true, false, false]);
+  b.call('washer', 1e12), assert.ok(is(), 'he sells nothing');
+  b.call('seller', 1e12), assert.ok(!is());
+  b.clear(), b.add('nuts'), assert.ok(!is());
+  bought.clear();
+  const a = ride('hint', { money: 12 });
+  a.go(60), a.f.workshop.end(a.f.ride);
+  assert.deepEqual([a.said, a.f.ride.ask, a.notes, a.f.ride.repair, a.f.workshop.arrive(a.f.ride)], [[HINT[0]], undefined, [['hint']], null, null]);
+  assert.ok(!wonders({ money: 12, tourist: false }));
+  bought.clear();
 });
 test('who takes it pays at once, and who does not hears about Περιστέρι', () => {
   bought.clear();

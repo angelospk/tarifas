@@ -38,7 +38,7 @@ export function tray() {
   k.m = null;
   const roll = (a, r) => [-0.1 + Math.sin(a) * r, 0.062 + Math.cos(a) * r]; // the rug, rolled up: its wool hangs down on both sides
   k.tube([-0.1, 0.062, 0.03], [-0.1, 0.062, 0.215], 0.044, 0.044, 0xcfc6b2, { rough: 1 }, 9);
-  for (let i = 0; i < 170; i++) {
+  for (let i = 0; i < 150; i++) {
     const a = odd(i + 1) * 2.4, z = 0.028 + Math.abs(odd(i + 300)) * 0.19, on = a + Math.sign(a) * (0.5 + 0.3 * odd(i + 600));
     k.tube([...roll(a, 0.042), z], [...roll(on, 0.054), z + odd(i + 900) * 0.016], 0.01, 0.003, [0xf6f1e4, 0xe6decd, 0xf0eadb][i % 3], { rough: 1 }, 3);
   }

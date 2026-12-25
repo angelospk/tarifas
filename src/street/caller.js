@@ -1,5 +1,5 @@
 // Somebody who comes to the driver's window while the cab stands still and nobody has anything important to say, and goes again: children with carols in kalanta.js,
-// a street seller in seller.js, in washer.js the one who washes windscreens, and in chestnuts.js the one who leaves his fire for a cab that has stopped beside it. They belong to this cab alone, like the people who hail it.
+// a street seller in seller.js, in washer.js the one who washes windscreens, and in chestnuts.js and souvlaki.js those who leave their fire for a cab that has stopped beside it. They belong to this cab alone, like the people who hail it.
 import { walk } from '../actors/gait.js';
 import { means } from '../game/answers.js';
 import { beware } from '../game/carols.js';
@@ -20,8 +20,8 @@ export class Caller {
   }
   /** The driver has something else to do: a question to answer, something to read or in the hand, somebody else at the window. Not that the passenger talks, that a turn is near or that there is a hint in the corner. */
   get engaged() {
-    const { car, fares, hud, map, cabin, nav } = this.g, { kalanta, seller, nuts, washer, police } = this.st;
-    return hud.full || map.open || fares.talk.busy || !!fares.asking || !!fares.ride?.waiting || !!cabin.smoker?.on || cabin.rightBusy || !!police?.holds || [kalanta, seller, nuts, washer].some((c) => c && c !== this && c.step)
+    const { car, fares, hud, map, cabin, nav } = this.g, { kalanta, seller, nuts, souvlaki, washer, police } = this.st;
+    return hud.full || map.open || fares.talk.busy || !!fares.asking || !!fares.ride?.waiting || !!cabin.smoker?.on || cabin.rightBusy || !!police?.holds || [kalanta, seller, nuts, souvlaki, washer].some((c) => c && c !== this && c.step)
       || !!(nav.shut.on.length && nav.shut.has(nav.nearest(car.x, car.z, 20)?.e)); // nor against the drum of a march
   }
   /** What has to do with whether anybody may come now. */

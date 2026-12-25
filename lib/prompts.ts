@@ -11,6 +11,7 @@ import { DOORS, PLACES, SOUTHERN, asks, asksEn } from '../src/game/doors.js';
 import { HALT, PUTOUT } from '../src/game/out.js';
 import { LINES } from '../src/game/refuse.js';
 import { SAY as SOLD, VOICES as SELLERS } from '../src/game/seller.js';
+import { LINES as SMELLS, SAY as GRILLED } from '../src/game/souvlaki.js';
 import { SAY as WASHED, VOICES as WASHERS } from '../src/game/washer.js';
 import { LINES as REPAIRS } from '../src/game/workshop.js';
 import { ABROAD, REACT } from '../src/game/tales.js';
@@ -39,6 +40,8 @@ export const LATER: Line[] = [
   ...ADMIRED.flatMap((l) => [{ ...greek(l.el), old: 'old' in l }, english(l.en)]), // one who looks round in a cab that the driver has dressed up
   ...TREATS.flatMap(([el, en]) => [greek(el), english(en)]), // a passenger who sees chestnuts
   ...Object.values(ROASTED).flat().map((el) => greek(el, [SHOUTS.chestnut[1]])), // and the one who sells them, in the voice that calls out
+  ...SMELLS.map(({ line: [el, en], tourist, old, her }) => (tourist ? english(en) : { ...greek(el, her ? HER : undefined), old })), // a passenger in a cab that smells of souvlaki
+  ...Object.values(GRILLED).flat().map((el) => greek(el, ['stavros'])), // and the one who sells it: always the same man
 ];
 
 /** What passengers may bring up now: today's news first, then the questions that are switched on. */

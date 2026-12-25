@@ -23,6 +23,7 @@ import { FINE, PASSED, WRONG, Way, bare, bareEn, called as street, metres } from
 import { Workshop } from './workshop.js';
 import { Admire } from './admire.js';
 import { Treat } from './chestnuts.js';
+import { Smell } from './souvlaki.js';
 import { TAKES } from '../world/halfup.js';
 import { dressed, quarter } from '../world/quarters.js';
 
@@ -116,6 +117,7 @@ export class Fares {
     this.workshop = new Workshop(this);
     this.treat = new Treat(this);
     this.admire = new Admire(this);
+    this.smell = new Smell(this);
     this.talk = new Talk(this);
   }
   save() {
@@ -611,7 +613,7 @@ export class Fares {
     hud.prompt('');
     const from = (this.ride.start = was?.start || { x: car.x, z: car.z });
     this.g.map.ride(from, { x: dest.px, z: dest.pz });
-    if (!was) this.workshop.board(this.ride);
+    if (!was) this.workshop.board(this.ride), this.smell.board(this.ride);
     this.talk.board(this.ride, was);
     if (was?.quits) (this.queue.length = 0), (this.ride.out = this.t || 0.01); // they were about to get out, and still are
     if (!this.ride.first && !was) this.refusal.begin(); // the first of all is a lesson
@@ -681,6 +683,7 @@ export class Fares {
     if (R.quits) return;
     this.workshop.update(R, d);
     this.treat.update(R, d);
+    this.smell.update(R, d);
     this.admire.update(R, d);
     // the driver has nothing to say: first the passenger brings something up, after that it is only small talk
     if (R.chats < SMALL.length && this.hush < -1.5 && !this.asking && !this.queue.length && !this.talk.on && (R.chat -= dt) < 0 && !this.turning && !this.refusal.step && !R.quits && !this.g.onair?.soon && !this.workshop.waits(R, d)) {
