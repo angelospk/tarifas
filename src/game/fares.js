@@ -42,7 +42,7 @@ const plain = (s) => s.toLocaleUpperCase('el').normalize('NFD').replace(/\u0301/
 export const RANKS = [
   { from: 0, el: 'Πρωτάρης', her: 'Πρωτάρα', what: 'Μέρη που τα ξέρουν όλοι', free: 2, cost: 0.1, lead: 3, pace: 5.5, stray: 700, dent: 0.4, ear: 0.75, call: 36, quiet: 32, reach: 22 },
   { from: 4, el: 'Του κέντρου', what: 'Μουσεία, νοσοκομεία, θέατρα', free: 1, cost: 0.15, lead: 2, pace: 6.3, stray: 600, dent: 0.5, ear: 0.9, call: 60, quiet: 180, reach: 17 },
-  { from: 9, el: 'Παλιός', her: 'Παλιά', what: 'Νούμερα στις μεγάλες λεωφόρους', free: 0, cost: 0.15, lead: 2, pace: 7, stray: 500, dent: 0.6, ear: 1, call: 90, quiet: 190, reach: 13 },
+  { from: 9, el: 'Παλιός', her: 'Παλιά', what: 'Νούμερα στις μεγάλες λεωφόρους. Τέλος το κίτρινο «Ταξί!»', free: 0, cost: 0.15, lead: 2, pace: 7, stray: 500, dent: 0.6, ear: 1, call: 90, quiet: 190, reach: 13 },
   { from: 15, el: 'Ταρίφας', her: 'Ταρίφισσα', what: 'Όποια διεύθυνση θέλετε στην Αθήνα', free: 0, cost: 0.2, lead: 1, pace: 7.6, stray: 450, dent: 0.7, ear: 1.15, call: 120, quiet: 200, reach: 11 },
 ];
 /** What a rank is called. */

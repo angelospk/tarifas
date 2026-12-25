@@ -23,7 +23,7 @@ const HOW = `<div class="page"><h2>Πώς παίζεται</h2><ol>
   <li>Κάποιος σηκώνει το χέρι στο πεζοδρόμιο; Σταματήστε κοντά του και θα μπει.</li>
   <li class="with-talk"><span class="for-keys">Κρατήστε το <kbd>Space</kbd></span><span class="for-touch">Πατήστε «Μιλήστε»</span> και πείτε του μια ιστορία. Όσο πιο τρελή, τόσο μεγαλύτερο το τιπ.</li>
   <li>Τον πάτε εκεί που λέει, από τις ταμπέλες και από μνήμης. GPS δεν έχει.</li>
-  <li>Χαθήκατε; <span class="with-talk">Ρωτήστε τον, ή πατήστε</span><span class="no-talk">Πατήστε</span> <span class="for-keys"><kbd>T</kbd></span><span class="for-touch">«Βέλος ως εκεί»</span> και ακολουθήστε το βέλος, με μισή κούρσα. Στην πρώτη είναι δωρεάν.</li></ol>
+  <li>Χαθήκατε; <span class="with-talk">Ρωτήστε τον, ή πατήστε</span><span class="no-talk">Πατήστε</span> <span class="for-keys"><kbd>T</kbd></span><span class="for-touch">«Βέλος ως εκεί»</span>, με μισή κούρσα. Το βέλος δείχνει πού είναι, όχι από ποιον δρόμο. Στην πρώτη είναι δωρεάν.</li></ol>
   <p class="all for-keys">${keyList()}</p></div>`;
 const NEWS = '<div class="page"><h2>Τα νέα</h2><div></div><p class="small" hidden><a href="/nea" target="_blank">Όλα τα νέα</a></p></div>';
 const OWN = `<div class="page"><h2>Δικά σας κλειδιά</h2><form class="own" method="post" action="/talk/keys">
