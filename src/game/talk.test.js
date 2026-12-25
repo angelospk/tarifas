@@ -199,3 +199,41 @@ test('what is said to a tourist is Greek or English, and never taken for a third
   assert.deepEqual(live.map((p) => [p.get('language_code'), p.getAll('secondary_languages')]), [['en', ['el']], ['el', []]]);
   assert.deepEqual(whole.map((f) => [f.get('language_code'), f.getAll('secondary_language_codes'), f.has('keyterms')]), [['en', ['el'], false], ['el', [], true]]);
 });
+
+/** Somebody with a pass, in the middle of a ride. status: what the server says when it is asked. */
+function paid(status, left = 1e6) {
+  const { t, notes } = set({ think: true }), now = Date.now(), toasts = [], offers = [], until = now + left, passes = [{ hours: 4, cents: 180 }];
+  globalThis.fetch = async () => Response.json(status === 'over' ? { think: false, paid: null, passes } : status === 'on' ? { think: true, paid: { until } } : {}, { status: status === 'silent' ? 503 : 200 });
+  Object.assign(t.can, { paid: { until } }), Object.assign(t, { state: 'idle', chance: 0, mic: { open() {} } }), Object.assign(t.f, { ride: {}, answers: {}, tape: { stop() {} } });
+  Object.assign(t.g, { clock: { now }, hud: { plain() {}, thirst() {}, advice() {}, mic() {}, toast: (text) => toasts.push(text), offers: (price) => offers.push(price) } });
+  return { t, toasts, offers, over: () => notes.filter(([what]) => what === 'enough').length };
+}
+const soon = () => new Promise((ok) => setTimeout(ok, 20));
+test('when their pass is over they hear it once, and can buy another one where they sit', async () => {
+  for (const first of ['enough', 'changed']) { // whoever talks hears it from the passenger, and everybody else from the city
+    const v = paid('over');
+    void v.t[first]({ message: 'enough', who: 'off' }), await soon();
+    if (v.t.can.paid) await v.t.changed();
+    assert.deepEqual([v.toasts, v.offers, v.over(), v.t.plain], [['Οι ώρες σας με κουβέντα τελείωσαν. Η βάρδιά σας συνεχίζεται.'], ['1,80\u00a0€'], 1, true], first);
+  }
+});
+test('and not while they are talking, nor if they have more hours, nor if nobody answers', async () => {
+  const v = paid('over');
+  v.t.state = 'thinking', void v.t.changed(), await soon();
+  assert.deepEqual([v.toasts, v.t.on], [[], true]);
+  v.t.state = 'idle', await new Promise((ok) => setTimeout(ok, 350));
+  assert.deepEqual([v.toasts.length, v.t.on], [1, false]);
+  for (const status of ['on', 'silent']) {
+    const v = paid(status);
+    await v.t.changed();
+    assert.deepEqual([v.toasts, v.offers, v.t.on], [[], [], true], status);
+  }
+});
+test('five minutes before that they are told, once for each pass', () => {
+  const v = paid('on', 4.5 * 60e3);
+  for (let i = 0; i < 3; i++) v.t.update(0.1, 500);
+  assert.deepEqual(v.toasts, ['Το πάσο σας τελειώνει σε 5 λεπτά.']);
+  const far = paid('on', 60 * 60e3);
+  far.t.update(0.1, 500);
+  assert.deepEqual(far.toasts, []);
+});

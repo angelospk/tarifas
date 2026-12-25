@@ -18,6 +18,7 @@ export const T = {
   blink: 10 * S, // an offer to somebody who is gone, when somebody else wants it
   tunnel: 600 * S, // the same for somebody who has paid ...
   till: 600 * S, // ... and for somebody who is about to
+  ended: 15 * S, // after their pass is over they hear of it from us. Whoever is talking at that moment has heard it sooner, from the passenger who falls silent
   sale: 31 * 60 * S, // room for whoever has gone to pay is kept for as long as Stripe takes the money (lib/pay.ts)
   idle: 180 * S, warning: 30 * S,
   guess: 15 * S, soon: 3 * S, // how often the ETA is worked out for everybody, and how soon again for those who are new
@@ -399,6 +400,7 @@ export class City {
     const waiting = this.all('wait');
     for (const p of this.all('drive')) {
       if (p.lost) continue;
+      if (p.paid && now - p.paid.until > T.ended) (p.paid = null), (p.touched = now), this.io.send(p.id, { t: 'back', licence: p.licence, at: p.at }); // the page asks what it has now, and from then on it can sell them another one
       if (this.vip(p) || !this.wanted(p, waiting)) this.calm(p);
       else if (p.warned) now - p.warned > T.warning && this.out(p.id, 'idle');
       else if (now - p.touched > T.idle) (p.warned = now), this.io.send(p.id, { t: 'warn', secs: T.warning / S });
