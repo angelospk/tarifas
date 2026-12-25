@@ -3,7 +3,7 @@ import earcut from 'earcut';
 import { X0, Z0, CHUNK, CELL, SOUTH, central, makeHeight, rnd, TINTS, tintIndex, yard } from '../../tools/geo.mjs';
 import { arriving, load as fetched } from '../files.js';
 import { FACES, openLetters, type } from './letters.js';
-import { bayOf, trade, lookOf, pick, paintBoard, paintBlade, paintCross, paintPlate, paintWay, PLATES, shine } from './signs.js';
+import { bayOf, trade, lookOf, pick, paintBoard, paintBlade, paintCross, paintPlate, paintWay, PLATES, lift, shine } from './signs.js';
 import { BAYS, known, SEATS } from './rooms.js';
 import { busStops } from './stops.js';
 import { GONE } from './gone.js';
@@ -19,6 +19,7 @@ import { boards, build as seafront, walls as fenced } from './seafront.js';
 import * as yards from './yards.js';
 import * as airfield from './airfield.js';
 import { paving, turns } from './paving.js';
+import { bin, free, own } from './bins.js';
 import { MAST, masts, pave } from './quay.js';
 import { aside } from '../street/late.js';
 import { PICTURES, within, beside, forsaken, homely, works, flats, lived, rooftop, sideWalls, scaffold, recess, church } from './houses.js';
@@ -1020,9 +1021,9 @@ function signsMesh(c, ox, oz, P, shops) {
     flat(j, x - r[1] * gap, y, z + r[0] * gap, r, hw, hh, lit, pts);
     flat(j, x + r[1] * gap, y, z - r[0] * gap, [-r[0], -r[1]], hw, hh, lit, pts);
   };
-  for (const [x, z, a1, n1, e1, a2, n2, e2] of c.signs) {
-    const px = x * Q, pz = z * Q, y = H(ox + px, oz + pz) + KERB;
-    P.box([px, y, pz], [1, 0], [0, 1], 0.035, 0.035, 3.0, L.plain, 0x8b8f92);
+  for (const corner of c.signs) {
+    const [x, z, a1, n1, e1, a2, n2, e2] = corner, px = x * Q, pz = z * Q, up = lift(corner, c.traffic), y = H(ox + px, oz + pz) + KERB;
+    P.box([px, y, pz], [1, 0], [0, 1], 0.035, 0.035, 3.0 + up, L.plain, 0x8b8f92);
     [[a1, n1, e1, 2.62], [a2, n2, e2, 2.2]].forEach(([a, name, en, h]) => {
       const j = want('s' + name, 256, RH, (g) => {
         g.fillStyle = '#123f94';
@@ -1038,7 +1039,7 @@ function signsMesh(c, ox, oz, P, shops) {
         g.fillText(en.replace(/['’]?\s+(street|avenue|square|st)\.?$/i, ''), 128, 52, 236); // as on the real signs: Latin letters, not English
       });
       const d = [Math.cos(a / 1000), Math.sin(a / 1000)];
-      both(j, px + d[0] * 0.78, y + h, pz + d[1] * 0.78, d, 0.72, 0.18, 0);
+      both(j, px + d[0] * 0.78, y + up + h, pz + d[1] * 0.78, d, 0.72, 0.18, 0);
     });
   }
   for (const b of [boards, yards.boards, airfield.boards].flatMap((of) => of((ox - X0) / CHUNK, (oz - Z0) / CHUNK, H))) b.gap ? both(want(b.key, b.w, b.h, b.draw), b.x, b.y, b.z, b.r, b.hw, b.hh, b.lit, SQUARE, b.gap) : flat(want(b.key, b.w, b.h, b.draw), b.x, b.y, b.z, b.r, b.hw, b.hh, b.lit);
@@ -1292,16 +1293,12 @@ function orange(P, x, z, y) {
     }
 }
 
-function furniture(P, type, x, y, z, a, q, ox, oz) {
+function furniture(P, type, x, y, z, a, q, ox, oz, sides) {
   const r = [Math.cos(a), Math.sin(a)], n = [-r[1], r[0]];
   const at = (u, v, h) => [x + r[0] * u + n[0] * v, y + h, z + r[1] * u + n[1] * v];
   const box = (u, v, h, hu, hv, hh, layer, col, fl, fc) => P.box(at(u, v, h), r, n, hu, hv, hh, layer, col, fl, fc);
   if (type === 1) {
-    // wheelie bins: green for rubbish, blue for recycling
-    const c = q < 0.62 ? 0x2f5a35 : 0x2c5c9a;
-    box(0, 0, 0.16, 0.6, 0.42, 0.86, L.plain, c), box(0, 0.02, 1.02, 0.64, 0.46, 0.08, L.plain, c), box(0, -0.12, 1.1, 0.58, 0.3, 0.09, L.plain, c);
-    box(0, 0.43, 0.86, 0.66, 0.03, 0.1, L.plain, 0x24282a);
-    for (const u of [-0.48, 0.48]) for (const v of [-0.3, 0.3]) box(u, v, 0, 0.05, 0.08, 0.16, L.plain, 0x141414);
+    bin(P, at, r, n, q >= 0.62, own(x, z), sides, FINE);
   } else if (type === 2) {
     box(0, 0, 0, 0.55, 0.42, 0.55, L.plain, 0xbdb5a6), box(0, 0, 0.5, 0.48, 0.35, 0.06, L.plain, 0x3a2c1f);
     // a shrub: sprays leaning every way
@@ -1450,7 +1447,7 @@ function detail(c, i, j) {
   for (let k = 0; k < S0.length; k += 4) {
     const x = S0[k] * Q, z = S0[k + 1] * Q, a = S0[k + 2] / 1000, type = S0[k + 3], y = H(ox + x, oz + z) + KERB;
     if (type === 0) scoot.push([x, y, z, a, k]);
-    else furniture(P, type, x, y, z, a, rnd(S0[k], S0[k + 1], 3), ox, oz);
+    else furniture(P, type, x, y, z, a, rnd(S0[k], S0[k + 1], 3), ox, oz, type === 1 && free(S0, k));
   }
   const scooters = new Float32Array(scoot.length * 16);
   scoot.forEach(([x, y, z, a, k], n) => matrix(scooters, n * 16, x, y, z, a + (k % 8 < 4 ? 0 : Math.PI), 1, groundNormal(ox + x, oz + z)));

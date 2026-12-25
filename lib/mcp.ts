@@ -13,7 +13,7 @@ import { EVERY, LIMIT as LOUD, LONGEST } from '../src/game/onair.js';
 import { agenda } from '../src/game/shut.js';
 import { MOST as PANELS, shelters, spread } from '../src/world/posters.js';
 import { KEPT, adverts, light, picture, takeDown, words } from './ads';
-import { copied, full, lately, look, meter, past, weight, worries } from './box';
+import { copied, full, lately, look, meter, past, stood, weight, worries } from './box';
 import { count as heads, onAir, putOut, state, streets } from './city';
 import { SPANS, allow as allowPass, drop as dropPass, everyCode, holders, link, shown } from './codes';
 import { CLAUDE, HOME, connected, disconnect, holder, stranger, type Who } from './connect';
@@ -38,7 +38,7 @@ import { voiced } from './prompts';
 import { aired, daily, drop as dropAd, radioAdverts, turnOn } from './radio';
 import { MOST, settled } from './settings';
 import { NAME } from './site';
-import { done, guesses, hourly, stats, type Asked } from './stats';
+import { done, guesses, hourly, stats, type Asked, type Shares } from './stats';
 import { RHYTHMS } from './talk/ask';
 import { WRITERS, services, type Writer } from './talk/services';
 import { LONGEST as LETTERS, dropUpdate, everyUpdate, pinUpdate, saveUpdate } from './updates';
@@ -88,18 +88,23 @@ export const TOOLS: Record<string, Tool> = {
   // ---- reading
   get_stats: tool({
     title: 'Statistics', reads: true,
-    about: 'The numbers of the panel: players, new players, hours, rides, stories and answers in the last 7, 14, 30 or 90 days next to the same time before; how far players get; when and how long they play; devices and countries; how fast the game loaded and ran in each of the last 24 hours; the 15 questions with the best stories; what came in and what was left of it each day, in euros; what today has cost in dollars; whether drivers talk to each other on the wireless; how many met the small things that happen on the road, such as children with carols and alcohol tests, and what they made of them; and how many were driving and waiting over the last 1, 7 or 30 days. To see who is driving right now use get_city.',
+    about: 'The numbers of the panel: players, new players, hours, rides, stories and answers in the last 7, 14, 30 or 90 days next to the same time before; how far players get; when and how long they play; devices and countries; how much of the time was played on each level of picture quality; how fast the game loaded and ran in each of the last 24 hours; the 15 questions with the best stories; what came in and what was left of it each day, in euros; what today has cost in dollars; whether drivers talk to each other on the wireless; how many met the small things that happen on the road, such as children with carols and alcohol tests, and what they made of them; and how many were driving and waiting over the last 1, 7 or 30 days. To see who is driving right now use get_city.',
     takes: z.strictObject({ days: z.union([z.literal(7), z.literal(14), z.literal(30), z.literal(90)]).default(30), crowd_days: z.union([z.literal(1), z.literal(7), z.literal(30)]).default(1).describe('How far back the list of how many were in the city goes') }),
     async run({ days, crowd_days }) {
       const [s, now, crowd, hours, small, cash, air] = await Promise.all([stats(days), live(), history(crowd_days as Range), hourly(), met(days), money(days), talk(days)]), top = s.asked.slice(0, 15), known = cash.list.filter((d) => cash.since && d.day >= cash.since);
       const sums = (d: Day) => [d.sold, ...[d.paid, d.vat, d.stripe, d.claude, d.voice, d.server, d.profit].map((v) => n1(v, 2))];
       const names = new Map(top.length ? (await (await db()).select({ id: prompts.id, el: prompts.el }).from(prompts).where(inArray(prompts.id, top.map((q) => q.id)))).map((p) => [p.id, p.el]) : []);
+      const percent = (of: Shares) => of.map((v) => (v === null ? null : n1(v * 100)));
       const all = (t: typeof s.now) => ({ players: t.players, new_players: t.fresh, shifts: t.shifts, hours: n1(t.hours), median_minutes_of_a_shift: n1(t.median), paid_rides: t.paid, answers: t.answers, average_story_of_3: n1(t.score, 2), came_back_another_day: n1(t.back, 2) });
       return {
         days, playing_now: now.n, these_days: all(s.now), the_same_time_before: all(s.before), how_far_they_get: s.steps,
         by_day: { columns: ['day', 'players', 'minutes', 'paid_rides'], rows: s.daily.map((d) => [d.day, d.players, d.minutes, d.rides]) }, shifts_by_hour_of_day: s.hours.map((h) => h.shifts),
         minutes_per_player: { median: n1(s.time.median), one_in_ten_over: n1(s.time.long), players: s.time.bins.map((b) => [b.at, b.n]) },
         devices: s.machines.map((m) => ({ device: m.touch ? 'phone or tablet' : 'computer', shifts: m.shifts, median_minutes: n1(m.minutes), seconds_to_load: n1(m.load), frames_per_second: m.ms ? Math.round(1000 / m.ms) : null })),
+        picture_quality: {
+          means: 'Percent of the time played, on each level of detail in src/level.js. high, medium and low: computers, by their graphics card. phone: phones and tablets. light: weaker phones, and whatever was too slow or lost the picture on the level above. least: and on that one too. after_going_down: played after the game had taken something out of the picture in the middle of a shift, because it was too slow; that time counts for the level it went down to',
+          columns: ['level', 'all', 'computers', 'phones and tablets'], rows: s.quality.levels.map((q) => [q.level, ...percent(q.of)]), after_going_down: percent(s.quality.fell), hours: s.quality.hours.map((h) => n1(h)),
+        },
         last_24_hours: {
           columns: ['from', 'device', 'shifts', 'median minutes', 'seconds to load', 'seconds to load for the slowest quarter', 'frames per second'],
           rows: hours.map((h) => [h.at, h.touch ? 'phone or tablet' : 'computer', h.shifts, n1(h.minutes), n1(h.load), n1(h.slow), h.ms ? Math.round(1000 / h.ms) : null]),
@@ -154,16 +159,17 @@ export const TOOLS: Record<string, Tool> = {
   }),
   get_server: tool({
     title: 'The machine', reads: true,
-    about: 'How the server that the game runs on is doing: memory, swap, processors and disk now and over the last 1, 7 or 30 days, how the city server copes with traffic and drivers (it can only do one thing at a time: how much of the time it was at work, and the longest moment in which the other cars stood still for everybody), how big the database is and when it was last copied to somewhere else, how many credits are left at ElevenLabs, without which no passenger answers, and under `look_at` what is running short. No `look_at`: all is well. New versions are built at GitHub. If the server ever has to build one itself, the processors are busy for a few minutes: the calm minutes show what the game alone takes.',
+    about: 'How the server that the game runs on is doing: memory, swap, processors and disk now and over the last 1, 7 or 30 days, how the city server copes with traffic and drivers (it can only do one thing at a time: how much of the time it was at work, and the longest moment in which the other cars stood still for everybody, with what it did in each that was longer than half a second: what neither had a processor nor waited for one was spent on something else, like the disk), how big the database is and when it was last copied to somewhere else, how many credits are left at ElevenLabs, without which no passenger answers, and under `look_at` what is running short. No `look_at`: all is well. New versions are built at GitHub. If the server ever has to build one itself, the processors are busy for a few minutes: the calm minutes show what the game alone takes.',
     takes: z.strictObject({ days: z.union([z.literal(1), z.literal(7), z.literal(30)]).default(1).describe('How far back the history goes') }),
     async run({ days }) {
-      const busy = meter(), [b, last, list, base, copy, voice] = await Promise.all([look(), lately(), past(days as Range), weight(), copied(), left(), new Promise((ok) => setTimeout(ok, 1000))]), wrong = [...worries(b, last, copy), ...short(voice)];
+      const busy = meter(), [b, last, list, base, copy, voice, still] = await Promise.all([look(), lately(), past(days as Range), weight(), copied(), left(), stood(), new Promise((ok) => setTimeout(ok, 1000))]), wrong = [...worries(b, last, copy), ...short(voice)];
       const of = (used: number, all: number) => ({ used_mb: used, of_mb: all, percent: full(used, all) }), percent = (v: number | null) => v === null ? null : full(v, 1);
       return {
         ...(wrong.length && { look_at: wrong }),
         memory: of(b.memory, b.memoryOf), swap: of(b.swap, b.swapOf), disk: of(b.disk, b.diskOf),
         processors: { count: b.processors, busy_percent_now: percent(busy()), busy_percent_last_15_minutes: percent(last.cpu), busy_percent_in_calm_minutes_of_the_last_hour: percent(last.calm) },
         ...(last.city !== null && { city_server_last_15_minutes: { most_mb: last.city, at_work_percent: percent(last.busy), longest_standstill_ms: last.late } }),
+        ...(still.length && { longest_standstills_of_the_last_24_hours: still.map((s) => ({ at: when(s.at, 19), ms: s.ms, seconds_after_this_city_server_opened: s.open, ...(s.work !== undefined && { had_a_processor_ms: s.work, waited_for_a_processor_ms: s.queue }), cleared_up_its_memory_ms: s.clearing })) }),
         on_for_days: n1(b.hours / 24), this_web_server_mb: Math.round(process.memoryUsage().rss / 2 ** 20),
         database: { mb: n1(base.mb), biggest_tables: base.tables.map((t) => [t.name, n1(t.mb)]), nightly_copy_elsewhere: { last: when(copy.at), ...brief({ mb: copy.mb, trouble: copy.trouble }) } },
         elevenlabs_credits: brief({ read: when(voice.at), used: voice.used, of: voice.of, more_for_money: voice.more || null, left: voice.left, new_ones_come: when(voice.until), a_day: n1(voice.pace, 0), gone_at_this_pace: when(voice.gone), trouble: voice.trouble }),

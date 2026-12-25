@@ -111,6 +111,8 @@ test('the pages that only show something', async () => {
   assert.deepEqual([rest.length + 4, payments, paid, Math.abs(rest.reduce((left, n) => left - n, paid) - profit) < 0.05], [st.money.columns.length, 1, 3, true]);
   assert.deepEqual([st.money.all_days_together.length, st.money.all_days_together[1], st.on_the_road.nobody_yet.includes('carols'), later.on_the_road.nobody_yet.includes('carols')], [st.money.columns.length - 1, 3, true, false]);
   assert.deepEqual([st.on_the_road.list, carols.what, carols.players, carols.times, carols.what_they_did.rows, carols.by_day.rows[0].slice(1)], [[], 'carols', 1, 3, [['coin', 1, 2], ['no', 1, 1]], [1, 3]]);
+  const { columns, rows: levels, after_going_down } = st.picture_quality;
+  assert.deepEqual([columns.length, levels.length, levels.every((r: unknown[]) => r.length === columns.length), after_going_down.length], [4, 6, true, 3]);
   const now = await good('get_city');
   assert.deepEqual(now.other_cars, { now: 900, percent_of_the_usual_number: 80 });
   assert.deepEqual(now.last_new_version, { at: '2026-12-25 12:00', were_driving: 4, back_within_3_seconds: 2, half_of_them_after_ms: 500, back_later: 1 });
@@ -125,12 +127,13 @@ test('the pages that only show something', async () => {
   assert.match(now.in_the_game.time, /^\d{1,2}:\d\d$/);
   assert.ok(now.in_the_game.closed_streets.some((o: Got) => o.what === 'Λαϊκή αγορά' && /^στ/.test(o.where) && o.closed_from < o.until), JSON.stringify(now.in_the_game)); // there is one every day
   const ago = (minutes: number) => new Date(Math.floor(Date.now() / 60_000 - minutes) * 60_000), noted = (cpu: number, disk: number) => ({ cpu, memory: 1500, swap: 10, disk });
-  await (await db()).insert(s.box).values([{ at: ago(2), ...noted(0.5, 20_000) }, { at: ago(1), ...noted(0.25, 20_001), city: 410, busy: 0.24, late: 95 }, { at: ago(5 * 1440), ...noted(1, 9000) }]);
+  await (await db()).insert(s.box).values([{ at: ago(2), ...noted(0.5, 20_000) }, { at: ago(1), ...noted(0.25, 20_001), city: 410, busy: 0.24, late: 95 }, { at: ago(100), ...noted(0.2, 20_000), late: 1300, stood: { at: ago(100).getTime(), ms: 1300, open: 14, work: 300, queue: 900, clearing: 250 } }, { at: ago(5 * 1440), ...noted(1, 9000) }]);
   await (await db()).insert(s.crowd).values({ at: ago(2), free: 9, paid: 2, waiting: 0 });
   const box = await good('get_server'), rows = box.history.rows as [string, number, number, number, number, number, number | null, number | null][];
   assert.deepEqual([box.processors.busy_percent_last_15_minutes, Math.max(...rows.map((r) => r[2])), rows.at(-1)![5], Math.max(...rows.map((r) => r[6] ?? 0))], [38, 50, 20_001, 11]);
   assert.ok(box.memory.percent > 0 && box.disk.of_mb > box.disk.used_mb && box.database.mb > 1 && box.database.biggest_tables.length === 5, JSON.stringify(box));
   assert.deepEqual([box.city_server_last_15_minutes, Math.max(...rows.map((r) => r[7] ?? 0))], [{ most_mb: 410, at_work_percent: 24, longest_standstill_ms: 95 }, 410]);
+  assert.deepEqual(box.longest_standstills_of_the_last_24_hours.map(({ at, ...s }: Got) => [at.length, s]), [[19, { ms: 1300, seconds_after_this_city_server_opened: 14, had_a_processor_ms: 300, waited_for_a_processor_ms: 900, cleared_up_its_memory_ms: 250 }]]);
   const { server } = await good('get_city');
   assert.deepEqual([server.processors_percent_last_15_minutes, server.processors_percent_in_calm_minutes_of_the_last_hour, server.disk_percent > 0, server.memory_percent > 0], [38, 31, true, true]);
   assert.equal((await good('get_server', { days: 7 })).history.rows[0][5], 9000);

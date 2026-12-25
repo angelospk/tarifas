@@ -7,10 +7,12 @@ import { buildBody } from './body.js';
 import { WIPE } from './glass.js';
 import { driver } from '../game/driver.js';
 import { drink } from './cup.js';
+import { Dirt } from './dirt.js';
 import { buildHands, dress, FOREARM, WRIST } from './hands.js';
 import { BARE, curve, felt, frame, hide, lerp, oval, pane, panel, puff, rbox, sheer, skin, sm, sown, stuff, sweep, textured, tube, V, weave } from './kit.js';
 import { packing } from './pack.js';
 import { paintMaterial } from './paint.js';
+import { Soap } from './soap.js';
 
 export const EYE = new THREE.Vector3(-0.24, 1.2, -0.37);
 export const WING = 0.18; // where the outside mirrors look: so far outwards from straight behind (radians), the middle of what mirrorMaterial cuts out for them
@@ -536,8 +538,11 @@ export class Cabin {
     this.glass = {
       tWorld: { value: null }, time: U.time, rain: U.rain, wet: U.wet, night: U.night, wiper: { value: new THREE.Vector4(0, 1, 0, 0) },
       sunView: { value: new THREE.Vector3() }, sunCol: { value: new THREE.Color() }, dashLit: { value: new THREE.Color() }, speed: { value: 0 }, tNoise: U.noise,
+      tDirt: { value: null }, dirt: { value: 0 }, dirtLit: { value: new THREE.Color() },
     };
     yield* buildBody(this, { add, facing });
+    this.soap = new Soap(this, view);
+    this.dirt = new Dirt(this.glass);
 
     yield;
     // ---------------------------------------------------------------- seats
@@ -1027,15 +1032,16 @@ export class Cabin {
     this.nod(dt, s);
 
     // wipers: phase in seconds of a cosine sweep
-    const period = s.rain > 0.55 ? 1.15 : 1.9, want = s.rain > 0.04;
-    const rest = s.rain > 0.3 ? 0 : 2.4; // pause between strokes in light rain
+    const foam = this.soap.update(dt, this.swung || 0, s.speed, !s.film), period = s.rain > 0.55 || foam ? 1.15 : 1.9, want = s.rain > 0.04 || foam;
+    const rest = s.rain > 0.3 || foam ? 0 : 2.4; // pause between strokes in light rain
     if (want || this.wipePhase > 0) {
       this.wipePhase += dt;
       if (this.wipePhase >= period + rest) this.wipePhase = want ? this.wipePhase - period - rest : 0;
     }
+    this.dirt.update(s.film ? 0 : dt, { speed: s.speed, rain: s.rain, foam: this.soap.left > 0 && !this.soap.done });
     const ph = Math.min(this.wipePhase, period);
     if (this.wipePhase > 0 && this.wipePhase - dt <= 0) s.onWipe?.();
-    this.wipers.pose((WIPE.sweep * (1 - Math.cos((ph / period) * Math.PI * 2))) / 2);
+    this.wipers.pose((this.swung = (WIPE.sweep * (1 - Math.cos((ph / period) * Math.PI * 2))) / 2));
     this.glass.wiper.value.set(ph, period, Math.max(0, this.wipePhase - period) + (want ? 0 : 60 * (1 - s.rain * 25)), 0);
 
     // light: direction in car space, dimmed when a building shades the car
@@ -1060,6 +1066,8 @@ export class Cabin {
     this.mat.pillar.envMapIntensity = this.scene.environmentIntensity * 1.35;
     // how bright the top of the dashboard is, for its image in the glass
     this.glass.dashLit.value.copy(this.hemi.color).multiplyScalar(2.2 * this.hemi.intensity).add(T.c.copy(this.sun.color).multiplyScalar(this.sun.intensity * Math.max(0, dir.y))).multiplyScalar(0.03 / Math.PI);
+    // and how bright the sky and the sun make foam and dirt on it, or at night the lamps
+    this.glass.dirtLit.value.copy(sky.hemi.color).multiplyScalar(0.95 * sky.hemi.intensity).add(T.c.copy(L0.color).multiplyScalar(0.27 * L0.intensity * this.lightLevel * Math.max(0, dir.y))).multiplyScalar(1 / Math.PI).add(T.c.setRGB(0.06, 0.05, 0.039).multiplyScalar(U.night.value));
     const n = U.night.value;
     this.dialMat.emissiveIntensity = this.infoMat.emissiveIntensity = 0.55 - 0.1 * n;
     this.needleMat.emissiveIntensity = 0.45 + 0.5 * n;

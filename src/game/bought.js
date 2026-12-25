@@ -11,12 +11,13 @@ export class Bought {
   constructor() {
     this.has = new Set();
     this.nos = {}; // how often each was refused
-    this.called = {}; // when the seller was last there, and when the mechanic, by the city's clock
+    this.called = {}; // when the seller was last there, the mechanic and who washes windscreens, by the city's clock
     this.nuts = 0; // how many chestnuts are left
     this.bad = false; // and whether the bad one is among them
+    this.dirt = 0; // how dirty the windscreen is, from 0 to 1 (cab/dirt.js)
     try {
-      const { has = [], nos = {}, called = {}, nuts = 0, bad = false } = JSON.parse(localStorage.getItem(STORE)) || {};
-      Object.assign(this, { has: new Set(has.filter((id) => PRICES[id] && (id !== 'nuts' || nuts > 0))), nos, called, nuts, bad });
+      const { has = [], nos = {}, called = {}, nuts = 0, bad = false, dirt = 0 } = JSON.parse(localStorage.getItem(STORE)) || {};
+      Object.assign(this, { has: new Set(has.filter((id) => PRICES[id] && (id !== 'nuts' || nuts > 0))), nos, called, nuts, bad, dirt: Math.min(1, Math.max(0, +dirt || 0)) });
     } catch {}
   }
   /** What somebody who sells these would offer now, or undefined: only what the driver can pay and does not have. First what was refused least, of those the cheapest. */
@@ -43,6 +44,11 @@ export class Bought {
     this.nos[id] = (this.nos[id] || 0) + 1;
     this.save();
   }
+  /** Nobody remembers the refusals: this time it was a yes. */
+  yes(id) {
+    delete this.nos[id];
+    this.save();
+  }
   call(who, now) {
     this.called[who] = Math.round(now);
     this.save();
@@ -58,13 +64,14 @@ export class Bought {
     this.called = {};
     this.nuts = 0;
     this.bad = false;
+    this.dirt = 0;
     try {
       localStorage.removeItem(STORE);
     } catch {}
   }
   save() {
     try {
-      localStorage.setItem(STORE, JSON.stringify({ has: [...this.has], nos: this.nos, called: this.called, nuts: this.nuts, bad: this.bad }));
+      localStorage.setItem(STORE, JSON.stringify({ has: [...this.has], nos: this.nos, called: this.called, nuts: this.nuts, bad: this.bad, dirt: Math.round(this.dirt * 100) / 100 }));
     } catch {}
   }
 }

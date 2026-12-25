@@ -25,6 +25,7 @@ export class Licence {
     this.state = 'out'; // calling, wait, offer, drive
     this.licences = 20;
     this.said = this.alive = this.struck = 0;
+    this.ears = null; // how many others would hear us on the wireless, if the city has said so
     this.felt = new Map(); // other cabs, and when we last felt them
     this.line = new Line((m) => this.hear(m), (b) => this.bytes(b));
     game.traffic.tell = (m) => this.line.say(m);
@@ -136,7 +137,7 @@ export class Licence {
       if (g.traffic.shared) trams()?.told(m.trams, m.now / 1000); // as long as the cars are our own, so are the trams
       return g.clock.heard(m.now), g.others.hear(m), door.cabs(m.cabs);
     }
-    if (m.t === 'set') return (this.licences = m.licences), this.more(m.radio || 0);
+    if (m.t === 'set') return (this.licences = m.licences), (this.ears = m.ears ?? this.ears), this.more(m.radio || 0), this.extra?.show();
     if (m.t === 'up') return clearTimeout(this.cutT), clearTimeout(this.lateT), this.state === 'calling' && door.calling(), g.hud.cut(false), this.paying && this.line.say({ t: 'pay', on: true }), this.extra?.again();
     if (m.t === 'down') return this.down();
     if (m.t === 'warn') return g.hud.warn(m.secs);

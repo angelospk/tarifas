@@ -287,6 +287,27 @@ const ROUND = Array.from({ length: 12 }, (_, k) => [Math.cos((k + 0.5) * Math.PI
 const DOWNWARD = [[0, -0.86], [0.99, 0.86], [-0.99, 0.86]], BOX = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
 /** Kinds as in tools/signs.mjs: outline and half the width in metres. */
 export const PLATES = { 1: [OCT, 0.33], 2: [DOWNWARD, 0.42], 3: [ROUND, 0.32], 4: [BOX, 0.29], 5: [ROUND, 0.3], 6: [ROUND, 0.3], 7: [ROUND, 0.32], 8: [BOX, 0.31], 9: [ROUND, 0.31] };
+
+/**
+ * How much higher the names of a corner hang when a traffic sign stands right before one of them: over its plate, as seen from a cab.
+ * name: [x, z, way of the one, its two texts, way of the other, its two texts], sign: [x, z, way of the traffic, plates], as in the pieces of the map.
+ */
+export function lift(name, traffic) {
+  for (const [x, z, a, on] of traffic || []) {
+    const u = (name[0] - x) / 50, v = (name[1] - z) / 50, plate = PLATES[on[0][0]];
+    if (!plate || Math.hypot(u, v) > 4) continue;
+    const c = Math.cos(a / 1000), s = Math.sin(a / 1000);
+    for (const way of [name[2], name[5]]) {
+      const p = Math.cos(way / 1000), q = Math.sin(way / 1000);
+      if (Math.abs(q * c - p * s) < 0.5) continue; // from the side nobody reads it
+      for (let d = 0.1; d < 1.55; d += 0.2) {
+        const deep = Math.abs((u + p * d) * c + (v + q * d) * s), side = Math.abs((v + q * d) * c - (u + p * d) * s);
+        if (deep < 2.5 && side < plate[1]) return 1.12;
+      }
+    }
+  }
+  return 0;
+}
 // darker than on paper: in full sun the picture bleaches whatever is bright
 const BLUE = '#0b3f8c', RED = '#9a0d14', PALE = '#d3d4d1';
 

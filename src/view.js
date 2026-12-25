@@ -254,7 +254,7 @@ class Air {
     m.air.value.copy(sky.scene.fog.color);
     m.thick.value = sky.haze;
     m.dusk.value = sky.dusk.value;
-    m.light.value.set(r.toneMappingExposure, 0.38 * (1 - 0.6 * U.night.value), Math.log2(src.width / 22));
+    m.light.value.set(r.toneMappingExposure, 0.8 - 0.65 * U.night.value, Math.log2(src.width / 22));
     r.setRenderTarget(this.out);
     this.mix.render(r);
   }
@@ -373,8 +373,10 @@ export class View {
     if (NEW) this.eyes = new Eyes(renderer);
     this.pair = [];
     const [W, H] = q.mirror || [768, 232];
-    this.rear = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 2 });
-    this.rearCab = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4 }); // seats and passenger, for the inside mirror only
+    // As many samples as the street and the cab themselves, wherever that is to be had: Apple's cards finish every shader once more for each number of samples it is drawn with, which takes an
+    // iPhone a third of a second. Until 25 Dec 2026 the seats in the mirror had four and the cab two, so four large shaders were made twice before the start
+    this.rear = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: Math.min(2, q.msaa) });
+    this.rearCab = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: q.msaa }); // seats and passenger, for the inside mirror only
     this.rearCam = new THREE.PerspectiveCamera(17, 768 / 232, 0.05, SMALL ? 240 : 420);
     this.rearCabCam = this.rearCam.clone();
     if (q.fine) (this.motion = new Motion()), (this.rebuild = new Rebuild());

@@ -131,11 +131,12 @@ export function pool(geo, mat, max, rings = CLOSE | MIDDLE, outside = true) {
   if (outside) follow(mesh);
   return { mesh, a };
 }
-const _g = pose({}, []), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+const _g = pose({}, []), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _l = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), SIDE = new THREE.Vector3(0, 0, 1);
 /** A colour in one number: a card takes no more than sixteen values for each point, and legs need some of them. */
 const dye = ({ r, g, b }) => Math.round(Math.sqrt(r) * 255) * 65536 + Math.round(Math.sqrt(g) * 255) * 256 + Math.round(Math.sqrt(b) * 255);
 export function write(pl, i, p, y) {
   _q.setFromAxisAngle(UP, -p.h);
+  if (p.lean) _q.multiply(_l.setFromAxisAngle(SIDE, -p.lean)); // bends forward, from the feet
   _m.compose(_p.set(p.x, y, p.z), _q, _s.setScalar(p.look.size));
   pl.mesh.setMatrixAt(i, _m);
   pl.mesh.before?.(i, p);

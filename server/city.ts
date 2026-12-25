@@ -59,7 +59,7 @@ export type ToPlayer =
   | { t: 'warn'; secs: number | null } // null: never mind
   | { t: 'out'; why: Out }
   | { t: 'ticket'; ticket: string }
-  | { t: 'set'; licences: number; radio?: number } // since when. While the radio is off, not even its name goes out
+  | { t: 'set'; licences: number; radio?: number; ears?: number } // since when. While the radio is off, not even its name goes out. ears: how many others would hear you on it, only to those who drive, and only when it has changed
   | { t: 'bump'; licence: number; way: [number, number]; force: number } // that cab has run into yours: which way you are pushed, and how fast it came, in metres a second
   | { t: 'air'; licence: Voice | null; late?: number; fine?: boolean } // who speaks on it, or nobody any more. late: the longest pause between two pieces of what they said, in milliseconds. A piece is 100 long. fine: whoever speaks sends a finer copy as well, which nobody hears (src/game/adpcm.js)
   | { t: 'busy' } // somebody else does
@@ -75,6 +75,7 @@ export type Word = { was: Bought; now: Bought | 'elsewhere' | 'refund' | 'over' 
 type Person = {
   id: string; state: 'wait' | 'offer' | 'drive';
   radio: boolean; muted: Set<string>; spoke: number; // whether they want to hear it, whom not, and when they last finished speaking
+  ears: number; // how many others would hear them, as we last said, or -1
   eta?: Eta | null; hope: { at: number; place: number; eta: Eta } | null; // hope: the first thing they were told
   since: number; // in the queue
   paid: Bought | null;
@@ -101,6 +102,7 @@ type Io = {
   street?(x: number, z: number): string; // what the street at this place is called
   sound?(ids: string[], what: Uint8Array): void; // from the radio, to these
   outside?(what: ToPlayer | Uint8Array): void; // and all of it to those who only listen, from the menu: they are not in the city
+  ears?(): number; // how many those are
   spoke?(what: Spoken): void; // somebody has finished, and it is to be checked
   waited?(place: number, eta: Eta, minutes: number): void; // somebody's turn has come: what they were told, and what it was
 };
@@ -219,7 +221,7 @@ export class City {
     else for (const o of others) this.out(o.id, 'elsewhere'); // it has moved here
     if (old) {
       if (old.state === 'drive' && old.lost && old.lost === this.moved) this.came?.ms.push(now - this.moved);
-      Object.assign(old, { paid, paying: false, busy: 0, lost: 0, told: '', ticketAt: 0 });
+      Object.assign(old, { paid, paying: false, busy: 0, lost: 0, told: '', ears: -1, ticketAt: 0 });
       if (old.state === 'drive') Object.assign(old, { touched: now, warned: 0 }), this.io.send(id, { t: 'back', licence: old.licence, at: old.at });
     } else {
       const p = { ...this.person(id), paid };
@@ -233,7 +235,7 @@ export class City {
   /** Somebody new. */
   private person(id: string): Person {
     const now = this.io.now();
-    return { id, state: 'wait', hope: null, radio: false, muted: new Set(), spoke: 0, paid: null, paying: false, busy: 0, since: now, licence: 0, spawn: null, offered: 0, hurry: 0, started: 0, touched: now, warned: 0, lost: 0, at: null, atTime: 0, jumps: 0, bumped: 0, trip: null, told: '', of: 0, ticketAt: 0 };
+    return { id, state: 'wait', hope: null, radio: false, muted: new Set(), spoke: 0, ears: -1, paid: null, paying: false, busy: 0, since: now, licence: 0, spawn: null, offered: 0, hurry: 0, started: 0, touched: now, warned: 0, lost: 0, at: null, atTime: 0, jumps: 0, bumped: 0, trip: null, told: '', of: 0, ticketAt: 0 };
   }
   /** After a restart people come back with what they had, signed by us. They have as long for it as if there had been none: ten minutes for a place in the queue, one for a licence,
       which after the first moments may be somebody else's. Each ticket is good once, or it would be a way past the queue. */
@@ -316,8 +318,8 @@ export class City {
     if (!same) for (const p of this.people.values()) this.io.send(p.id, this.set());
     this.settle();
   }
-  set(): ToPlayer {
-    return { t: 'set', licences: this.settings.licences, ...(this.settings.radio && { radio: this.settings.radio }) };
+  set() {
+    return { t: 'set' as const, licences: this.settings.licences, ...(this.settings.radio && { radio: this.settings.radio }) };
   }
 
   /** Hands out what is free, and tells those who wait where they stand. That the queue has grown behind them they hear once a second: when hundreds come at a time, each of them would be news for all the others. */
@@ -392,6 +394,7 @@ export class City {
       else if (now - p.touched > T.idle) (p.warned = now), this.io.send(p.id, { t: 'warn', secs: T.warning / S });
     }
     if (this.air && (now - this.air.since > (this.air.id === BASE ? T.base : T.speech) || now - (this.air.last || this.air.since) > T.hush)) this.over(this.air.id);
+    this.count();
     this.settle(true);
   }
 
@@ -459,6 +462,17 @@ export class City {
   }
   private listeners() {
     return [...this.people.values()].filter((o) => o.radio && !o.lost && !(this.air && o.muted.has(this.air.id)));
+  }
+  /** Tells those who drive how many others would hear them, if that has changed. Who has it on but has not touched anything for minutes is not there: nobody would answer. */
+  private count() {
+    if (!this.settings.radio) return;
+    const now = this.io.now(), all = this.listeners().filter((o) => o.state !== 'drive' || now - o.touched <= T.idle), outside = this.io.ears?.() || 0;
+    for (const p of this.all('drive')) {
+      const ears = all.filter((o) => o !== p && !o.muted.has(p.id)).length + outside;
+      if (p.lost || ears === p.ears) continue;
+      p.ears = ears;
+      this.io.send(p.id, { ...this.set(), ears });
+    }
   }
   private tune(m: ToPlayer) {
     for (const p of this.listeners()) this.io.send(p.id, m);
