@@ -119,13 +119,13 @@ export function build(P, i, j, H, fine) {
     strip(0, K.base + 0.07, 0, K.base + 0.07 + K.rail, n, BARS, K.iron, l / 1.55);
     if (K.posts && fine) for (let k = 0, m = Math.max(1, Math.round(l / K.posts)); k < m; k++) { const t = k / m, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t; P.box([x - ox, ground(x, z), z - oz], d, [n[0], n[2]], 0.035, 0.035, K.base + K.rail + 0.12, PLAIN, K.iron); }
   }
-  for (const { seed, x, z, h, hoop } of own.schools) {
+  for (const { seed, x, z, h, name, hoop } of own.schools) {
     // the gate: two posts, iron leaves, and over it a beam for the name (boards)
     const K = look(SCHOOL, seed), d = [Math.cos(h), Math.sin(h)], n = [d[1], -d[0]], y = ground(x, z), at = (u, o, w) => [x - ox + d[0] * u + n[0] * o, y + w, z - oz + d[1] * u + n[1] * o], N = [n[0], 0, n[1]];
     for (const u of [-GATE, GATE]) P.box(at(u, 0, -0.3), d, n, 0.2, 0.2, 3.35, PLAIN, K.wall), P.box(at(u, 0, 3.05), d, n, 0.26, 0.26, 0.1, PLAIN, K.cap);
     P.quad(at(-GATE, 0, 0.1), at(GATE, 0, 0.1), at(GATE, 0, 2.15), at(-GATE, 0, 2.15), N, BARS, K.iron, 2.2), P.quad(at(-GATE, 0.02, 0.1), at(GATE, 0.02, 0.1), at(GATE, 0.02, 0.85), at(-GATE, 0.02, 0.85), N, PLAIN, K.iron);
     if (fine) for (const u of [-GATE + 0.22, -0.03, 0.03, GATE - 0.22]) P.box(at(u, 0, 0.05), d, n, 0.03, 0.03, 2.2, PLAIN, K.iron);
-    P.box(at(0, 0, 2.42), d, n, GATE, 0.05, 0.6, PLAIN, 0x2a3a4a);
+    if (name) P.box(at(0, 0, 2.42), d, n, GATE, 0.05, 0.6, PLAIN, 0x2a3a4a);
     // the flag that every school has
     P.box(at(GATE, 0, 3.1), d, n, 0.025, 0.025, 2.9, PLAIN, 0xd9d9d4);
     if (!hoop) continue;
