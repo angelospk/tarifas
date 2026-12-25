@@ -62,4 +62,7 @@ export class Blur {
     this.c.draw(r, this.out);
     return this.out;
   }
+  dispose() {
+    for (const t of [this.tile, this.wide, this.out]) t.dispose();
+  }
 }

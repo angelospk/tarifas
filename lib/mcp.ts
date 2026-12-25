@@ -540,15 +540,16 @@ export const TOOLS: Record<string, Tool> = {
       effort: z.enum(['low', 'medium', 'high']).default('low').describe('How much it may think. In the game: low'),
       thinks: z.boolean().default(true).describe('false: Haiku never thinks first. The others always may'),
       rules: z.string().min(100).max(20_000).optional().describe('Other rules in place of PASSENGER in lib/talk/ask.ts'), add: z.string().max(2000).optional().describe('One more rule, at the very end of what it reads'),
+      mark: z.string().min(1).max(20).optional().describe('When the rules ask for notes before the line: what stands between the two, like SAY:. The notes come back as notes and count in first_ms'),
     }),
     async run({ scenes, models, ...trial }) {
       const line = async ({ name, about, woman, facts, talk, ...q }: (typeof scenes)[number], model: Writer) => {
         const used: Record<string, number> = {}, S = services(key, (what, n) => void (used['used:' + what] = (used['used:' + what] || 0) + n)), from = Date.now();
-        let text = '', first = 0;
+        let text = '', first = 0, notes = '';
         try {
           const said = talk.map((t, i) => ({ who: (talk.length - i) % 2 ? ('d' as const) : ('p' as const), text: t }));
-          for await (const bit of S.think({ ...q, who: '', person: { name, about, woman, facts }, talk: said, asked: [] }, AbortSignal.timeout(30_000), undefined, { model, ...trial })) (first ||= Date.now() - from), (text += bit);
-          return { line: text.trim(), first_ms: first, ms: Date.now() - from, dollars: n1(spent(used).claude, 6) };
+          for await (const bit of S.think({ ...q, who: '', person: { name, about, woman, facts }, talk: said, asked: [] }, AbortSignal.timeout(30_000), undefined, { model, ...trial, aside: (n) => void (notes = n) })) (first ||= Date.now() - from), (text += bit);
+          return { line: text.trim(), ...(notes && { notes }), first_ms: first, ms: Date.now() - from, dollars: n1(spent(used).claude, 6) };
         } catch (e) {
           return { error: why(e) };
         } finally {

@@ -136,6 +136,10 @@ test('what is the same for every passenger stays in the cache for an hour, and t
   assert.deepEqual([asked[2].system[0].text, asked[2].messages[0].content.at(-1)!.text.endsWith('\nNow.'), asked[2].thinking], ['Be brief.', true, { type: 'disabled' }]);
   events.splice(3, 0, ...['\n', '\nWait, too long.'].map((text) => ({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } })));
   assert.deepEqual([await line({ model: 'claude-haiku-5-5' }), await line()], ['Ναι.', 'Ναι.\n\nWait, too long.']); // what it thinks of its own line is not said
+  let notes = '';
+  const says = async (...bits: string[]) => (events.splice(2, events.length - 5, ...bits.map((text) => ({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } }))), line({ model: 'claude-haiku-5-5', mark: 'SAY:', aside: (n) => (notes = n) }));
+  assert.deepEqual([await says('They asked.\nSA', 'Y:', ' Ναι, ', 'εγώ.\nGood.'), notes], ['Ναι, εγώ.', 'They asked.']); // nor are its notes
+  assert.equal(await says('They asked.\nΝαι, εγώ.'), ''); // without the mark nobody knows what is a note
 });
 test('the latest lines are kept, up to a limit', () => {
   const a = new Again(10);
