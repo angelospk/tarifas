@@ -11,7 +11,7 @@ import { LEVEL, LEVELS, PLAIN, SMALL } from '../level.js';
 import { ambient, AMBIENT_GLSL } from './ambient.js';
 import { roads, ROAD_GLSL } from './roads.js';
 import { SHELTERS, STEP } from './posters.js';
-import { FRONTS, OLD, PIC } from './quarters.js';
+import { FRONTS, HOMELY, OLD, PIC } from './quarters.js';
 import { adverts, hangAdverts } from './ads.js';
 import { roundU, ROUND_GLSL } from './round.js';
 import { grain, grainTexture, BARK, CAST, METAL, PEEL, STONE } from './grain.js';
@@ -265,11 +265,13 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
             cell = mod(c.x * 29. + seed * 17. + mod(c.x * seed + .5, 13.) * 7., 100.) / 100.;
             bld = mod(seed * 37. + .5, 100.) / 100.;
             #ifdef PHOTO
-              if (style == 0 && abs(c.x + 1. - vBal.w) < .5) return mod(seed * 7. + .5, 10.) < 5. ? 9 : 22;
-              if (style == 0 && vBal.w > .5) bld = min(bld, .7); // a house with a front door keeps shops beside it
+              float front = mod(vBal.w, ${HOMELY}.);
+              if (style == 0 && abs(c.x + 1. - front) < .5) return mod(seed * 7. + .5, 10.) < 5. ? 9 : 22;
+              if (style == 0 && front > .5) bld = min(bld, .7); // a house with a front door keeps shops beside it
             #else
               if (style == 0 && abs(c.x - floor(bld * vBal.z)) < .5) return 9;
             #endif
+            if (style == 0 && vBal.w > ${HOMELY - 0.5}) return cell < .62 ? 20 : cell < .85 ? 1 : 0; // flats: \`homely\` in houses.js
             if (style == 2 || style == 5) return bld < .5 || cell < .4 ? 21 : 7;
             vec4 F = ${FRONTS.map((f, k) => (k && `${f}` !== `${FRONTS[0]}` ? `part == ${k} ? vec4(${f}) : ` : '')).join('')}vec4(${FRONTS[0]});
             if (bld < .76) return cell < F.x ? 7 : cell < F.y ? 15 : cell < F.z ? 8 : cell < F.w ? 14 : 21;
@@ -764,6 +766,10 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
             } else if (vLayer != 5 && vLayer != 6) {
               t = loose(vLayer, p, gx, gy, mm); m = vec4(mm.xy * .5 + .5, mm.zw);
               if (vLayer == 4 && vTurn > 1.) t.rgb = vec3(.50, .42, .30) * (.82 + .5 * dot(t.rgb, vec3(1.))), m = vec4(mix(vec2(.5), m.xy, .5), .95, m.a); // a beach
+              if (vLayer == 10) { // a yard that nobody sweeps: dust and dry weeds have come over the tar
+                float far = texture2D(tNoise, p.yx * .0037).g, dust = smoothstep(.42, .6, far * .5 + a.g * .5 + (b.r - .5) * .4), weed = smoothstep(.36, .72, b.g * .7 + a.b * .3 + (m.w - .5) * .3) * dust;
+                t.rgb = mix(t.rgb, mix(vec3(.25, .205, .145), vec3(.155, .16, .07), weed) * (.5 + 2.4 * dot(t.rgb, vec3(.333))), .85 * dust); m.z = mix(m.z, .95, dust);
+              }
             }
           }
         #endif
@@ -852,7 +858,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
           if (vLayer == 0 && vTurn > .7) wet = 0.; // under a roof, see spans.js
         #endif
         if (wet > .001 && vLayer != 6) {
-          bool hard = vLayer < 3 || vLayer > 7;
+          bool hard = vLayer < 3 || vLayer > 7 && vLayer != 10;
           float pud = hard ? smoothstep(.70 - .115 * wet, .73 - .075 * wet, a.r * .55 + b.r * .45 + (m.a - .5) * .1 DIP) : 0.;
           pud *= wet;
           fWater = hard ? max(wet * .55, pud) : wet * .15;
@@ -923,12 +929,16 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
 
   // ------------------------------------------------------------ balconies, awnings, clutter
   const prop = lit('prop', new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.75, alphaTest: 0.45 }), (s) => {
-    Object.assign(s.uniforms, { tProp: { value: props }, uFresh: U.fresh }, adverts);
+    Object.assign(s.uniforms, { tProp: { value: props }, uFresh: U.fresh, uDark: U.night, uAwake: U.awake }, adverts);
     if (photo) Object.assign(s.uniforms, wallUniforms);
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float layer; attribute vec4 tint; uniform vec3 uAds; uniform float uCut[24]; flat varying int vLayer, vAd; varying vec3 vTint, vB, vWP;\n' + FRESH)
+      .replace('#include <common>', '#include <common>\nattribute float layer; attribute vec4 tint; uniform float uDark, uAwake; uniform vec3 uAds; uniform float uCut[24]; flat varying int vLayer, vAd; varying vec3 vTint, vB, vWP;\n' + FRESH)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vLayer = int(layer + .5); vTint = pow(tint.rgb, vec3(2.2)); vB = vec3(uv, shown()); vWP = (modelMatrix * vec4(position, 1.)).xyz; vAd = 0;
+        if (vLayer == 14 && tint.a < .99) { // a lamp of somebody who goes to bed at some time, or the ceiling round it: \`glow\` in chunk.worker.js
+          int a = int(tint.a * 255. + .5); vAd = a & 1;
+          if (uDark < .1 || float(a >> 1) > uAwake * 120.) transformed = vec3(0., -99., 0.);
+        }
         if (vLayer == 12) { // which advert: see \`shown\` in posters.js
           ivec3 c = ivec3(tint.rgb * 255. + .5); int turns = int(uAds.x); float own = (c.r & 3) == 1 ? uAds.y : (c.r & 3) == 2 ? uAds.z : -1.;
           int n = c.g * 256 + c.b, some = -1; float place = float((n * ${STEP}) % ${SHELTERS});
@@ -938,13 +948,13 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nprecision highp sampler2DArray;\n#ifdef PHOTO\nuniform sampler2DArray tWall; uniform float uWall[' + WALL_SIZE.length + '];\n#endif\nuniform sampler2DArray tProp, tAds; uniform sampler2D tNoise; uniform float uNight; flat varying int vLayer, vAd; varying vec3 vTint, vB, vWP;')
       .replace('#include <map_fragment>', `
-        vec4 t = vLayer == 12 ? texture(tAds, vec3(vB.xy, float(vAd))) : texture(tProp, vec3(vB.xy, float(vLayer)));
+        vec4 t = vLayer == 12 ? texture(tAds, vec3(vB.xy, float(vAd))) : texture(tProp, vec3(vB.xy, float(vLayer))); bool ceiling = vLayer == 14 && vAd == 1;
         if (vLayer == 15 || vLayer == ${layer(-1, !SMALL)} || vLayer == ${layer(PIC.words, !SMALL)}) t.a = min(1., t.a * 1.7); // aerials and railings are thin, and from the street they would be lost
         vec3 dye = vTint;
         if (vLayer == 3) dye = mix(vec3(.78, .74, .64), vTint, smoothstep(.72, .98, t.a)), t.a = 1.; // every second stripe of an awning is plain cloth
         diffuseColor = vec4(t.rgb * dye * (.82 + .3 * texture2D(tNoise, vec2(vWP.x + vWP.z, vWP.y) * .07).r), t.a);
         #ifdef PHOTO
-          if (vLayer == 0) {
+          if (vLayer == 0 || ceiling) {
             // slabs and ledges are cast concrete, painted things only a little dirty
             vec3 fn = abs(cross(dFdx(vWP), dFdy(vWP))); vec2 q = fn.y > max(fn.x, fn.z) ? vWP.xz : fn.x > fn.z ? vWP.zy : vWP.xy;
             float grey = 1. - smoothstep(.1, .35, (max(vTint.r, vTint.b) - min(vTint.r, vTint.b)) / max(vTint.r, .02));
@@ -956,7 +966,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
       .replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\n' + (PLAIN ? '' : DOTS('vB.z')))
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>\nif (vLayer == ${layer(PIC.bits, !SMALL)}) normal *= faceDirection; // two sheets make a tree, and it is as light from behind as from the front`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vLayer == 5 || vLayer == 8 || vLayer == 10 || vLayer == 12 ? .12 : roughness;')
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * step(8.5, float(vLayer)) * uNight * (vLayer == 14 ? 4. * vec3(1., .78, .5) : vec3(vLayer == 10 || vLayer == 12 ? .75 : vLayer == 9 ? .35 : 0.)); if (vLayer == 12) diffuseColor.rgb *= 1. - .85 * uNight;'); // the panels are lit from behind: lamps in front of them would wash them out
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * step(8.5, float(vLayer)) * uNight * (vLayer == 14 ? (ceiling ? 1.6 * pow(max(0., 1. - length(vB.xy)), 1.7) : 4.) * vec3(1., .78, .5) : vec3(vLayer == 10 || vLayer == 12 ? .75 : vLayer == 9 ? .35 : 0.)); if (vLayer == 12) diffuseColor.rgb *= 1. - .85 * uNight;'); // the panels are lit from behind: lamps in front of them would wash them out
     s.grainLess = 'vLayer == 0 ? 1. : .22'; // cast concrete is rough, cloth, tin and print are not
   }, { relief: [CAST, 0.6, 0.26, 0.3] });
 
