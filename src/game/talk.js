@@ -232,7 +232,7 @@ export class Ear {
       if (this.done) throw e; // the spare one is ready, and nobody has to wait for the better one
     }
     this.ws?.close(); // it would share the line with what goes now
-    // a quarter of the size: on 25 Dec 2026 a driver with a pass had to wait 6.5 seconds after everything they said, and every third time they were not understood
+    // a quarter of the size: on 25 Dec 2026 a driver with a pass had to wait 6.5 seconds after everything they said, and every fourth time they were not understood
     const pcm = new Int16Array(Math.round(secs * 16000));
     all.reduce((at, piece) => (pcm.set(piece, at), at + piece.length), 0);
     const r = await fetch('talk/hear?fine' + (english ? '&english' : ''), { method: 'POST', headers: { 'content-type': 'application/octet-stream', 'x-pass': whole }, body: new Coder(true).code(pcm), signal: AbortSignal.timeout(Math.round(10e3 + 500 * secs)) });
