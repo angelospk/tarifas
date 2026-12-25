@@ -1,5 +1,5 @@
 // What is recorded of the map: packs what the voice service sent into public/spoken and writes down how long each is. Two lists, and nothing here spends credits: record what is missing elsewhere, one file for each, named after its id.
-// - the names of the streets in the southern suburbs, in lib/turns-made.json. The lines are in lib/turns-south.json (tools/turns.mjs), how they are read and by whom in lib/streets.ts
+// - the names of the streets in the southern suburbs and round the starting places, in lib/turns-made.json. The lines are in lib/turns-south.json and, for the streets round the places where shifts start, lib/turns-ring.json (tools/turns.mjs), how they are read and by whom in lib/streets.ts
 // - where passengers want to go, in lib/asked-made.json, by voice and words. The lines are in tools/asked.ts
 // usage: npx tsx tools/street-voices.ts            what is missing, as [{ id, who, text }]
 //        npx tsx tools/street-voices.ts <folder>   takes <id>.mp3 out of it, and drops what is not needed any more
