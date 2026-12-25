@@ -46,7 +46,7 @@ export class Frappe extends Loose {
   can() {
     const { cabin, street } = this.g;
     return this.day && this.fingers.twin.ready && // the left hand's: these are ready only once they have been used
-      !cabin.crosser?.on && !street?.police?.holds && this.steady(1.2) && this.free();
+      !cabin.rightBusy && !street?.police?.holds && this.steady(1.2) && this.free();
   }
   calm() {
     const { car, fares, hud } = this.g;
@@ -97,6 +97,19 @@ export class Frappe extends Loose {
     this.to = Math.max(LAST, this.level - SIP);
     this.since = 0;
     this.sound(of, which);
+  }
+  /** The hand is wanted elsewhere: the cup goes back by the shortest way, and quicker than usual. */
+  hurry() {
+    const S = this.steps, { to } = S[this.step], last = (place) => S.findLastIndex((s) => s.to === place);
+    if (this.rushed === S) return;
+    this.rushed = S;
+    this.cut(!this.taken ? last('beside') : to === 'lips' ? last('near') : to === 'near' ? last('over') : last('over') + 1);
+    let at = S[this.step].at + S[this.step].secs;
+    for (const s of S.slice(this.step + 1)) (s.at = at), (at += s.secs *= 0.65);
+    this.end = at;
+    this.to = this.level; // no more of this sip
+    this.heard?.stop();
+    this.heard = null;
   }
   /** Any of them but the one of last time. */
   pick(of) {

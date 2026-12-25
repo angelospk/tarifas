@@ -69,7 +69,7 @@ export class Cross extends Loose {
     if ((this.wait -= dt) > 0 || !this.fingers.twin.ready) return;
     this.wait = 0.2;
     const q = this.church(), { car, cabin, record } = this.g;
-    if (!q || Math.abs(car.steer) > 0.2 || Math.abs(car.lateral) > 2.6 || !this.steady(3.6) || cabin.drinker?.on) return;
+    if (!q || Math.abs(car.steer) > 0.2 || Math.abs(car.lateral) > 2.6 || !this.steady(3.6) || cabin.rightBusy) return;
     this.done.add(q);
     this.times = cabin.smoker.on ? 1 : TIMES;
     record.use('cross');

@@ -458,7 +458,7 @@ export class Cabin {
       return g;
     };
     this.volume = knob(-0.099, 0.054, 0.0115, 0.013);
-    knob(0.099, 0.054, 0.0115, 0.013);
+    this.tuner = knob(0.099, 0.054, 0.0115, 0.013);
     for (let i = 0; i < 6; i++) add(rbox(0.0205, 0.0125, 0.006, 0.0022), M.plastic, -0.0615 + i * 0.0246, 0.0195, 0.0008, stack);
     for (const x of [-0.078, 0, 0.078]) knob(x, -0.041, 0.0195, 0.017);
     const hz = add(rbox(0.019, 0.015, 0.006, 0.003), stuff({ color: 0x8c0f0a, roughness: 0.35, clearcoat: 0.6 }), 0.0985, 0.0195, 0.0008, stack);
@@ -973,7 +973,7 @@ export class Cabin {
 
   /** The right hand is off the wheel. */
   get rightBusy() {
-    return !!(this.crosser?.on || this.drinker?.on);
+    return !!(this.crosser?.on || this.drinker?.on || this.tuning?.on);
   }
   /** Sleeves leave the wrist in line with the hand, then curve back to the elbow. */
   poseArms(from = 0, to = 2) {

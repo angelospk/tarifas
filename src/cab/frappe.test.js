@@ -43,7 +43,7 @@ test('one hand stays on the wheel', () => {
   assert.ok(driver({ smoker: smoker('rest', 4) }).can(), 'the hand with the cigarette lies on the wheel');
   assert.ok(!driver({ smoker: smoker('rest', 0.5) }).can(), 'it is about to leave');
   assert.ok(!driver({ smoker: smoker('lips', 4) }).can());
-  assert.ok(!driver({ crosser: { on: true } }).can());
+  assert.ok(!driver({ rightBusy: true }).can());
 });
 test('every sound has its own place in the file, and none is heard twice in a row', () => {
   const all = Object.values(SOUNDS).flat();

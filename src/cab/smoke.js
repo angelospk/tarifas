@@ -274,10 +274,10 @@ export class Smoke extends Loose {
       return this.start();
     }
     if (this.want) this.want = this.wide(); // it may have begun to rain
-    if (this.enough && this.steps[this.step].to === 'rest' && !this.g.cabin.drinker?.on) this.skip('out');
+    if (this.enough && this.steps[this.step].to === 'rest' && !this.g.cabin.rightBusy) this.skip('out');
     const S = this.steps, next = S[this.step + 1];
     // no hands off the wheel for a drag while the driver is busy: the cigarette can wait
-    if (next?.calm && this.t + dt >= next.at && (!this.free() || this.g.cabin.drinker?.on)) for (const s of S.slice(this.step + 1)) s.at += dt, this.held = true;
+    if (next?.calm && this.t + dt >= next.at && (!this.free() || this.g.cabin.rightBusy)) for (const s of S.slice(this.step + 1)) s.at += dt, this.held = true;
     if (this.held) (S[this.step].secs += dt), (this.end += dt), (this.held = false);
     this.go(dt);
     this.fire(dt, S[this.step]);

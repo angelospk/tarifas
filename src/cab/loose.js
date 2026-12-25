@@ -46,8 +46,12 @@ export class Loose {
   }
   /** Leaves out everything before the next step that goes there. A move is made to its end, a pause is over at once. */
   skip(to) {
-    const S = this.steps, k = S.findIndex((s, i) => i > this.step && s.to === to), s = S[this.step];
-    if (k < 0) return;
+    this.cut(this.steps.findIndex((s, i) => i > this.step && s.to === to));
+  }
+  /** The same, by the number of the step. */
+  cut(k) {
+    const S = this.steps, s = S[this.step];
+    if (k <= this.step) return;
     if (S[this.step - 1]?.to === s.to) s.secs = Math.min(s.secs, this.t - s.at);
     S.splice(this.step + 1, k - this.step - 1);
     let at = s.at + s.secs;
