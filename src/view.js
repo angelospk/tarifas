@@ -254,7 +254,7 @@ class Air {
     m.air.value.copy(sky.scene.fog.color);
     m.thick.value = sky.haze;
     m.dusk.value = sky.dusk.value;
-    m.light.value.set(r.toneMappingExposure, 0.38 * (1 - 0.6 * U.night.value), Math.log2(src.width / 22));
+    m.light.value.set(r.toneMappingExposure, 0.8 - 0.65 * U.night.value, Math.log2(src.width / 22));
     r.setRenderTarget(this.out);
     this.mix.render(r);
   }
