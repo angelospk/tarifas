@@ -5,7 +5,8 @@ import { U } from '../world/materials.js';
 import { buildBack } from './back.js';
 import { buildBody } from './body.js';
 import { WIPE } from './glass.js';
-import { buildHands, FOREARM, WRIST } from './hands.js';
+import { driver } from '../game/driver.js';
+import { buildHands, dress, FOREARM, WRIST } from './hands.js';
 import { BARE, curve, felt, frame, hide, lerp, oval, pane, panel, puff, rbox, sheer, skin, sm, sown, stuff, sweep, textured, tube, V, weave } from './kit.js';
 import { packing } from './pack.js';
 import { paintMaterial } from './paint.js';
@@ -585,9 +586,15 @@ export class Cabin {
     // half of the dashboard's corners were worked out for the mirror, which looks the other way
     const room = new THREE.Box3();
     for (const m of S.children) if (m.isMesh && !this.hideRear.includes(m) && room.setFromObject(m).min.x > -0.04) this.hideRear.push(m);
+    this.dress(driver.woman);
     this.wipePhase = 0;
     this.lightLevel = 1;
     this.tmp = { v: V(), q: new THREE.Quaternion(), c: new THREE.Color() };
+  }
+
+  /** Whose hands are on the wheel. */
+  dress(woman) {
+    for (const h of this.hands) dress(h, woman);
   }
 
   /** A line of short thread stitches lying on a surface; sewn all together at the end. */
@@ -1001,10 +1008,10 @@ export class Cabin {
     this.grip.rotation.z = -Math.tanh(s.wheelAngle * 0.8) * 0.62;
     this.column.updateWorldMatrix(true, true);
     if (Math.abs(s.wheelAngle - (this.posed ?? 9)) > 0.002) (this.posed = s.wheelAngle), this.poseArms(this.smoker?.on ? 1 : 0, this.crosser?.on ? 1 : 2); // a hand that is busy looks after its own sleeve
-    // beads and glass eye: a small pendulum pushed around by the car
-    const w = this.swing;
-    w.va += (-w.a * 62 - w.va * 1.5 - s.accel * 4.5) * dt;
-    w.vb += (-w.b * 62 - w.vb * 1.5 + s.lateral * 4.5) * dt;
+    // beads and glass eye: a small pendulum pushed around by the car. It hangs straight down, whichever way the car leans
+    const w = this.swing, nose = T.v.set(1, 0, 0).applyQuaternion(s.quat).y, side = T.v.set(0, 0, 1).applyQuaternion(s.quat).y;
+    w.va += (-(w.a + nose) * 62 - w.va * 1.5 - s.accel * 4.5) * dt;
+    w.vb += (-(w.b - side) * 62 - w.vb * 1.5 + s.lateral * 4.5) * dt;
     w.a = THREE.MathUtils.clamp(w.a + w.va * dt, -0.9, 0.9);
     w.b = THREE.MathUtils.clamp(w.b + w.vb * dt, -0.9, 0.9);
     this.charm.rotation.set(w.b, 0, w.a);
