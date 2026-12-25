@@ -20,10 +20,8 @@ const CARD = {
   ],
 };
 
-export const revalidate = 3600; // seconds: the picture of the street goes by the date
-
 export default function Page() {
-  const feast = christmas(Date.now());
+  const feast = christmas(Date.now()); // the page is made at every visit: layout.tsx
   return (
     <>
       <canvas id="view" />
