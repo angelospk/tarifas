@@ -5,7 +5,8 @@ import { U } from '../world/materials.js';
 import { buildBack } from './back.js';
 import { buildBody } from './body.js';
 import { WIPE } from './glass.js';
-import { buildHands, FOREARM, WRIST } from './hands.js';
+import { driver } from '../game/driver.js';
+import { buildHands, dress, FOREARM, WRIST } from './hands.js';
 import { BARE, curve, felt, frame, hide, lerp, oval, pane, panel, puff, rbox, sheer, skin, sm, sown, stuff, sweep, textured, tube, V, weave } from './kit.js';
 import { packing } from './pack.js';
 import { paintMaterial } from './paint.js';
@@ -585,9 +586,15 @@ export class Cabin {
     // half of the dashboard's corners were worked out for the mirror, which looks the other way
     const room = new THREE.Box3();
     for (const m of S.children) if (m.isMesh && !this.hideRear.includes(m) && room.setFromObject(m).min.x > -0.04) this.hideRear.push(m);
+    this.dress(driver.woman);
     this.wipePhase = 0;
     this.lightLevel = 1;
     this.tmp = { v: V(), q: new THREE.Quaternion(), c: new THREE.Color() };
+  }
+
+  /** Whose hands are on the wheel. */
+  dress(woman) {
+    for (const h of this.hands) dress(h, woman);
   }
 
   /** A line of short thread stitches lying on a surface; sewn all together at the end. */

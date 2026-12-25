@@ -2,7 +2,7 @@
 // Everything here is in the grip space of the left hand (see hands.js), so x points towards the wheel's centre.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { FINGERS, FOREARM, flesh, hand, nails, THUMB, tone, WRIST } from './hands.js';
+import { FINGERS, FOREARM, flesh, hand, jewels, nails, polish, rings, shape, talon, THUMB, tone, wears, WRIST } from './hands.js';
 import { carve, puff, sm, V } from './kit.js';
 
 const left = ([x, y, z]) => V(-x, y, z), quat = () => new THREE.Quaternion();
@@ -102,17 +102,21 @@ function* sculpt(grid) {
   }
   return tie(g, I, W);
 }
+/** Fixes all of a thing to one bone. */
+const fix = (g, bone) => tie(g, Array.from({ length: g.attributes.position.count }, () => [bone, 0, 0, 0]).flat(), Array.from({ length: g.attributes.position.count }, () => [1, 0, 0, 0]).flat());
 /** All five nails, each fixed to the last bone of its finger. */
-function claws() {
+function claws(long) {
   const all = OPEN.map(({ at, turns }, i) => {
     const y = ALONG.clone().applyQuaternion(turns[2]), z = PALM.clone().applyQuaternion(turns[2]).negate(), r = THICK[i], k = r / 0.0101;
-    const g = puff(0.0054 * k, 0.0066 * k, 0.0015, 0.75, 0.75, 16, 8);
+    const g = long ? talon(0.0052 * k, 0.0064 * k) : puff(0.0054 * k, 0.0066 * k, 0.0015, 0.75, 0.75, 16, 8);
     return g.applyMatrix4(new THREE.Matrix4().makeBasis(V().crossVectors(y, z), y, z).setPosition(at[2].clone().lerp(at[3], 0.93).addScaledVector(z, r * 0.7)));
   });
-  all.push(puff(0.0056, 0.0075, 0.0014, 0.75, 0.75, 20, 10).applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-0.32, 0.12, -0.12)).setPosition(0.0045, 0.0575, 0.0352)));
-  all.forEach((g, i) => tie(g, Array.from({ length: g.attributes.position.count }, () => [4 + i * 3, 0, 0, 0]).flat(), Array.from({ length: g.attributes.position.count }, () => [1, 0, 0, 0]).flat()));
+  all.push((long ? talon(0.0054, 0.0073) : puff(0.0056, 0.0075, 0.0014, 0.75, 0.75, 20, 10)).applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-0.32, 0.12, -0.12)).setPosition(0.0045, 0.0575, 0.0352)));
+  all.forEach((g, i) => fix(g, 4 + i * 3));
   return mergeGeometries(all);
 }
+
+const worn = (k) => rings(k, (i) => (i < 4 ? { a: OPEN[i].at[0], b: OPEN[i].at[1], up: PALM.clone().applyQuaternion(OPEN[i].turns[0]).negate() } : { a: THUMBS[1], b: THUMBS[2], up: V(0, 0, 1) }), (g, i) => fix(g, i < 4 ? 2 + i * 3 : 15));
 
 export class Fingers {
   /** group: the hand in the cab, whose origin is the forearm's from now on. few: coarser and without a shadow, for phones.
@@ -121,7 +125,7 @@ export class Fingers {
     this.twin = twin;
     this.grid = few ? 0.0034 : 0.0027;
     this.still = group.children.filter((o) => group.userData.skin.includes(o.material)); // the hand around the wheel, without its watch
-    this.group = group;
+    this.group = this.driver = group;
     if (twin) (this.group = new THREE.Group()), this.group.scale.setX(-1), group.add(this.group);
     const bones = (this.bones = Array.from({ length: 17 }, () => new THREE.Bone())), set = (i, parent, at) => (parent.add(bones[i]), bones[i].position.copy(at));
     set(1, bones[0], PIVOT);
@@ -133,7 +137,7 @@ export class Fingers {
     const skeleton = (this.skeleton = new THREE.Skeleton(bones).computeBoneTexture()), dot = tie(new THREE.BufferGeometry(), new Array(12).fill(0), new Array(12).fill(0.25));
     for (const k of ['position', 'normal', 'color']) dot.setAttribute(k, new THREE.Float32BufferAttribute(new Array(9).fill(0), 3)); // stands in until the real one is ready
     dot.setIndex([0, 1, 2]);
-    this.free = (twin ? [[dot, twin.free[0].material], [twin.free[1].geometry, twin.free[1].material]] : [[dot, flesh(grain, textured)], [claws(), nails()]]).map(([g, m]) => {
+    this.free = (twin ? [[dot, twin.free[0].material], ...[1, 2].map((i) => [twin.free[i].geometry, twin.free[i].material]), [worn(1), twin.free[3].material]] : [[dot, flesh(grain, textured)], [claws(), nails()], [claws(true), polish()], [worn(0), jewels()]]).map(([g, m]) => {
       const mesh = new THREE.SkinnedMesh(g, m);
       mesh.bind(skeleton, new THREE.Matrix4());
       mesh.receiveShadow = true;
@@ -185,8 +189,10 @@ export class Fingers {
   }
   /** Shows the hand with bones, or the one that belongs to the wheel. */
   let(free) {
-    for (const m of this.free) m.visible = free;
-    for (const m of this.still) m.visible = !free;
+    const { woman } = this.driver.userData;
+    if (free) shape(this.free[0].geometry, woman);
+    for (const m of this.free) m.visible = free && wears(m, woman);
+    for (const m of this.still) m.visible = !free && wears(m, woman);
     free ? this.group.add(this.bones[0]) : this.bones[0].removeFromParent();
   }
   /** Fingers between two poses. */
