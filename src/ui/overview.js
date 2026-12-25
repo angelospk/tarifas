@@ -12,41 +12,63 @@ import { FONT, PaperMap } from './hud.js';
 
 const FRAME = 100, STEP = 0.25; // milliseconds from one picture to the next, and how much nearer to where it should be a cab is in each
 const TRAIL = 90, FAR = 150; // places that we remember of a cab, two seconds apart, and metres that nobody drives in that time
-const RIM = 60; // pixels between the ends of a ride and the edge of the map: each has a word above it
-const CLICK = 5, NEAR = 17, BESIDE = 12; // pixels: a hand may shake that much, and how close to a cab and to a closed street it has to be
+const RIM = 64; // pixels between what has to be in sight and the edge of the map: the ends of a ride have a word above them
+const CLICK = 5, NEAR = 17, BESIDE = 12, THUMB = 9; // pixels: a hand may shake that much, how close to a cab and to a closed street it has to be, and how much more of each a finger gets
+const GLIDE = 280; // milliseconds from one part of the map to another
+const PULSE = 1800; // and from one ring round the cab that is picked to the next
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const RED = '#b3261e', INK = '#16150f', TRAM = '#0f6f5c', PEOPLE = '#6a2c91', BLUE = '#1d3fae';
 
+const read = new Map(); // it takes a second or two: whoever comes back to the page finds it as it was
 /** The whole map at once. The game only has what is near, piece by piece: ../game/pieces.js. south: with the southern suburbs. */
-export async function streets(south) {
+export function streets(south) {
+  if (!read.has(south)) read.set(south, all(south).catch((e) => { read.delete(south); throw e; }));
+  return read.get(south);
+}
+async function all(south) {
   const sheet = async (name) => { const [graph, places] = await Promise.all(['graph', 'places'].map((f) => load(`${name}/${f}.json`, 'json'))); return { graph, places, stops: [] }; };
   const [centre, more] = await Promise.all([sheet('map'), south && sheet('south')]), { graph, places } = more ? both(centre, more) : centre;
   return inSteps(new Nav().reading(graph, places));
 }
 
 export class Overview extends PaperMap {
-  taxis = new Map(); // by their number: what the city says, x and z where they are drawn, and where they have been
+  taxis = new Map(); // by who drives them: what the city says, x and z where they are drawn, and where they have been
   known = { on: new Set() }; // nobody's own streets
-  /** @type {{ taxi?: number, event?: number, x?: number, z?: number, spot?: { x: number, z: number, h: number, street: string } | null } | null} what somebody has pointed at */
+  /** @type {{ taxi?: string, event?: number, x?: number, z?: number, spot?: { x: number, z: number, h: number, street: string } | null } | null} what somebody has picked */
   picked = null;
-  /** @type {HTMLElement | null} what lies on the map and says more about it */
-  card = null;
+  /** @type {string | null} the cab that the mouse is on, here or in the list */
+  mouse = null;
   trip = ''; // the ride whose ends are on the map, and whose it is
   ahead = 0; // how far the city's clock is ahead of this computer's
+  gliding = 0; // on the way to another part of the map
+  held = true; // the cab that is picked stays in sight, until somebody drags the map away from it
 
-  /** pick(what): somebody has pointed at something. */
-  constructor(root, nav, pick) {
+  /**
+   * @param {HTMLElement} root
+   * @param {Nav} nav
+   * @param {{ pick(what: Overview['picked']): void, point(taxi: string | null): void, hold(held: boolean): void }} tell somebody has picked something, or only has the mouse on a cab, or has dragged the map away from the one that is picked
+   */
+  constructor(root, nav, tell) {
     super(root, nav);
+    this.tell = tell;
     this.view = { x: 0, z: -150, k: Math.min(this.c.clientWidth, this.c.clientHeight) / 4600 };
     let from = null;
-    this.c.addEventListener('pointerdown', (e) => (from = this.fingers.size > 1 ? null : [e.clientX, e.clientY]));
+    const here = (e) => { const box = this.c.getBoundingClientRect(); return [e.clientX - box.x, e.clientY - box.y, e.pointerType === 'mouse' ? 0 : THUMB]; };
+    this.c.addEventListener('pointerdown', (e) => (this.halt(), (from = this.fingers.size > 1 ? null : [e.clientX, e.clientY])));
     this.c.addEventListener('pointerup', (e) => {
-      if (!from || Math.hypot(e.clientX - from[0], e.clientY - from[1]) > CLICK) return;
-      const box = this.c.getBoundingClientRect();
-      pick(this.find(e.clientX - box.x, e.clientY - box.y));
+      if (!from || Math.hypot(e.clientX - from[0], e.clientY - from[1]) > CLICK + here(e)[2]) return;
+      tell.pick(this.find(...here(e)));
     });
+    this.c.addEventListener('pointermove', (e) => {
+      if (e.pointerType !== 'mouse' || e.buttons) return;
+      const [on] = this.near(...here(e));
+      this.c.classList.toggle('at', !!on);
+      if (this.mouse !== (on?.taxi || null)) tell.point(on?.taxi || null);
+    });
+    this.c.addEventListener('pointerleave', () => this.mouse && tell.point(null));
     const size = new ResizeObserver(() => this.paper && this.draw()), beat = setInterval(() => document.hidden || this.tick(), FRAME);
     size.observe(this.c);
-    this.stop = () => (size.disconnect(), clearInterval(beat));
+    this.stop = () => (size.disconnect(), clearInterval(beat), this.halt());
     nav.shut.set(this.now);
     this.toggle(true);
   }
@@ -73,57 +95,119 @@ export class Overview extends PaperMap {
   /** What the city says: { now, taxis }. */
   hear({ now, taxis }) {
     this.ahead = now - Date.now();
-    const here = new Set(taxis.map((t) => t.licence));
+    const here = new Set(taxis.map((t) => t.id));
     for (const n of this.taxis.keys()) if (!here.has(n)) this.taxis.delete(n);
     for (const t of taxis) {
       if (!t.at) continue; // has only just sat down in it
-      const [x, z] = t.at, was = this.taxis.get(t.licence), same = was?.since === t.since && Math.hypot(x - was.at[0], z - was.at[1]) < FAR, trail = same ? was.trail : [];
+      const [x, z] = t.at, was = this.taxis.get(t.id), same = was?.since === t.since && Math.hypot(x - was.at[0], z - was.at[1]) < FAR, trail = same ? was.trail : [];
       if (!same || Math.hypot(x - trail.at(-1)[0], z - trail.at(-1)[1]) > 4) trail.push([x, z]);
       if (trail.length > TRAIL) trail.shift();
-      this.taxis.set(t.licence, { ...t, x: same ? was.x : x, z: same ? was.z : z, trail, told: Date.now(), v: t.idle || t.away ? 0 : t.v });
+      this.taxis.set(t.id, { ...t, x: same ? was.x : x, z: same ? was.z : z, trail, told: Date.now(), v: t.idle || t.away ? 0 : t.v });
     }
   }
   /** The street that a place is in. */
   street(x, z) {
     return this.nav.called(x, z);
   }
+  /** Where a place is on the canvas, in pixels. */
+  put([a, b]) {
+    const { x, z, k } = this.view;
+    return [(a - x) * k + this.c.clientWidth / 2, (b - z) * k + this.c.clientHeight / 2];
+  }
+  /** Whether all these places are in sight, and not at the very edge. */
+  sees(all, rim = RIM) {
+    const { clientWidth: W, clientHeight: H } = this.c;
+    return all.map((p) => this.put(p)).every(([a, b]) => a > rim && a < W - rim && b > rim && b < H - rim);
+  }
+  /** To another part of the map. If it is near one sees the way there, so that one still knows where one is. */
+  go(to) {
+    const from = this.view, { clientWidth: W, clientHeight: H } = this.c, began = performance.now();
+    this.halt();
+    if (calm.matches || Math.abs(to.x - from.x) * from.k > W || Math.abs(to.z - from.z) * from.k > H) return (this.view = to), this.draw();
+    const step = () => {
+      const t = Math.min(1, (performance.now() - began) / GLIDE), on = 1 - (1 - t) ** 3, k = from.k * (to.k / from.k) ** on, by = to.k === from.k ? on : (1 / from.k - 1 / k) / (1 / from.k - 1 / to.k); // so that it goes there in a straight line
+      this.view = { x: from.x + (to.x - from.x) * by, z: from.z + (to.z - from.z) * by, k };
+      if (t < 1) this.over(), (this.gliding = requestAnimationFrame(step));
+      else (this.gliding = 0), this.draw();
+    };
+    step();
+  }
+  halt() {
+    cancelAnimationFrame(this.gliding);
+    this.gliding = 0;
+  }
   /** Goes there, no further away than one can see the streets. */
   show(x, z) {
-    this.view = { x, z, k: Math.max(this.view.k, 0.4) };
-    this.draw();
+    this.go({ x, z, k: Math.max(this.view.k, 0.4) });
   }
-  /** The cab that somebody has pointed at has a passenger: where they got in and where they want to go is on the map for as long as they are in it. */
+  /** As far away as it takes to see all these places, and no nearer than that. */
+  fit(all, most = this.view.k) {
+    const { clientWidth: W, clientHeight: H } = this.c, [[x0, x1], [z0, z1]] = [0, 1].map((i) => all.map((p) => p[i])).map((l) => [Math.min(...l), Math.max(...l)]);
+    this.go({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, k: Math.max(this.least, Math.min(most, (W - 2 * RIM) / (x1 - x0 || 1), (H - 2 * RIM) / (z1 - z0 || 1))) });
+  }
+  /** Everybody who drives. */
+  everybody() {
+    const at = [...this.taxis.values()].map((t) => t.at);
+    if (at.length) this.fit(at, 0.4);
+  }
+  /** The buttons: nearer or further away, from the cab that is picked if it is in sight. */
+  step(by) {
+    const t = this.taxis.get(this.picked?.taxi), from = this.view, k = Math.min(1.6, Math.max(this.least, from.k * by)), [x, z] = t && this.sees([[t.x, t.z]], 0) ? [t.x, t.z] : [from.x, from.z];
+    this.go({ x: x + ((from.x - x) * from.k) / k, z: z + ((from.z - z) * from.k) / k, k });
+  }
+  /** With the wheel: what is under the mouse stays under it. */
+  zoom(by, e) {
+    const box = this.c.getBoundingClientRect(), { x, z, k } = this.view, a = e.clientX - box.x - box.width / 2, b = e.clientY - box.y - box.height / 2;
+    this.halt();
+    super.zoom(e.ctrlKey ? by ** 6 : by); // two fingers on the pad of a laptop say much less than a wheel
+    Object.assign(this.view, { x: x + a / k - a / this.view.k, z: z + b / k - b / this.view.k });
+  }
+  /** Somebody has dragged it, or turned the wheel: whether the cab that is picked still is in sight says whether they want to go on seeing it. */
+  moved() {
+    super.moved();
+    const t = this.taxis.get(this.picked?.taxi);
+    if (t) this.hold(this.sees([[t.x, t.z]], 0));
+  }
+  hold(on) {
+    if (this.held !== on) this.tell.hold((this.held = on));
+  }
+  /** Back to the cab that is picked. */
+  back() {
+    const t = this.taxis.get(this.picked?.taxi);
+    this.hold(true);
+    if (t) this.show(t.x, t.z);
+  }
+  /** The cab that is picked stays in sight. If it has a passenger, where they got in and where they want to go is on the map for as long as they are in it. */
   follow() {
-    const t = this.taxis.get(this.picked?.taxi), { trip } = t || {}, key = trip ? [t.licence, trip.from, trip.to].join() : '';
+    const t = this.taxis.get(this.picked?.taxi), { trip } = t || {}, key = trip ? [t.id, trip.from, trip.to].join() : '', fresh = t?.id !== this.whose;
+    this.whose = t?.id;
+    if (fresh) this.hold(true);
     if (key !== this.trip) {
       const end = ([x, z], el) => ({ x, z, el });
       this.trip = key;
       this.from = trip && end(trip.from, 'Αφετηρία');
       this.mark = trip && end(trip.to, 'Προορισμός');
-      if (trip && this.whose !== t.licence) this.fit([trip.from, trip.to, t.at]);
       this.draw();
     }
-    this.whose = t?.licence;
+    if (!t || this.fingers.size || this.gliding) return;
+    const all = trip ? [trip.from, trip.to, t.at] : [t.at];
+    if (fresh && !this.sees(all)) trip ? this.fit(all) : this.show(...t.at);
+    else if (this.held && !this.sees([[t.x, t.z]], RIM / 2)) this.go({ ...this.view, x: t.x, z: t.z });
   }
-  /** As far away as it takes to see all these places beside the card, and no nearer than now. If they are in sight already, nothing moves. */
-  fit(all) {
-    const { card, c: { clientWidth: W, clientHeight: H }, view: { x, z, k } } = this, wide = card ? card.offsetLeft + card.offsetWidth : 0;
-    const [left, top] = wide < W / 2 ? [wide, 0] : [0, card.offsetTop + card.offsetHeight]; // on a phone there is only room under it
-    const sides = [0, 1].map((i) => all.map((p) => p[i])).map((l) => [Math.min(...l), Math.max(...l)]), [[x0, x1], [z0, z1]] = sides, X = (a) => (a - x) * k + W / 2, Z = (b) => (b - z) * k + H / 2;
-    if (X(x0) > left + RIM && X(x1) < W - RIM && Z(z0) > top + RIM && Z(z1) < H - RIM) return;
-    const near = Math.max(this.least, Math.min(k, (W - left - 2 * RIM) / (x1 - x0 || 1), (H - top - 2 * RIM) / (z1 - z0 || 1)));
-    this.view = { x: (x0 + x1 - left / near) / 2, z: (z0 + z1 - top / near) / 2, k: near };
+  /** What is at this place of the canvas, the nearest first. more: pixels. */
+  near(a, b, more = 0) {
+    const { x, z, k } = this.view, px = (a - this.c.clientWidth / 2) / k + x, pz = (b - this.c.clientHeight / 2) / k + z;
+    const within = (list, most) => list.filter(([, d]) => d * k < most + more).sort((p, q) => p[1] - q[1]).map(([what]) => what);
+    const taxis = within([...this.taxis.values()].map((t) => [{ taxi: t.id }, Math.hypot(t.x - px, t.z - pz)]), NEAR);
+    return taxis.length ? taxis : within(this.events.map((o) => [{ event: o.id }, Math.min(...this.line(o).map(([ex, ez]) => Math.hypot(ex - px, ez - pz)))]), BESIDE);
   }
-  /** What is at this place of the canvas. */
-  find(a, b) {
-    const { x, z, k } = this.view, px = (a - this.c.clientWidth / 2) / k + x, pz = (b - this.c.clientHeight / 2) / k + z, near = (list, most) => {
-      const [best] = list.sort((p, q) => p[1] - q[1]);
-      return best && best[1] * k < most ? best[0] : null;
-    };
-    const taxi = near([...this.taxis.values()].map((t) => [t, Math.hypot(t.x - px, t.z - pz)]), NEAR);
-    if (taxi) return { taxi: taxi.licence };
-    const event = near(this.events.map((o) => [o, Math.min(...this.line(o).map(([ex, ez]) => Math.hypot(ex - px, ez - pz)))]), BESIDE);
-    return event ? { event: event.id } : { x: px, z: pz, spot: stand(this.nav, px, pz) };
+  /** What somebody picks there. Of cabs that stand on top of each other the next one, each time. Where there is nothing, they let go of what they had, and only then pick the place. */
+  find(a, b, more) {
+    const { x, z, k } = this.view, on = this.near(a, b, more), { picked } = this;
+    if (on.length) return on[(on.findIndex((o) => o.taxi === picked?.taxi && o.event === picked?.event) + 1) % on.length];
+    if (picked && picked.x === undefined) return null;
+    const px = (a - this.c.clientWidth / 2) / k + x, pz = (b - this.c.clientHeight / 2) / k + z;
+    return { x: px, z: pz, spot: stand(this.nav, px, pz) };
   }
   /** Points along a closed street, from so many metres to so many. */
   line(o, from = 0, to = o.len) {
@@ -150,36 +234,46 @@ export class Overview extends PaperMap {
       (g.strokeStyle = ink), (g.lineWidth = wide), g.setLineDash(dash), g.stroke(), g.setLineDash([]);
     };
     g.lineJoin = g.lineCap = 'round';
+    const chosen = this.taxis.get(picked?.taxi), small = Math.min(1, 0.72 + k * 1.6); // from far away they would hide each other
     for (const o of this.events) {
-      if (picked?.event === o.id) path(this.line(o), 'rgba(29,63,174,.35)', Math.max(18, 26 * k));
-      if (now < o.shut) path(this.line(o), RED, 3, [2, 7]), this.label(g, `${o.kind === 'march' ? 'Πορεία' : 'Λαϊκή'} σε ${minutes(o.shut - now)}΄`, X(o.mid.x), Z(o.mid.z) - 24, '#8d6a60');
+      const on = picked?.event === o.id;
+      g.globalAlpha = chosen ? 0.55 : 1;
+      if (on) path(this.line(o), 'rgba(29,63,174,.45)', Math.max(22, 30 * k));
+      if (now < o.shut) path(this.line(o), RED, 3, [2, 7]), this.label(g, `${o.kind === 'march' ? 'Πορεία' : 'Λαϊκή'} σε ${minutes(o.shut - now)}΄`, X(o.mid.x), Z(o.mid.z) - 24, on ? BLUE : '#8d6a60');
+      else if (on) this.label(g, o.title, X(o.mid.x), Z(o.mid.z) - 24, BLUE);
       const crowd = o.span(now);
       if (crowd) path(this.line(o, ...crowd.map((s) => Math.min(Math.max(s, 0), o.len))), PEOPLE, Math.max(7, 9 * k));
     }
+    g.globalAlpha = 1;
     for (const { line, s } of this.nav.trams?.at(now / 1000) || []) {
       const { rail } = this.nav.trams.lines[line], pts = [];
       for (let u = 0; u <= LONG; u += 5) pts.push(rail.at(Math.max(0, s - u)));
       path(pts, '#fff', Math.max(8, 4.4 * k)), path(pts, TRAM, Math.max(5, 2.6 * k));
     }
-    const chosen = this.taxis.get(picked?.taxi);
     if (chosen?.trip && this.mark) {
       const { x, z, el } = this.mark;
       path([[chosen.x, chosen.z], [x, z]], BLUE, 2.5, [1, 8]), this.label(g, el, X(x), Z(z) - 42, BLUE); // the word once more, over the line
     }
-    if (chosen) path([...chosen.trail, [chosen.x, chosen.z]], 'rgba(29,63,174,.75)', 4);
+    if (chosen) path([...chosen.trail, [chosen.x, chosen.z]], '#fff', 9), path([...chosen.trail, [chosen.x, chosen.z]], BLUE, 5);
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    for (const t of [...this.taxis.values()].sort((a, b) => (b.idle || b.away) - (a.idle || a.away) || (a === chosen) - (b === chosen))) {
-      const a = X(t.x), b = Z(t.z), gone = t.idle || t.away;
+    const top = (t) => (t === chosen ? 2 : t.id === this.mouse ? 1 : 0);
+    for (const t of [...this.taxis.values()].sort((a, b) => top(a) - top(b) || (b.idle || b.away) - (a.idle || a.away))) {
+      const gone = t.idle || t.away, how = top(t);
       g.save();
-      g.translate(a, b);
-      g.strokeStyle = t === chosen ? BLUE : '#fff';
-      g.fillStyle = INK;
+      g.translate(X(t.x), Z(t.z));
+      if (how === 2) { // nobody has to look for the one that is picked: a ring goes out from it, over and over
+        const on = calm.matches ? 0.5 : (performance.now() % PULSE) / PULSE, disc = (r, ink) => (g.beginPath(), g.arc(0, 0, r, 0, 7), (g.fillStyle = ink), g.fill());
+        disc(34, 'rgba(29,63,174,.28)'), disc(34 + 26 * on, `rgba(29,63,174,${0.3 * (1 - on)})`);
+      } else if (chosen && !how) g.globalAlpha = 0.45;
+      const by = [small, 1.2, 1.45][how];
+      g.scale(by, by);
+      const rim = how ? BLUE : '#fff', wide = how === 2 ? 9 : how ? 7 : 5;
       if (!gone) { // which way it looks
-        g.save(), g.rotate(t.h), g.beginPath(), g.moveTo(27, 0), g.lineTo(13, 9), g.lineTo(13, -9), g.closePath(), (g.lineWidth = 3), g.stroke(), g.fill(), g.restore();
+        g.save(), g.rotate(t.h), g.beginPath(), g.moveTo(27, 0), g.lineTo(13, 9), g.lineTo(13, -9), g.closePath(), (g.strokeStyle = rim), (g.lineWidth = wide - 2), g.stroke(), (g.fillStyle = INK), g.fill(), g.restore();
       }
       g.beginPath(), g.roundRect(-14, -10, 28, 20, 5);
-      (g.lineWidth = t === chosen ? 8 : 5), g.stroke();
+      (g.strokeStyle = rim), (g.lineWidth = wide), g.stroke();
       (g.strokeStyle = INK), (g.lineWidth = 2), g.stroke();
       (g.fillStyle = gone ? '#c9c5ba' : t.ride ? INK : '#ffc400'), g.fill();
       g.font = `800 13px ${FONT}`;
@@ -188,6 +282,7 @@ export class Overview extends PaperMap {
     }
     if (picked?.spot) { // a cab would stand here, and look that way
       const { spot } = picked;
+      g.beginPath(), g.arc(X(spot.x), Z(spot.z), 26, 0, 7), (g.fillStyle = 'rgba(29,63,174,.28)'), g.fill();
       g.save(), g.translate(X(spot.x), Z(spot.z)), g.rotate(spot.h);
       g.beginPath(), g.moveTo(17, 0), g.lineTo(-11, 11), g.lineTo(-6, 0), g.lineTo(-11, -11), g.closePath();
       (g.strokeStyle = '#fff'), (g.lineWidth = 5), g.stroke(), (g.fillStyle = BLUE), g.fill(), g.restore();

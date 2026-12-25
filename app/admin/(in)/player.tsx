@@ -19,7 +19,7 @@ const ASK: Record<Task, string> = { quiet: 'Για πόσο να μη μιλάε
 /** The number of a taxi, or with words in it a name: whoever presses it sees the player. id: who. Without it, whoever drives that taxi now. */
 export function Who({ id, licence, look = 'free', children }: Asked & { look?: string; children?: ReactNode }) {
   return (
-    <button type="button" className={children ? 'who' : `plate ${look}`} title="Δείτε τον παίκτη" aria-haspopup="dialog" onClick={(e) => (e.preventDefault(), dispatchEvent(new CustomEvent(OPEN, { detail: { id, licence, from: e.currentTarget } })))}>
+    <button type="button" className={children ? 'whom' : `plate ${look}`} title="Δείτε τον παίκτη" aria-haspopup="dialog" onClick={(e) => (e.preventDefault(), dispatchEvent(new CustomEvent(OPEN, { detail: { id, licence, from: e.currentTarget } })))}>
       {children ?? licence ?? '–'}
     </button>
   );

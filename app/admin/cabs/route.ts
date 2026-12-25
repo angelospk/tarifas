@@ -5,5 +5,5 @@ import { state } from '@/lib/city';
 export async function GET() {
   if (!(await isAdmin())) return new Response(null, { status: 401 });
   const city = await state();
-  return Response.json({ now: Date.now(), taxis: city && city.drivers.map(({ id, ...taxi }) => taxi) }, { headers: { 'cache-control': 'no-store' } });
+  return Response.json({ now: Date.now(), taxis: city && city.drivers }, { headers: { 'cache-control': 'no-store' } });
 }

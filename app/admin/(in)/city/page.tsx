@@ -27,6 +27,7 @@ export default async function Page() {
         <h1>Πόλη</h1>
         <p className={city?.drivers.length ? 'live' : 'live none'} role="status">{!city ? 'Ο διακομιστής της πόλης δεν απαντάει' : `Οδηγούν δωρεάν ${usual} από ${city.licences}${extra ? `, και ${extra} με κωδικό` : ''}, περιμένουν ${city.waiting}`}</p>
       </div>
+      <City drivers={cabs} radio={!!radio} south={south} />
       <div className="forms">
         <Licences now={licences} most={MOST} right={eta} />
         <form className="form" action={wireless}>
@@ -42,7 +43,6 @@ export default async function Page() {
           <button className={south ? 'plain' : 'go'}>{south ? 'Κλείστε τα' : 'Ανοίξτε τα για όλους'}</button>
         </form>
       </div>
-      <City drivers={cabs} radio={!!radio} south={south} />
       {out.length > 0 && <section>
         <h2>Αποκλεισμένοι <span className="soft">{out.length}</span></h2>
         <ul className="list">{out.map((o) => (
