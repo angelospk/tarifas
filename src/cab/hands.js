@@ -131,6 +131,7 @@ export function rings(k, place, tie = (g) => g) {
 /** The same thing on the other hand. */
 function mirrored(g) {
   const flip = g.clone(), ix = flip.index.array;
+  flip.userData = { ...g.userData }; // clone() hands over the same object, and shape() keeps the size of each hand there
   for (const k of ['position', 'normal']) {
     const a = flip.attributes[k];
     for (let i = 0; i < a.count; i++) a.setX(i, -a.getX(i));

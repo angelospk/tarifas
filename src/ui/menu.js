@@ -1,5 +1,5 @@
 // The first page: a poster over the street outside. What stands on it depends on who comes: for the first time, with a shift to go on with, or with a pass.
-import { driver } from '../game/driver.js';
+import { called, driver } from '../game/driver.js';
 import { INSTAGRAM, PAGE } from '../game/follow.js';
 import { lasts } from '../game/lasts.js';
 import { restarted } from '../level.js';
@@ -71,8 +71,7 @@ export class Menu {
         <p class="need" role="status"></p>
         <p class="nokeys">Η κουβέντα είναι κλειστή προς το παρόν. Μπορείτε όμως να οδηγήσετε.</p>
         <section class="offer"><p>&nbsp;</p><div class="tickets two">${BLANK}${BLANK}</div></section>
-        <div class="who" role="group" aria-label="Στο τιμόνι"><span>Στο τιμόνι</span><button data-who="man">Ταξιτζής</button><button data-who="woman">Ταξιτζού</button></div>
-        <nav class="more"><a href="/odigos" data-page="how">Πώς παίζεται</a><button data-page="code">Έχω κωδικό</button><button data-page="own" hidden>Τα κλειδιά σας</button></nav>
+        <nav class="more"><a href="/odigos" data-page="how">Πώς παίζεται</a><button data-page="code">Έχω κωδικό</button><button data-page="own" hidden>Τα κλειδιά σας</button><button class="who"></button></nav>
         <p class="foot"><a href="mailto:${MAIL}">Email</a> <a href="https://x.com/${TWITTER}" target="_blank" rel="me noopener">Twitter</a> <a class="insta" href="${PAGE}" target="_blank" rel="me noopener">Instagram</a> <a href="/aporrito" target="_blank">Τι κρατάμε</a> <a href="/oroi" target="_blank">Όροι</a></p></div>
       </div>
       <div class="city"><figure class="others" hidden><figcaption></figcaption><div class="athens"></div></figure></div>`));
@@ -95,8 +94,8 @@ export class Menu {
     };
     this.at('.insta').onclick = () => hud.onFollow?.('foot');
     if (this.at('a.tow')) this.at('a.tow').onclick = () => hud.onFollow?.('load');
-    for (const b of m.querySelectorAll('.who button')) b.onclick = () => {
-      driver.woman = b.dataset.who === 'woman';
+    this.at('.who').onclick = () => {
+      driver.woman = !driver.woman;
       this.who();
       hud.onDriver?.(driver.woman);
       if (was) this.at('.old .rank').textContent = was.rank;
@@ -109,9 +108,9 @@ export class Menu {
     return this.e.querySelector(s);
   }
 
-  /** Marks who is at the wheel. The hands behind the menu show it as well. */
+  /** Who is at the wheel, and one press for the other. The hands behind the menu show it as well. */
   who() {
-    for (const b of this.e.querySelectorAll('.who button')) b.setAttribute('aria-pressed', (b.dataset.who === 'woman') === driver.woman);
+    this.at('.who').textContent = called('Οδηγεί ταξιτζής', 'Οδηγεί ταξιτζού');
   }
 
   // ---- the way in

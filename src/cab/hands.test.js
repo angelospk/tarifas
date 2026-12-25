@@ -4,7 +4,7 @@ import * as THREE from 'three';
 
 const nothing = () => null;
 Object.assign(globalThis, { matchMedia: () => ({ matches: false, addEventListener() {} }), localStorage: { getItem: nothing, setItem() {} }, location: { search: '' }, document: { createElement: () => ({ getContext: () => null }) } });
-const { FINGERS, hand, rings, shape, talon, tone } = await import('./hands.js');
+const { buildHands, dress, FINGERS, hand, rings, shape, talon, tone } = await import('./hands.js');
 const { polygonise, V } = await import('./kit.js');
 
 const wellMade = (g) => g.attributes.position.array.every(Number.isFinite) && g.attributes.normal.array.every(Number.isFinite);
@@ -30,6 +30,17 @@ test('rings go around the first bone of a finger', () => {
     for (let i = 0; i < p.count; i++) assert.ok(Math.abs(p.getY(i) - 0.02) < 0.006, 'halfway along the bone');
     assert.ok(volume(g) > 0);
   }
+});
+
+test('both hands on the wheel get slimmer, and full again', () => {
+  const made = buildHands(null, (o) => new THREE.MeshPhysicalMaterial(o));
+  let step;
+  while (!(step = made.next()).done);
+  const flesh = step.value.map((h) => h.children[0].geometry.attributes.position), was = flesh.map((p) => p.array.slice());
+  for (const h of step.value) dress(h, true);
+  flesh.forEach((p, k) => assert.notDeepEqual(p.array, was[k], k ? 'right' : 'left'));
+  for (const h of step.value) dress(h, false);
+  flesh.forEach((p, k) => assert.deepEqual(p.array, was[k]));
 });
 
 test('a hand becomes a woman\'s and a man\'s again, and never lets go of the rim', () => {
