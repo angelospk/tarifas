@@ -49,7 +49,7 @@ function walk(pts, step, stop) {
   }
 }
 
-/** Draws them. quad(four corners, counter-clockwise from the front, its normal, its colour). fine: with the fold of the steel and with its back. */
+/** Draws them. quad(four corners, counter-clockwise from the front, its normal, its colour). fine: with the fold of the steel, its back and all sides of the posts. */
 export function draw(i, j, H, fine, quad) {
   for (const { red, pts, first, last } of rails(i, j)) {
     const at = [];
@@ -60,7 +60,7 @@ export function draw(i, j, H, fine, quad) {
       const [ux, uz] = dir[k], p = (q, o, y, d = 0) => [at[q][0] - dir[q][1] * o + dir[q][0] * d, at[q][1] + y, at[q][2] + dir[q][0] * o + dir[q][1] * d]; // o: to the right
       const post = TOP - low[k] - 0.04;
       for (const s of [1, -1]) quad(p(k, 0.035 * s, 0, -0.05 * s), p(k, 0.035 * s, 0, 0.05 * s), p(k, 0.035 * s, post, 0.05 * s), p(k, 0.035 * s, post, -0.05 * s), [-uz * s, 0, ux * s], POST);
-      for (const s of [1, -1]) quad(p(k, 0.035 * s, 0, 0.05 * s), p(k, -0.035 * s, 0, 0.05 * s), p(k, -0.035 * s, post, 0.05 * s), p(k, 0.035 * s, post, 0.05 * s), [ux * s, 0, uz * s], POST);
+      if (fine) for (const s of [1, -1]) quad(p(k, 0.035 * s, 0, 0.05 * s), p(k, -0.035 * s, 0, 0.05 * s), p(k, -0.035 * s, post, 0.05 * s), p(k, 0.035 * s, post, 0.05 * s), [ux * s, 0, uz * s], POST);
       if (!k) continue;
       const col = red ? (k & 1 ? RED : WHITE) : STEEL;
       /** Along this piece, from one edge to another: each so far out to the right and so high. n: which way it looks, to the right and up. */
@@ -72,7 +72,7 @@ export function draw(i, j, H, fine, quad) {
         else face(0.17, 0.42, 0.17, 0.72, [1, 0.2], col);
         face(0.035, TOP - 0.07, 0.035, TOP, [1, 0.3], red ? WHITE : STEEL);
       }
-      strip(0.035, TOP, -0.035, TOP, [0, 1], red ? WHITE : STEEL);
+      if (fine) strip(0.035, TOP, -0.035, TOP, [0, 1], red ? WHITE : STEEL);
     }
   }
 }
