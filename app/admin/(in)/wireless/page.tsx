@@ -7,9 +7,11 @@ import { requireAdmin } from '@/lib/admin';
 import { moment } from '@/lib/crowd';
 import { found } from '@/lib/find';
 import { KEEP, OFF, ONLY, SPAN, STRIKES, type Kind, type Look, type Talk, transcript, wireless } from '@/lib/moderate';
+import { EVER } from '@/lib/terms';
 import { APART, DAILY, ENOUGH, type Outcome, thanked } from '@/lib/thanks';
-import { forgive, mark as correct, moderate, silence, thank } from '../../actions';
+import { forgive, mark as correct, moderate, thank } from '../../actions';
 import { Fresh } from '../fresh';
+import { Acts, Who } from '../player';
 import { CLOCK, at, dayName, n1 } from '../say';
 
 export const metadata: Metadata = { title: 'Ασύρματος' };
@@ -35,12 +37,12 @@ function Role({ t }: { t: Talk }) {
   );
 }
 
-/** Something that somebody said, on one line. The time leads to what was said around it, the number of the cab to all that this player said. */
+/** Something that somebody said, on one line. The time leads to what was said around it, the number of the cab to the player, and from there to all that they said. */
 function Line({ t, q = '', here, apart, all, children }: { t: Talk; q?: string; here?: boolean; apart?: boolean; all?: boolean; children?: ReactNode }) {
   return (
     <li id={here ? 'here' : undefined} className={['line', t.strike && t.counts && 'struck', here && 'here', apart && 'apart'].filter(Boolean).join(' ')}>
       <Link className="time" href={around(t)} title="Τι ειπώθηκε πριν και μετά">{children ? when(t.at) : <>{at(t.at, CLOCK)}<span>{at(t.at, { second: 'numeric' }).padStart(3, ':0')}</span></>}</Link>
-      <Link className="plate free" href={to({ player: t.player })} title="Μόνο όσα είπε αυτός ο παίκτης">{t.licence}</Link>
+      <Who id={t.player} licence={t.licence} />
       <div>
         {t.text ? found(t.text, q).map((s, i) => (i % 2 ? <mark key={i}>{s}</mark> : s)) : <span className="soft">{t.trouble ? `Δεν γράφτηκε: ${t.trouble}` : `Το κείμενο και η κουβέντα έχουν σβηστεί, κρατιούνται ${KEEP} ώρες.`}</span>}
         {t.text && t.trouble && <span className="soft"> Χωρίς απόφαση: {t.trouble}</span>}
@@ -92,9 +94,9 @@ export default async function Page({ searchParams }: PageProps<'/admin/wireless'
           <h2>Δεν μιλάνε τώρα <span className="soft">{w.off.length}</span></h2>
           <ul className="list">{w.off.map((o) => (
             <li key={o.player} className="item cab">
-              <Link className="plate" href={to({ player: o.player })} title="Μόνο όσα είπε αυτός ο παίκτης">{o.licence ?? '–'}</Link>
-              <p>Ως {when(o.until)}<span className="soft small"> {o.strikes >= STRIKES ? `για ${o.strikes} προειδοποιήσεις` : 'από διαχειριστή'}</span></p>
-              <div className="act"><form action={silence}><input type="hidden" name="id" value={o.player} /><input type="hidden" name="to" value="on" /><button className="plain">Να ξαναμιλάει</button></form></div>
+              <Who id={o.player} licence={o.licence} look="" />
+              <p>{o.until >= EVER ? 'Για πάντα' : `Ως ${when(o.until)}`}<span className="soft small"> {o.strikes >= STRIKES ? `για ${o.strikes} προειδοποιήσεις` : 'από διαχειριστή'}</span></p>
+              <Acts id={o.player} quiet={o.until} only="quiet" />
             </li>
           ))}</ul>
         </section>

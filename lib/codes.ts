@@ -46,7 +46,7 @@ export async function allow(id: string, to: boolean): Promise<boolean> {
 /** For good. Only one that nobody has typed in, or whose time is over: until then a browser may hold it, and the city asks us which are taken back. */
 export const drop = async (id: string) => (await (await db()).delete(passes).where(and(eq(passes.id, id), ne(passes.kind, 'paid'), or(isNull(passes.until), lt(passes.until, sql`now()`)))).returning({ id: passes.id })).length > 0;
 
-export type Code = { id: string; code: string | null; kind: Kind; fine: boolean; name: string | null; hours: number; cents: number; at: Date; until: Date | null; said: number; is: 'new' | 'good' | 'over' | 'gone' };
+export type Code = { id: string; code: string | null; kind: Kind; fine: boolean; name: string | null; hours: number; cents: number; player: string | null; at: Date; until: Date | null; said: number; is: 'new' | 'good' | 'over' | 'gone' };
 /** All that are good or could still be, and of the others the last ones. The newest first. said: answers of passengers so far. */
 export async function everyCode(most = 500): Promise<Code[]> {
   const d = await db(), order = [desc(passes.createdAt), desc(passes.id)], last = d.select({ id: passes.id }).from(passes).orderBy(...order).limit(most);
@@ -54,7 +54,7 @@ export async function everyCode(most = 500): Promise<Code[]> {
   const pots = list.flatMap((p) => [`paid:${p.id}:turn`, `friend:${p.id}:turn`]);
   const used = pots.length ? await rows<{ key: string; n: number }>(sql`select key, sum(n)::int as n from usage where ${inArray(sql`key`, pots)} group by key`) : [], said = new Map(used.map((u) => [u.key.split(':')[1], u.n]));
   return list.map((p) => ({
-    id: p.id, code: p.code, kind: p.kind as Kind, fine: p.fine, name: p.name, hours: p.hours, cents: p.cents, at: p.createdAt, until: p.until, said: said.get(p.id) || 0,
+    id: p.id, code: p.code, kind: p.kind as Kind, fine: p.fine, name: p.name, hours: p.hours, cents: p.cents, player: p.playerId, at: p.createdAt, until: p.until, said: said.get(p.id) || 0,
     is: p.refundedAt ? 'gone' : !p.until ? 'new' : +p.until > Date.now() ? 'good' : 'over',
   }));
 }

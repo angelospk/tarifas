@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { requireAdmin } from '@/lib/admin';
 import { stories } from '@/lib/panel';
 import { erase } from '../../actions';
+import { Who } from '../player';
 import { Sure } from './sure';
 
 export const metadata: Metadata = { title: 'Ιστορίες' };
@@ -13,18 +14,19 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) 
 
 export default async function Page({ searchParams }: PageProps<'/admin/stories'>) {
   await requireAdmin();
-  const p = await searchParams, best = one(p.sort) === 'best', q = one(p.q).trim().slice(0, 80), prompt = one(p.prompt), page = Math.max(0, Math.floor(+one(p.page)) || 0);
-  const { list, about, further } = await stories({ best, q, prompt, page });
-  const to = (o: Record<string, string>) => '/admin/stories?' + new URLSearchParams(Object.entries({ sort: best ? 'best' : '', q, prompt, page: '', ...o }).filter(([, v]) => v));
+  const p = await searchParams, best = one(p.sort) === 'best', q = one(p.q).trim().slice(0, 80), prompt = one(p.prompt), asked = one(p.player), player = /^[\da-f-]{36}$/.test(asked) ? asked : '', page = Math.max(0, Math.floor(+one(p.page)) || 0);
+  const { list, about, further } = await stories({ best, q, prompt, player, page });
+  const to = (o: Record<string, string>) => '/admin/stories?' + new URLSearchParams(Object.entries({ sort: best ? 'best' : '', q, prompt, player, page: '', ...o }).filter(([, v]) => v));
   return (
     <>
       <div className="head">
         <h1>Ιστορίες</h1>
         <nav className="pick" aria-label="Σειρά"><Link href={to({ sort: '' })} aria-current={!best ? 'true' : undefined}>Τελευταίες</Link><Link href={to({ sort: 'best' })} aria-current={best ? 'true' : undefined}>Καλύτερες</Link></nav>
-        <Form className="search" action="/admin/stories"><input type="search" name="q" defaultValue={q} placeholder="μουστακαλής" aria-label="Αναζήτηση στις ιστορίες" />{best && <input type="hidden" name="sort" value="best" />}<button className="plain">Βρες</button></Form>
+        <Form className="search" action="/admin/stories"><input type="search" name="q" defaultValue={q} placeholder="μουστακαλής" aria-label="Αναζήτηση στις ιστορίες" />{best && <input type="hidden" name="sort" value="best" />}{player && <input type="hidden" name="player" value={player} />}<button className="plain">Βρες</button></Form>
       </div>
       {about && <p>Μόνο όσες απάντησαν στο «{about}» <Link href={to({ prompt: '' })}>Δείξτε όλες</Link></p>}
-      {!list.length && <p className="soft">{q || prompt ? 'Δεν βρέθηκε καμία.' : 'Καμία ακόμα. Κάθε κουβέντα με πελάτη θα εμφανίζεται εδώ, λέξη προς λέξη.'}</p>}
+      {player && <p>Μόνο <Who id={player}>ενός παίκτη</Who> <Link href={to({ player: '' })}>Δείξτε όλες</Link></p>}
+      {!list.length && <p className="soft">{q || prompt || player ? 'Δεν βρέθηκε καμία.' : 'Καμία ακόμα. Κάθε κουβέντα με πελάτη θα εμφανίζεται εδώ, λέξη προς λέξη.'}</p>}
       {list.length > 0 && <section>
         {list.map(({ r, top, more, lines, paid }) => (
           <details key={r.id} className="ride">
@@ -33,7 +35,7 @@ export default async function Page({ searchParams }: PageProps<'/admin/stories'>
               <span>
                 {top.asked && <span className="asked">{r.passenger || 'Πελάτης'}: «{top.asked}»</span>}
                 <h3>{top.text.length > 220 ? top.text.slice(0, 220) + '…' : top.text}</h3>
-                <span className="soft small">{when(r.startedAt)}{r.destination && `, ${r.destination}`}{more > 0 && `, και ${more === 1 ? 'άλλη μία απάντηση' : `άλλες ${more} απαντήσεις`}`}</span>
+                <span className="soft small">{when(r.startedAt)}{r.destination && `, ${r.destination}`}{more > 0 && `, και ${more === 1 ? 'άλλη μία απάντηση' : `άλλες ${more} απαντήσεις`}`} · <Who id={r.playerId}>Ο παίκτης</Who></span>
               </span>
             </summary>
             <div className="inside">

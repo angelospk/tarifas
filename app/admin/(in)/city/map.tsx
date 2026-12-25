@@ -5,9 +5,8 @@ import type { Done } from '@/lib/stats';
 import { NAME } from '@/src/game/fine.js';
 import { send, stand } from '@/src/game/sent.js';
 import type { Overview } from '@/src/ui/overview.js';
-import { expel, silence } from '../../actions';
+import { Acts } from '../player';
 import { at, euro, n1 } from '../say';
-import { Sure } from '../stories/sure';
 
 const EVERY = 2000;
 type Spot = { x: number; z: number; h: number; street: string };
@@ -53,11 +52,10 @@ function Cab({ d, now, street, radio, show }: { d: Cabbie; now: Taxi; street: st
       <button className={'plate' + (now.idle || now.away ? '' : now.ride ? ' ride' : ' free')} disabled={!show} onClick={show} title="Στον χάρτη">{d.licence}</button>
       <div>
         <p className="q">{street || 'Μόλις ξεκινάει'}<Signs d={d} /></p>
-        <p className="soft small" suppressHydrationWarning><b>{rides}</b>{ofToday} · {[does(now).replace(/^./, (c) => c.toLowerCase()), `οδηγεί ${mins(Date.now() - d.since)}`, ...lasts(d), radio && (d.quiet ? 'χωρίς δικαίωμα να μιλάει στον ασύρματο' : d.radio ? 'ασύρματος ανοιχτός' : 'ασύρματος κλειστός')].filter(Boolean).join(' · ')}</p>
+        <p className="soft small" suppressHydrationWarning><b>{rides}</b>{ofToday} · {[does(now).replace(/^./, (c) => c.toLowerCase()), `οδηγεί ${mins(Date.now() - d.since)}`, ...lasts(d), radio && (d.radio ? 'ασύρματος ανοιχτός' : 'ασύρματος κλειστός')].filter(Boolean).join(' · ')}</p>
       </div>
       <div className="act">
-        {radio && <form action={silence}><input type="hidden" name="id" value={d.id} /><input type="hidden" name="to" value={d.quiet ? 'on' : 'off'} /><button className="plain">{d.quiet ? 'Να ξαναμιλάει στον ασύρματο' : 'Εκτός ασυρμάτου για μία μέρα'}</button></form>}
-        <form action={expel}><input type="hidden" name="id" value={d.id} /><Sure ask={`Να χάσει την άδειά του το ταξί ${d.licence}; Μπορεί να ξαναμπεί στην ουρά.`}>Πάρτε την άδεια</Sure></form>
+        <Acts id={d.id} licence={d.licence} quiet={d.quiet} />
       </div>
     </li>
   );
