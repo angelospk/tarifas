@@ -10,6 +10,7 @@ import { Detour } from './detour.js';
 import { SIGHTS, asks, asksEn, town, unrecorded } from './doors.js';
 import { HALT, PUTOUT } from './out.js';
 import { remark, words } from './remarks.js';
+import { Refusal } from './refuse.js';
 import { hot } from './season.js';
 import { Talk } from './talk.js';
 import { Tape } from './tape.js';
@@ -103,6 +104,7 @@ export class Fares {
     this.known = [...game.nav.places.famous.filter((f) => !unrecorded(f[1])).map((f) => [f[0].split(',')[0], f[1], f[2] / 10, f[3] / 10]), ...EXTRA];
     this.ways = new Way(game.nav, this.known, game.city);
     this.tape = new Tape();
+    this.refusal = new Refusal(this);
     this.talk = new Talk(this);
   }
   save() {
@@ -568,6 +570,7 @@ export class Fares {
     const from = (this.ride.start = was?.start || { x: car.x, z: car.z });
     this.g.map.ride(from, { x: dest.px, z: dest.pz });
     this.talk.board(this.ride, was);
+    if (!this.ride.first && !was) this.refusal.begin(); // the first of all is a lesson
     this.g.record.board(this.ride);
     this.g.record.note('board', { ride: this.ride.key, metres: Math.round(dist), rank: this.rank, tourist: !!p.tourist, alone: Math.round(this.t - this.freeAt), ...(was && { again: true }) });
   }
@@ -595,6 +598,7 @@ export class Fares {
       this.cut(`Εδώ είμαστε! ${side[0]}. Σταματήστε όπου μπορείτε.`, `Here we are! ${side[1]}. Stop anywhere you can.`);
     } else if (d > R.dest.radius * 2.2) R.told = false;
     if (d < 200) this.talk.weigh(); // so that the verdict is there when the cab stops
+    this.refusal.update(dt);
     if (R.out && !R.quits && this.t - R.out > ORDER) R.out = 0;
     if (R.out && this.stopFor > 0.2 && (R.quits || d > this.close(R))) return this.putOut();
     const short = d > R.dest.radius && d < R.dest.radius + SHORT;
@@ -631,7 +635,7 @@ export class Fares {
     this.bump(R, dt);
     if (R.quits) return;
     // the driver has nothing to say: first the passenger brings something up, after that it is only small talk
-    if (R.chats < SMALL.length && this.hush < -1.5 && !this.asking && !this.queue.length && !this.talk.on && (R.chat -= dt) < 0 && !this.turning && !this.g.onair?.soon) {
+    if (R.chats < SMALL.length && this.hush < -1.5 && !this.asking && !this.queue.length && !this.talk.on && (R.chat -= dt) < 0 && !this.turning && !this.refusal.step && !R.quits && !this.g.onair?.soon) {
       if (d > 260) {
         if (R.chats || !this.talk.bring(R)) this.startTalk();
         R.chats++;
@@ -697,6 +701,7 @@ export class Fares {
   }
   /** Nothing else is said or done any more, except that they ask for the cab to stop. unpaid: and the driver reads what that means. */
   leaving(R, unpaid, halt = HALT) {
+    this.refusal.end(); // whatever they were haggling about
     this.talk.stop();
     this.hold();
     this.g.sound.hushNow();
@@ -938,6 +943,7 @@ export class Fares {
 
   arrive(fare, verdict) {
     const R = this.ride, { hud, sound } = this.g;
+    this.refusal.settle(true); // a short way: they were still waiting for an answer, and here they are
     const tour = fare > R.most + 0.4;
     fare = Math.max(4, Math.min(fare, R.most));
     const late = Math.max(0, (R.t - R.held) / R.expect - 1), { dent } = this.level;
@@ -953,14 +959,14 @@ export class Fares {
     const bumps = Math.round((tip + story - cut) * Math.min(1, R.hurt || 0) * 10) / 10;
     const half = R.arrow && !R.first ? Math.round(fare * ARROW * 10) / 10 : 0;
     if (R.turns) this.talk.keep(verdict, times);
-    const before = this.rank;
-    this.money += fare + tip + story - cut - bumps - half;
+    const before = this.rank, extra = R.extra || 0; // promised when the driver would not go there
+    this.money += fare + tip + story + extra - cut - bumps - half;
     this.done++;
     if (stars >= 3) this.good++;
-    this.g.record.note('paid', { ...this.progress(R), fare, tip, story, cut, ...(R.hurt && { bumps, hurt: Math.round(R.hurt * 100) / 100 }), half, tour, stars, times, ...(R.turns && !verdict && { unmarked: true }) });
+    this.g.record.note('paid', { ...this.progress(R), fare, tip, story, cut, ...(R.hurt && { bumps, hurt: Math.round(R.hurt * 100) / 100 }), half, ...(extra && { extra }), tour, stars, times, ...(R.turns && !verdict && { unmarked: true }) });
     this.shift++;
     this.freeAt = this.t;
-    this.g.record.end(R, 'paid', { fare, tip, story, cut: Math.round((cut + bumps + half) * 10) / 10, stars, times });
+    this.g.record.end(R, 'paid', { fare, tip: tip + extra, story, cut: Math.round((cut + bumps + half) * 10) / 10, stars, times });
     this.stars.push(stars);
     this.save();
     this.g.streets?.settle();
@@ -972,7 +978,7 @@ export class Fares {
     const pass = this.shift === 1 && this.talk.price; // on the first one of a shift
     if (pass) this.g.record.note('pass', { at: 'receipt' });
     if (verdict?.mean) this.tape.mark(0, true);
-    const film = this.tape.cut(), paper = { remark: words(line), to: plain(R.dest.el.replace(/^(στ[ηο]ν?|στους|στις|στα) /, '')), fare, tour, tip, cut, bumps, half, stars, story: R.turns ? { sum: story, times, el: verdict?.title, remark: verdict?.remark } : null };
+    const film = this.tape.cut(), paper = { remark: words(line), to: plain(R.dest.el.replace(/^(στ[ηο]ν?|στους|στις|στα) /, '')), fare, tour, tip, extra, cut, bumps, half, stars, story: R.turns ? { sum: story, times, el: verdict?.title, remark: verdict?.remark } : null };
     this.slip = this.g.record.session ? { ride: R.key, line, clip: film && { ...film, paper, meter: [R.shown, this.g.clock.hour < 5 ? 2 : 1], who: R.p, mood: R.mood } } : null;
     hud.receipt({ ...paper, pass, sends: this.slip && (film ? 'clip' : 'slip'), next: this.next, rank: this.rank > before ? { ...this.level, el: title(this.level) } : null });
     sound.cash();
@@ -1002,6 +1008,7 @@ export class Fares {
     this.tape.clear();
     R.ask = null;
     this.answer(null);
+    this.refusal.end();
     this.g.map.ride(null, null);
     hud.job(null);
     this.empty = this.unseen = 0;
