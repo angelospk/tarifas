@@ -278,8 +278,8 @@ export class Hud {
     const row = (a, b) => `<div><span>${a}</span><span>${b}</span></div>`;
     const { story } = r, x = (n) => '×' + n.toFixed(1).replace('.', ',');
     this.rc.innerHTML = `<h2>ΑΠΟΔΕΙΞΗ</h2><p>${esc(r.to)}</p><hr>
-      ${row(r.tour ? 'Κούρσα, χωρίς τις βόλτες' : 'Κούρσα', euro(r.fare))}${r.tip ? row('Τιπ', euro(r.tip)) : ''}${story?.sum ? row(`Ιστορίες ${x(story.times)}`, euro(story.sum)) : ''}${r.cut ? row('Ρωτήσατε τον δρόμο', '−' + euro(r.cut)) : ''}${r.half ? row('Το βέλος', '−' + euro(r.half)) : ''}
-      <div class="total"><span>ΣΥΝΟΛΟ</span><span>${euro(r.fare + r.tip + (story?.sum || 0) - r.cut - r.half)}</span></div>
+      ${row(r.tour ? 'Κούρσα, χωρίς τις βόλτες' : 'Κούρσα', euro(r.fare))}${r.tip ? row('Τιπ', euro(r.tip)) : ''}${story?.sum ? row(`Ιστορίες ${x(story.times)}`, euro(story.sum)) : ''}${r.cut ? row('Ρωτήσατε τον δρόμο', '−' + euro(r.cut)) : ''}${r.bumps ? row('Τρακαρίσματα', '−' + euro(r.bumps)) : ''}${r.half ? row('Το βέλος', '−' + euro(r.half)) : ''}
+      <div class="total"><span>ΣΥΝΟΛΟ</span><span>${euro(r.fare + r.tip + (story?.sum || 0) - r.cut - (r.bumps || 0) - r.half)}</span></div>
       <p class="stars" aria-label="${r.stars} στα 5">${'★'.repeat(Math.floor(r.stars))}${r.stars % 1 ? '½' : ''}</p>
       ${story?.el ? `<div class="tale"><b>«${esc(story.el)}»</b>${story.remark ? `<i>${esc(story.remark)}</i>` : ''}</div>` : r.remark ? `<div class="tale"><b>«${esc(r.remark)}»</b></div>` : ''}
       ${r.rank ? `<p class="rank"><b>${r.rank.el}</b><br>${r.rank.what}</p>` : ''}${!r.rank && r.next?.fares === 1 ? `<p class="next">Μία καλή κούρσα ακόμη για «${r.next.el}»</p>` : ''}${r.pass ? `<p class="charge">Η κουβέντα χρεώνεται χωριστά. <button><kbd>Enter</kbd>Πάσο από ${r.pass}</button></p>` : ''}${r.sends ? `<button><kbd>P</kbd>${r.sends === 'clip' ? 'Στείλτε το βίντεο της κούρσας' : 'Στείλτε την σε φίλο'}</button>` : ''}`;

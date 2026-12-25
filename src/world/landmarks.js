@@ -212,7 +212,7 @@ function lettering(signs, mats) {
   g.textBaseline = 'middle';
   for (const [s, u, v, w] of rows) {
     const c = '#' + s[6].toString(16).padStart(6, '0');
-    // the colour reaches past the letters, so that they do not get a dark rim in the distance
+    // the colour reaches past the letters, so that they do not get a dark rim in the distance. alphaTest below leaves it out, or white letters stand in a pale box at night
     g.fillStyle = c + '03';
     g.fillRect(u, v, w, R);
     g.fillStyle = c;
@@ -239,7 +239,7 @@ function lettering(signs, mats) {
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geo.setAttribute('glow', new THREE.Float32BufferAttribute(glow, 1));
   geo.setIndex(idx);
-  const m = new THREE.Mesh(geo, mats.lit('lettering', new THREE.MeshStandardMaterial({ map, transparent: true, depthWrite: false, roughness: 0.6, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), (s) => {
+  const m = new THREE.Mesh(geo, mats.lit('lettering', new THREE.MeshStandardMaterial({ map, transparent: true, alphaTest: 0.02, depthWrite: false, roughness: 0.6, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float glow; varying float vGlow;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = glow;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight; varying float vGlow;')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * uNight * (.12 + vGlow * 1.2);');

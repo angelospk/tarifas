@@ -9,6 +9,7 @@ import { LIFTS, STREETS } from './lifts.js';
 import { NARROW } from './narrow.js';
 import { ROUND, Shut } from './shut.js';
 import { alone, closed, lay } from './tram.js';
+import { onQuay } from '../world/port.js';
 
 export const ZEBRA = 26; // metres: shorter streets have none painted at the lights
 // metres from the edge of the junction, or from the middle of a crossing, to the front of the first car that waits
@@ -279,13 +280,14 @@ export class Nav {
     return this.nearest(x, z, R, deck || this.decks?.near(x, z) ? (e) => onLevel(e, x, z, deck) && (!ok || ok(e)) : ok);
   }
 
+  /** Is this higher than the street, on a pavement or in a square? On the quays of the port there is no kerb. */
   offRoad(x, z) {
     for (const { e, k } of this.hash.query(x - 16, z - 16, x + 16, z + 16)) {
       const a = e.pts[k - 1], b = e.pts[k], dx = b[0] - a[0], dz = b[1] - a[1];
       const t = Math.min(Math.max(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1), 0), 1);
       if (Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z) < e.hw + 0.25) return false;
     }
-    return true;
+    return !onQuay(x, z);
   }
 
   /** Fastest legal route between two edge positions; returns { dist, legs:[{e,dir}] }. */

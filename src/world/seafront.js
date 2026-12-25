@@ -5,6 +5,8 @@
 import { CHUNK, rnd, X0, Z0 } from '../../tools/geo.mjs';
 import { along } from './grounds.js';
 import { type } from './letters.js';
+import { LORRIES, onQuay } from './port.js';
+import { furnish, lanes } from './quay.js';
 
 const KERB = 0.14, hyp = Math.hypot;
 const PLAIN = 0, BARS = 1, STRIPES = 3, CANVAS = 4, GLASS = 8, GLOBE = 14;
@@ -62,7 +64,7 @@ function stretches(ox, oz, most, f) {
 }
 /** The corners of something that stands at x, z and looks along h. */
 const corners = (x, z, h, long, wide) => [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([u, v]) => [x + Math.cos(h) * u * long - Math.sin(h) * v * wide, z + Math.sin(h) * u * long + Math.cos(h) * v * wide]);
-export const footprints = () => [...TRAILERS.map(([x, z, h]) => corners(x, z, h, 6.8, 1.25)), ...HUTS.map(([x, z, h]) => corners(x, z, h, 1.1, 1.5)), ...GATES.map(([, , , , x, z, h]) => corners(x, z, h, 0.2, 0.85))];
+export const footprints = () => [...TRAILERS.map(([x, z, h]) => corners(x, z, h, 6.8, 1.25)), ...LORRIES.map(([x, z, h]) => corners(x + 1.2 * Math.cos(h), z + 1.2 * Math.sin(h), h, 8, 1.25)), ...HUTS.map(([x, z, h]) => corners(x, z, h, 1.1, 1.5)), ...GATES.map(([, , , , x, z, h]) => corners(x, z, h, 0.2, 0.85))];
 
 /** What stops a cab: [ax, az, bx, bz] of all that stands in this piece. */
 export function walls(i, j) {
@@ -73,11 +75,11 @@ export function walls(i, j) {
   return out;
 }
 
-/** Everything that is built, as `build` in grounds.js. */
-export function build(P, i, j, H, fine) {
+/** Everything that is built, as `build` in grounds.js. edge: where the land ends in this piece, as the map has it. */
+export function build(P, i, j, H, fine, edge = []) {
   const ox = X0 + i * CHUNK, oz = Z0 + j * CHUNK, glows = [], spots = [];
   if (apart(ox, oz)) return { glows, spots };
-  const ground = (x, z) => H(x, z) + KERB;
+  const ground = (x, z) => H(x, z) + (onQuay(x, z) ? 0 : KERB);
   /** Where something is that stands at x, z and looks along h: u to its front, v to its right, w up. */
   const frame = (x, z, h) => {
     const f = [Math.cos(h), Math.sin(h)], r = [-f[1], f[0]], y = ground(x, z);
@@ -105,7 +107,7 @@ export function build(P, i, j, H, fine) {
     P.box(at(1.14, 0, 1.05), r, f, 0.03, 0.02, 1.15, PLAIN, 0xf0eee6);
     glows.push(...at(2, 0, 0).map((v, k) => (k === 1 ? y - KERB : v)), 2.4, 1.5, 1.7, 1.8);
   }
-  for (const [x, z, h, col] of TRAILERS) if (here(x, z, ox, oz)) {
+  for (const [x, z, h, col, lorry] of [...TRAILERS, ...LORRIES.map((l) => [...l, true])]) if (here(x, z, ox, oz)) {
     const { f, r, at, N, R } = frame(x, z, h), back = [-N[0], 0, -N[2]];
     P.box(at(0, 0, 1.15), r, f, 1.25, 6.8, 2.75, PLAIN, col), P.box(at(0, 0, 0.95), r, f, 1.1, 6.75, 0.2, PLAIN, 0x2b2e30);
     // the doors at the back, with their bars and lights
@@ -113,9 +115,16 @@ export function build(P, i, j, H, fine) {
     for (const v of [-0.75, -0.35, 0.35, 0.75]) P.quad(at(-6.85, v - 0.03, 1.2), at(-6.85, v + 0.03, 1.2), at(-6.85, v + 0.03, 3.8), at(-6.85, v - 0.03, 3.8), back, PLAIN, 0x6a6e70);
     P.quad(at(-6.84, -1.2, 0.98), at(-6.84, 1.2, 0.98), at(-6.84, 1.2, 1.14), at(-6.84, -1.2, 1.14), back, PLAIN, 0xa3231c);
     for (const u of [-5.6, -4.3, -3]) P.box(at(u, 0, 0), r, f, 1.18, 0.5, 0.98, PLAIN, 0x17181a);
-    for (const v of [-0.8, 0.8]) P.box(at(3.6, v, 0), r, f, 0.06, 0.08, 0.95, PLAIN, 0x4b4f52);
+    if (!lorry) for (const v of [-0.8, 0.8]) P.box(at(3.6, v, 0), r, f, 0.06, 0.08, 0.95, PLAIN, 0x4b4f52);
+    else {
+      // what pulls it: a cab with a spoiler, windows and a grille
+      P.box(at(7.95, 0, 0.6), r, f, 1.22, 1.15, 2.5, PLAIN, 0xf3f2ee), P.box(at(7.8, 0, 3.1), r, f, 1.15, 0.85, 0.55, PLAIN, 0xf3f2ee);
+      P.box(at(9.12, 0, 1.75), r, f, 1.08, 0.03, 0.95, GLASS, 0x39454c), P.box(at(9.13, 0, 0.95), r, f, 0.8, 0.03, 0.5, PLAIN, 0x23282b), P.box(at(8.4, 0, 1.85), r, f, 1.24, 0.42, 0.75, GLASS, 0x39454c);
+      for (const u of [5.4, 8]) P.box(at(u, 0, 0), r, f, 1.2, 0.5, 0.98, PLAIN, 0x17181a);
+    }
     if (fine) for (const s of [-1, 1]) for (let u = -6; u < 6.8; u += 1.5) P.quad(at(u - 0.03 * s, s * 1.27, 1.2), at(u + 0.03 * s, s * 1.27, 1.2), at(u + 0.03 * s, s * 1.27, 3.85), at(u - 0.03 * s, s * 1.27, 3.85), [R[0] * s, 0, R[2] * s], PLAIN, 0x8f8d85);
   }
+  furnish(P, ox, oz, H, frame, fine, edge, glows, spots);
   let n = 0;
   for (const line of TABLES) along(line, 7.4, (x, z, dx, dz) => {
     n++;
@@ -153,6 +162,7 @@ const pick = (a, q) => a[Math.min(a.length - 1, Math.floor(q * a.length))];
 export function boards(i, j, H) {
   const ox = X0 + i * CHUNK, oz = Z0 + j * CHUNK, out = [];
   if (apart(ox, oz)) return out;
+  out.push(...lanes(ox, oz, H));
   for (const [no, col, to, en, x, z, h] of GATES) if (here(x, z, ox, oz)) {
     const small = no === 'Ε4', hh = small ? 1.7 : 2.7;
     out.push({ key: `gate${no}`, w: 128, h: small ? 268 : 426, draw: (g) => paintGate(g, 128, small ? 268 : 426, no, col, to, en), x: x - ox, y: H(x, z) + KERB + 0.3 + hh, z: z - oz, r: [-Math.sin(h), Math.cos(h)], hw: 0.81, hh, lit: 0.55, gap: 0.16 });
