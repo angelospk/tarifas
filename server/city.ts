@@ -66,8 +66,7 @@ export type ToPlayer =
   | { t: 'air'; licence: Voice | null; late?: number; fine?: boolean } // who speaks on it, or nobody any more. late: the longest pause between two pieces of what they said, in milliseconds. A piece is 100 long. fine: whoever speaks sends a finer copy as well, which nobody hears (src/game/adpcm.js)
   | { t: 'busy' } // somebody else does
   | { t: 'mine'; ears: number } // to an admin who has asked for it: speak, so many hear you
-  | { t: 'strike'; n: number; of: number; days: number; kind: Kind } // for what they have just said on it. At the last one they are off the air for so many days
-  | { t: 'quiet'; secs: number; mutes?: true }; // mutes: ENOUGH others have muted you. If not: an admin, or it was the last strike
+  | { t: 'quiet'; secs: number; mutes?: true; kind?: Kind; next?: number }; // off the air for so long. mutes: ENOUGH others have muted you. kind: for what they have just said, and the next time it is so many seconds. Neither: an admin, or they press the key again
 
 /** What somebody has paid for: until when they are in at once and never out, and which payment it was, or the one that stands for all of them (lib/hours.ts). fine: until when their cab is a finer one. at: when the books said so, or 0. */
 export type Bought = { until: number; which: string; fine?: number; at?: number };

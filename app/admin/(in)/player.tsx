@@ -1,7 +1,7 @@
 'use client';
 // A player, the same wherever they stand in /admin: <Who> is their number plate or name, which opens <Card>, the panel at the side with all there is to know about them, and <Acts> is what an admin can do to them.
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { unstable_isUnrecognizedActionError as gone, useRouter } from 'next/navigation';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import type { Player } from '@/lib/player';
 import { EVER, TERMS, type Term, until } from '@/lib/terms';
@@ -37,7 +37,7 @@ function Buttons({ id, licence, only, done, ...said }: Done) {
   async function act(task: Task, term: Term | null) {
     const before = over;
     ask(null), tell(''), set({ ...over, ...(task === 'out' ? { out: true } : { [task]: term ? until(term) : 0 }) });
-    const r = await (task === 'quiet' ? silence(id, term) : task === 'banned' ? ban(id, term) : expel(id)).catch(() => ({ error: 'Δεν έγινε. Δοκιμάστε ξανά.' }));
+    const r = await (task === 'quiet' ? silence(id, term) : task === 'banned' ? ban(id, term) : expel(id)).catch((e) => ({ error: gone(e) ? 'Δεν έγινε: βγήκε νέα έκδοση. Ανανεώστε τη σελίδα.' : 'Δεν έγινε. Δοκιμάστε ξανά.' }));
     if (r?.error) return set(before), tell(r.error);
     router.refresh();
     done?.();
@@ -111,7 +111,7 @@ export function Card() {
           {p.first && <><dt>Πρώτη φορά</dt><dd>{when(p.first)}</dd></>}
           <dt>Έχει πληρώσει</dt><dd>{p.bought ? euro(p.bought / 100) : 'Τίποτα'}</dd>
           {p.pass && <><dt>Πάσο</dt><dd>{p.pass.fine ? NAME : p.pass.kind === 'paid' ? 'Απλό' : `Δωρεάν${p.pass.name ? `, ${p.pass.name}` : ''}`}, ως {when(p.pass.until)}</dd></>}
-          {p.strikes > 0 && <><dt>Προειδοποιήσεις</dt><dd>{p.strikes} από {p.of}</dd></>}
+          {p.strikes > 0 && <><dt>Προειδοποιήσεις</dt><dd>{p.strikes}</dd></>}
           <dt>Κωδικός παίκτη</dt><dd>{p.id.slice(0, 8)}</dd>
         </dl>
         {p.said.length > 0 && <section>

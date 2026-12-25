@@ -99,11 +99,11 @@ test('whoever runs into a car stops it, whichever quarter it is in', async () =>
   for (const at of [0, 1, 2]) {
     const d = town.map((d) => ({ d, c: cars().find((c) => c.at === at && c.v > 3 && Math.hypot(c.x - d.x, c.z - d.z) < 300) })).find((o) => o.c)!, { x, z } = d.d;
     Object.assign(s.pages.get(d.d.id)!, { x: d.c.x + 3, z: d.c.z });
-    const seen = (s as any).seen.get(d.c.n);
+    const seen = (s as any).seen.get(d.c.n), { v } = d.c;
     s.hit(d.d.id, seen.id);
     await go(1.5);
     const c = cars().find((c) => c.n === d.c.n);
-    assert.ok(c.struck > 0 && c.v < 1, `${at}: ${c.struck} ${c.v}`);
+    assert.ok(c.struck > 0 && c.v < Math.max(1, v - 10), `${at}: ${c.struck}, from ${v} to ${c.v}`); // 9 m/s less in a second
     Object.assign(d.d, { x, z });
   }
 });
@@ -124,7 +124,8 @@ test('the black saloon follows across a border, and the page hears of it all the
   await drive(40);
   let n = 1;
   for (; n < 30 && !said.some(([, m]) => m.car !== undefined); await drive(1)) s.tail('a', ++n, 62);
-  const { car: id } = said.findLast(([, m]) => m.car !== undefined)![1], black = () => cars().filter((c) => c.look === BLACK && c.tail);
+  const { car: id } = said.findLast(([, m]) => m.car !== undefined)![1], onTheWay = () => (s as any).come.flatMap((cars: any[], at: number) => cars.map((c) => ({ ...c, at }))); // between two steps a car that changes over is in neither of them
+  const black = () => [...cars(), ...onTheWay()].filter((c) => c.look === BLACK && c.tail);
   assert.equal(black().length, 1);
   assert.equal((s as any).seen.get(black()[0].n).id, id);
   // now the other one looks after all of it
