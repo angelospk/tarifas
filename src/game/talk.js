@@ -1,6 +1,7 @@
 // The talking half of the game. A passenger asks, the driver holds a key and tells them how things really are.
 // The words go to app/talk, which answers in three layers: a recorded reaction at once, a recorded follow-up question
 // or a new line in the passenger's own voice right behind it, and marks for the tip.
+import { sight } from './admire.js';
 import { NOTHING, hears } from './aloud.js';
 import { DEALERS } from './dealer.js';
 import { MOMENTS } from './moments.js';
@@ -789,7 +790,7 @@ export class Talk {
   }
   ride(R) {
     const { clock, weather, car } = this.g, h = Math.floor(clock.hour), m = Math.floor((clock.hour % 1) * 60), [k] = this.f.closest(car.x, car.z);
-    return `${h}:${String(m).padStart(2, '0')}, ${weather.rain > 0.3 ? 'raining' : weather.rain > 0.03 ? 'raining a little' : 'dry'}, minute ${Math.ceil(R.t / 60)} of the ride to ${R.dest.en}, ${Math.abs(car.v) < 1 ? 'standing still' : 'driving'} near ${k[1]}.${R.smells ? ' The cab smells of souvlaki with onion.' : ''}${this.f.state === 'paying' ? ' They have arrived, and the passenger is about to pay and get out.' : ''}${R.quits?.what === 'had enough' ? ' The driver has crashed so often that the passenger wants to get out now.' : R.notice ? ' The driver has crashed again and again, and the passenger has said that at the next crash they get out.' : R.hits ? ' The driver has already hit something.' : ''}${R.lost ? ' The driver seems lost.' : ''}${R.extra ? ` The driver did not want to go there at first, and the passenger has promised ${R.extra} euros more.` : ''}`;
+    return `${h}:${String(m).padStart(2, '0')}, ${weather.rain > 0.3 ? 'raining' : weather.rain > 0.03 ? 'raining a little' : 'dry'}, minute ${Math.ceil(R.t / 60)} of the ride to ${R.dest.en}, ${Math.abs(car.v) < 1 ? 'standing still' : 'driving'} near ${k[1]}.${R.smells ? ' The cab smells of souvlaki with onion.' : ''}${this.f.state === 'paying' ? ' They have arrived, and the passenger is about to pay and get out.' : ''}${R.quits?.what === 'had enough' ? ' The driver has crashed so often that the passenger wants to get out now.' : R.notice ? ' The driver has crashed again and again, and the passenger has said that at the next crash they get out.' : R.hits ? ' The driver has already hit something.' : ''}${R.lost ? ' The driver seems lost.' : ''}${R.extra ? ` The driver did not want to go there at first, and the passenger has promised ${R.extra} euros more.` : ''}${sight(clock.hour)}`;
   }
 
   /** Lines with street names in them, which nobody could record beforehand, in the passenger's voice. False if there is no such voice. */

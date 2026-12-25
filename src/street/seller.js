@@ -5,7 +5,7 @@ import { sink } from '../actors/gait.js';
 import { look } from '../actors/people.js';
 import { bought, NAMES, PRICES } from '../game/bought.js';
 import { driver } from '../game/driver.js';
-import { may, SAY, VOICES, WARES } from '../game/seller.js';
+import { may, offers, SAY, TAKES, VOICES } from '../game/seller.js';
 import { Caller } from './caller.js';
 import { Kit } from './kit.js';
 
@@ -15,7 +15,7 @@ const TAKE = /(^| )(παιρνω|παρω|δωσ\S*|φερ\S*)( |$)/; // said to
 const HANDS = [0.5, 1.13]; // metres before him and above the ground: where the tray is
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
-/** A shallow tray on a strap: small dogs and magnets on it, scented trees along its edge. He looks towards +x, and so do they. */
+/** A shallow tray on a strap: small dogs and magnets on it, scented trees along its edge, a leopard cover for a wheel and a doily that lean at the back, and a fringe on one end. He looks towards +x, and so do they. */
 export function tray() {
   const k = new Kit(), wood = 0x8a6238, w = 0.46, d = 0.26, dark = { rough: 0.6 };
   k.box(d, 0.008, w, 0, 0, 0, wood).box(0.008, 0.035, w, d / 2, 0, 0, wood).box(0.008, 0.035, w, -d / 2, 0, 0, wood);
@@ -27,6 +27,30 @@ export function tray() {
   });
   for (const z of [-0.12, 0.1]) for (const [x, y, dz, a, b, c, hue] of [[0, 0.036, 0, 0.022, 0.028, 0.022, 0x8a5a2c], [0.012, 0.078, 0, 0.022, 0.019, 0.019, 0x8a5a2c], [0.036, 0.07, 0, 0.017, 0.009, 0.01, 0xd9b98c], [0.052, 0.074, 0, 0.004, 0.004, 0.005, 0x141210], [0.01, 0.066, 0.021, 0.01, 0.024, 0.006, 0x4a2c16], [0.01, 0.066, -0.021, 0.01, 0.024, 0.006, 0x4a2c16]]) k.ball(x + 0.03, y, z + dz, a, b, c, hue, { rough: 0.6 }, 8);
   for (const [i, z] of [-0.045, 0.02].entries()) k.at(-0.02 + i * 0.03, 0.01, z, 0, 0.5).box(0.004, 0.036, 0.056, 0, 0, 0, i ? 0xc9ccd0 : 0x1d3f8c, { rough: 0.35 }), (k.m = null);
+  const odd = (n) => (Math.sin(n * 12.9898) * 43758.5453) % 1, R = 0.112, r = 0.019; // the cover, and its spots: small rings and dots that lie on it
+  k.at(-0.085, 0.13, -0.09, -0.1, 0.2).add(new THREE.TorusGeometry(R, r, 10, 36).rotateY(Math.PI / 2), 0xcfa063, { rough: 1 });
+  for (let i = 0; i < 84; i++) {
+    const a = i * 0.2244 + odd(i + 50) * 0.05, b = Math.PI / 2 + ((i % 3) - 1) * 0.8 + odd(i) * 0.35, out = R + (r + 0.002) * Math.cos(b), g = i % 2 ? new THREE.CircleGeometry(0.0055, 6) : new THREE.RingGeometry(0.0042, 0.0098, 7, 1, a, 5.2);
+    g.scale(1, 1.3, 1).rotateY(Math.PI / 2 - b);
+    g.applyMatrix4(new THREE.Matrix4().makeTranslation(out, 0, (r + 0.002) * Math.sin(b))).rotateZ(a).rotateY(Math.PI / 2);
+    k.add(g, 0x1a0f07, { rough: 0.9 });
+  }
+  k.m = null;
+  // a crocheted doily that leans beside it: threads with holes between them, and scallops all round
+  k.at(-0.09, 0.115, 0.118, 0.12, 0.2);
+  const lace = [0xf3ead6, { rough: 0.95 }], P = (a, q) => [Math.sin(a) * q, Math.cos(a) * q], N = 20, ring = (q, w) => k.add(new THREE.RingGeometry(q - w, q + w, 40, 1).rotateY(Math.PI / 2), ...lace);
+  const thread = (a, b, w = 0.0012) => { const [x, y] = P(...a), [u, v] = P(...b), l = Math.hypot(u - x, v - y); k.add(new THREE.PlaneGeometry(w * 2, l).rotateZ(Math.atan2(x - u, v - y)).translate((x + u) / 2, (y + v) / 2, 0).rotateY(Math.PI / 2), ...lace); };
+  for (const [q, w] of [[0.008, 0.003], [0.034, 0.0016], [0.041, 0.0022], [0.083, 0.0016], [0.089, 0.0014]]) ring(q, w);
+  for (let i = 0; i < N; i++) {
+    const a = (i / N) * Math.PI * 2, h = Math.PI / N;
+    if (i % 2) thread([a, 0.008], [a - h * 0.75, 0.024], 0.0024), thread([a - h * 0.75, 0.024], [a, 0.034], 0.002), thread([a, 0.008], [a + h * 0.75, 0.024], 0.0024), thread([a + h * 0.75, 0.024], [a, 0.034], 0.002);
+    for (let q = 0; q < 4; q++) for (const e of [-1, 1]) thread([a + (q % 2) * h, 0.042 + q * 0.0105], [a + ((q % 2) + e) * h, 0.0525 + q * 0.0105]); // the net
+    thread([a, 0.083], [a, 0.089]), thread([a + h, 0.083], [a + h, 0.089]);
+    for (let q = -2; q <= 2; q++) thread([a, 0.089], [a + q * h * 0.42, 0.103 - q * q * 0.0014], 0.0017);
+  }
+  k.m = null;
+  k.box(0.2, 0.022, 0.004, 0, -0.016, -w / 2 - 0.006, 0x6d1420, { rough: 0.8 });
+  for (let i = 0; i < 10; i++) k.box(0.009, 0.045, 0.003, -0.09 + i * 0.02, -0.06, -w / 2 - 0.006, i % 2 ? 0xc79a3a : 0x6d1420, { rough: 0.7, sway: (x, y) => (y < -0.04 ? 0.005 : 0) });
   return k.done();
 }
 
@@ -39,8 +63,8 @@ export class Seller extends Caller {
   }
   may() {
     const { fares, clock } = this.g;
-    this.ware = bought.next(WARES, fares.money);
-    return this.ware && !fares.ride?.repair && !may({ ...this.facts, busy: this.engaged, ware: this.ware, since: bought.since('seller', clock.now), refused: bought.refused(WARES), red: fares.red(LONG) });
+    this.ware = offers({ money: fares.money, hour: clock.hour });
+    return this.ware && !fares.ride?.repair && !may({ ...this.facts, busy: this.engaged, ware: this.ware, since: bought.since('seller', clock.now), refused: bought.refused(['seller']), red: fares.red(LONG) });
   }
   come() {
     const found = this.way();
@@ -76,7 +100,7 @@ export class Seller extends Caller {
       if (this.t > SLOW || fares.talk.busy) return this.leave();
       if (fares.hush > 0.6 || fares.asking) return; // not into the words of the passenger
       this.met();
-      this.asks('seller', [`${this.take}, ${PRICES[this.ware]} €`, 'Όχι, ευχαριστώ'], () => this.say(this.offer), TAKE);
+      this.asks('seller', [`${TAKES[this.ware] || this.take}, ${PRICES[this.ware]} €`, 'Όχι, ευχαριστώ'], () => this.say(this.offer), TAKE);
     } else if (S === 'ask') fares.hush = Math.max(fares.hush, 0.6); // the passenger listens as well
     else if (S === 'bye' && this.t > 2.6 && (this.t > 10 || v > 0.9 || this.calm(this.who[0].home))) this.leave();
   }
@@ -86,12 +110,18 @@ export class Seller extends Caller {
   answer(i, late) {
     const { ware, g: { fares } } = this, sold = !i && fares.buy(ware, NAMES[ware]);
     if (sold) this.clink(), this.sold();
-    else bought.no(ware);
+    else bought.no(ware), this.refused();
     this.say(sold ? ware + '_sold' : 'no');
     this.note({ yes: sold, ...(late && { late }) });
     this.go('bye');
   }
-  sold() {}
+  /** It is in the cab now, or will be in a moment. */
+  sold() {
+    bought.yes('seller');
+    this.g.fares.admire.fresh = this.ware;
+  }
+  /** The next time takes longer. */
+  refused() { bought.no('seller'); }
   /** From now on it counts as a visit: whoever drives off before he has said a word may see him again sooner. */
   met() { bought.call('seller', this.g.clock.now); }
   note(what) { this.g.record.note('seller', { ware: this.ware, ...what }); }

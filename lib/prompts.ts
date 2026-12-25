@@ -1,10 +1,12 @@
 import { and, eq, ne } from 'drizzle-orm';
 import { prompts } from '../db/schema';
 import { CROSS_LINES, SMOKE_LINES } from '../src/cab/lines.js';
+import { LINES as ADMIRED } from '../src/game/admire.js';
 import { ENOUGH, KEPT, LAST, LIGHT, STOP } from '../src/game/bumps.js';
 import { HER, HIS } from '../src/game/cast.js';
 import { QUEUE, SAY, VOICES } from '../src/game/check.js';
 import { LINES as TREATS, SAY as ROASTED } from '../src/game/chestnuts.js';
+import { SAY as BREWED } from '../src/game/coffee.js';
 import { LINES as SALES } from '../src/game/dealer.js';
 import { DOORS, PLACES, SOUTHERN, asks, asksEn } from '../src/game/doors.js';
 import { HALT, PUTOUT } from '../src/game/out.js';
@@ -36,10 +38,12 @@ export const LATER: Line[] = [
   ...[...REPAIRS, ...SALES].map(([el]) => greek(el)), // a passenger who owns a workshop, or sells a GPS, and is no tourist
   ...Object.values(SOLD).flat().map((el) => ({ ...greek(el, SELLERS), ...(el === SOLD.magnet[0] && { aloud: el.replace(/[«»]/g, '') }) })), // the street seller. The magnet: its first recording did not say «Μαγνητάκι» clearly
   ...Object.values(WASHED).flat().map((el) => greek(el, WASHERS)), // he who washes windscreens at a red light
+  ...ADMIRED.flatMap((l) => [{ ...greek(l.el), old: 'old' in l }, english(l.en)]), // one who looks round in a cab that the driver has dressed up
   ...TREATS.flatMap(([el, en]) => [greek(el), english(en)]), // a passenger who sees chestnuts
   ...Object.values(ROASTED).flat().map((el) => greek(el, [SHOUTS.chestnut[1]])), // and the one who sells them, in the voice that calls out
   ...SMELLS.map(({ line: [el, en], tourist, old, her }) => (tourist ? english(en) : { ...greek(el, her ? HER : undefined), old })), // a passenger in a cab that smells of souvlaki
   ...Object.values(GRILLED).flat().map((el) => greek(el, ['stavros'])), // and the one who sells it: always the same man
+  ...Object.values(BREWED).flat().map((el) => greek(el, ['anna'])), // and she who comes out of a café with a freddo
 ];
 
 /** What passengers may bring up now: today's news first, then the questions that are switched on. */

@@ -1,4 +1,4 @@
-// Engine, rain, wipers and horn are synthesised. The radio plays Athens stations live, and a cassette.
+// Engine, rain, wipers and horn are synthesised. The radio plays stations live, of Athens and one of Cyprus, and a cassette.
 import { file } from '../files.js';
 import { aloud } from './aloud.js';
 import { key, levelled } from './cast.js';
@@ -9,8 +9,10 @@ export const STATIONS = [
   { name: 'ΔΕΥΤΕΡΟ', fm: '103.7', url: ERT + 'deftero' },
   { name: 'ΑΘΗΝΑ 9.84', fm: '98.4', url: 'https://athina984.live24.gr/athina984' },
   { name: 'SFERA', fm: '102.2', url: 'https://sfera.live24.gr/sfera4132' },
+  { name: 'MAD RADIO', fm: '106.2', url: 'https://mediaserver.mad.tv/stream' },
   { name: 'ΡΥΘΜΟΣ', fm: '94.9', url: 'https://stream.radiojar.com/aw1w2xfx1vduv' },
   { name: 'KOSMOS', fm: '93.6', url: ERT + 'kosmos' },
+  { name: 'ΡΑΔΙΟ ΠΡΩΤΟ', fm: '99.3', url: 'https://live3.istoikona.net/proxy/radioproto/stream' }, // from Nicosia: that is where it is on 99.3. Not the Πρώτο of ΕΡΤ, which has been called ΕΡΤnews Radio since September 2025
   { name: 'PEPPER', fm: '96.6', url: 'https://stream.radiojar.com/pepper' },
   { name: 'ΤΡΙΤΟ', fm: '90.9', url: ERT + 'trito' },
   { name: 'ZEPPELIN', fm: '106.7', url: ERT + 'zeppelin' },
