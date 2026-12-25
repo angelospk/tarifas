@@ -1,6 +1,7 @@
-// The indicators: on with a key, and off with the same one or by themselves after the turn, as in any car. The others see them. Nothing else in the game depends on them.
+// The indicators: on with a key, and off with the same one or by themselves after the turn, as in any car. Both keys at once are the hazard lights, which stay on until one of the two is pressed. The others see them. Nothing else in the game depends on them.
 // The sound is one file (tools/flash.py): the stalk goes in, the stalk comes back, then a round of the relay, which sounds different when it closes and when it opens.
 import { whole } from '../files.js';
+import { BOTH } from './flow.js';
 
 const FILE = new URL('./flash.flac', import.meta.url);
 const IN = 0, BACK = 0.25, STALK = 0.24, ROUND = 0.5, BEATS = 4; // where things are in it, in seconds, and how many flashes a round has
@@ -10,16 +11,21 @@ const LOUD = 0.35; // over the engine at 40 km/h, and well under a passenger who
 const TURNED = 0.8, STRAIGHT = 0.05, REST = 0.25; // radians of a turn, the wheel as good as straight again, and for how long. Then the stalk comes back
 
 export class Flash {
-  side = 0; // -1 left, 1 right
+  side = 0; // -1 left, 1 right, or BOTH
+  before = 0; // the side when the first of the two keys went down
   lit = false;
   constructor(sound) {
     this.sound = sound;
   }
-  press(side, now = performance.now()) {
-    this.set(side === this.side ? 0 : side, now);
+  /** both: the other key is still down. */
+  press(side, both, now = performance.now()) {
+    if (!both) this.before = this.side;
+    this.set(both ? (this.before === BOTH ? 0 : BOTH) : this.side === side || this.side === BOTH ? 0 : side, now);
+    if (both) this.before = this.side;
   }
   set(side, now = performance.now()) {
     if (side === this.side) return;
+    if (side === BOTH && this.side) return void (this.side = BOTH); // the first key has set the relay ticking: the other lamp joins in
     if (side) this.sound.relay?.on();
     else this.sound.relay?.off(this.lit);
     Object.assign(this, { side, lit: false, from: now + AFTER * 1000, turned: 0, least: 0, rest: 0 });
@@ -31,6 +37,7 @@ export class Flash {
     if (!this.side) return;
     const t = (now - this.from) / 1000;
     this.lit = t >= 0 && t % BEAT < LIT;
+    if (this.side === BOTH) return;
     this.turned += Math.atan2(Math.sin(by), Math.cos(by)) * this.side;
     this.least = Math.min(this.least, this.turned); // a bend the other way comes first, now and then
     this.rest = this.turned - this.least > TURNED && car.steer * this.side < STRAIGHT ? this.rest + dt : 0;

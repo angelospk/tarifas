@@ -18,6 +18,7 @@ export const T = {
   blink: 10 * S, // an offer to somebody who is gone, when somebody else wants it
   tunnel: 600 * S, // the same for somebody who has paid ...
   till: 600 * S, // ... and for somebody who is about to
+  ended: 15 * S, // after their pass is over they hear of it from us. Whoever is talking at that moment has heard it sooner, from the passenger who falls silent
   sale: 31 * 60 * S, // room for whoever has gone to pay is kept for as long as Stripe takes the money (lib/pay.ts)
   idle: 180 * S, warning: 30 * S,
   guess: 15 * S, soon: 3 * S, // how often the ETA is worked out for everybody, and how soon again for those who are new
@@ -40,6 +41,7 @@ const ENOUGH = 10; // people who have muted somebody. Three until 25 Dec 2026: m
 const PIECES = T.speech / 100 + 10; // of what somebody says at a time: a tenth of a second each, and a few that were waiting for the line
 const JUMPS = 9; // times in a row that we do not believe it
 const NAME = 120; // letters of where somebody wants to go
+const NEARBY = 800; // metres: the cabs that a page hears of ten times a second. It draws them from 650 on (NEAR in src/actors/others.js), and by then has to know where they are going
 const BESIDE = 9, BUMPS = 300, HARDEST = 30; // one cab hits another: metres between them at most, milliseconds between two blows, metres a second
 
 /** x, z, heading, speed, flags */
@@ -399,6 +401,7 @@ export class City {
     const waiting = this.all('wait');
     for (const p of this.all('drive')) {
       if (p.lost) continue;
+      if (p.paid && now - p.paid.until > T.ended) (p.paid = null), (p.touched = now), this.io.send(p.id, { t: 'back', licence: p.licence, at: p.at }); // the page asks what it has now, and from then on it can sell them another one
       if (this.vip(p) || !this.wanted(p, waiting)) this.calm(p);
       else if (p.warned) now - p.warned > T.warning && this.out(p.id, 'idle');
       else if (now - p.touched > T.idle) (p.warned = now), this.io.send(p.id, { t: 'warn', secs: T.warning / S });
@@ -541,11 +544,21 @@ export class City {
   private asleep(p: Person, now: number) {
     return now - p.atTime > T.still || now - p.touched > T.idle;
   }
+  /** Those of them that this driver may see. All of them, as long as we do not know where that is. */
+  nearby(id: string, cabs: Cab[]): Cab[] {
+    const at = this.people.get(id)?.at;
+    return at ? cabs.filter((c) => (c[1] - at[0]) ** 2 + (c[2] - at[1]) ** 2 < NEARBY ** 2) : cabs;
+  }
   /** Every cab in the city, for everybody. */
   cabs(): Cab[] {
     const now = this.io.now();
     return this.all('drive').flatMap((p): Cab[] => (this.gone(p, now) || !p.at ? [] : [[p.licence, p.at[0], p.at[1], p.at[2], p.at[3], p.at[4] | (this.asleep(p, now) ? FLAG.idle : 0) | ((p.paid?.fine || 0) > now ? FLAG.fine : 0), Math.min(9999, Math.round(now - p.atTime))]]));
   }
+}
+/** What is said about some of the cabs, to one driver after another. Each cab is written once, and not again for everybody who sees it. */
+export function telling(rest: object, cabs: Cab[]): (some: Cab[]) => string {
+  const head = JSON.stringify(rest).slice(0, -1), said = new Map(cabs.map((c) => [c, JSON.stringify(c)]));
+  return (some) => `${head},"cabs":[${some.map((c) => said.get(c)).join()}]}`;
 }
 const round = (n: number, by: number) => Math.round(n * by) / by;
 /** A place that a page names, to the metre. Null if it is none. */

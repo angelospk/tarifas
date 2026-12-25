@@ -103,6 +103,13 @@ function halted(d: Driver) {
   assert.ok(c, 'nobody has stopped');
   return { ...r, c, flow };
 }
+/** It is on its way. That may take a while: somebody drives past, or stands in front of it at a red light. */
+function leaves(c: any, go: (secs: number) => void) {
+  const { x, z } = c, way = () => Math.hypot(c.x - x, c.z - z);
+  assert.equal(c.halt, 3);
+  for (let k = 0; k < 90 && way() <= 5; k++) go(1);
+  assert.ok(c.halt === 0 && way() > 5, `${way().toFixed(1)} m away`);
+}
 test('who stands at the kerb blinks for everybody, and goes when somebody behind honks three times', () => {
   const d = driver('a', 73, 40, { horn: false }), { c, go, pages: [page] } = halted(d), lit = () => page.cars.get(c.id)?.lit;
   const honk = (secs = 0.2) => ((d.horn = true), go(secs), (d.horn = false), go(0.6)), behind = (m: number) => Object.assign(d, { x: c.x - Math.cos(c.h) * m, z: c.z - Math.sin(c.h) * m, h: c.h, v: 0 });
@@ -116,16 +123,14 @@ test('who stands at the kerb blinks for everybody, and goes when somebody behind
   assert.equal(lit(), HAZARD, 'nor is once for a long time');
   honk(), honk(), honk();
   assert.equal(lit(), LIT.left);
-  const { x, z } = c;
-  go(10);
-  assert.ok(c.halt === 0 && Math.hypot(c.x - x, c.z - z) > 5 && lit() !== HAZARD, `${Math.hypot(c.x - x, c.z - z).toFixed(1)} m away`);
+  leaves(c, go);
+  assert.notEqual(lit(), HAZARD);
 });
 test('it goes for somebody who honks right at its bumper too', () => {
   const d = driver('a', 73, 40, { horn: false }), { c, go } = halted(d), { x, z } = c, far = c.len / 2 + 2.3 + 0.1;
   Object.assign(d, { x: x - Math.cos(c.h) * far, z: z - Math.sin(c.h) * far, h: c.h, v: 0 }), (c.left = 80), go(1);
   for (let k = 0; k < 3; k++) (d.horn = true), go(0.2), (d.horn = false), go(0.6);
-  go(12);
-  assert.ok(Math.hypot(c.x - x, c.z - z) > 5, `${Math.hypot(c.x - x, c.z - z).toFixed(1)} m away`);
+  leaves(c, go);
 });
 test('two drivers can honk somebody away together', () => {
   const d = driver('a', 73, 40, { horn: false }), { s, c, go } = halted(d);

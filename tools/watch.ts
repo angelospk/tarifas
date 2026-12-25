@@ -91,12 +91,12 @@ class Person {
     };
     line.join();
   }
-  hear(m: ToPlayer | { t: 'up' | 'down' } | { t: 'cabs'; cabs: number[][] }) {
+  hear(m: ToPlayer | { t: 'up' | 'down' } | { t: 'cabs'; cabs: number[][]; near?: true }) {
     if (m.t === 'cabs') {
       const now = Date.now();
       if (started && this.heard) this.gap = Math.max(this.gap, now - this.heard);
       this.heard = now;
-      if (started && this.state === 'drive') this.others = Math.min(this.others, m.cabs.length);
+      if (started && this.state === 'drive' && !m.near) this.others = Math.min(this.others, m.cabs.length);
       if (new Set(m.cabs.map((c) => c[0])).size !== m.cabs.length) seen.twice++;
     }
     if (m.t === 'down') seen.cuts++;

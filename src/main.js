@@ -44,6 +44,7 @@ import { Licence } from './game/licence.js';
 import { OnAir } from './game/onair.js';
 import { First } from './game/first.js';
 import { Flash } from './game/flash.js';
+import { BOTH } from './game/flow.js';
 import { Follow } from './game/follow.js';
 import { Last, recall, revive } from './game/last.js';
 import { Tips } from './game/tips.js';
@@ -132,7 +133,11 @@ let renderer;
 try {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 } catch (e) {
-  await stuck('flat', 'picture', e);
+  // A phone that has just taken the graphics back gives the next page none for a while. On 25 Dec 2026 an iPhone did so six times: nothing for 15 seconds, and something again from the 17th on. Whoever held
+  // it pressed «Ξανά» a dozen times, and read about a switch that no phone has. So one more try by itself, and after that what else may help
+  const soon = SMALL && restarted === 'card';
+  if (soon) setTimeout(restart, 18_000, 'late');
+  await stuck(!SMALL ? 'flat' : soon ? 'spent' : 'none', 'picture', e);
 }
 // asked for now, while the card has nothing to do: later the page would stand still until it has finished what it has
 for (const n of ['KHR_parallel_shader_compile', 'WEBGL_multi_draw', 'WEBGL_clip_cull_distance', 'EXT_color_buffer_float', 'EXT_color_buffer_half_float', 'OES_texture_float_linear']) renderer.extensions.has(n);
@@ -179,7 +184,7 @@ const camera = new THREE.PerspectiveCamera(56, innerWidth / innerHeight, 0.35, 4
 const mats = await got(makeMaterials(scene, camera, Q.shadow)), photos = got(mats.full ?? Promise.resolve());
 next('cabin');
 const view = new View(renderer, scene, camera, Q, mats.csm);
-if (view.eyes) view.eyes.onOdd = (all) => record.fault('picture', all ? 'not a number' : 'not a number, for a moment'); // one such dot spreads: the picture stays black, or a part of it flashes
+if (view.eyes) view.eyes.onOdd = (all, at) => (record.fault('picture', all ? 'not a number' : 'not a number, for a moment'), at && record.note('dot', at)); // one such dot spreads: the picture stays black, or a part of it flashes
 const sky = new Sky(renderer, scene, mats.csm);
 view.sky = sky;
 const headlights = new Headlights(scene);
@@ -233,6 +238,7 @@ view.onThin = () => {
 const NEAR = Q.radius, sees = (far) => { if (about === LEVEL) Q.radius = far && Q.further && view.scale >= 0.8 ? Q.further : NEAR; };
 people.setRider(null);
 shaders();
+next('sights');
 const landmarks = (city.landmarks = await got(sights));
 landmarks.onMissed = city.onMissed;
 landmarks.enter(scene, mats);
@@ -241,6 +247,7 @@ await breathe();
 shaders();
 addMonuments(scene, city, mats, landmarks.all);
 await breathe();
+next('dress');
 city.dressing = await inSteps(dressSyntagma(scene, city, mats));
 await breathe();
 city.dressing.glows.push(...dressOmonoia(scene, city, mats));
@@ -264,6 +271,7 @@ const known = (game.streets = map.known = new Streets(game));
 const fares = (game.fares = new Fares(game));
 record.full = () => ({ ...onCard(), squares: city.chunks.size, cars: traffic.cars.length, others: others.near.length, x: Math.round(car.x), z: Math.round(car.z) });
 record.look = () => ({ ...fares.now, ...(began === Infinity && { stage, ...silent() }) });
+next('life');
 const street = (game.street = new Street({ scene, camera, mats, vehicles, sky, ...game }, LEVEL));
 shaders();
 await inSteps(street.build());
@@ -510,7 +518,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyJ') sip();
   if (/^(Digit|Numpad)5$/.test(e.code)) moutza.ask(); // one for each finger
   if (e.code === 'KeyG') pressGps();
-  if (e.code === 'KeyZ' || e.code === 'KeyX') flash.press(e.code === 'KeyZ' ? -1 : 1);
+  if (e.code === 'KeyZ' || e.code === 'KeyX') flash.press(e.code === 'KeyZ' ? -1 : 1, keys.has('KeyZ') && keys.has('KeyX')), flash.side === BOTH && record.use('hazard');
   if (e.code === 'KeyP') void send();
   if (e.code === 'KeyO') hud.visit();
 });
@@ -832,7 +840,7 @@ function tick(dt, now) {
   glints.update(traffic.time);
   trams.update(dt, car, traffic.time, sound, traffic.shared ? traffic.lag / 1000 : 0);
   metro.trains.update(car.x, car.z, traffic.time);
-  if (playing && !hud.card?.holds) fares.update(dt), map.here || (tips.update(dt), pedals(tips.blocked(dt, input.gas)), follow.update(dt, game, updates.on), updates.update(dt, game, follow.on));
+  if (playing && !hud.card?.holds) fares.update(dt), map.here || (tips.update(dt), pedals(tips.blocked(dt, input.gas, input.brake)), follow.update(dt, game, updates.on), updates.update(dt, game, follow.on));
   if (playing) last.update(dt), known.update(dt), record.tick(dt, Math.abs(car.v) * dt);
   if (shop.paying) record.input = performance.now();
   people.update(dt, car, weather.rain);

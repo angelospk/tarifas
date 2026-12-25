@@ -1,5 +1,6 @@
 // How somebody gets from the menu to the street: a licence from the city server, or a place in its queue until one is free. And how they lose it.
 import { FLAG } from '../actors/others.js';
+import { BOTH } from './flow.js';
 import { Sheets } from '../ui/sheet.js';
 import { Line } from './line.js';
 import { trams } from './tram.js';
@@ -153,7 +154,7 @@ export class Licence {
     if (m.t === 'ad') return g.onair.hear(m);
     if (m.t === 'seat' || m.t === 'back') {
       (this.dial = false), (this.goal = null); // whoever has just let us in knows nothing of our radio, nor of our passenger
-      if (g.fares.talk.can.paid) g.fares.talk.look(true); // what they have may have changed meanwhile
+      if (g.fares.talk.can.paid) g.fares.talk.changed(); // or what they have
       if (m.t === 'back' && this.state !== 'drive' && !this.moved) this.go(this.at || (m.at ? { x: m.at[0], z: m.at[1], h: m.at[2] } : null)); // the page was loaded again meanwhile
       return this.drive(m.licence, m.t === 'back');
     }
@@ -287,7 +288,7 @@ export class Licence {
     if (now - this.said < EVERY) return;
     this.said = now;
     const turn = this.g.flash.side || (Math.abs(car.steer) > 0.2 && Math.abs(car.v) < 9 ? Math.sign(car.steer) : 0); // who does not touch the stalk still shows where they turn
-    this.line.say([+car.x.toFixed(2), +car.z.toFixed(2), +car.h.toFixed(3), +car.v.toFixed(2), (fares.ride && FLAG.ride) | (car.braking && FLAG.brake) | (turn < 0 && FLAG.left) | (turn > 0 && FLAG.right) | (this.horn && FLAG.horn) | (this.palm && FLAG.palm), Math.round(clock.frame), ...(Math.abs(car.gaze - car.h) > 0.3 ? [+car.gaze.toFixed(2)] : [])]);
+    this.line.say([+car.x.toFixed(2), +car.z.toFixed(2), +car.h.toFixed(3), +car.v.toFixed(2), (fares.ride && FLAG.ride) | (car.braking && FLAG.brake) | ((turn < 0 || turn === BOTH) && FLAG.left) | (turn > 0 && FLAG.right) | (this.horn && FLAG.horn) | (this.palm && FLAG.palm), Math.round(clock.frame), ...(Math.abs(car.gaze - car.h) > 0.3 ? [+car.gaze.toFixed(2)] : [])]);
     this.horn = this.palm = false;
   }
   get away() {

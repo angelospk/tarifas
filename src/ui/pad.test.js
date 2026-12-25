@@ -59,6 +59,32 @@ test('a button is its key, down and up again, and some change with what goes on'
   pad.now = () => null;
   p.put(), assert.deepEqual(pad.step(), ['keyup Digit2'], 'the one that went down comes up');
 });
+test('left and right are the indicators, and either of them held is both: the hazard lights', () => {
+  const p = hands(), pad = start(p);
+  p.put({ left: 1 }), assert.deepEqual(pad.step(), ['keydown KeyZ']);
+  assert.deepEqual([pad.step(300), pad.step(300), pad.step(900)], [[], ['keydown KeyX'], []], 'once');
+  p.put(), assert.deepEqual(pad.step(), ['keyup KeyZ', 'keyup KeyX']);
+  p.put({ right: 1 }), pad.step(), p.put(), assert.deepEqual(pad.step(), ['keyup KeyX']);
+  p.put({ left: 1, right: 1 }), assert.deepEqual(pad.step(), ['keydown KeyZ', 'keydown KeyX']);
+  assert.deepEqual([pad.step(900), pad.step(900)], [[], []], 'where a cross can do both, holding it does not switch them off again');
+});
+test('the left stick pushed in is the radio, held in the cigarette, and in a turn nothing at all', () => {
+  const p = hands(), pad = start(p);
+  p.put({ l3: 1 }), assert.deepEqual([pad.step(), pad.step(200)], [[], []]);
+  p.put(), assert.deepEqual([pad.step(), pad.step()], [['keydown KeyN', 'keyup KeyN'], []]);
+  p.put({ l3: 1 }), pad.step(), assert.deepEqual([pad.step(600), pad.step(600)], [['keydown KeyF'], []]);
+  p.put(), assert.deepEqual(pad.step(), ['keyup KeyF']);
+  p.put({ rt: 1 }, [1, 0, 0, 0]), pad.step(), p.put({ rt: 1, l3: 1 }, [1, 0, 0, 0]);
+  assert.deepEqual([pad.step(), pad.step(900)], [[], []]);
+  p.put(), assert.deepEqual(pad.step(), []);
+  p.put({ l3: 1 }), pad.step(), (focus = false), assert.deepEqual(pad.step(), [], 'another window is not a press');
+});
+test('the right stick pushed in is the open palm, and held in the GPS', () => {
+  const p = hands(), pad = start(p);
+  p.put({ r3: 1 }), pad.step(), p.put(), assert.deepEqual(pad.step(), ['keydown Digit5', 'keyup Digit5']);
+  p.put({ r3: 1 }), pad.step(), assert.deepEqual([pad.step(600), pad.step(600)], [['keydown KeyG'], []]);
+  p.put(), assert.deepEqual(pad.step(), ['keyup KeyG']);
+});
 test('whoever looks at another window, or pulls the plug, lets go of everything', () => {
   const p = hands(), pad = start(p);
   p.put({ rt: 1, lb: 1 }, [1, 0, 1, 0]), pad.step();
@@ -84,6 +110,9 @@ test('of one that is not of the standard only what is alike everywhere is taken'
   p.put({ a: 1 }, [0.5, 0, 1, 1]), pad.step();
   assert.ok(pad.steer > 0 && pad.look === null);
   assert.deepEqual(pad.kinds, [{ id: 'G29 Driving Force Racing Wheel', standard: false }]);
+  const cross = (v, down = {}) => (p.put(down, [0.5, 0, 1, 1, 0, 0, 0, 0, 0, v]), pad.step());
+  cross(9 / 7), assert.deepEqual([cross(0), cross(5 / 7), cross(9 / 7), cross(-3 / 7), cross(-1 / 7)], [[], ['keydown KeyZ'], ['keyup KeyZ'], ['keydown KeyX'], ['keyup KeyX']], 'its cross is an axis: nothing, left, nothing, right, nothing');
+  assert.deepEqual([cross(9 / 7, { left: 1, up: 1 }), pad.step(900)], [[], []], 'and what has the numbers of a cross is a gear');
 });
 test('the page speaks of the buttons for as long as somebody uses them', () => {
   const p = hands(0, 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)'), pad = start(p);
@@ -132,7 +161,7 @@ test('while a page is open the stick chooses, a presses and b goes back; whoever
 test('everything in the list has a name on every make, and its key is one that the game listens to', () => {
   const pad = readFileSync(new URL('./pad.js', import.meta.url), 'utf8'), game = ['../main.js', '../game/wireless.js'].map((f) => readFileSync(new URL(f, import.meta.url), 'utf8')).join();
   for (const id of ['', 'dualshock', 'switch']) for (const [b] of BUTTONS) for (const one of b.split(' ')) assert.ok(printed(id)[one], one);
-  const codes = pad.match(/const KEYS = {(.*)}/)[1].match(/'\w+'/g).map((c) => c.slice(1, -1));
+  const codes = [...pad.matchAll(/const (?:KEYS|HELD|TAPPED) = {(.*?)}/g)].flatMap(([, one]) => one.match(/'\w+'/g)).map((c) => c.slice(1, -1));
   assert.ok(codes.length > 10);
   for (const c of codes) assert.ok(game.includes(c.replace('Digit1', '(Digit|Numpad)[12]').replace('Digit5', '(Digit|Numpad)5')), c);
 });
