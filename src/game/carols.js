@@ -64,15 +64,16 @@ export function may({ carol, hour, rain, since, shift, ...now }) {
   if (since < APART || shift < SOON) return 'too soon';
   return quiet(now);
 }
-/** Whether anybody at all may come to the window now, or why not. alone: seconds since the last one went. */
-export function quiet({ still, done, learning, busy, alone = Infinity, state, ride, left, hailer }) {
+const CALM = { ride: 25, left: 260, hailer: 60 }; // seconds since the passenger got in, metres to where they get out, and to somebody who waves at an empty cab
+/** Whether anybody at all may come to the window now, or why not. alone: seconds since the last one went. most: for those who are content with less than CALM. */
+export function quiet({ still, done, learning, busy, alone = Infinity, state, ride, left, hailer }, most = CALM) {
   if (done < 1 || learning) return 'first ride';
   if (still < 2.2) return 'moving';
   if (busy) return 'busy';
   if (alone < ALONE) return 'somebody was just there';
-  if (state === 'free') return hailer < 60 ? 'somebody waits' : '';
+  if (state === 'free') return hailer < most.hailer ? 'somebody waits' : '';
   if (state !== 'ride') return state;
-  return ride < 25 ? 'just got in' : left < 260 ? 'nearly there' : '';
+  return ride < most.ride ? 'just got in' : left < most.left ? 'nearly there' : '';
 }
 
 /** A child on foot near the cab, u metres ahead of its middle and v to the right. While the cab rolls nobody steps in front of it (wait), and who
