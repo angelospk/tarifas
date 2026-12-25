@@ -492,11 +492,28 @@ test('an admin sees who drives and can take a licence away, which goes to the ne
   c.wait(60), c.city.alive('b'), c.city.at('b', [812.345, -90.6, 1, 8.3, FLAG.ride, c.t]), c.wait(121), c.city.lost('b');
   assert.equal(c.city.drivers[1].away, false); // everybody is, for a moment, when a new version of the city takes over
   c.wait(4);
-  assert.deepEqual(c.city.drivers, [{ id: 'a', licence: 1, since, at: null, h: 0, v: 0, ride: false, idle: true, away: false, paid: false, radio: false, quiet: false }, { id: 'b', licence: 2, since, at: [812, -91], h: 1, v: 8.3, ride: true, idle: false, away: true, paid: false, radio: false, quiet: false }]);
+  assert.deepEqual(c.city.drivers, [{ id: 'a', licence: 1, since, at: null, h: 0, v: 0, ride: false, trip: null, idle: true, away: false, paid: false, radio: false, quiet: false }, { id: 'b', licence: 2, since, at: [812, -91], h: 1, v: 8.3, ride: true, trip: null, idle: false, away: true, paid: false, radio: false, quiet: false }]);
   c.city.out('a', 'admin');
   assert.deepEqual([c.last('a', 'out')?.why, c.last('d', 'offer')?.licence, c.city.drivers.length], ['admin', 1, 1]);
   c.city.out('nobody', 'admin'); // gone already
   assert.equal(c.city.drivers.length, 1);
+});
+test('an admin sees where a passenger got in and where they want to go, for as long as they are in the cab', () => {
+  const c = open(2), trip = () => c.city.drivers[0].trip, at = (flags: number) => c.city.at('a', [10, 20, 0, 5, flags, c.t]), to = 'στο Θησείο';
+  (c.city as unknown as { io: { street: unknown } }).io.street = (x: number, z: number) => `street at ${x} ${z}`;
+  c.city.ride('a', [1, 2], [3, 4], to); // not here yet
+  c.drive('a'), at(0), c.city.ride('a', [10.4, 19.6], [-1700.2, 300], to);
+  assert.equal(trip(), null); // and the cab says that it is empty
+  at(FLAG.ride);
+  assert.deepEqual(trip(), { from: [10, 20], to: [-1700, 300], street: 'street at 10 20', name: to });
+  const next = open(2);
+  next.city.load(JSON.parse(JSON.stringify(c.city.save())));
+  assert.deepEqual(next.city.drivers[0].trip, trip()); // a new version of the city knows it as well
+  c.city.ride('a', undefined, undefined, undefined);
+  assert.equal(trip(), null);
+  for (const [from, to] of [[[1, 2], [3]], [['1', 2], [3, 4]], [[1, 2], [3, 1e9]], ['12', { 0: 1, 1: 2 }]]) c.city.ride('a', from, to, 'x'), assert.equal(trip(), null);
+  c.city.ride('a', [1, 2], [3, 4], { no: 'name' }), assert.equal(trip()?.name, '');
+  c.city.ride('a', [1, 2], [3, 4], 'x'.repeat(999)), assert.equal(trip()?.name.length, 120);
 });
 test('the queue is told how long it will take, and afterwards we know whether it was true', () => {
   const c = open(1), waited: unknown[] = [];

@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { WebSocket } from 'ws';
 import { PLAYER, seal } from '../lib/guard';
-import type { Cab, ToPlayer } from '../server/city';
+import { type Cab, FLAG, type ToPlayer } from '../server/city';
 import type { Spawn } from '../server/spawns';
 import { Nav } from '../src/game/nav.js';
 
@@ -20,6 +20,8 @@ type Leg = { e: Edge; dir: 1 | -1; to: number };
 const map = (f: string) => JSON.parse(readFileSync(new URL(`../public/map/${f}.json`, import.meta.url), 'utf8'));
 const nav = new Nav().read(map('graph'), map('places')) as unknown as { nodes: { x: number; z: number; out: Leg[] }[]; at(e: Edge, s: number, dir: number): number[]; nearest(x: number, z: number, r: number, ok: (e: Edge) => unknown): { e: Edge; s: number } | null };
 const CENTRE = 1300;
+const FAMOUS = map('places').famous as [name: string, en: string, x: number, z: number, edge: number, px: number, pz: number][];
+const FARE = [60_000, 180_000], ALONE = 30_000; // milliseconds with a passenger, who gets out wherever they are by then, and without one
 const seen = { in: 0, bytes: 0, seats: 0, back: 0, out: {} as Record<string, number>, waits: [] as number[], gaps: [] as number[], twice: 0, lost: 0, behind: 0 };
 
 class Robot {
@@ -39,6 +41,8 @@ class Robot {
   pos: number[] = [0, 0, 0];
   tries = 0;
   place = 0;
+  busy = false; // has a passenger
+  turn = 0; // when they get out, or the next one gets in
   before = 0; // the place in the queue when the connection was cut
 
   call() {
@@ -71,10 +75,10 @@ class Robot {
     }
     if (m.t === 'offer') this.spawn = m.spawn;
     if (m.t === 'offer' && this.state !== 'offer') (this.state = 'offer'), setTimeout(() => this.say({ t: 'take' }), 1000 + Math.random() * 6000); // reads the black screen
-    if (m.t === 'back') seen.back++, (this.state = 'drive'), (this.licence = m.licence);
+    if (m.t === 'back') seen.back++, (this.state = 'drive'), (this.licence = m.licence), (this.turn = 0);
     if (m.t === 'seat') {
       seen.seats++, seen.waits.push((Date.now() - this.asked) / 1000);
-      (this.state = 'drive'), (this.licence = m.licence), (this.v = 0);
+      (this.state = 'drive'), (this.licence = m.licence), (this.v = 0), (this.busy = false), (this.turn = Date.now() + ALONE * Math.random());
       const near = nav.nearest(this.spawn[1], this.spawn[2], 150, (e) => e.main);
       if (near) (this.leg = { e: near.e, dir: 1, to: near.e.b }), (this.s = near.s);
       const long = Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(6.283 * Math.random());
@@ -102,7 +106,15 @@ class Robot {
     }
     const [x, z, dx, dz] = nav.at(e, this.s, dir), side = (dir > 0 ? e.fwd : e.bwd).at(-1) ?? 0;
     this.pos = [x - dz * side, z + dx * side, Math.atan2(dz, dx)];
-    this.say([...this.pos.map((n) => +n.toFixed(3)), +this.v.toFixed(1), want < this.v ? 2 : 0, Date.now() + this.ahead]);
+    if (Date.now() > this.turn) this.ride();
+    this.say([...this.pos.map((n) => +n.toFixed(3)), +this.v.toFixed(1), (want < this.v ? FLAG.brake : 0) | (this.busy ? FLAG.ride : 0), Date.now() + this.ahead]);
+  }
+  /** Somebody gets in, or out. */
+  ride() {
+    const [name, , , , , x, z] = FAMOUS[Math.floor(Math.random() * FAMOUS.length)], [least, most] = FARE;
+    this.busy = !this.busy;
+    this.turn = Date.now() + (this.busy ? least + (most - least) * Math.random() : ALONE);
+    this.say({ t: 'ride', ...(this.busy && { from: this.pos.slice(0, 2), to: [x / 10, z / 10], name }) });
   }
 }
 

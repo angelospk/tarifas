@@ -1,11 +1,13 @@
 // What the web asks of the city server (server/index.ts), for /admin. The city believes a request that is signed and a few seconds old at most.
 import { seal } from './guard';
 
-/** h, v: which way it drives, and how fast, in metres a second. ride: somebody is in the back. away: cut off for more than three seconds. A new version of the city cuts everybody off for less than one. */
-export type Driver = { id: string; licence: number; since: number; at: Place | null; h: number; v: number; ride: boolean; idle: boolean; away: boolean; paid: boolean; radio: boolean; quiet: boolean };
+/** h, v: which way it drives, and how fast, in metres a second. ride: somebody is in the back. trip: from where to where, if the page has said it: one that was opened before 25 Dec 2026 does not. away: cut off for more than three seconds. A new version of the city cuts everybody off for less than one. */
+export type Driver = { id: string; licence: number; since: number; at: Place | null; h: number; v: number; ride: boolean; trip: Trip | null; idle: boolean; away: boolean; paid: boolean; radio: boolean; quiet: boolean };
 /** The same for the big map, which does not need to know whose cab it is. */
 export type Taxi = Omit<Driver, 'id'>;
 export type Place = [x: number, z: number];
+/** street: where the passenger got in. name: where they want to go, in the words of our map, or empty if it is not on it. */
+export type Trip = { from: Place; to: Place; street: string; name: string };
 /** Metres from Syntagma, to the east or the south: nobody is further out than this. The last street of the southern suburbs is at 15,152. */
 export const EDGE = 20_000;
 /** traffic: the other cars, and thin: which part of the usual number the city can keep up with, 1 unless it has too much to do (server/traffic.ts). */
@@ -23,7 +25,10 @@ const ask = (path: string, init: RequestInit = {}) => fetch(CITY + path, { ...in
 export async function state(): Promise<State | null> {
   try {
     const r = await ask('/city/drivers');
-    return r.ok ? await r.json() : null;
+    if (!r.ok) return null;
+    const s: State = await r.json(), { known } = await import('./share'); // not at the top: the city itself reads this file, and has no use for all the names
+    for (const { trip } of s.drivers) if (trip && !known(trip.name)) trip.name = ''; // the page can say what it likes, and Claude reads this as well
+    return s;
   } catch {
     return null;
   }
