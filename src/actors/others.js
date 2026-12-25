@@ -34,8 +34,8 @@ export class Others {
       spin: 0, lights: 0, brake: 0, blink: 0, age: 0, locked: 0, through: false, ghost: false, idle: false, busy: false, gone: 0,
     };
   }
-  /** What the city has just said about everybody. */
-  hear({ now, cabs }) {
+  /** What the city has just said about everybody, or only about those nearby: then whoever is not in it may just be far away. */
+  hear({ now, cabs, near }) {
     const here = new Set();
     for (const [licence, x, z, h, v, flags, age] of cabs) {
       if (licence === this.mine) continue;
@@ -62,7 +62,7 @@ export class Others {
       }
       heard(c, place, this.clock.frame - c.lag);
     }
-    for (const c of this.all.values()) if (!here.has(c.licence)) c.gone ||= 1e-6;
+    if (!near) for (const c of this.all.values()) if (!here.has(c.licence)) c.gone ||= 1e-6;
   }
   /** away: nobody is at our own wheel, so nobody should be stuck behind us. */
   update(dt, car, away = false) {

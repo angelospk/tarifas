@@ -71,6 +71,14 @@ test('a horn is heard once, and somebody who leaves fades away', () => {
   o.update(0.3, US), (left = o.near.length), o.update(0.4, US), o.update(0.1, US);
   assert.deepEqual([left, o.near.length], [1, 0]);
 });
+test('a list of those nearby says nothing about the others, a whole one does', () => {
+  const o = new Others(new Clock(() => 0, 1000), { len: 4.6 }), far = [3, 2000, 0, 0, 0, 0, 0], close = [2, 50, 0, 0, 0, 0, 0], there = () => (o.update(0.4, US), o.update(0.4, US), [...o.all.keys()]);
+  o.hear({ now: 1000, cabs: [close, far] });
+  o.hear({ now: 1100, near: true, cabs: [close] });
+  assert.deepEqual(there(), [2, 3]);
+  o.hear({ now: 1200, cabs: [close] });
+  assert.deepEqual(there(), [2]);
+});
 test('every page has the same hour and the same weather, and it rains now and then', () => {
   assert.equal(hourAt(Date.UTC(2026, 11, 22, 17)), 17); // seven in the evening in Athens
   assert.equal(hourAt(Date.UTC(2026, 11, 22, 17, 5)), 23); // five minutes later it is night

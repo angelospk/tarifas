@@ -54,7 +54,7 @@ One droplet, Docker Compose, four containers, and twice as many of `web` and `ci
 |---|---|
 | `join`, `leave` | `wait {place, eta}` |
 | `at [x, z, heading, speed, flags, when, gaze]`, 10 a second | `seat {licence, spawn}` |
-| `alive` when somebody touches something | `cabs [[licence, x, z, heading, speed, flags], …]`, 10 a second; once a second to those who wait. With `trams [[number, seconds of its trip, how fast they pass, seconds it has stood], …]` for those that are late |
+| `alive` when somebody touches something | `cabs [[licence, x, z, heading, speed, flags], …]`, 10 a second those within 800 m (`near`), once a second all of them; to those who wait only the latter. With `trams [[number, seconds of its trip, how fast they pass, seconds it has stood], …]` for those that are late |
 | `ride {from, to, name}` when somebody has got in, without the three when they are out | |
 | `bump {licence, way, force}` | `bump`, to the one who was hit |
 | `hit car`, `walk [[x, z, heading, speed], …]`, `tail` | the cars around, 10 a second; `tail` |
