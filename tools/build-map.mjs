@@ -392,12 +392,12 @@ for (const e of edges) {
   e.park = e.one && !(e.lanes > 1) && !e.priv && e.cls >= 3 && e.cls <= 5 && e.hw >= 2.5 && e.hw < 3.1 && e.len > 18 && G.rnd(e.name || e.i, 71) < 0.8 ? 1.9 : 0;
 }
 
-// Largest strongly connected component: everywhere in it is reachable while obeying one-ways.
+// Largest strongly connected component: everywhere in it is reachable while obeying one-ways. Without the streets that leave the map (out): nobody is sent to where nothing is drawn.
 function reachable() {
 const out = gNodes.map(() => []);
 const rev = gNodes.map(() => []);
 for (const e of edges) {
-  if (e.priv) continue;
+  if (e.priv || e.out) continue;
   out[e.a].push(e.b);
   rev[e.b].push(e.a);
   if (!e.one) {
@@ -419,7 +419,7 @@ for (let s = 0; s < gNodes.length && bestN < gNodes.length * 0.4; s += 97) {
   const m = f.map((v, i) => (v && r[i] ? (n++, 1) : 0));
   if (n > bestN) (best = m), (bestN = n);
 }
-for (const e of edges) e.main = (!e.priv && best[e.a] && best[e.b]) || e.wasMain ? 1 : 0;
+for (const e of edges) e.main = (!e.priv && !e.out && best[e.a] && best[e.b]) || e.wasMain ? 1 : 0;
 log('connected nodes', bestN, 'of', gNodes.length);
 }
 reachable();
@@ -465,6 +465,7 @@ let nav = lights({ els, nodes: gNodes, edges, P, nearestEdge, graph, log });
 const base = SOUTH && was('graph.json');
 if (SOUTH) {
   ({ names, nodes: gNodes, edges } = S.join({ base, names, nodes: gNodes, edges, log }));
+  for (const e of edges) e.out = !e.wasMain && !e.pts.every((p) => S.drawn(...p));
   reachable();
   nav = new Nav().read(graph());
 }

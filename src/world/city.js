@@ -124,6 +124,7 @@ export class City {
     await breathe();
     const had = this.scene.children.length;
     await this.addTerrain(new Uint8Array(cover), grid, SOUTH);
+    this.addRim(SOUTH);
     const ground = new Uint8Array(cover), wet = (x, z) => ground[Math.round((z - SOUTH.z0) / CELL) * SOUTH.nx + Math.round((x - SOUTH.x0) / CELL)] === OPEN_SEA;
     south.sea = new Sea(this.q, this.sky, ambient.tCity, await inSteps(waves()), await inSteps(shelter(ground, OPEN_SEA, SOUTH, boats)), wet);
     await this.prepare?.(south.sea.mesh);
@@ -302,7 +303,17 @@ export class City {
     g.setAttribute('color', attr(col, 3));
     g.setIndex(idx);
     g.computeVertexNormals();
-    this.scene.add(new THREE.Mesh(g, this.m.lit('terrain', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }))));
+    const material = this.m.lit('terrain', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+    this.scene.add(new THREE.Mesh(g, material));
+    const height = (i, j) => h[j * n + i];
+    this.hills = {
+      material,
+      /** How high they are on a line between two of their points. */
+      at(x, z) {
+        const u = (x + half) / step, v = (z + half) / step, i = Math.floor(u), j = Math.floor(v);
+        return THREE.MathUtils.lerp(height(i, j), height(Math.ceil(u), Math.ceil(v)), Math.max(u - i, v - j));
+      },
+    };
     /** Where the south has its own hills these go down, and come up again when it is gone. */
     this.sink = (down) => {
       const at = g.attributes.position, { x0, z0, nx, nz } = SOUTH;
@@ -313,6 +324,24 @@ export class City {
       }
       at.needsUpdate = true;
     };
+  }
+
+  /** The hills go down before they get to the last ground, and where the land is low they are below the sea there: from Nikaia and Rentis one would see water in the north. This is the land between them, north of the south and west of the centre. */
+  addRim({ x0, z0 }) {
+    const STEP = 125, low = [], high = [], pos = [], col = [], { r, g: green, b } = new THREE.Color(0x9a9384);
+    const at = (x, z, dx, dz) => { low.push([x, this.H(x, z) - 0.6, z]), high.push([x + dx, this.hills.at(x + dx, z + dz), z + dz]); }; // so far out are the first of their points
+    for (let x = x0; x < X0; x += STEP) at(x, z0, 0, -250);
+    for (let z = z0; z >= Z0; z -= STEP) at(X0, z, -500, 0);
+    for (let k = 0; k < low.length - 1; k++) {
+      const corners = [low[k], low[k + 1], high[k], high[k], low[k + 1], high[k + 1]];
+      if (corners.some(([, y]) => y < 0.5)) continue; // the sea stays
+      for (const p of corners) pos.push(...p), col.push(r, green, b);
+    }
+    const g = new THREE.BufferGeometry().setAttribute('position', attr(new Float32Array(pos), 3)).setAttribute('color', attr(new Float32Array(col), 3));
+    g.computeVertexNormals();
+    const m = new THREE.Mesh(g, this.hills.material);
+    m.userData.south = true;
+    this.scene.add(m);
   }
 
   /** What comes back puts them there. Until then one lies under the ground, so that their shader is ready with the others. */
