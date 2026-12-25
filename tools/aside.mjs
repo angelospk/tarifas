@@ -1,6 +1,6 @@
 // OpenStreetMap draws houses and streets from different pictures. In the western suburbs of the centre (Peristeri, Kamatero, Ilion) whole rows of houses stood on the road, so that the traffic came out of their walls and a cab could not get through.
 // The south has tools/middle.mjs for that, while its map is made. This moves the houses that the middle of a street runs through on the map as it is, and of two that leave no way between them the one that stands further out, away from the street, up to the edge of its pavement: with the shops in them and the lamps on their walls.
-//   node tools/aside.mjs       some seconds. After tools/build-map.mjs and tools/levels.mjs, before tools/halfup.mjs. Whoever runs it again moves nothing.
+//   node tools/aside.mjs       some seconds. After tools/build-map.mjs and tools/levels.mjs, before tools/poles.mjs and tools/halfup.mjs. Whoever runs it again moves nothing.
 // One for which there is no place on either side is taken away, unless it is as large as a factory: those only reach over the kerb.
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
