@@ -61,6 +61,8 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .listen button:hover { background: rgb(128 128 128 / .3); }
 .listen .hold { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .listen[data-now=mine] .hold { background: #fff; color: var(--bad); }
+.listen kbd { margin-right: 8px; padding: 0 6px; border-radius: 3px; background: rgb(128 128 128 / .4); font: inherit; }
+@media (hover: none) { .listen kbd { display: none; } }
 @media (max-width: 560px) { /* the words above, so that the button does not move from under a thumb */
   .listen { left: 12px; right: 12px; bottom: 12px; flex-wrap: wrap; gap: 8px 10px; padding: 9px; }
   .listen:not(:has(p))::before { display: none; }

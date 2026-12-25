@@ -80,3 +80,37 @@ test('where the browser wants a press first, any will do', () => {
   (d.A.state = 'closed'), (d.on = false), d.wake();
   assert.equal(asked, 1);
 });
+test('a city that does not answer leaves no dead button behind', async (c) => {
+  c.mock.timers.enable({ apis: ['setTimeout'] });
+  const { d, said } = desk();
+  void d.press(), void d.release();
+  await soon();
+  c.mock.timers.tick(4000);
+  assert.deepEqual([d.asking, said.splice(0)], [false, ['talk']]);
+  assert.match(d.note, /Πατήστε ξανά/);
+  void d.press(), await soon();
+  d.hear({ t: 'mine', ears: 3 });
+  c.mock.timers.tick(4000);
+  assert.deepEqual([!!d.mine, d.note, said], [true, '', ['talk', 'cut']]);
+});
+test('a new city that takes over in the middle of it is asked again, and nothing is lost', async () => {
+  const { d, said, speak } = desk();
+  void d.press(), await soon(), d.hear({ t: 'mine', ears: 3 });
+  said.length = 0;
+  d.hear({ t: 'up' }), speak(2), await soon();
+  assert.deepEqual([said.splice(0), d.mine], [['talk'], false]);
+  d.hear({ t: 'mine', ears: 3 });
+  assert.deepEqual([said, !!d.mine], [['cut', '~', '~'], true]);
+});
+test('it says so while the microphone opens, and switched off meanwhile it stays off', async () => {
+  let open;
+  const { d } = desk({ node: null });
+  d.mic.allow = () => new Promise((ok) => (open = () => ((d.mic.node = {}), ok())));
+  void d.press();
+  assert.deepEqual([d.opening, d.asking], [true, false]);
+  open(), await soon();
+  assert.deepEqual([d.opening, d.asking], [false, true]);
+  d.drop(), (d.mic.node = null);
+  void d.press(), (d.on = false), open(), await soon();
+  assert.equal(d.asking, false);
+});
