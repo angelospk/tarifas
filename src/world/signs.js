@@ -3,6 +3,7 @@
 import { forsaken } from './houses.js';
 import { type } from './letters.js';
 import { FRONTS, OLD } from './quarters.js';
+import { roomOf } from './rooms.js';
 
 const fract = (x) => x - Math.floor(x);
 
@@ -146,6 +147,19 @@ const LOCAL = [
     ['PILATES|ΓΥΜΝΑΣΤΗΡΙΟ|SPA|ΑΙΣΘΗΤΙΚΗ', 'για το μαγιό', 'mint white grey rose', 'b', 5, '', 'thin round'],
     ['ΟΠΤΙΚΑ|ΓΥΑΛΙΑ ΗΛΙΟΥ', '', 'black white', 'wb', 4, 'specs', 'thin round'],
   ]),
+  // Κουκάκι
+  trades([
+    ['ΚΑΦΕ|ESPRESSO BAR|BRUNCH', 'πρωινό ως τις πέντε', 'black cream mint teal', 'wtb', 13, 'cup', 'round thin brush slab'],
+    ['ΠΛΥΝΤΗΡΙΟ|LAUNDRY|SELF SERVICE LAUNDRY', 'μία κάλτσα χάνεται πάντα', 'azure sky mint white', 'wb', 8, 'word', 'round soft comic'],
+    ['ΦΥΛΑΞΗ ΑΠΟΣΚΕΥΩΝ|LUGGAGE STORAGE', 'τις ακούμε που έρχονται', 'yellow orange blue', 'wsb', 5, 'word', 'tight plain round'],
+    ['ΚΛΕΙΔΙΑ|ΚΛΕΙΔΙΑ – ΚΛΕΙΔΟΘΗΚΕΣ', 'ο κωδικός είναι 1234', 'yellow red blue', 'ws', 5, 'key', 'tight comic'],
+    ['ΔΩΜΑΤΙΑ|ROOMS|APARTMENTS', 'πρώην διαμέρισμα', 'white azure cream', 'tb', 6, 'word', 'thin didot soft'],
+    ['ΚΑΦΕΝΕΙΟ', 'το τελευταίο', 'cream azure brown', 't', 6, '', 'didot brush', 'dishes'],
+    ['ΤΑΒΕΡΝΑ|ΜΕΖΕΔΟΠΩΛΕΙΟ|ΟΙΝΟΜΑΓΕΙΡΕΙΟ', 'μας βρήκαν κι εμάς', 'cream brown wine azure', 'wt', 8, '', 'brush didot slab', 'dishes'],
+    ['ΦΟΥΡΝΟΣ|ΑΡΤΟΠΟΙΕΙΟ', 'με προζύμι, όπως όλοι', 'brown cream yellow', 'wt', 6, 'loaf', 'brush slab soft'],
+    ['ΓΚΑΛΕΡΙ|ΕΡΓΑΣΤΗΡΙ ΚΕΡΑΜΙΚΗΣ|ART SPACE', 'πρώην συνεργείο', 'white black grey', 'wts', 6, '', 'thin slab'],
+    ['VINTAGE|ΠΑΛΑΙΟΠΩΛΕΙΟ', 'της γιαγιάς σας, ακριβότερα', 'cream rose teal', 'wt', 5, '', 'lady slab comic'],
+  ]),
 ];
 
 const FAMILIES = ['Περδικούλης', 'Καλαμιδάς', 'Μερκουλάκης', 'Σταμπολίδης', 'Τσιρογιάννης', 'Ξυδάκης', 'Μπαρδάκης', 'Δρακουλίδης', 'Κουκουλάς', 'Αλεβιζάκης', 'Ροδοπούλης', 'Λαμπαδάς', 'Τρυφωνίδης', 'Καρυδάς', 'Φουντουλάκης', 'Ζαχαράκης'];
@@ -159,7 +173,7 @@ export function trade(on, r, not, part) {
   const t = fit.find((t) => (q -= t.often) < 0) || fit[0], who = pick(FAMILIES, r(2)), a = pick(LETTERS, r(3));
   const word = pick(t.words, r(4)), firm = r(5) < 0.3 ? `Αφοί ${who.slice(0, -1)}` : r(5) < 0.45 ? `${a}. ${who} & Υιοί` : `${a}. ${who}`;
   const sub = t.sub === '*' ? pick(GIRLS, r(6)) : r(6) < 0.4 ? t.sub : r(6) < 0.85 ? firm : '';
-  return { t, word, sub, col: pick(t.cols, r(7)), face: pick(t.faces, r(8)), out: t.out };
+  return { t, word, sub, col: pick(t.cols, r(7)), face: pick(t.faces, r(8)), out: t.out, room: roomOf(word) };
 }
 
 /** How a board is made: 0 light box, 1 letters on a dark or coloured band, 2 timber, 3 two colours side by side, 4 painted long ago. */

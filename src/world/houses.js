@@ -2,7 +2,7 @@
 // scarred side walls, arcades and open ground floors, scaffolding, houses left to fall down.
 // Everything follows from the house's own number and place, so that everybody sees the same. Called by chunk.worker.js; the pictures are in pictures.js.
 import { rnd } from '../../tools/geo.mjs';
-import { EXARCHIA, PLAKA, PORT } from './quarters.js';
+import { EXARCHIA, KOUKAKI, PLAKA, PORT } from './quarters.js';
 
 export const PICTURES = { aerial: 15, cloth: 16, things: 17, crest: 18, mural: 19, advert: 20, glazing: 21, mural2: 22, ghost: 23, scaffold: 24 };
 const X = PICTURES;
@@ -35,11 +35,11 @@ const bustle = (b) => b.rings[0].reduce((m, q) => Math.max(m, q[3] || 0), 0);
 const near = (b) => !!b.shops?.some((p) => b.rings[0].some((a, i) => beside(p, a, b.rings[0][(i + 1) % b.rings[0].length]) < 45));
 /** Flats down to the ground, where no street before the house is more than a quiet one and the map knows no shop in it: windows, a hedge or an open ground floor. One in ten keeps its
     shops, for the grocer's round the corner. In the centre a street with a few shops, or with none but more cars, has such houses too, among others that have one. Nobody asks for the port,
-    where stores and workshops belong, nor for Εξάρχεια and Πλάκα, whose shutters and shops for tourists are their looks. */
+    where stores and workshops belong, nor for Εξάρχεια and Πλάκα, whose shutters and shops for tourists are their looks; and Κουκάκι has a café or a laundry in every side street. */
 export const homely = (b, south) => {
   if (b.style !== 0 || b.levels < 2 || b.quiet || b.q === PORT || b.q === EXARCHIA || b.q === PLAKA || kept(b)) return false;
   const busy = bustle(b);
-  return busy < (south ? 1 : 2) && rnd(b.seed, 97) > (!busy ? 0.1 : near(b) ? 0.45 : 0.15);
+  return busy < (south ? 1 : 2) && rnd(b.seed, 97) > (!busy ? 0.1 : near(b) ? 0.45 : 0.15) + (b.q === KOUKAKI ? 0.3 : 0);
 };
 /** Old houses nobody lives in: windows bricked up, bushes on the cornice. */
 export const forsaken = (b) => b.style === 1 && ((b.seed & 255) * 37 + 11) % 100 < 9 && !kept(b);
@@ -104,7 +104,7 @@ export function lived(P, S, f, y, homes) {
     if (home && !smart && h(10) < 0.09) put(h(11) < 0.5 ? u0 : u1, D + 0.06, yr + 0.72, 0.95, 0.95, X.things, 3);
     // pots, and boxes of flowers along the rail
     const g = h(12);
-    if (g < (smart ? 0.28 : b.q === 3 || b.q === 6 || b.q === 7 ? 0.7 : 0.16)) {
+    if (g < (smart ? 0.28 : b.q === 3 || b.q === 6 || b.q === 7 ? 0.7 : b.q === 10 ? 0.45 : 0.16)) {
       const a = u0 + 0.25 + h(13) * l * 0.3, m = Math.min(l - 0.5, 1.4 + 2 * h(14)), z = Math.min(u1 - 0.1, a + m), o = D + 0.02;
       for (let k = 0, n = Math.max(1, Math.round((z - a) / 1.1)); k < n; k++) P.quad(at(a + ((z - a) * k) / n, o, yr + 0.66), at(a + ((z - a) * (k + 1)) / n, o, yr + 0.66), at(a + ((z - a) * (k + 1)) / n, o, yr + 1.24), at(a + ((z - a) * k) / n, o, yr + 1.24), N3, PLANT, k % 2 ? 0xffffff : 0xdfe6cf).part(k % 2 ? 0.2 : 0.16, 0.3, 0.64, 0.6);
     }

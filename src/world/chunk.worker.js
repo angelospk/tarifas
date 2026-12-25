@@ -4,6 +4,7 @@ import { X0, Z0, CHUNK, CELL, SOUTH, central, makeHeight, rnd, TINTS, tintIndex,
 import { arriving, load as fetched } from '../files.js';
 import { FACES, openLetters, type } from './letters.js';
 import { bayOf, trade, lookOf, pick, paintBoard, paintBlade, paintCross, paintPlate, paintWay, PLATES, shine } from './signs.js';
+import { BAYS, known, SEATS } from './rooms.js';
 import { busStops } from './stops.js';
 import { GONE } from './gone.js';
 import { KNOWN } from './known.js';
@@ -13,7 +14,7 @@ import { bars, draw, palms } from './median.js';
 import { spans } from './spans.js';
 import { streetLight, WALL_LIGHT } from './lights.js';
 import { periptero } from './kiosk.js';
-import { aged, AWNINGS, CLOTH, dishes, EXARCHIA, HOMELY, KOLONAKI, local, OLD, paint, paintDishes, paintSheet, PASALIMANI, plant, quarter, rack, RIVIERA, roller, SHEETS } from './quarters.js';
+import { aged, AWNINGS, CLOTH, dishes, EXARCHIA, HOMELY, KOLONAKI, KOUKAKI, local, OLD, paint, paintDishes, paintSheet, PASALIMANI, plant, quarter, rack, RIVIERA, roller, SHEETS } from './quarters.js';
 import { boards, build as seafront, walls as fenced } from './seafront.js';
 import * as yards from './yards.js';
 import { paving, turns } from './paving.js';
@@ -371,8 +372,16 @@ function raster(c, ox, oz) {
   return out;
 }
 
+/** A row of bays in stretches of eight: from, to, and the plan of the wall with what is in the shops of these, two bays to a number. */
+function stretches(w) {
+  const out = [];
+  for (let k = 0; k < w.n; k += BAYS) out.push([k, Math.min(w.n, k + BAYS), w.rooms ? { ...w, ware: [0, 2, 4, 6].map((q) => (w.rooms[k + q] || 0) + 16 * (w.rooms[k + q + 1] || 0)) } : w]);
+  return out;
+}
+
 function buildings(c, ox, oz) {
-  const p = [], nr = [], uv = [], info = [], bal = [], tint = [], idx = [], col = [];
+  fronts(c, ox, oz); // who keeps shop where
+  const p = [], nr = [], uv = [], info = [], bal = [], tint = [], ware = [], idx = [], col = [], NOTHING = [0, 0, 0, 0];
   let part = 255; // the part of town goes where nobody needs a colour's fourth number
   const tri = (x, y, z, nx, ny, nz, u, v, s, st, f, lv, a, t) => {
     p.push(x, y, z);
@@ -381,6 +390,7 @@ function buildings(c, ox, oz) {
     info.push(s, st, f, lv);
     bal.push(a.b0, a.b1, a.n, a.door + (a.homely ? HOMELY : 0));
     tint.push(t >> 16, (t >> 8) & 255, t & 255, part);
+    ware.push(...(a.ware || NOTHING));
   };
   const zero = { flag: 0, n: 0, b0: 0, b1: 0, door: 0 }, blank = { flag: 0, n: 1, b0: 0, b1: 0, door: 0 };
   /** A flat roof or a terrace. */
@@ -412,7 +422,7 @@ function buildings(c, ox, oz) {
     if (k0) strip(0, a, 0, b.y0, b.y + b.gf);
     if (k1 < w.n) strip(z, len, 0, b.y0, b.y + b.gf);
     strip(a, z, 0, top, b.y + b.gf, kind === 'stoa' ? w : blank), strip(a, z, 0, b.y0, foot, blank, 0, grey);
-    if (kind === 'stoa') strip(a, z, -deep, foot, top);
+    if (kind === 'stoa') for (const [from, to, plan] of stretches(w)) strip(Math.max(a, from * bay), Math.min(z, to * bay), -deep, foot, top, plan);
     else {
       const d = Math.min(k1 - 1, Math.max(k0, w.door - 1));
       strip(a, d * bay, -deep, foot, top, blank), strip((d + 1) * bay, z, -deep, foot, top, blank);
@@ -443,18 +453,28 @@ function buildings(c, ox, oz) {
       tri(B[0], y1, B[1], nx, 0, nz, 0, v1, seed, s, f, lv, w, t);
       idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
     };
-    for (const ring of b.rings)
+    /** A ground floor with shops: like any other wall, but what is in them goes along. */
+    const shopping = (A, B, w, y0, y1, v0, v1) => {
+      const l = Math.hypot(B[0] - A[0], B[1] - A[1]), nx = (B[1] - A[1]) / l, nz = -(B[0] - A[0]) / l;
+      for (const [from, to, plan] of stretches(w)) {
+        const k = p.length / 3, [P, R] = [from, to].map((u) => (u === 0 ? B : u === w.n ? A : [B[0] + ((A[0] - B[0]) * u) / w.n, B[1] + ((A[1] - B[1]) * u) / w.n]));
+        for (const [q, y, u, v] of [[P, y0, from, v0], [R, y0, to, v0], [R, y1, to, v1], [P, y1, from, v1]]) tri(q[0], y, q[1], nx, 0, nz, u, v, seed, b.style, w.flag, L, plan, b.tint);
+        idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
+      }
+    };
+    for (const [ri, ring] of b.rings.entries())
       for (let i = 0; i < ring.length; i++) {
         const A = ring[i], B = ring[(i + 1) % ring.length];
         const dx = B[0] - A[0], dz = B[1] - A[1], len = Math.hypot(dx, dz);
         if (len < 0.05) continue;
         const w = wallPlan(b, A[2], len);
+        w.rooms = b.rooms?.[i + ri * 50];
         if (left) w.door = 1; // an old house has no other use for this: it tells the shader to brick up the windows
         if (b.style !== 6) {
           // the ground floor, and the rest up to the edge of the roof in one piece, unless the top floors stand back
           const whole = !b.up.length || (w.b0 === w.b1 && stays(b, i, A, B)), back = FINE && ring === b.rings[0] ? recess(b, i, w, len, H, ox, oz) : null;
           if (back) hollow(b, A, B, len, w, back, seed, L);
-          else wall(A, B, w, b.y0, b.y + b.gf, (b.y0 - b.y) / b.gf, 1);
+          else (w.rooms ? shopping : wall)(A, B, w, b.y0, b.y + b.gf, (b.y0 - b.y) / b.gf, 1);
           if (whole) wall(A, B, w, b.y + b.gf, b.top + b.parapet, 1, b.levels + b.parapet / (b.fh || 3.1));
           else wall(A, B, w, b.y + b.gf, b.eave, 1, b.floors);
         }
@@ -520,7 +540,7 @@ function buildings(c, ox, oz) {
   });
   return {
     pos: Float32Array.from(p), nrm: Int8Array.from(nr), uv: Float32Array.from(uv), info: Uint8Array.from(info),
-    bal: Uint8Array.from(bal), tint: Uint8Array.from(tint), idx: Uint32Array.from(idx), col: Float32Array.from(col),
+    bal: Uint8Array.from(bal), tint: Uint8Array.from(tint), ware: Uint8Array.from(ware), idx: Uint32Array.from(idx), col: Float32Array.from(col),
   };
 }
 
@@ -768,11 +788,13 @@ function facadeProps(P, b, ox, oz, c) {
       const old = OLD.in.includes(b.q) && b.style === 1 && !empty;
       if (w.flag === 1 && !b.homely && (b.style !== 1 || old) && b.style !== 4 && b.style !== 7 && b.levels > 1)
         for (let k = 0; k < w.n; k++) {
-          const q = over ? (rnd(b.seed + k * 5, i, 70) * 0.24) / over[0] : rnd(b.seed + k * 5, i, 70); // below a quarter there is one
-          if (q > 0.24 || (over && !/[wtb]/.test(bayOf(b, w, k, NEW))) || (back && k >= back.k0 && k < back.k1)) continue;
-          const g = at((k + 0.5) * bay, 0.7, 0);
-          if (H(ox + g[0], oz + g[2]) + KERB > b.y + 0.4) continue; // up the hill it would hang at our knees
-          if (NEW && k + 1 !== w.door && q < (b.q === PASALIMANI ? 0.24 : 0.13)) cafe(P, at, [rx, rz], [nx, nz], (k + 0.5) * bay, (u, o) => { const g = at(u, o, 0); return H(ox + g[0], oz + g[2]) + KERB; }, (q / 0.13) % 1);
+          if (back && k >= back.k0 && k < back.k1) continue;
+          const g = at((k + 0.5) * bay, 0.7, 0), q = over ? (rnd(b.seed + k * 5, i, 70) * 0.24) / over[0] : rnd(b.seed + k * 5, i, 70); // below a quarter there is one
+          if (H(ox + g[0], oz + g[2]) + KERB > b.y + 0.4) continue; // up the hill it would hang at our knees, and no table stands straight
+          const wall = i + b.rings.indexOf(ring) * 50, menu = b.menus?.has(wall * 50 + k); // a board with the dishes stands there already: the table moves over, if there is room
+          if (NEW && k + 1 !== w.door && SEATS.includes(b.rooms?.[wall]?.[k]) && !(menu && bay < 2.6) && rnd(b.seed + k * 5, i, 72) < (b.q === PASALIMANI || b.q === KOUKAKI ? 0.8 : 0.5))
+            cafe(P, at, [rx, rz], [nx, nz], Math.max((k + 0.5) * bay, menu ? k * bay + 1.8 : 0), (u, o) => { const g = at(u, o, 0); return H(ox + g[0], oz + g[2]) + KERB; }, rnd(b.seed, i, 73));
+          if (q > 0.24 || (over && !/[wtb]/.test(bayOf(b, w, k, NEW)))) continue;
           const col = over ? over[1][Math.floor(rnd(b.seed, 71) * over[1].length)] : AWN[Math.floor(q * 4.1 * AWN.length) % AWN.length];
           const u0 = k * bay + 0.05, u1 = (k + 1) * bay - 0.05, yt = b.y + 3.05, out = 1.35, drop = 0.6;
           const s = Math.hypot(out, drop);
@@ -897,7 +919,7 @@ function fronts(c, ox, oz) {
       const B = ring[(i + 1) % ring.length], len = Math.hypot(B[0] - A[0], B[1] - A[1]);
       if (A[2] !== 1 || len < 2.4) return;
       const w = wallPlan(b, 1, len), r = [(A[0] - B[0]) / len, (A[1] - B[1]) / len], n = [-r[1], r[0]], back = FINE && !ri ? recess(b, i, w, len, H, ox, oz) : null;
-      walls.push({ b, i: i + ri * 50, B, len, w, bay: len / w.n, r, n, back, busy: A[3], bays: Array.from({ length: w.n }, (_, k) => (back?.kind === 'open' && k >= back.k0 && k < back.k1 ? '' : bayOf(b, w, k, NEW))), by: [] });
+      walls.push({ b, i: i + ri * 50, B, len, w, bay: len / w.n, r, n, back, busy: A[3], rooms: [], bays: Array.from({ length: w.n }, (_, k) => (back?.kind === 'open' && k >= back.k0 && k < back.k1 ? '' : bayOf(b, w, k, NEW))), by: [] });
     }));
   }
   const open = (W, from, to, more) => {
@@ -906,9 +928,9 @@ function fronts(c, ox, oz) {
     // boards hang from the floor above, under its balconies; on a steep street some would be in people's faces
     const y = b.levels < 2 ? b.y + Math.min(3.14, b.height - 0.85) : b.style === 7 ? b.y + b.gf - 0.95 : b.y + 3.14;
     const low = y - Math.max(...[u0, u1].map((u) => { const [x, z] = at(u, 0.5); return H(ox + x, oz + z) + KERB; }));
-    for (let k = from; k < to; k++) W.by[k] = true;
+    for (let k = from; k < to; k++) (W.by[k] = true), (W.rooms[k] = more.room);
     if (low < 2.25 || low > 5.5) return;
-    out.push({ W, u0, u1, at, x, z, y, r, n, h: b.style === 1 || b.style === 7 ? 0.5 : 0.62 + 0.18 * rnd(b.seed, W.i, 500 + from), ...more });
+    out.push({ W, from, to, u0, u1, at, x, z, y, r, n, h: b.style === 1 || b.style === 7 ? 0.5 : 0.62 + 0.18 * rnd(b.seed, W.i, 500 + from), ...more });
   };
   for (const [sx, sz, , , name, kind] of c.shops) {
     const x = sx * Q, z = sz * Q;
@@ -924,7 +946,7 @@ function fronts(c, ox, oz) {
     let from = order[0], to = from + 1;
     const want = Math.min(8.4, name.length * 0.24 + 2.2 * rnd(sx, sz, 6));
     while ((to - from) * W.bay < want && to - from < 3) if (free(to) && W.bays[to]) to++; else if (free(from - 1) && W.bays[from - 1]) from--; else break;
-    open(W, from, to, { name, kind, lit: rnd(sx, sz, 9) < 0.8, dice: (k) => rnd(sx, sz, 60 + k) });
+    open(W, from, to, { name, kind, room: known(name, kind, rnd(sx, sz, 10)), lit: rnd(sx, sz, 9) < 0.8, dice: (k) => rnd(sx, sz, 60 + k) });
   }
   const last = [];
   for (const W of walls) {
@@ -936,6 +958,8 @@ function fronts(c, ox, oz) {
       const dice = (q) => rnd(b.seed + i * 17, k, 300 + q), shut = on === 's';
       if (dice(0) > [0.05, 0.24, 0.64, 0.92][b.q && !shut ? Math.max(busy, 2) : busy] * (shut ? 0.7 : 1)) {
         if (busy && dice(20) < 0.16) out.push({ W, k, let: true });
+        // nothing says so outside, but somebody works there, or somebody did
+        else if (on !== 'b' && dice(21) < 0.85) W.rooms[k] = bays[k - 1] === on && W.rooms[k - 1] && !by[k - 1] ? W.rooms[k - 1] : trade(on, dice, last, b.q).room;
         continue;
       }
       let to = k + 1;
@@ -945,6 +969,21 @@ function fronts(c, ox, oz) {
       open(W, k, to, { ...t, on, look: lookOf(t, dice), lit: dice(11) < (shut ? 0.2 : 0.72), dice });
     }
   }
+  const made = []; // a block with very many shops has some of its boards twice, or their picture would get too big: such a shop then sells the same as the other
+  let before = '';
+  for (const s of out) {
+    if (s.let || s.name !== undefined) continue;
+    const wide = (s.u1 - s.u0) / s.h, like = made.length > 39 ? made.filter((o) => o.on === s.on && o.s.word !== before && Math.abs(o.wide / wide - 1) < 0.12) : [], same = like.filter((o) => o.s.room === s.room);
+    if (like.length) Object.assign(s, pick(same.length ? same : like, s.dice(15)).s);
+    else {
+      const { t, room, word, sub, col, look, face } = s, board = { t, room, word, sub, col, look, face, out: s.out, pw: Math.min(440, Math.round(wide * 48)), q: Math.round(s.dice(12) * 12) / 12 };
+      made.push({ on: s.on, wide, s: board }), Object.assign(s, board);
+    }
+    for (let k = s.from; k < s.to; k++) s.W.rooms[k] = s.room;
+    if (s.t.menu) (s.W.b.menus ??= new Set()).add(s.W.i * 50 + s.from);
+    before = s.word;
+  }
+  for (const { b, i, rooms } of walls) if (rooms.some(Boolean)) (b.rooms ??= [])[i] = rooms;
   return out;
 }
 
@@ -988,8 +1027,6 @@ function signsMesh(c, ox, oz, P, shops) {
     });
   }
   for (const b of [boards, yards.boards].flatMap((of) => of((ox - X0) / CHUNK, (oz - Z0) / CHUNK, H))) b.gap ? both(want(b.key, b.w, b.h, b.draw), b.x, b.y, b.z, b.r, b.hw, b.hh, b.lit, SQUARE, b.gap) : flat(want(b.key, b.w, b.h, b.draw), b.x, b.y, b.z, b.r, b.hw, b.hh, b.lit);
-  let before = '';
-  const made = []; // a block with very many shops has some of its boards twice, or the picture would get too big
   for (const s of shops) {
     if (s.let) {
       const { b, B, bay, r, n } = s.W, u = (s.k + 0.5) * bay, w = 0.42;
@@ -998,11 +1035,6 @@ function signsMesh(c, ox, oz, P, shops) {
       continue;
     }
     const { u0, u1, at, y, r, n, h, kind } = s, m = u1 - u0, hw = m / 2, [x, z] = at(u0 + hw, 0), named = s.name !== undefined, tall = named ? RH : 48;
-    if (!named) {
-      const like = made.length > 39 ? made.filter((o) => o.on === s.on && o.s.word !== before && Math.abs(o.wide / (m / h) - 1) < 0.12) : [];
-      like.length ? Object.assign(s, pick(like, s.dice(15)).s) : made.push({ on: s.on, wide: m / h, s: { word: s.word, sub: s.sub, col: s.col, look: s.look, face: s.face, out: s.out, pw: Math.min(440, Math.round((m / h) * 48)), q: Math.round(s.dice(12) * 12) / 12 } }) && Object.assign(s, made.at(-1).s);
-      before = s.word;
-    }
     let col = s.col, look = s.look;
     if (named) (col = kind === 1 ? 'green' : kind === 4 ? 'blue' : pick(PAINTS, s.dice(5))), (look = kind === 1 || kind === 4 ? s.dice(6) < 0.6 ? 0 : 1 : lookOf({ col }, s.dice));
     const deep = look === 0 ? 0.17 : look === 2 ? 0.09 : 0.06, wide = Math.round((m / h) * tall), pw = named ? Math.min(560, wide) : s.pw, q = s.q ?? s.dice(12);
@@ -1382,14 +1414,13 @@ function afar(c, ox, oz) {
 
 function detail(c, i, j) {
   const ox = X0 + i * CHUNK, oz = Z0 + j * CHUNK;
-  const P = new Props();
+  const P = new Props(), shops = fronts(c, ox, oz);
   for (const b of eachBuilding(c)) {
     if (b.style === 6) continue;
     layout(b, ox, oz);
     facadeProps(P, b, ox, oz, c);
   }
   for (const b of c.list) if (b.style !== 6) sideWalls(P, b, c.list, FINE, b.q === EXARCHIA && roller);
-  const shops = fronts(c, ox, oz);
   for (const [x, z, ang, wide] of c.kiosks) periptero(P, L, x * Q, H(ox + x * Q, oz + z * Q) + KERB, z * Q, ang / 1000, wide / 100, rnd(x, z, 7));
   const F = c.s.fences || NONE;
   for (let k = 0; k < F.length; k += 6) {
