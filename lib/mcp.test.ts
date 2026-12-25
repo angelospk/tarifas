@@ -14,7 +14,7 @@ const city = createServer((req, res) => {
   let body = '';
   req.on('data', (d) => (body += d)).on('end', () => {
     if (body) out.push(`${req.url} ${JSON.parse(body).id}`);
-    res.end(JSON.stringify({ '/city/drivers': { licences: 5, offered: 0, waiting: 2, drivers: [cab], traffic: { cars: 900, thin: 0.8 }, handover: { at: Date.UTC(2026, 11, 25, 10), drove: 4, back: [300, 500, 4000] } }, '/city/streets': { 7: 'Σταδίου' }, '/city/radio': { radios: 3, air: null, next: null }, '/city/ad': { out: { radios: 3, secs: 8 } } }[req.url!] || {}));
+    res.end(JSON.stringify({ '/city/drivers': { licences: 5, offered: 0, waiting: 2, drivers: [cab], traffic: { cars: 900, thin: 0.8 }, handover: { at: Date.UTC(2026, 11, 25, 10), took: 250, drove: 4, back: [300, 500, 4000] } }, '/city/streets': { 7: 'Σταδίου' }, '/city/radio': { radios: 3, air: null, next: null }, '/city/ad': { out: { radios: 3, secs: 8 } } }[req.url!] || {}));
   });
 }).listen(0, '127.0.0.1');
 await new Promise((r) => city.once('listening', r));
@@ -116,7 +116,7 @@ test('the pages that only show something', async () => {
   assert.deepEqual([far.rows.length, far.rows[0].length, far.all_together.length, far.rows.reduce((n: number, r: unknown[]) => n + (r[8] as number), 0)], [1, far.columns.length, far.columns.length - 1, 3]);
   const now = await good('get_city');
   assert.deepEqual(now.other_cars, { now: 900, percent_of_the_usual_number: 80 });
-  assert.deepEqual(now.last_new_version, { at: '2026-12-25 12:00', were_driving: 4, back_within_3_seconds: 2, half_of_them_after_ms: 500, back_later: 1 });
+  assert.deepEqual(now.last_new_version, { at: '2026-12-25 12:00', taken_over_in_ms: 250, were_driving: 4, back_within_3_seconds: 2, half_of_them_after_ms: 500, back_later: 1 });
   assert.deepEqual([now.waiting, now.drivers[0].driver, now.drivers[0].taxi, now.payments.euros], [2, '00000000', 7, 3]);
   assert.deepEqual([now.drivers[0].rides_completed_today, now.drivers[0].rides_completed], [3, 3]);
   assert.deepEqual([now.drivers[0].pass, now.drivers[0].paid_euros, now.drivers[0].finer], ['bought', 3, undefined]);

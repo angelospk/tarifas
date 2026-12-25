@@ -11,7 +11,7 @@ export const EDGE = 20_000;
 /** traffic: the other cars, and thin: which part of the usual number the city can keep up with, 1 unless it has too much to do (server/traffic.ts). */
 export type State = { licences: number; offered: number; waiting: number; drivers: Driver[]; traffic?: { cars: number; thin: number }; handover?: Handover | null };
 /** The last time that a new version of the city took over: how many drove, and after how many milliseconds each of them was back, the quickest first. */
-export type Handover = { at: number; drove: number; back: number[] };
+export type Handover = { at: number; took: number; drove: number; back: number[] };
 /** WEB: what the web asks. DESK: that an admin may speak on the drivers' radio, which their browser shows to the city (app/admin/voice/route.ts). */
 export const WEB = 'web to city ', DESK = 'desk to city ', FRESH = 15_000;
 const CITY = process.env.CITY_URL || 'http://localhost:5181';
