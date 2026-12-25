@@ -615,6 +615,7 @@ export class City {
     d.spots = r.spots;
     d.doors = r.doors;
     d.seats = r.seats;
+    d.grills = r.grills;
     still(d.group);
     c.detail = 'on';
   }
