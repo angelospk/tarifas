@@ -12,6 +12,11 @@ export function dayAt(ms) {
 }
 /** When it is hot at noon: from May to September. */
 export const hot = (ms) => dayAt(ms).m > 4 && dayAt(ms).m < 10;
+/** When the mulberries are bare and the planes brown: from the end of November until the middle of March. */
+export const bare = (ms) => {
+  const { m, d } = dayAt(ms);
+  return m === 12 || m < 3 || (m === 11 && d >= 20) || (m === 3 && d <= 15);
+};
 /** The boat and the garlands of Syntagma: all of December, and until the 7th of January. */
 export const decked = (ms) => {
   const { m, d } = dayAt(ms);

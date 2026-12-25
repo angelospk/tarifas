@@ -211,6 +211,13 @@
       "when": 1798199117894,
       "tag": "0029_levels",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1798202701769,
+      "tag": "0030_thanks",
+      "breakpoints": true
     }
   ]
 }

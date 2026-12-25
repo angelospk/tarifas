@@ -231,7 +231,7 @@ h2 + .list { margin-top: 10px; }
 .item .act { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; justify-content: flex-end; }
 .told { margin: 4px 0; }
 .told p + p { margin-top: 8px; }
-.form .act { display: flex; flex-wrap: wrap; gap: 8px; }
+.form .act { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .item details { grid-column: 1 / -1; }
 .item details[open] > .form { padding: 16px 0 8px; max-width: 640px; }
 .item summary { font-size: 14px; color: var(--soft); width: max-content; }
@@ -279,6 +279,11 @@ a.plate { display: grid; place-content: center; text-decoration: none; }
 .line .plate { width: 30px; height: 20px; border-width: 1.5px; border-radius: 4px; font-size: 12.5px; }
 .line .why { display: block; font-size: 13px; }
 .line b { color: var(--bad); }
+.line .role { display: flex; flex-wrap: wrap; gap: 0 12px; font-size: 13px; color: var(--soft); }
+.line .role b { color: #1c7a3d; }
+.line .role button { border: 0; padding: 0; background: none; text-decoration: underline; cursor: pointer; }
+.line .score { margin-right: 10px; }
+.line .score.yes { color: #1c7a3d; font-weight: 700; }
 .line mark { background: #ffe08a; color: inherit; border-radius: 2px; }
 .line.apart { margin-top: 12px; }
 .line.struck { background: #fdf0ee; }
@@ -294,7 +299,7 @@ a.plate { display: grid; place-content: center; text-decoration: none; }
 .look input, .look select { width: auto; border: 1px solid #a5a29a; border-radius: 3px; padding: 6px 9px; background: #fff; }
 .look input[type=search] { flex: 1 1 180px; max-width: 320px; min-width: 0; }
 #log .more { margin-top: 8px; font-size: 14px; }
-@media (max-width: 480px) { .line { gap: 0 8px; } .line .secs, .line .time span { display: none; } .strikes .line { grid-template-columns: auto 1fr; } .strikes .line > div { grid-column: 1 / -1; } }
+@media (max-width: 480px) { .line { gap: 0 8px; } .line .long, .line .time span { display: none; } .line .score { margin: 0; } .strikes .line { grid-template-columns: auto 1fr; } .strikes .line > div { grid-column: 1 / -1; } }
 
 .search { display: flex; gap: 8px; }
 .search input { border: 1px solid #a5a29a; border-radius: 3px; padding: 6px 11px; width: min(260px, 52vw); }

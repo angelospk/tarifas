@@ -22,6 +22,16 @@ export const DOUBTS = {
   },
 };
 
+/** For Jev as well: whether a driver plays their part. It brings a thank you and never a warning (lib/thanks.ts), so it is better asked too kindly than too strictly. */
+export const ROLE = {
+  type: 'noul', instructions: `${SCENE} Is \`said\` something that a real taxi driver at work would say to colleagues on the radio?`,
+  criteria: {
+    true: 'Anything about the job or the road, however short, also with swearing: customers and fares, how much or how little work there is, being tired of the shift, traffic, rain, streets and where somebody is or is heading, police checks, accidents, petrol, prices, Uber, coffee and food on the job, warning or helping a colleague, or a greeting that calls the others colleagues',
+    false: 'Only hello or whether anybody hears; arranging to meet, race or crash into each other; the game itself, its buttons, faults, money or makers, computers and phones; insults and swearing about nothing; sex; singing and noises; private talk without anything of the job in it',
+  },
+};
+export type Role = typeof ROLE;
+
 export const REFEREE = `You are the referee of a radio channel in a Greek comedy game. People drive taxis around Athens and talk to each other by voice, and everybody hears everybody. You get one message at a time, with the number of the speaker's own taxi before it, and decide whether its speaker gets a strike. Three strikes within a week take the channel away from them for a week, so give one only if nearly everybody who listens would say that it was deserved.
 
 These are strikes:

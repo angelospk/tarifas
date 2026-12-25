@@ -29,7 +29,7 @@ globalThis.fetch = async (to, init) => {
   const u = new URL(to instanceof Request ? to.url : to);
   if (u.hostname === '127.0.0.1') return real(to, init);
   if (u.hostname === 'api.elevenlabs.io') return Response.json({ text: `ένα ${(init!.body as FormData).getAll('keyterms').join()}` });
-  if (u.hostname === 'api.typesafe.ai') return Response.json({ answers: { attack: { noul: 0.8 }, hate: { noul: 0.01 }, filth: { noul: 0.3 } } });
+  if (u.hostname === 'api.typesafe.ai') return Response.json({ answers: { ...('role' in JSON.parse(init!.body as string).questions && { role: { noul: JSON.parse(init!.body as string).questions.role.instructions.startsWith('Another') ? 0.1 : 0.7 } }), attack: { noul: 0.8 }, hate: { noul: 0.01 }, filth: { noul: 0.3 } } });
   if (u.hostname !== 'api.anthropic.com') throw new Error('nobody there');
   if (!JSON.parse(String(init!.body)).stream) return Response.json({ id: 'm', type: 'message', role: 'assistant', model: 'x', content: [{ type: 'text', text: '{"verdict":"attack","why":"Απείλησε τον 12"}' }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 900, output_tokens: 90 } });
   const events = [{ type: 'message_start', message: { id: 'm', type: 'message', role: 'assistant', model: 'x', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1000, output_tokens: 0 } } }, { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }, { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: JSON.stringify(written) } }, { type: 'content_block_stop', index: 0 }, { type: 'message_delta', delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: 200 } }, { type: 'message_stop' }];
@@ -223,8 +223,8 @@ test('codes and friends', async () => {
   for (const wrong of [{ kind: 'paid' }, { hours: 25 }, { count: 51 }, { for: '' }]) await bad('give_codes', { for: 'x', ...wrong }, /nvalid/);
 });
 test('the city', async () => {
-  const { now } = await good('change_settings', { free_licences: 9, driver_radio: true, wireless_moderation: true, finer_pass_for_sale: false, southern_suburbs: true, minutes_between_radio_breaks: 12 });
-  assert.deepEqual(now, { free_licences: 9, finer_pass_for_sale: false, driver_radio: true, wireless_moderation: true, southern_suburbs: true, minutes_between_radio_breaks: 12 });
+  const { now } = await good('change_settings', { free_licences: 9, driver_radio: true, wireless_moderation: true, wireless_thanks: 'on', finer_pass_for_sale: false, southern_suburbs: true, minutes_between_radio_breaks: 12 });
+  assert.deepEqual(now, { free_licences: 9, finer_pass_for_sale: false, driver_radio: true, wireless_moderation: true, wireless_thanks: 'on', southern_suburbs: true, minutes_between_radio_breaks: 12 });
   assert.equal((await good('list_posters')).shelters, 1701); // now with those of the south
   assert.equal((await settled()).licences, 9);
   await bad('change_settings', {}, /καμία αλλαγή/);
@@ -273,7 +273,18 @@ test('what drivers said on the radio, and what came of it', async () => {
   await good('silence_driver', { driver: '11111111', silent: false }); // who does not drive now
   assert.deepEqual((await settled()).quiet, {});
   const { tried } = await good('try_moderation', { lines: ['ένα', 'δύο'], before: ['κάτι'] });
-  assert.deepEqual([tried.length, tried[0].line, tried[0].doubt.attack, tried[0].claude.verdict], [2, 'ένα', 0.8, 'attack']);
+  assert.deepEqual([tried.length, tried[0].line, tried[0].doubt.attack, tried[0].in_role, tried[0].claude.verdict], [2, 'ένα', 0.8, 0.7, 'attack']);
+  // who talks like a cabbie
+  const RAIN = '22222222-0000-4000-8000-000000000001', HELLO = '33333333-0000-4000-8000-000000000001';
+  await d.insert(s.talks).values([{ ...said, id: RAIN, playerId: ME, at: ago(0.2), text: 'βρέχει πολύ', role: 0.8, thanks: 'watch' }, { ...said, id: HELLO, playerId: ME, at: ago(0.1), text: 'ακούει κανείς', role: 0.1 }]);
+  assert.deepEqual((await good('read_wireless')).from_players.slice(0, 2).map((t: Got) => [t.id, t.in_role, t.thanks, t.said]), [['33333333', 0.1, undefined, 'ακούει κανείς'], ['22222222', 0.8, 'watch', 'βρέχει πολύ']]);
+  assert.deepEqual([await look({ only: 'thanked' }), await look({ only: 'not_in_role' })], [['βρέχει πολύ'], ['ακούει κανείς']]);
+  await good('mark_thanks', { id: '22222222' }), await bad('mark_thanks', { id: '22222222' }, /ήδη/), await good('mark_thanks', { id: '33333333', wrong: true }), await good('mark_thanks', { id: '33333333', wrong: false });
+  const { thanks } = await good('read_wireless');
+  assert.deepEqual([thanks.now, thanks.rows.map((r: unknown[]) => r.slice(1))], ['on', [[0, 0, 0, 0, 0, 1, 0]]]);
+  assert.deepEqual((await good('try_thanks', { lines: ['έχει κίνηση'] })).from_players, [[0.7, null, 'έχει κίνηση']]);
+  const other = await good('try_thanks', { ask: { question: 'Another question', yes: 'this', no: 'that' } });
+  assert.deepEqual([other.asked, other.from_players[1]], [{ question: 'Another question', yes: 'this', no: 'that' }, [0.1, '22222222', 'βρέχει πολύ']]);
   const { file } = sheet([new Float32Array(16000).fill(0.5), new Float32Array(9000), new Float32Array(8000).fill(0.5)], 16000), base64 = Buffer.from(file).toString('base64');
   assert.deepEqual((await good('try_hearing', { recording: { base64 }, copy: 'microphone', expected: ['ταξί'] })).heard, [{ secs: 1, said: 'ένα ταξί' }, { secs: 0.5, said: 'ένα ταξί' }]);
   await bad('try_hearing', { recording: { base64: 'AAAA' } }, /WAV/);

@@ -3,8 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { treeKinds } from './props.js';
 
-const NAMES = ['bitter orange', 'mulberry', 'pine', 'cypress', 'palm', 'plane', 'oleander', 'laurel', 'Washington palm'];
-const kinds = treeKinds(true);
+const winter = treeKinds(true, true);
+const NAMES = ['bitter orange', 'mulberry', 'pine', 'cypress', 'palm', 'plane', 'oleander', 'laurel', 'Washington palm', 'mulberry in winter', 'plane in winter'];
+const kinds = [...treeKinds(true), winter[1], winter[5]];
 
 /** What the shader makes of a near crown at its furthest: the triangles that are still there, each as a line of text. */
 function movedAway({ index, attributes: { aFar, aFarN, color, uv } }) {
@@ -58,6 +59,12 @@ test('no crown rises, sinks or grows as the cab comes closer', () => {
 });
 
 test('there are thousands of far ones, so they stay light', () => {
-  assert.deepEqual(kinds.map((t) => t.far.index.count / 3).map((n, k) => n <= [96, 70, 52, 48, 264, 92, 34, 80, 48][k]), Array(9).fill(true));
+  assert.deepEqual(kinds.map((t) => t.far.index.count / 3).map((n, k) => n <= [96, 70, 52, 48, 264, 92, 34, 80, 48, 70, 92][k]), Array(11).fill(true));
   for (const t of kinds) assert.equal(t.wood === undefined, [t.near.index.count, t.far.index.count].every(Number) && !t.wood);
+});
+
+test('in winter mulberries and planes are lighter than in summer, and all others stay as they are', () => {
+  const heavy = (t) => t.near.index.count + t.far.index.count;
+  for (const k of [1, 5]) assert.ok(heavy(winter[k]) < heavy(kinds[k]) * 0.75, NAMES[k]);
+  for (const k of [0, 2, 3, 4, 6, 7, 8]) assert.deepEqual(winter[k].near.attributes.color.array, kinds[k].near.attributes.color.array, NAMES[k]);
 });
