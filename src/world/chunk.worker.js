@@ -15,7 +15,7 @@ import { bars, draw, palms } from './median.js';
 import { spans } from './spans.js';
 import { streetLight, WALL_LIGHT } from './lights.js';
 import { periptero } from './kiosk.js';
-import { aged, AWNINGS, CLOTH, dishes, EXARCHIA, HOMELY, KOLONAKI, KOUKAKI, local, OLD, paint, paintDishes, paintSheet, PASALIMANI, plant, quarter, rack, RIVIERA, roller, SHEETS } from './quarters.js';
+import { aged, AWNINGS, CLOTH, dishes, EXARCHIA, HOMELY, KOLONAKI, KOUKAKI, local, OLD, paint, paintDishes, paintSheet, PASALIMANI, plant, quarter, rack, RIVIERA, roller, SHEETS, theirs } from './quarters.js';
 import * as yards from './yards.js';
 import * as metro from './works.js';
 import * as greens from './greens.js';
@@ -231,7 +231,8 @@ function* readBuildings(c) {
     // a famous building stands here by now (more.json): of the house on the map only the walls that stop a car are left
     const g = c.gone?.find(([seed]) => seed === b.seed);
     if (g) (b.style = 6), (b.height = g[1]);
-    b.q = quarter(c.ox + b.rings[0][0][0], c.oz + b.rings[0][0][1]); // a part of town with a look of its own
+    const at = [c.ox + b.rings[0][0][0], c.oz + b.rings[0][0][1]];
+    (b.q = quarter(...at)), (b.theirs = theirs(...at)); // a part of town with a look of its own
     if (aged(b)) b.style = 1;
     const taught = [0, 2, 5].includes(b.style) && c.taught?.includes(b.seed);
     if (taught) (b.style = 5), (b.kept = true), (b.paint = yards.painted(b.seed)); // a school has classrooms, not shops
@@ -753,7 +754,7 @@ function facadeProps(P, b, ox, oz, c) {
   const railKind = rnd(b.seed, 60);
   const railCol = railKind < 0.35 ? (rnd(b.seed, 66) < 0.4 ? 0xe9e5db : wall) : [0x3a3d40, 0x5d4630, 0xd6d6d2, 0x3f5a4c][Math.floor(rnd(b.seed, 61) * 4)];
   const railLayer = railKind < 0.35 ? L.plain : railKind < 0.82 ? L.bars : L.glass;
-  const cloths = CLOTH[b.q] || AWN, over = AWNINGS[b.q], awnCol = cloths[Math.floor(rnd(b.seed, 62) * cloths.length)];
+  const cloths = b.theirs.cloth || CLOTH[b.q] || AWN, over = b.theirs.awnings || AWNINGS[b.q], awnCol = cloths[Math.floor(rnd(b.seed, 62) * cloths.length)];
   const awnings = b.style === 0 && rnd(b.seed, 63) < 0.72, empty = forsaken(b), hidden = FINE && works(b), low = railLayer === L.plain && rnd(b.seed, 65) < 0.45 ? 0.68 : 1.02; // a low wall has a rail on top
   const awnLayer = b.q !== KOLONAKI && b.q !== RIVIERA && rnd(b.seed, 64) < 0.5 ? L.stripes : L.canvas;
   for (const ring of b.rings)
@@ -1137,7 +1138,7 @@ function signsMesh(c, ox, oz, P, shops) {
       // a board with today's dishes, or the stand with everything a visitor may have forgotten to buy
       const e = u0 + 0.45, [mx, mz] = at(e, 0.5), g = H(ox + mx, oz + mz) + KERB, put = (u, o, v) => { const [x, z] = at(u, o); return [x, v, z]; };
       if (s.t.menu === 'dishes') {
-        const lines = pick(dishes(s.W.b.q), s.dice(17));
+        const lines = pick(s.W.b.theirs.dishes || dishes(s.W.b.q), s.dice(17));
         both(want('d' + lines, 88, 128, (g) => paintDishes(g, 88, 128, lines, type)), mx, g + 0.62, mz, r, 0.34, 0.5, 0, SQUARE, 0.03);
         for (const v of [-0.3, 0.3]) P.box(put(e + v, 0.5, g), r, n, 0.02, 0.02, 0.14, L.plain, 0x6e4c30);
       } else rack(P, put, e + 0.2, g, r, n, [n[0], 0, n[1]], FINE);
@@ -1203,13 +1204,13 @@ function signsMesh(c, ox, oz, P, shops) {
 function sheets(b, c, want, flat) {
   if (b.style || forsaken(b) || works(b) || rnd(b.seed, 720) > 0.45) return;
   layout(b, c.ox, c.oz);
-  const ring = b.rings[0];
+  const ring = b.rings[0], says = b.theirs.sheets || SHEETS;
   for (let i = 0; i < ring.length; i++) {
     const A = ring[i], B = ring[(i + 1) % ring.length], len = Math.hypot(B[0] - A[0], B[1] - A[1]), w = wallPlan(b, A[2], len), bay = len / w.n, u0 = w.b0 * bay + 0.3, l = (w.b1 - w.b0) * bay - 0.6;
     if (w.flag !== 1 || l < 2.6) continue;
-    const r = [(A[0] - B[0]) / len, (A[1] - B[1]) / len], wide = Math.min(l, 5.2), high = wide / 4.6, f = Math.min(b.floors - 1, 1 + Math.floor(rnd(b.seed, 721) * 2)), u = u0 + wide / 2 + (l - wide) * rnd(b.seed, 722), o = 1.27, k = Math.floor(rnd(b.seed, 723) * SHEETS.length), q = rnd(b.seed, 724);
+    const r = [(A[0] - B[0]) / len, (A[1] - B[1]) / len], wide = Math.min(l, 5.2), high = wide / 4.6, f = Math.min(b.floors - 1, 1 + Math.floor(rnd(b.seed, 721) * 2)), u = u0 + wide / 2 + (l - wide) * rnd(b.seed, 722), o = 1.27, k = Math.floor(rnd(b.seed, 723) * says.length), q = rnd(b.seed, 724);
     if (f < 1) return;
-    flat(want('sheet' + k + Math.floor(q * 4), 368, 80, (g) => paintSheet(g, 368, 80, SHEETS[k], q, type)), B[0] + r[0] * u - r[1] * o, b.y + b.gf + (f - 1) * b.fh + 1.2 - high / 2, B[1] + r[1] * u + r[0] * o, r, wide / 2, high / 2);
+    flat(want('sheet' + k + Math.floor(q * 4), 368, 80, (g) => paintSheet(g, 368, 80, says[k], q, type)), B[0] + r[0] * u - r[1] * o, b.y + b.gf + (f - 1) * b.fh + 1.2 - high / 2, B[1] + r[1] * u + r[0] * o, r, wide / 2, high / 2);
     return;
   }
 }

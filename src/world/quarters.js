@@ -11,17 +11,22 @@ export * from './looks.js';
 export const HOMELY = 100; // a wall whose ground floor is flats (`homely` in houses.js) has that much added to the number of its door
 const RINGS = CITY.quarters.map(([, r]) => r), BOXES = RINGS.map((r) => [Math.min(...r.map((p) => p[0])), Math.min(...r.map((p) => p[1])), Math.max(...r.map((p) => p[0])), Math.max(...r.map((p) => p[1]))]);
 
-/** Which of them a place is in; 0 for the rest of the city. */
-export function quarter(x, z) {
+/** Which of them a place is in, or -1. */
+function ring(x, z) {
   for (let k = 0; k < RINGS.length; k++) {
     const b = BOXES[k], r = RINGS[k];
     if (x < b[0] || x > b[2] || z < b[1] || z > b[3]) continue;
     let inside = false;
     for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > z !== r[j][1] > z && x < ((r[j][0] - r[i][0]) * (z - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) inside = !inside;
-    if (inside) return CITY.quarters[k][0];
+    if (inside) return k;
   }
-  return 0;
+  return -1;
 }
+/** Which look a place has (looks.js); 0 for the rest of the city. */
+export const quarter = (x, z) => CITY.quarters[ring(x, z)]?.[0] || 0;
+/** And what it does in its own way there, in place of what goes with the look: { paint, awnings, cloth, sheets, dishes, wear, palms }, each like the one of that name here. */
+export const theirs = (x, z) => CITY.quarters[ring(x, z)]?.[2] || NOTHING;
+const NOTHING = {};
 
 const pick = (a, q) => a[Math.min(a.length - 1, Math.floor(q * a.length))];
 const PAINT = [
@@ -38,7 +43,7 @@ const PAINT = [
   [0xeadfc6, 0xf0e8d6, 0xe0cba0, 0xd8cdb8, 0xe6bf8c, 0xf2ead9, 0xdb9f80, 0xc9cfc4, 0xe9d3b4, 0xd9b48e], // cream and ochre of the sixties, a pink or a pale green in between
 ];
 /** What colour a house has there, or nothing if it is as anywhere. */
-export const paint = (b) => (b.q && b.style < 3 ? pick(PAINT[b.q], rnd(b.seed, 46)) : undefined);
+export const paint = (b) => (b.q && b.style < 3 ? pick(b.theirs?.paint || PAINT[b.q], rnd(b.seed, 46)) : undefined);
 /** Where the low houses are old ones, and the map took them for small blocks of flats: how many of ten. */
 const AGED = { [MIKROLIMANO]: 6, [KASTELLA]: 7 };
 export const aged = (b) => b.style === 0 && b.levels < 4 && !b.kept && rnd(b.seed, 47) * 10 < (AGED[b.q] || 0);
@@ -57,7 +62,6 @@ export const CLOTH = [null, null, [0xefe9da, 0xe6dcc6, 0xd9cdb4, 0x365446, 0xf3e
 const PLAIN = 0, ORNATE = 2, PLANT = 7, GLOBE = 14;
 /** Ours, after those of grounds.js: `layer` there says which they are in the end. */
 export const PIC = { words: -4, bits: -5 };
-export const WORDS = ['ΜΕΤΡΟ ΟΧΙ ΤΑΞΙ ΝΑΙ', 'ΤΟ ΝΟΙΚΙ ΜΑΣ ΤΡΩΕΙ', 'ΚΑΤΩ Η ΔΕΥΤΕΡΑ', 'ΕΔΩ ΗΤΑΝ ΕΝΑ ΣΙΝΕΜΑ', 'ΦΕΡΤΕ ΠΙΣΩ ΤΑ ΔΕΝΤΡΑ', 'ΖΗΤΩ Ο ΥΠΝΟΣ', 'ΔΕΝ ΠΩΛΕΙΤΑΙ', 'ΕΙΜΑΣΤΕ ΟΛΟΙ ΕΔΩ'];
 const SPRAYED = 6; // the last two are painted with a roller, large, for high up
 const SPRAY = [0x17181b, 0x17181b, 0xa81a1e, 0x1b3a86, 0x17181b, 0xe9e9e4, 0x5a2f7c], ROLLER = [0xefeee8, 0x17181b, 0xb3202a, 0xefeee8];
 /** One line of writing: which, and so the part of the picture it is on. */
@@ -143,12 +147,12 @@ const PALMS = { [PASALIMANI]: 7, [MIKROLIMANO]: 10, [RIVIERA]: 8 };
 /** Changes the trees of a piece of the map as it comes in; kinds as in grounds.js. ox, oz: its corner. */
 export function plant(c, ox, oz, Q) {
   const T = c.s.trees;
-  if (!T || !CITY.quarters.some(([look], k) => PALMS[look] && BOXES[k][0] < ox + 250 && BOXES[k][2] > ox && BOXES[k][1] < oz + 250 && BOXES[k][3] > oz)) return;
+  if (!T || !CITY.quarters.some(([look, , o], k) => (o?.palms ?? PALMS[look]) && BOXES[k][0] < ox + 250 && BOXES[k][2] > ox && BOXES[k][1] < oz + 250 && BOXES[k][3] > oz)) return;
   for (let k = 0; k < T.length; k += 4) {
     const kind = T[k + 2];
     if (kind !== ORANGE && kind !== MULBERRY && kind !== PLANE) continue;
     const x = ox + T[k] * Q, z = oz + T[k + 1] * Q;
-    if (rnd(Math.floor(x / 90), Math.floor(z / 90), 48) * 10 >= (PALMS[quarter(x, z)] || 0)) continue;
+    if (rnd(Math.floor(x / 90), Math.floor(z / 90), 48) * 10 >= (theirs(x, z).palms ?? PALMS[quarter(x, z)] ?? 0)) continue;
     const old = rnd(T[k], T[k + 1], 49);
     (T[k + 2] = old < 0.16 ? PALM : FAN), (T[k + 3] = old < 0.16 ? 85 : 42 + 22 * rnd(T[k], T[k + 1], 50)); // from eight metres to fourteen
   }
@@ -186,8 +190,7 @@ const WEAR = [
 WEAR[RIVIERA] = WEAR[MIKROLIMANO] = WEAR[PASALIMANI] = { top: [0xf5f3ee, 0x24324a, 0xe9e2d2, 0x8fb3c9, 0xf5f3ee, 0xc9b594, 0x15161a, 0xe3b7a6], legs: [0xefeae0, 0xd8cfbd, 0x2b3a57, 0x15161a, 0x9db0c4], bag: 0.4, coat: 0.12 };
 WEAR[KOUKAKI] = { top: [0xd9b25c, 0x4c5a3c, 0x5d7ba3, 0xe9e2d2, 0xb9573c, 0x2a2d3a, 0x86b38f, 0x8d8a84, 0xf2efe8], legs: [0x2b3a57, 0x5d7ba3, 0xbfae8a, 0x23262b, 0x3d3f35], bag: 0.7, coat: 0.2 };
 /** Dresses somebody (`look` in people.js) as they do there: black in Εξάρχεια, a good coat in Κολωνάκι, everything from the suitcase in Πλάκα, all of it on their backs in the port, white by the sea, denim and a rucksack in Κουκάκι. */
-export function dressed(who, q, r = Math.random) {
-  const W = WEAR[q];
+export function dressed(who, q, W = WEAR[q], r = Math.random) {
   if (!W || r() < 0.2) return who; // they live there and have other things to think about
   who.top.set(pick(W.top, r())), who.legs.set(pick(W.legs, r()));
   const skirt = who.kind[2] === 1;
