@@ -298,7 +298,7 @@ export class City {
         .replace('#include <begin_vertex>', `
           vec2 ctr = iA.xy * .2; vec2 sz = iA.zw * .1;
           vec2 ch = (ctr ${IN};
-          float gone = texture2D(tMask, ch).r > .5 ? 0. : 1.;
+          float gone = texture2D(tMask, ch).r > .5 && ch == clamp(ch, 0., 1.) ? 0. : 1.; // beyond the map nothing takes their place
           vec2 q = position.xz * sz;
           vec3 transformed = vec3(ctr.x + q.x * ca - q.y * sa, iB.z * .1 - .5 + position.y * iB.y * .1, ctr.y + q.x * sa + q.y * ca) * vec3(1., 1., 1.);
           if (gone < .5) transformed = vec3(0., -900., 0.);
@@ -337,7 +337,7 @@ export class City {
       if (!s.mesh) this.scene.add((s.mesh = new THREE.Mesh(s.g, mat)));
       s.mesh.geometry = s.g;
     });
-    far.onGone = (s) => (this.scene.remove(s.mesh), drop(s.g));
+    far.onGone = (s) => s.mesh && (this.scene.remove(s.mesh), drop(s.g));
     far.onMissed = (e) => this.onMissed?.(e);
     far.onMore = () => (this.sx = undefined); // how much of it is seen from here
     return far;
