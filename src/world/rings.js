@@ -1,6 +1,7 @@
 // Street shadows are drawn in three rings around the player: up to 26, 110 and 420 metres. Drawing everything into each
 // of them is the dearest part of a picture, so whatever cannot reach a ring stays out of it.
 import * as THREE from 'three';
+import { through } from './sight.js';
 
 export const CLOSE = 1, MIDDLE = 2, WIDE = 4;
 let now = CLOSE | MIDDLE | WIDE;
@@ -11,7 +12,8 @@ export function watchRings(csm) {
     const set = shadow.updateMatrices; // the renderer calls this right before it walks through the scene for one ring
     shadow.updateMatrices = function (...a) {
       now = 1 << i;
-      return set.apply(this, a);
+      set.apply(this, a);
+      through(this.getFrustum());
     };
   });
 }
