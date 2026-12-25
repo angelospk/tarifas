@@ -17,6 +17,9 @@ import { RATE, VOICE } from './voices';
 export const MODEL = 'claude-opus-5-6';
 /** Forty times cheaper, and good enough to give marks. */
 const SMALL = 'claude-haiku-5-5';
+/** Who can write a passenger's line, and under which name what they use is counted: each has its own price in lib/money.ts. Players hear MODEL. The others can be tried with try_passenger (lib/mcp.ts). */
+export const WRITERS = { [MODEL]: 'claude', 'claude-sonnet-5-6': 'sonnet', [SMALL]: 'haiku' } as const;
+export type Writer = keyof typeof WRITERS;
 const SURE = 0.6; // of Jev, from 0 to 1
 const ONCE = { model: MODEL, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } satisfies Partial<Anthropic.Beta.MessageCreateParams>;
 
@@ -27,7 +30,7 @@ export type Verdict = { absurd: number; real: number; taxi: number; funny: numbe
 export type Quick = { theme?: string | null; way?: string | null; mood?: string | null; firm?: boolean; follow?: string | null; sure?: boolean; reply?: boolean; marks?: { absurd: number; real: number; taxi: number; mean: boolean }; error?: string };
 export type Voice = ReturnType<Services['voice']>;
 export type Services = ReturnType<typeof services>;
-type Used = Pick<Anthropic.Beta.BetaUsage, 'input_tokens' | 'output_tokens' | 'cache_creation_input_tokens' | 'cache_read_input_tokens'>;
+type Used = Pick<Anthropic.Beta.BetaUsage, 'input_tokens' | 'output_tokens' | 'cache_creation_input_tokens' | 'cache_read_input_tokens'> & { cache_creation?: { ephemeral_1h_input_tokens: number } | null };
 type Jev = Record<string, { choice: string; confidence: number; score: number; noul: number }>;
 
 /** key: where the keys are. spent: told how much was used, for the statistics. */
@@ -42,10 +45,12 @@ export function services(key: (name: string) => string, spent: (what: string, n:
     }
     return claude;
   };
-  /** What was read again from the cache, and what was put there, has its own price: see PRICE in lib/money.ts. */
-  const bill = (u: Used, who: 'claude' | 'haiku' = 'claude') => {
+  /** What was read again from the cache, and what was put there for five minutes (write) or for an hour (keep), has its own price: see PRICE in lib/money.ts. */
+  const bill = (u: Used, who: (typeof WRITERS)[Writer] = 'claude') => {
+    const keep = u.cache_creation?.ephemeral_1h_input_tokens || 0;
     spent(who + '-in', u.input_tokens);
-    spent(who + '-write', u.cache_creation_input_tokens || 0);
+    spent(who + '-write', (u.cache_creation_input_tokens || 0) - keep);
+    spent(who + '-keep', keep);
     spent(who + '-read', u.cache_read_input_tokens || 0);
     spent(who + '-out', u.output_tokens);
   };
@@ -57,7 +62,8 @@ export function services(key: (name: string) => string, spent: (what: string, n:
     return (await r.json()).answers;
   };
   /** The small one, which answers in JSON. Agents, plots and curses can sound worse than they are, and it has nobody to pass them on to: what it declines the large one gets. */
-  const small = async <T>(system: string, content: string, schema: object, what: string): Promise<T> => {
+  const small = async <T>(rules: string, content: string, schema: object, what: string): Promise<T> => {
+    const system = [{ type: 'text' as const, text: rules, cache_control: { type: 'ephemeral' as const } }]; // the same every time, and most of what it reads
     const ask = { max_tokens: 4000, system, messages: [{ role: 'user' as const, content }] }, format = { type: 'json_schema' as const, schema: schema as Record<string, unknown> };
     let r: Anthropic.Message | Anthropic.Beta.BetaMessage = await (await client()).messages.create({ ...ask, model: SMALL, output_config: { effort: 'medium', format } });
     bill(r.usage, 'haiku');
@@ -97,13 +103,13 @@ export function services(key: (name: string) => string, spent: (what: string, n:
         marks: { absurd: ten(a.absurd), real: ten(a.real), taxi: ten(a.taxi), mean: a.mood.choice === 'cold' && a.mood.confidence > SURE },
       };
     },
-    /** The passenger's own words, piece by piece. begun: called when Claude has read it all and begins. It may think for a moment before the first word. */
-    async *think(q: Question, signal: AbortSignal, begun = () => {}) {
+    /** The passenger's own words, piece by piece. begun: called when Claude has read it all and begins. It may think for a moment before the first word. model, effort: only to try others. */
+    async *think(q: Question, signal: AbortSignal, begun = () => {}, { model = MODEL, effort = 'low' }: { model?: Writer; effort?: 'low' | 'medium' | 'high' } = {}) {
       const { kept, now } = scene(q), text = (t: string) => ({ type: 'text' as const, text: t }), cache_control = { type: 'ephemeral' as const };
       const s = (await client()).beta.messages.stream({
-        ...ONCE, max_tokens: 1500, output_config: { effort: 'low' },
-        // two marks for the cache, which keeps things for five minutes: what is the same for every passenger and every player, and this conversation so far
-        system: [{ ...text(PASSENGER), cache_control }],
+        ...(model === SMALL ? { model } : { ...ONCE, model }), max_tokens: 1500, output_config: { effort }, // nobody stands in for the small one
+        // two marks for the cache. What is the same for every passenger and every player stays for an hour: it was read in anew after every five quiet minutes. This conversation so far stays for five minutes
+        system: [{ ...text(PASSENGER), cache_control: { ...cache_control, ttl: '1h' } }],
         messages: [{ role: 'user', content: [...kept.map((t, i) => ({ ...text(t), ...(i === kept.length - 1 && { cache_control }) })), text(now)] }],
       }, { signal });
       // dropped half way it costs what was read and written until then; before the first word of it arrives, that is a guess
@@ -121,7 +127,7 @@ export function services(key: (name: string) => string, spent: (what: string, n:
           }
         }
       } finally {
-        bill(u);
+        bill(u, WRITERS[model]);
       }
     },
     async judge(talk: Said[], person?: Person): Promise<Verdict> {

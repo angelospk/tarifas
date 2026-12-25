@@ -20,6 +20,7 @@ test('dollars from what was used', () => {
   assert.deepEqual(spent({}), { claude: 0, voice: 0 });
   const { claude, voice } = spent({ 'used:claude-in': 1e6, 'used:claude-out': 1e5, 'used:haiku-in': 1e6, 'used:voice-letters': 5e5, 'used:answers': 1e9 });
   near(claude, 4 + 2 + 0.1);
+  near(spent({ 'used:claude-write': 1e6, 'used:claude-keep': 1e6, 'used:claude-read': 1e6 }).claude, 5 + 8 + 0.2); // five minutes in the cache, an hour, and out of it again
   near(voice, 20);
   near(spent({ 'said:letters': 14 * 3600 * 10 }).voice, 5.2); // ten hours of listening, twice
   near(spent({ 'used:air-ms': 10 * 3600e3 }).voice, 2.5); // and of the wireless, once

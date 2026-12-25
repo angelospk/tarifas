@@ -7,9 +7,10 @@ const BIG = 0.2; // from here on it is no longer a scratch: some 22 km/h
 const JUDGE = 0.4, SAME = 4; // seconds: a scrape and the wall behind it are one crash, by the harder of the two; and what follows so soon is still part of it
 const SHOVED = 2; // seconds that whoever was run into by a colleague is not to blame for where that sends them
 const CALM = 0.005; // of anger, a second
-const TOLD = 0.6, WAIT = 0.8, OVER = 0.3; // of their patience: when they say it, the most that they are angry then, and when it is forgotten
-/** How much of the tip a passenger can see go before they have had enough. More on a phone, which is harder to steer. */
-export const patience = (touch) => (touch ? 1.3 : 1);
+// What the passenger takes, in tips: 1 is a whole one, gone in crashes, less what has cooled. The same on phones and computers, where people crash as often (measured on 25 Dec 2026).
+const ENDS = 1.5; // they leave
+const WARNS = 1.1, WARNED = 1.2; // they say so, and how angry they are from then on: one more hard crash is the end, a scratch is not
+const FORGETS = 0.45; // below this, the warning is forgotten
 
 export const LIGHT = [
   ['Σιγά σιγά, δεν βιάζομαι.', "Easy, I'm in no hurry."],
@@ -35,9 +36,9 @@ export const cost = (v) => Math.min(MOST, Math.max(1, Math.round((v * EACH) / ST
 
 /** One moment of a ride R. hits: what the cab has just run into, see drive.js. stays: they do not get out for it, on the very first ride or this close to the destination.
     Null, or what it cost now and what they say to it: light, heavy, last (one more, and they leave), enough (they leave), or nothing. R.hits counts the crashes, R.hurt is what they have cost of the tip. */
-export function feel(R, hits, dt, limit, stays) {
+export function feel(R, hits, dt, stays) {
   R.anger = Math.max(0, (R.anger || 0) - CALM * dt);
-  if (R.anger < limit * OVER) R.notice = false;
+  if (R.anger < FORGETS) R.notice = false;
   for (const h of hits)
     if (!h.own) R.shoved = R.t + SHOVED;
     else if (h.own > SLOW && !(R.shoved > R.t)) R.blow = { at: R.blow?.at ?? R.t, v: Math.max(R.blow?.v || 0, h.own) };
@@ -51,7 +52,7 @@ export function feel(R, hits, dt, limit, stays) {
   R.anger += more;
   let says = all < BIG ? 'light' : 'heavy';
   if (was && was < BIG === all < BIG) says = null;
-  if (!stays && R.notice && R.anger >= limit) says = 'enough';
-  else if (!stays && !R.notice && R.anger >= limit * TOLD) (says = 'last'), (R.notice = true), (R.anger = Math.min(R.anger, limit * WAIT));
+  if (!stays && R.notice && R.anger >= ENDS) says = 'enough';
+  else if (!stays && !R.notice && R.anger >= WARNS) (says = 'last'), (R.notice = true), (R.anger = WARNED);
   return { cost: more, says };
 }
