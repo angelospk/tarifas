@@ -13,7 +13,7 @@ import { services } from '../lib/talk/services';
 import { why } from '../lib/why';
 import { Adverts } from './adverts';
 import { type Bought, City, type Saved, type ToPlayer } from './city';
-import { books, count, remember, returned, shifts } from './past';
+import { books, count, remember, returned, shifts, spread } from './past';
 import { Streets, streets } from './traffic';
 import { isFine } from '../src/game/adpcm.js';
 import { BASE, SOUND } from '../src/game/wire.js';
@@ -324,6 +324,7 @@ if (key('DATABASE_URL')) {
     if (!open || closing) return;
     const paid = city.drivers.filter((d) => d.paid).length, { driving, waiting } = city.counts;
     void count({ free: driving - paid, paid, waiting }).catch((e) => console.warn('[city] count:', why(e)));
+    void spread(city.drivers.flatMap((d) => (d.at && !d.away ? [Math.hypot(...d.at)] : []))).catch((e) => console.warn('[city] spread:', why(e)));
     void machine().then(({ memory, swap, disk }) => note({ cpu: busy(), memory, swap, disk, ...health.since() })).catch((e) => console.warn('[city] machine:', why(e)));
     void reopened().then((yes) => yes && city.anew()).catch((e) => console.warn('[city] reopened:', why(e)));
     if (minutes++ % 15 === 0) void credits().catch((e) => console.warn('[city] credits:', why(e)));

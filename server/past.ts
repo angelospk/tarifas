@@ -1,6 +1,6 @@
 // What the ETA learns from, and how good it was (server/eta.ts).
 import { inArray, sql } from 'drizzle-orm';
-import { crowd, passes, waits } from '../db/schema';
+import { afar, crowd, passes, waits } from '../db/schema';
 import { db, rows } from '../lib/db';
 import { hold } from '../lib/hours';
 import type { Bought, Word } from './city';
@@ -36,4 +36,9 @@ export async function remember(place: number, [from, to]: Eta, minutes: number) 
 /** How many are here this minute. While one city takes over from another both may say so: the last word counts. */
 export async function count(now: { free: number; paid: number; waiting: number }) {
   await (await db()).insert(crowd).values({ at: sql`date_trunc('minute', now())`, ...now }).onConflictDoUpdate({ target: crowd.at, set: now });
+}
+/** And how far from Syntagma each of them is, in metres. A minute without anybody is not noted. */
+export async function spread(metres: number[]) {
+  const far = metres.map((m) => Math.min(Math.round(m / 100), 999));
+  if (far.length) await (await db()).insert(afar).values({ at: sql`date_trunc('minute', now())`, far }).onConflictDoUpdate({ target: afar.at, set: { far } });
 }

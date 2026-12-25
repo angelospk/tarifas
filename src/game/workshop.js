@@ -30,8 +30,11 @@ export const DONE = {
   brakes: ['Έτοιμα τα φρένα. Πατάτε ελαφρά, τώρα πιάνουν.', 'The brakes are done. Go easy on them, now they bite.'],
   tyres: ['Έτοιμα τα λάστιχα. Τώρα ας βρέξει.', 'The tyres are done. Now let it rain.'],
 };
+/** «Τι τα κάνουμε τα λεφτά;» is what drivers asked each other on the wireless. Somebody says it once, to whoever has some and has bought nothing nor met anybody who sells. The seller is at the red lights: street/seller.js. */
+export const HINT = ['Γεμάτο πορτοφόλι. Σταματήστε σε κανένα κόκκινο, όλο και κάτι θα σας πουλήσουν.', 'A full wallet. Stop at a red light now and then, somebody is bound to sell you something.'];
+const FULL = 10; // euros
 /** All of it that is said aloud, for whoever records it. */
-export const LINES = [...Object.values(OFFER), ...Object.values(REPLY), ...Object.values(DONE)];
+export const LINES = [...Object.values(OFFER), ...Object.values(REPLY), ...Object.values(DONE), HINT];
 
 /** Who they are, for those who talk to them: one for each voice. As PEOPLE in tales.js. */
 export const OWNERS = [
@@ -51,13 +54,15 @@ export function could({ money, done, now, tourist, good, luck }, has = bought) {
   return has.next(good ? ['tyres'] : PARTS, money);
 }
 
+export const wonders = ({ money, tourist }, has = bought) => !tourist && money >= FULL && !has.has.size && !['hint', 'seller', 'mechanic', 'dealer', 'gps'].some((who) => has.called[who]);
+
 /** Whether a passenger may bring something up now: nobody speaks or is about to, and nothing else is going on. */
 export const open = (f, R) => f.hush <= -1 && !(f.asking || f.queue.length || f.turning || f.refusal.step || R.quits || R.out || R.waiting || f.talk.busy || f.g.onair?.soon);
 
 /** A question from the back seat that wants a yes or a no, for R.ask: a spoken one counts for longer than the buttons are there. to: who asks, for the log, yes: other words that are one. */
 export const yesNo = (to, ask, yes) => Object.assign(ask, { to, hears: means(yes), late: 30 });
 
-/** Part of Fares: asks once in a ride. R.repair: { part, at: when they asked, yes, soon: they only mention it }. */
+/** Part of Fares: asks once in a ride. R.repair: { part, at: when they asked, yes, soon: they only mention it }. part: also 'gps', and 'hint' for what the money is for. */
 export class Workshop {
   constructor(fares) {
     this.f = fares;
@@ -66,6 +71,7 @@ export class Workshop {
   board(R) {
     const { f } = this, { clock, car } = f.g, is = () => ({ money: f.money, done: f.done, now: clock.now, tourist: R.tourist, good: car.tune.brake > 1, luck: Math.random() }), gps = dealer.sells(is()), part = !gps && could(is());
     if (gps || part) R.repair = gps || { part };
+    else if (wonders(is())) R.repair = { part: 'hint' };
   }
   /** Whether this passenger still has that to say: small talk comes after it. d: metres to the destination. */
   waits(R, d) {
@@ -82,7 +88,12 @@ export class Workshop {
     const { f } = this, { part } = R.repair;
     R.repair.at = R.t;
     if (part === 'gps') return this.gps(R);
-    bought.call('mechanic', f.g.clock.now);
+    bought.call(part === 'hint' ? part : 'mechanic', f.g.clock.now);
+    if (part === 'hint') {
+      R.repair = null; // the seller stays away from who has something to say, and now he may come
+      R.openAt = Math.max(R.openAt || 0, R.t + 12);
+      return f.say(...HINT), f.g.record.note('hint');
+    }
     f.say(...OFFER[part === 'tyres' && wet ? 'wet' : part]);
     R.ask = yesNo('mechanic', [true, false].map((yes) => [ANSWERS[yes ? 'yes' : 'no'], [REPLY[yes ? 'yes' : 'no']], 0, () => this.agreed(R, yes)]));
     R.openAt = Math.max(R.openAt || 0, R.t + 25); // no other subject right after it

@@ -64,7 +64,7 @@ before(async () => {
     const visit = ride(100 + n);
     const [{ id }] = await d.insert(s.sessions).values({ playerId: ME, seconds: 600, visit, startedAt: new Date(Date.now() - (4 - n) * 1000) }).returning({ id: s.sessions.id });
     await d.insert(s.logs).values({ visit, items: [[1, 'trail', [1, 2]], [2, 'lost', { at: n }]] as never });
-    await d.insert(s.rides).values({ id: ride(n), sessionId: id, playerId: ME, outcome: 'paid', passenger: 'Άννα', destination: 'Θησείο', fare: 5, tip: 1, story: 4, stars: 5, score: n, absurd: 3, real: 2, taxi: 3, funny: 1, title: 'Τα φώτα', transcript: [{ who: 'p', text: 'Γιατί;' }, { who: 'd', text: LINE }] });
+    await d.insert(s.rides).values({ id: ride(n), sessionId: id, playerId: ME, outcome: 'paid', km: 2.5, passenger: 'Άννα', destination: 'Θησείο', fare: 5, tip: 1, story: 4, stars: 5, score: n, absurd: 3, real: 2, taxi: 3, funny: 1, title: 'Τα φώτα', transcript: [{ who: 'p', text: 'Γιατί;' }, { who: 'd', text: LINE }] });
     await d.insert(s.answers).values({ rideId: ride(n), playerId: ME, promptId: 'lights', asked: 'Γιατί;', text: `${LINE} ${n}` });
   }
   await d.insert(s.logs).values({ visit: ride(200), items: [[1, 'lost', {}]] as never });
@@ -112,6 +112,8 @@ test('the pages that only show something', async () => {
   assert.deepEqual([st.on_the_road.list, carols.what, carols.players, carols.times, carols.what_they_did.rows, carols.by_day.rows[0].slice(1)], [[], 'carols', 1, 3, [['coin', 1, 2], ['no', 1, 1]], [1, 3]]);
   const { columns, rows: levels, after_going_down } = st.picture_quality;
   assert.deepEqual([columns.length, levels.length, levels.every((r: unknown[]) => r.length === columns.length), after_going_down.length], [4, 6, true, 3]);
+  const { from_the_centre: far } = st;
+  assert.deepEqual([far.rows.length, far.rows[0].length, far.all_together.length, far.rows.reduce((n: number, r: unknown[]) => n + (r[8] as number), 0)], [1, far.columns.length, far.columns.length - 1, 3]);
   const now = await good('get_city');
   assert.deepEqual(now.other_cars, { now: 900, percent_of_the_usual_number: 80 });
   assert.deepEqual(now.last_new_version, { at: '2026-12-25 12:00', were_driving: 4, back_within_3_seconds: 2, half_of_them_after_ms: 500, back_later: 1 });
