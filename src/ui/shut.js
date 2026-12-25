@@ -3,7 +3,6 @@
 import { el } from './bits.js';
 import { APP, outside } from './where.js';
 
-const IN = { Twitter: 'στο X', Instagram: 'στο Instagram' };
 /** Counted, and nothing else: no visit is written down for a page that is no game. pressed: open or copy. */
 const tell = (pressed) => void fetch('play/shut', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ app: APP, pressed }) }).catch(() => {});
 
@@ -25,7 +24,7 @@ async function close() {
   const page = el('div', 'menu shut', `
     <div class="panel">
       <div class="about"><h1 aria-label="Ταρίφας"><span>ΤΑΡΙ</span><span>ΦΑΣ</span></h1>
-      <p class="lead">Μέσα ${IN[APP]} δεν περνάει ταξί. Ανοίξτε το παιχνίδι στον browser του κινητού σας.</p></div>
+      <p class="lead">Ανοίξτε το παιχνίδι στον browser του κινητού σας.</p></div>
       <div class="set"><button class="chrome">Άνοιγμα ${name}</button>
       <p class="need">Δεν άνοιξε; Βρείτε το «Άνοιγμα στον browser» στο μενού της εφαρμογής, ή <button class="copy">αντιγράψτε τη διεύθυνση</button>.</p></div>
     </div>`);
