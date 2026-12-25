@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Form from 'next/form';
 import Link from 'next/link';
 import { requireAdmin } from '@/lib/admin';
 import { stories } from '@/lib/panel';
@@ -20,7 +21,7 @@ export default async function Page({ searchParams }: PageProps<'/admin/stories'>
       <div className="head">
         <h1>Ιστορίες</h1>
         <nav className="pick" aria-label="Σειρά"><Link href={to({ sort: '' })} aria-current={!best ? 'true' : undefined}>Τελευταίες</Link><Link href={to({ sort: 'best' })} aria-current={best ? 'true' : undefined}>Καλύτερες</Link></nav>
-        <form className="search" action="/admin/stories"><input type="search" name="q" defaultValue={q} placeholder="μουστακαλής" aria-label="Αναζήτηση στις ιστορίες" />{best && <input type="hidden" name="sort" value="best" />}<button className="plain">Βρες</button></form>
+        <Form className="search" action="/admin/stories"><input type="search" name="q" defaultValue={q} placeholder="μουστακαλής" aria-label="Αναζήτηση στις ιστορίες" />{best && <input type="hidden" name="sort" value="best" />}<button className="plain">Βρες</button></Form>
       </div>
       {about && <p>Μόνο όσες απάντησαν στο «{about}» <Link href={to({ prompt: '' })}>Δείξτε όλες</Link></p>}
       {!list.length && <p className="soft">{q || prompt ? 'Δεν βρέθηκε καμία.' : 'Καμία ακόμα. Κάθε κουβέντα με πελάτη θα εμφανίζεται εδώ, λέξη προς λέξη.'}</p>}

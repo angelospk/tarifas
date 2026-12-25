@@ -1,6 +1,7 @@
 // The market and the march without a picture: the whole of a closing is played through, with a cab in the middle of it.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import * as THREE from 'three';
 import { streets } from '../../server/traffic';
 import { dayAt, momentOf } from '../game/clock.js';
 import { CAUSES, MARCHES, MARKETS } from '../game/shut.js';
@@ -8,24 +9,29 @@ import { CAUSES, MARCHES, MARKETS } from '../game/shut.js';
 const nothing = () => null;
 Object.assign(globalThis, { matchMedia: () => ({ matches: false, addEventListener() {} }), localStorage: { getItem: nothing, setItem() {} }, document: { createElement: () => ({ getContext: nothing }) }, window: globalThis });
 globalThis.location = { search: '?q=high', href: 'http://x/', protocol: 'http:', host: 'x' };
-const { Closed } = await import('./closed.js'), { Market } = await import('./market.js'), { March, squeeze } = await import('./march.js');
+const { Closed, Throng } = await import('./closed.js'), { Market, marketModels } = await import('./market.js'), { March, marchModels, squeeze } = await import('./march.js');
+
+const { far } = await import('../actors/body.js'), { look } = await import('../actors/people.js'), { dice } = await import('./paper.js');
 
 const nav = streets(), TODAY = dayAt(Date.UTC(2026, 0, 2)), all = new Map();
 for (let day = TODAY; day < TODAY + 60; day++) { nav.shut.set(momentOf(day, 12)); for (const o of nav.shut.today) if (!all.has(o.kind + o.n)) all.set(o.kind + o.n, o); }
 const markets = [...all.values()].filter((o) => o.kind === 'market'), marches = [...all.values()].filter((o) => o.kind === 'march');
 
+/** Everything that has a shape. What has none stops the picture. */
+const made = (g) => { for (;;) { const { done, value } = g.next(); if (done) return Object.keys(value); } }, shapes = new Set([...made(marketModels(1)), ...made(marchModels()), 'barrier0', 'barrier1']);
+
 /** The drawing part with nothing to draw on. */
 function stage(k = 1, cars = []) {
-  const items = new Set(), drawn = [], notes = [], cl = Object.create(Closed.prototype), car = { x: 0, z: 0, h: 0, v: 0, len: 4.6 };
-  const things = { items, mesh: { setGeometryIdAt() {} }, blob: {}, ids: {}, set() {}, cull() {}, put: (name, x, y, z, h, o) => { const it = { name, x, y, z, h, ...o }; items.add(it); return it; }, drop: (it) => items.delete(it) };
-  Object.assign(cl, { k, nav, things, solid: [], near: [], reach: 170, frame: 0, met: new Set(), g: { car, record: { note: (...n) => notes.push(n) }, traffic: { cars, cabs: [car] }, people: { path: () => [0, 1, 0, 2], onScare() {} } }, st: { places: { clear: () => true, cats: [] }, sounds: new Proxy({}, { get: () => () => {} }), shout() {}, things } });
+  const items = new Set(), puffs = new Set(), heard = [], drawn = [], notes = [], cl = Object.create(Closed.prototype), car = { x: 0, z: 0, h: 0, v: 0, len: 4.6 };
+  const things = { items, mesh: { setGeometryIdAt() {} }, blob: {}, ids: {}, set() {}, cull() {}, put: (name, x, y, z, h, o) => { assert.ok(shapes.has(name), `there is no ${name}`); const it = { name, x, y, z, h, ...o }; items.add(it); return it; }, drop: (it) => items.delete(it) };
+  Object.assign(cl, { k, nav, things, solid: [], near: [], reach: 170, frame: 0, met: new Set(), g: { car, record: { note: (...n) => notes.push(n) }, traffic: { cars, cabs: [car] }, people: { path: () => [0, 1, 0, 2], onScare() {} } }, st: { places: { clear: () => true, cats: [] }, sounds: new Proxy({}, { get: (_, k) => (k === 'rally' ? { hear: (w) => heard.push(w) } : () => {}) }), puffs: { from: puffs, add: (...p) => { const e = { p }; puffs.add(e); return e; }, drop: (e) => puffs.delete(e), lay() {} }, shout() {}, things } });
   // the city in its pieces, without parked cars
   const town = [-2, -1, 0, 1, 2].flatMap((i) => [-2, -1, 0, 1, 2].map((j) => ({ detail: 'on', d: { solid: [], group: { children: [] } }, group: { get position() { const { x, z } = nav.shut.today[0].mid; return { x: (Math.floor(x / 250) + i) * 250, z: (Math.floor(z / 250) + j) * 250 }; } } })));
   cl.city = { H: () => 0, chunks: new Map(town.map((c, k) => [k + 1, c])), around: () => [...cl.city.chunks.values()] };
   cl.g.vehicles = { material: [], lods: [] };
   cl.crowd = { begin: () => (drawn.length = 0), end() {}, draw: (p) => drawn.push(p) };
   cl.shows = [new Market(cl), new March(cl)];
-  return { cl, car, items, drawn, notes, at: (ms) => (nav.shut.set(ms), cl.update(true)) };
+  return { cl, car, items, puffs, heard, drawn, notes, at: (ms) => (nav.shut.set(ms), cl.update(true)) };
 }
 const put = (car, o, s, side = 0) => { const q = o.at(s); Object.assign(car, { x: q.x - q.dz * side, z: q.z + q.dx * side, h: Math.atan2(q.dz, q.dx), v: 0 }); };
 /** How deep a place is inside a car. */
@@ -163,6 +169,20 @@ test('whoever walks there takes steps as long as the way they come, and looks wh
     assert.ok(Math.abs(all('steps') - 1) < 0.06 && l.every((s) => Math.abs(s.steps / s.way - 1) < 0.2), `${o.where}: ${all('steps').toFixed(3)} of the way in steps`);
     assert.ok(all('aside') < 0.12, `${o.where}: ${(all('aside') * 100).toFixed(0)} % of the way sideways`);
   }
+});
+test('in a throng everybody keeps their own place, however many come and go', () => {
+  const t = new Throng(far(), new THREE.MeshBasicMaterial(), 42), folk = Array.from({ length: 70 }, (_, i) => ({ x: i, z: 0, h: 0, phase: 0, stride: 0, look: look(dice(i)) })), m = new THREE.Matrix4();
+  let was = 0;
+  for (let now = 1; now < 80; now++) {
+    folk.forEach((p, i) => { if ((i * 7 + now) % 70 < 40) t.put(p, 0, now); else if (p.nth !== undefined && i % 2) t.drop(p); });
+    t.end(now);
+    assert.equal(t.pool.mesh.count, t.who.length), assert.ok(t.who.length <= 42);
+    t.who.forEach((p, i) => { assert.equal(p.nth, i), t.pool.mesh.getMatrixAt(i, m), assert.equal(m.elements[12], p.x, 'somebody else stands there'); });
+    was = Math.max(was, t.who.length);
+  }
+  assert.equal(was, 42);
+  for (let now = 80; now < 90; now++) t.end(now);
+  assert.equal(t.who.length, 0), assert.ok(folk.every((p) => p.nth === undefined));
 });
 test('there is a way past the barriers, wide enough for a cab', () => {
   for (const o of all.values()) {

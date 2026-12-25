@@ -7,6 +7,7 @@ import { Gps } from '../game/gps.js';
 import { called } from '../game/way.js';
 import { compiled, frame, mesh, panel, rbox, stuff, tube } from './kit.js';
 import { paint } from './gps-screen.js';
+import { Voice } from './gps-voice.js';
 
 const W = 0.186, H = 0.117, DEEP = 0.017; // metres
 const VIEW = [0.164, 0.0923]; // its screen, 16 by 9
@@ -14,7 +15,7 @@ const SIZE = SMALL ? [352, 198] : [640, 360], PACE = SMALL ? 0.24 : 0.12; // pix
 /** x: ahead, y: up, z: to the right of the middle of the cab; turn: towards the driver, lean: back; cup: where the sucker holds, seen from the device. up: on a phone held upright. */
 const PLACE = { at: [0.5, 1.045, -0.6], turn: -0.3, lean: 0.1, up: { at: [0.45, 1.05, -0.53], turn: -0.2, lean: 0.1 }, touch: { at: [0.4, 1.06, -0.575], turn: -0.3, lean: 0.12 } };
 const FACE = -Math.PI / 2; // towards the back of the cab
-/** What it says when nobody listens to it, one after the other. */
+/** What it says when nobody listens to it, one after the other. Its voice has the same lines. */
 const AGAIN = ['Επανυπολογισμός…', 'Επανυπολογισμός. Πάλι.', 'Όπως θέλετε.', 'Εσείς ξέρετε.'];
 const SAYS = { sky: 'Αναζήτηση δορυφόρων…', calc: 'Υπολογισμός…', idle: 'Πού πάμε;', there: 'Φτάσατε. Πάρκινγκ δεν υπάρχει.' };
 const cap = (t) => t[0].toUpperCase() + t.slice(1);
@@ -31,6 +32,7 @@ function canvas(w, h) {
 export class Device {
   constructor(game, view) {
     Object.assign(this, { g: game, view, way: new Gps(game), later: 0, near: 0, group: null, drawn: '' });
+    this.voice = new Voice(game, this.way);
   }
   /** Makes it and hands it to the card. */
   async make() {
@@ -68,13 +70,14 @@ export class Device {
     this.group.children[0].rotation.set(-lean, FACE - turn, 0, 'YXZ');
   }
   /** has: whether it is still there. A new game starts without. */
-  update(dt, has) {
+  update(dt, has, playing) {
     if (!this.ready) return;
     const { way, g: { cabin } } = this;
     this.group.children[0].visible = has;
     if (!has) return void (way.goal && way.clear());
     if (cabin.camera.aspect < 1 !== this.up) this.put();
     way.update(dt);
+    if (playing) this.voice.update(dt);
     const t = way.turn, near = way.shows === 'way' ? Math.min(1, Math.max(0, 1 - (t?.at ?? way.left) / 160)) : 0;
     this.near += (near - this.near) * Math.min(1, dt * 1.5); // it comes closer slowly
     if ((this.later -= dt) < 0) (this.later = PACE), this.draw();
