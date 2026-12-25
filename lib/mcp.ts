@@ -29,7 +29,7 @@ import { HEARD, lines, understood } from './hearing';
 import { key } from './keys';
 import { live } from './live';
 import { GUIDE, counts, shifts, visits } from './log';
-import { DOUBT, KEEP, OFF, SPAN, STRIKES, type Talk, forgive as takeBack, transcript, wireless } from './moderate';
+import { DOUBT, KEEP, OFF, ONLY, SPAN, STRIKES, type Talk, forgive as takeBack, transcript, wireless } from './moderate';
 import { COPIES, type Day, FEE, RATE, SERVER, money, spent, total } from './money';
 import { GONE, allowFriend, breaks, change, dropFriend, dropQuestion, eraseRide, everyQuestion, giveCodes, headlines, invent, license, newsroom, playNow, poster, radioAd, saveQuestion, shares, silence, stories, turnQuestion, type Told } from './panel';
 import { DEAR, PLAIN } from './passes';
@@ -40,7 +40,9 @@ import { MOST, settled } from './settings';
 import { NAME } from './site';
 import { done, guesses, hourly, stats, type Asked, type Shares } from './stats';
 import { RHYTHMS } from './talk/ask';
+import { ROLE } from './talk/referee';
 import { WRITERS, services, type Writer } from './talk/services';
+import { APART, DAILY, ENOUGH, correct, thanked } from './thanks';
 import { LONGEST as LETTERS, dropUpdate, everyUpdate, pinUpdate, saveUpdate } from './updates';
 import { why } from './why';
 
@@ -81,7 +83,7 @@ async function speaker(name: string) {
 }
 const Driver = z.string().regex(/^[\da-f]{8}$/), cab = (t: { player: string; licence: number | null }) => ({ driver: t.player.slice(0, 8), taxi: t.licence });
 const wrong = (t: Talk) => (t.strike ? brief({ strike: t.strike, reason: t.why, does_not_count: !t.counts }) : {});
-const line = (t: Talk) => ({ at: when(t.at, 19), ...cab(t), seconds: n1(t.secs), ...brief({ said: t.text, trouble: t.trouble }), ...wrong(t) });
+const line = (t: Talk) => ({ at: when(t.at, 19), ...cab(t), seconds: n1(t.secs), ...brief({ said: t.text, trouble: t.trouble }), ...wrong(t), ...(t.role !== null && brief({ id: t.id.slice(0, 8), in_role: n1(t.role, 2), thanks: t.thanks, marked_wrong: t.amiss })) });
 const File = z.strictObject({ url: z.url().max(2000).optional().describe('A public https address that leads straight to the file'), base64: z.string().max(3_000_000).optional().describe('Or the file itself. Only for small ones') });
 
 export const TOOLS: Record<string, Tool> = {
@@ -140,7 +142,7 @@ export const TOOLS: Record<string, Tool> = {
       const pass = (id: string) => { const h = has.get(id), now = h?.now; return { pass: now && (now.kind === 'paid' ? 'bought' : now.kind), finer: now?.fine, pass_until: when(now?.until), paid_euros: h?.bought ? euro(h.bought) : null }; };
       const now = Date.now(), hour = hourAt(now), today = dayAt(now), all = city && heads(city), moved = city?.handover;
       return {
-        settings: { free_licences: s.licences, free_licences_at_most: MOST, finer_pass_for_sale: s.fine, prices: [...PLAIN, DEAR].map((p) => ({ pass: p.fine ? FINER : 'plain', euros: euro(p.cents), hours: p.hours })), driver_radio: !!s.radio, wireless_moderation: s.moderate, southern_suburbs: s.south, minutes_between_radio_breaks: s.breaks },
+        settings: { free_licences: s.licences, free_licences_at_most: MOST, finer_pass_for_sale: s.fine, prices: [...PLAIN, DEAR].map((p) => ({ pass: p.fine ? FINER : 'plain', euros: euro(p.cents), hours: p.hours })), driver_radio: !!s.radio, wireless_moderation: s.moderate, wireless_thanks: s.thanks, southern_suburbs: s.south, minutes_between_radio_breaks: s.breaks },
         ...(city ? {
           waiting: city.waiting, getting_in: city.offered, driving: city.drivers.length, of_them: { for_nothing: all!.free, with_a_code: all!.paid, not_at_the_wheel_or_cut_off: all!.left },
           ...(city.traffic && { other_cars: { now: city.traffic.cars, percent_of_the_usual_number: full(city.traffic.thin, 1) } }),
@@ -373,13 +375,14 @@ export const TOOLS: Record<string, Tool> = {
     },
   }),
   change_settings: tool({
-    title: 'Settings of the city', does: ['license', 'finer', 'wireless', 'south', 'breaks', 'moderate'], ends: true, again: true,
+    title: 'Settings of the city', does: ['license', 'finer', 'wireless', 'south', 'breaks', 'moderate', 'thank'], ends: true, again: true,
     about: `Changes one or more settings, at once and for everybody; what is left out stays as it is. get_city shows how they are now.`,
     takes: z.strictObject({
       free_licences: z.number().int().min(1).max(MOST).optional().describe('How many play for nothing at the same time. Whoever is driving already goes on'),
       finer_pass_for_sale: z.boolean().optional().describe(`Whether players can buy ${FINER}. Those who have it keep it`),
       driver_radio: z.boolean().optional().describe('Whether drivers can talk to each other. Off cuts it for all at once'),
       wireless_moderation: z.boolean().optional().describe(`Whether what drivers say to each other is written down and checked by AI: attacks on others, hatred and extreme obscenity bring a warning, ${STRIKES} of them in ${SPAN} days take the driver off the radio for ${OFF} days. read_wireless shows what was said and what came of it`),
+      wireless_thanks: z.enum(['off', 'watch', 'on']).optional().describe(`Whether drivers who talk to each other like real cabbies are thanked with a message and half a star, at most once in ${APART} minutes and ${DAILY} times a day. watch: nobody is, but read_wireless shows who would be. It only works while wireless_moderation is on`),
       southern_suburbs: z.boolean().optional().describe('Whether everybody can drive to Piraeus and Glyfada. It counts from the next time somebody opens the game: whoever drives there goes on. Off: only with the link /?notia'),
       minutes_between_radio_breaks: z.number().int().min(EVERY[0]).max(EVERY[1]).optional().describe('Minutes of music between two breaks with adverts'),
     }),
@@ -387,10 +390,10 @@ export const TOOLS: Record<string, Tool> = {
       const done: string[] = [], wrong: string[] = [], say = (t: Told) => void (t?.error ? wrong.push(t.error) : done.push(t?.ok || ''));
       if (!Object.keys(i).length) return { error: 'Δεν ζητήθηκε καμία αλλαγή.' };
       if (i.free_licences !== undefined) say(await license(i.free_licences));
-      if (i.finer_pass_for_sale !== undefined || i.driver_radio !== undefined || i.wireless_moderation !== undefined || i.southern_suburbs !== undefined) await change({ ...(i.finer_pass_for_sale !== undefined && { fine: i.finer_pass_for_sale }), ...(i.driver_radio !== undefined && { radio: i.driver_radio }), ...(i.wireless_moderation !== undefined && { moderate: i.wireless_moderation }), ...(i.southern_suburbs !== undefined && { south: i.southern_suburbs }) });
+      if (i.finer_pass_for_sale !== undefined || i.driver_radio !== undefined || i.wireless_moderation !== undefined || i.wireless_thanks !== undefined || i.southern_suburbs !== undefined) await change({ ...(i.finer_pass_for_sale !== undefined && { fine: i.finer_pass_for_sale }), ...(i.driver_radio !== undefined && { radio: i.driver_radio }), ...(i.wireless_moderation !== undefined && { moderate: i.wireless_moderation }), ...(i.wireless_thanks !== undefined && { thanks: i.wireless_thanks }), ...(i.southern_suburbs !== undefined && { south: i.southern_suburbs }) });
       if (i.minutes_between_radio_breaks !== undefined) say(await breaks(i.minutes_between_radio_breaks));
       const s = await settled();
-      return { ...(wrong.length ? { error: wrong.join(' ') } : { ok: done.filter((d, n) => d && done.indexOf(d) === n).join(' ') || 'Αποθηκεύτηκε.' }), now: { free_licences: s.licences, finer_pass_for_sale: s.fine, driver_radio: !!s.radio, wireless_moderation: s.moderate, southern_suburbs: s.south, minutes_between_radio_breaks: s.breaks } };
+      return { ...(wrong.length ? { error: wrong.join(' ') } : { ok: done.filter((d, n) => d && done.indexOf(d) === n).join(' ') || 'Αποθηκεύτηκε.' }), now: { free_licences: s.licences, finer_pass_for_sale: s.fine, driver_radio: !!s.radio, wireless_moderation: s.moderate, wireless_thanks: s.thanks, southern_suburbs: s.south, minutes_between_radio_breaks: s.breaks } };
     },
   }),
   silence_driver: tool({
@@ -407,15 +410,19 @@ export const TOOLS: Record<string, Tool> = {
   }),
   read_wireless: tool({
     title: 'What drivers said on the radio', reads: true,
-    about: `What drivers said to each other in the last ${KEEP} hours, word for word as speech recognition wrote it, the latest first and 100 at a time (search_wireless finds something in it); the strikes that AI gave in the last ${SPAN} days, with the reason, also by driver, and how many got another one after their first; and who may not speak now. Something is written down only while change_settings has wireless_moderation on, and after ${KEEP} hours the words are deleted: do not keep them elsewhere.`,
+    about: `What drivers said to each other in the last ${KEEP} hours, word for word as speech recognition wrote it, the latest first and 100 at a time (search_wireless finds something in it); the strikes that AI gave in the last ${SPAN} days, with the reason, also by driver, and how many got another one after their first; who may not speak now; and who was thanked for talking like a real cabbie. in_role: how much a line sounds like one, from 0 to 1. thanks: what came of it from ${ENOUGH} on: sent, watch (would have been, but it is only being tried), soon (thanked less than ${APART} minutes before) or most (${DAILY} times today already). Something is written down only while change_settings has wireless_moderation on, and after ${KEEP} hours the words are deleted: do not keep them elsewhere.`,
     takes: z.strictObject({ driver: Driver.optional().describe('Only this one, by the short name'), page: Page }),
     async run({ driver: name, page }) {
-      const player = name && (await speaker(name)), [w, t] = await Promise.all([wireless(), transcript({ page, player })]);
+      const player = name && (await speaker(name)), [w, t, days] = await Promise.all([wireless(), transcript({ page, player }), thanked()]);
       return {
         radio: w.radio, moderation: w.moderate, rules: `${STRIKES} strikes in ${SPAN} days: off the radio for ${OFF} days`, warning: PLAYERS,
         may_not_speak: w.off.map((o) => ({ ...cab(o), until: when(o.until), ...brief({ strikes: o.strikes }) })),
         strikes: w.strikes.map((t) => ({ id: t.id, at: when(t.at), ...cab(t), ...wrong(t), ...brief({ from_players: t.text }) })),
         strikes_by_driver: { drivers: w.drivers.length, got_another_one: w.drivers.filter((d) => d.at.length > 1).length, list: w.drivers.map((d) => ({ ...cab(d), strikes: d.at.map((at, i) => `${when(at)} ${d.kinds[i]}`), fine_lines_since_the_first: d.since })) },
+        thanks: {
+          now: w.thanks, means: 'By day. lines: that were judged. in_role: of those. thanked: drivers were told so. would_have_been: the same while it was only being tried. drivers: different ones. wrongly_in_role, missed: marked with mark_thanks',
+          columns: ['day', 'lines', 'in_role', 'thanked', 'would_have_been', 'drivers', 'wrongly_in_role', 'missed'], rows: days.map((d) => [d.day, d.lines, d.role, d.sent, d.watch, d.drivers, d.wrong, d.missed]),
+        },
         ...(t.sooner && { next_page: page + 1 }), from_players: t.talks.map(line),
       };
     },
@@ -425,7 +432,7 @@ export const TOOLS: Record<string, Tool> = {
     about: `Looks for something in what drivers said to each other in the last ${KEEP} hours: by words, driver or time, or all that was said around a strike. With around or at the lines come in the order in which they were said, 40 before that moment and 40 after it. Otherwise the latest first, 100 at a time. After ${KEEP} hours the words are deleted: do not keep them elsewhere.`,
     takes: z.strictObject({
       text: z.string().max(80).optional().describe('Every one of these words, whatever their accents and capitals'), driver: Driver.optional().describe('Only this one, by the short name'),
-      only: z.enum(['strikes', 'unchecked']).optional().describe('unchecked: what could not be written down or checked'),
+      only: z.enum(ONLY).optional().describe('unchecked: what could not be written down or checked. in_role: talk of a real cabbie, thanked or not'),
       at: z.string().max(19).optional().describe('What was said around this time of Athens, as 2026-12-25 01:20'), around: z.uuid().optional().describe('What was said around this strike, by its id from read_wireless'), page: Page,
     }),
     async run({ text, driver: name, only, at, around, page }) {
@@ -443,15 +450,35 @@ export const TOOLS: Record<string, Tool> = {
     takes: z.strictObject({ id: z.uuid().describe('Of the strike, from read_wireless') }),
     run: async ({ id }) => ((await takeBack(id)) ? { ok: 'Η προειδοποίηση δεν μετράει πια.' } : { error: 'Δεν υπάρχει, ή δεν μετράει ήδη.' }),
   }),
+  mark_thanks: tool({
+    title: 'Say that a thank you was wrong', does: ['mark'], again: true,
+    about: 'Writes down that AI was wrong about one line: it was taken for the talk of a real cabbie and is not, or it is and was not taken for it. For the counts in read_wireless only: the driver keeps the half star and hears nothing of it.',
+    takes: z.strictObject({ id: z.string().regex(/^[\da-f]{8}$/).describe('Of the line, from read_wireless'), wrong: z.boolean().default(true).describe('false takes it back') }),
+    run: async ({ id, wrong }) => ((await correct(id, wrong)) ? { ok: wrong ? 'Σημειώθηκε ως λάθος.' : 'Δεν είναι πια σημειωμένο.' } : { error: 'Δεν υπάρχει, ή αυτό λέει ήδη.' }),
+  }),
+  try_thanks: tool({
+    title: 'Try who would be thanked', reads: true, world: true,
+    about: `Asks Jev how much lines sound like a real cabbie, from 0 to 1, exactly as it is asked about the radio between drivers: made-up ones, or 100 of those that drivers really said in the last ${KEEP} hours. From ${ENOUGH} on a driver is thanked. Nobody is, here, and nothing is written down. With ask it is another question, to find a better one.`,
+    takes: z.strictObject({
+      lines: z.array(z.string().min(1).max(500)).min(1).max(100).optional().describe('Made-up ones'), page: Page.describe('Without lines: which 100 of the real ones, 0 is the latest'),
+      ask: z.strictObject({ question: z.string().min(10).max(600), yes: z.string().min(3).max(1500), no: z.string().min(3).max(1500) }).optional().describe('In English. The words of the driver are called `said`'),
+    }),
+    async run({ lines, page, ask }) {
+      const S = services(key), real = lines ? null : await transcript({ page }), them = lines ? lines.map((text) => ({ id: null, text })) : real!.talks.filter((t) => t.text).map((t) => ({ id: t.id.slice(0, 8), text: t.text }));
+      const how = ask ? { ...ROLE, instructions: ask.question, criteria: { true: ask.yes, false: ask.no } } : ROLE, scores: (number | string | null)[] = [];
+      for (let i = 0; i < them.length; i += 10) scores.push(...(await Promise.all(them.slice(i, i + 10).map(({ text }) => S.doubt(text, how).then((d) => n1(d.role, 2), (e) => why(e).slice(0, 80))))));
+      return { warning: PLAYERS, asked: { question: how.instructions, yes: how.criteria.true, no: how.criteria.false }, enough: ENOUGH, ...(real?.sooner && { next_page: page + 1 }), columns: ['in_role', 'id', 'said'], from_players: them.map((t, i) => [scores[i], t.id, t.text]) };
+    },
+  }),
   try_moderation: tool({
     title: 'Try the referee of the radio', reads: true, world: true,
-    about: `Asks the AI that listens to the radio between drivers what it would say to made-up lines. Nobody gets a strike and nothing is written down. doubt: what Jev says, from 0 to 1; from ${DOUBT} on Claude is asked, whose verdict is the one that counts. Here Claude is always asked, so that the two can be compared.`,
+    about: `Asks the AI that listens to the radio between drivers what it would say to made-up lines. Nobody gets a strike and nothing is written down. doubt: what Jev says, from 0 to 1; from ${DOUBT} on Claude is asked, whose verdict is the one that counts. Here Claude is always asked, so that the two can be compared. in_role: how much it sounds like a real cabbie, see try_thanks.`,
     takes: z.strictObject({ lines: z.array(z.string().min(1).max(500)).min(1).max(40), before: z.array(z.string().min(1).max(500)).max(6).default([]).describe('What another driver has said just before each of them') }),
     async run({ lines, before }) {
       const S = services(key, (what, n) => void use({ ['used:' + what]: n }).catch(() => {})), timed = async <T,>(work: Promise<T>) => { const from = Date.now(); return work.then((v) => ({ ...v, ms: Date.now() - from }), (e) => ({ error: why(e) })); };
       return { tried: await Promise.all(lines.map(async (text) => {
-        const [doubt, claude] = await Promise.all([timed(S.doubt(text)), timed(S.referee({ licence: 7, text }, before.map((t) => ({ licence: 12, text: t }))))]);
-        return { line: text, doubt: 'error' in doubt ? doubt : { attack: n1(doubt.attack, 2), hate: n1(doubt.hate, 2), filth: n1(doubt.filth, 2), ms: doubt.ms }, claude };
+        const [doubt, claude] = await Promise.all([timed(S.doubt(text, ROLE)), timed(S.referee({ licence: 7, text }, before.map((t) => ({ licence: 12, text: t }))))]);
+        return { line: text, doubt: 'error' in doubt ? doubt : { attack: n1(doubt.doubt.attack, 2), hate: n1(doubt.doubt.hate, 2), filth: n1(doubt.doubt.filth, 2), ms: doubt.ms }, ...('error' in doubt ? {} : { in_role: n1(doubt.role, 2) }), claude };
       })) };
     },
   }),

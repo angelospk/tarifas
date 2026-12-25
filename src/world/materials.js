@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { watchRings } from './rings.js';
 import { oneSun, RINGS } from './sun.js';
+import { lowBeam } from './headlights.js';
 import { CSM } from 'three/examples/jsm/csm/CSM.js';
 import { LampLight } from './lamplight.js';
 import { noises, facadeTextures, surfaceTextures, propTextures, leafTexture, noiseTexture, SURF_SCALE, SHOP } from './textures.js';
@@ -68,6 +69,10 @@ float sunContact(vec3 p, vec3 n){
 }
 `;
 
+// Asphalt: how bright it is, of its photographs (with less, side streets at night are a black hole), and how much of the sun and the sky it throws back while it is dry.
+// With all of it a road towards the sun is as pale as the pavement beside it.
+const TAR = 0.56, GLARE = 0.35;
+
 /** How far a tree has gone over into its form from afar, 0 to 1: see Both in props.js. By where the cab is and not the lens, so that shadows and the mirror agree. */
 const NEARER = 'attribute vec4 aFar; uniform vec4 uCrown;\nfloat faraway() { return smoothstep(uCrown.z, uCrown.w, distance((modelMatrix * instanceMatrix[3]).xz, uCrown.xy)); }';
 
@@ -103,6 +108,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
   });
   csm.fade = true;
   THREE.ShaderChunk.lights_fragment_begin = oneSun(THREE.ShaderChunk.lights_fragment_begin); // where CSM has put its own
+  THREE.ShaderChunk.lights_pars_begin = lowBeam(THREE.ShaderChunk.lights_pars_begin);
   watchRings(csm);
   for (const l of csm.lights) l.shadow.normalBias = 0.06;
 
@@ -586,7 +592,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
             fGlow = fPane * mix(t.rgb * on * lamp * uNight * .62, seen, clear);
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.004), clear);
           }
-          // sodium light from the street washes over the lower floors
+          // light from the street washes over the lower floors
           fLampK = fCave;
         }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = fRough;')
@@ -769,6 +775,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
             gx *= .8; gy *= .8; // a little sharper than the card would have it
             if (vLayer == 0) {
               t.rgb = asphalt(p, gx, gy, a, b, mm);
+              t.rgb = mix(t.rgb, vec3(dot(t.rgb, vec3(.33))) * vec3(.97, 1., 1.04), .75) * ${TAR}; // the photographs are of old, pale, brownish roads
               m = vec4(mm.xy * .5 + .5, mm.zw);
             } else if (vLayer == 1 || vLayer == 2) {
               float c = cos(vTurn), s = sin(vTurn), k = uScale[vLayer]; mat2 M = mat2(c, -s, s, c);
@@ -935,6 +942,10 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
             float lost = mix(.13, .5, mirror);
           #endif
           reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular * lost, hit.rgb * F * mix(.4, .85, mirror), hit.a);
+        }
+        if (vLayer == 0) {
+          float dull = mix(${GLARE}, 1., smoothstep(0., .3, uWet));
+          reflectedLight.directSpecular *= dull; reflectedLight.indirectSpecular *= dull;
         }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = fRough;')
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(fNormal, 0.)).xyz);')
@@ -1009,7 +1020,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
           }
         #endif`)
       .replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\n' + (PLAIN ? '' : DOTS('vB.z')))
-      .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>\nif (vLayer == ${layer(PIC.bits, !SMALL)}) normal *= faceDirection; // two sheets make a tree, and it is as light from behind as from the front`)
+      .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>\nif (vLayer == 7 || vLayer == ${layer(PIC.bits, !SMALL)}) normal *= faceDirection; // two sheets make a tree, and it is as light from behind as from the front`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vLayer == 5 || vLayer == 8 || vLayer == 10 || vLayer == 12 ? .12 : roughness;')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * step(8.5, float(vLayer)) * uNight * (vLayer == 14 ? (ceiling ? 1.6 * pow(max(0., 1. - length(vB.xy)), 1.7) : 4.) * vec3(1., .78, .5) : vec3(vLayer == 10 || vLayer == 12 ? .75 : vLayer == 9 ? .35 : 0.)); if (vLayer == 12) diffuseColor.rgb *= 1. - .85 * uNight;'); // the panels are lit from behind: lamps in front of them would wash them out
     s.grainLess = 'vLayer == 0 ? 1. : .22'; // cast concrete is rough, cloth, tin and print are not
@@ -1025,7 +1036,10 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform float uNight; varying vec2 vGlow;')
         .replace('#include <alphatest_fragment>', PLAIN ? '' : DOTS('vGlow.y'))
-        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * uNight * (.16 + vGlow.x * 1.25);');
+        .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += diffuseColor.rgb * uNight * (.16 + max(vGlow.x, 0.) * 1.25);
+          #if NUM_SPOT_LIGHTS > 0
+            fThrown = 1. + max(-vGlow.x, 0.); // the sheet of a traffic sign throws the headlights back
+          #endif`);
     }, { relief: [PEEL, 0.35, 0.1, 0.3] });
 
   // ------------------------------------------------------------ trees
@@ -1048,7 +1062,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform vec3 uSun; uniform float uDay, uNight, uWet; varying vec3 vWP; varying vec2 vTint;')
         .replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\n' + DOTS('vTint.y'))
-        .replace('#include <color_fragment>', '#include <color_fragment>\nfloat fruit = step(diffuseColor.g * 1.35, diffuseColor.r); diffuseColor.rgb *= mix(vTint.x, 1., fruit) * (1. - .25 * uWet);')
+        .replace('#include <color_fragment>', '#include <color_fragment>\nfloat fruit = step(diffuseColor.g * 2.2, diffuseColor.r); diffuseColor.rgb *= mix(vTint.x, 1., fruit) * (1. - .25 * uWet);')
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .28, max(uWet, fruit * .6));')
         .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
           vec3 leafN = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));

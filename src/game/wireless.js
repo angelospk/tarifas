@@ -40,6 +40,21 @@ body:not(.touch) .playing:has(> .air:not([hidden])) > .toast { bottom: 84px; } /
 .door[data-look=choice] .sign { padding: .2em .5em .24em; border-radius: 5px; background: #d3281c; color: #fff; font-size: 34px; letter-spacing: .02em; box-shadow: 0 0 60px rgba(211,40,28,.65); }
 .door[data-look=choice] .says b { color: #ff8a7d; }
 @media (max-height: 520px) { .door[data-look=choice] .sign { font-size: 21px; } }
+/* thank you, for a word between colleagues: the one message that shines. It stands where the others do, and the next one takes its looks away (ui/hud.js) */
+.toast.thanks { padding: 13px 20px 14px 86px; border-radius: 13px; color: #1b1a17; font: 650 16px/1.3 Commissioner, var(--text); text-wrap: balance; background: linear-gradient(105deg, transparent 42%, rgba(255,255,255,.9) 50%, transparent 58%) 120% 0 / 300% 100% no-repeat, linear-gradient(165deg, #ffe98f, #ffc400 48%, #ffae00); box-shadow: 0 0 0 2.5px #fff6cf, 0 0 34px rgba(255,196,0,.7), 0 8px 22px rgba(0,0,0,.4); }
+.toast.thanks b { display: block; margin-top: 1px; font-size: 23px; line-height: 1.15; font-weight: 850; letter-spacing: -.01em; }
+.toast.thanks::before, .toast.thanks::after { content: ''; position: absolute; left: 10px; top: 50%; width: 64px; height: 64px; margin-top: -34px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-6 -6 112 112'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23fffbe0'/%3E%3Cstop offset='.45' stop-color='%23ffd52e'/%3E%3Cstop offset='1' stop-color='%23f08c00'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M50 4 63.8 34.5 97 38.3 72.4 61 79 93.8 50 77.4 21 93.8 27.6 61 3 38.3 36.2 34.5Z' fill='url(%23g)' stroke='%231b1a17' stroke-width='7' stroke-linejoin='round' paint-order='stroke'/%3E%3Cpath d='M50 17 58 38 40 44 22 43 41 39Z' fill='%23fff' opacity='.8'/%3E%3C/svg%3E") center / contain no-repeat; }
+.toast.thanks::after { left: 0; width: 84px; height: 84px; margin-top: -42px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' fill='%23fffbe0' stroke='%23f7a600' stroke-width='1.2'%3E%3Cpath d='M12 9Q12 20 23 20Q12 20 12 31Q12 20 1 20Q12 20 12 9Z'/%3E%3Cpath d='M88 6Q88 14 96 14Q88 14 88 22Q88 14 80 14Q88 14 88 6Z'/%3E%3Cpath d='M93 70Q93 80 103 80Q93 80 93 90Q93 80 83 80Q93 80 93 70Z'/%3E%3Cpath d='M20 83Q20 90 27 90Q20 90 20 97Q20 90 13 90Q20 90 20 83Z'/%3E%3C/svg%3E"); }
+.toast.thanks.on { animation: thanks .5s cubic-bezier(.2,1.7,.4,1), shine 2.4s .45s ease-in-out 2 backwards; }
+.toast.thanks.on::before { animation: star .9s cubic-bezier(.2,1.6,.4,1); }
+.toast.thanks.on::after { animation: twinkle 1.1s .25s ease-in-out infinite alternate backwards; }
+.playing:has(.toast.thanks.on b) .stats span { color: #ffd23c; transform-origin: 0 60%; animation: lift 1.1s .5s cubic-bezier(.2,1.6,.4,1) backwards; }
+@keyframes thanks { from { transform: translateY(14px) scale(.8); } }
+@keyframes shine { from { background-position: 120% 0, 0 0; } to { background-position: -20% 0, 0 0; } }
+@keyframes star { from { transform: rotate(-200deg) scale(0); } }
+@keyframes twinkle { from { opacity: 0; transform: scale(.72) rotate(-14deg); } }
+@keyframes lift { 40% { transform: scale(1.7); } }
+@media (prefers-reduced-motion: reduce) { .toast.thanks.on, .toast.thanks.on::before, .toast.thanks.on::after, .playing:has(.toast.thanks.on b) .stats span { animation: none; } }
 /* a strike: a sign as in the old buses, over most of the street */
 .scold { position: fixed; inset: 0; z-index: 18; display: grid; place-items: center; padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); background: rgba(10,14,22,.62); }
 .scold > div { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(12px, 3.4vmin, 34px); width: min(1180px, 100%); height: min(760px, 100%); padding: clamp(18px, 5vmin, 56px); border: clamp(5px, 1.1vmin, 11px) solid #fffdf4; border-radius: 20px; outline: 3px solid #16150f; background: #d3281c; color: #fff; font-family: Commissioner, "Helvetica Neue", Arial, sans-serif; text-align: center; animation: scold .22s cubic-bezier(.2,1.5,.4,1); }
@@ -293,7 +308,8 @@ export default class Wireless {
   }
   /** In the queue: only to hear, and only if they ask for it. */
   get waiting() {
-    return { says: this.on ? (this.theirs ? `Στον ασύρματο μιλάει ${whom(this.theirs)}.` : 'Ακούτε τον ασύρματο. Τώρα δεν μιλάει κανείς.') : 'Οι οδηγοί μιλούν μεταξύ τους στον ασύρματο.', button: this.on ? 'Κλείστε τον ασύρματο' : 'Ακούστε τον' };
+    const { on, theirs } = this;
+    return { button: on ? 'Κλείστε τον ασύρματο' : 'Ακούστε τον ασύρματο', live: !on ? 'Οι οδηγοί μεταξύ τους' : theirs ? `Μιλάει ${whom(theirs)}` : 'Δεν μιλάει κανείς', on: !!(on && theirs) };
   }
 
   // ---- what the city says
@@ -343,6 +359,15 @@ export default class Wireless {
     if (document.pointerLockElement) document.exitPointerLock(); // the mouse is needed here
     this.click(0.3);
     setTimeout(() => ((b.disabled = false), b.focus()), READ);
+  }
+  /** They have spoken like a colleague, says the city (lib/moderate.ts): a good word, and half a star for the ride that needs it most. */
+  thanks() {
+    const { hud, fares, sound, record } = this.g, more = fares.lift();
+    hud.toast('Ευχαριστούμε που μιλάτε με τους συναδέλφους ταρίφες.', 6);
+    hud.to.classList.add('thanks');
+    if (more) hud.to.firstChild.append(Object.assign(document.createElement('b'), { textContent: '+½ αστέρι' }));
+    sound.cash();
+    record.note('thanks', { stars: more ? 0.5 : 0, rating: +fares.rating.toFixed(2) });
   }
   /** A tenth of a second of somebody. */
   sound(piece) {
@@ -455,7 +480,7 @@ export default class Wireless {
     else sound.wireless(false);
   }
 
-  /** What the button says. In the queue the black screen says it. */
+  /** What the button says. In the queue a button of the black screen says it. */
   show() {
     this.hush();
     const shut = !this.on && !this.asked, { ears } = this.seat, now = shut ? 'shut' : this.mine ? 'mine' : this.theirs ? 'theirs' : 'free', { e } = this, mute = e.querySelector('.mute');
@@ -468,7 +493,7 @@ export default class Wireless {
     e.querySelector('.off').hidden = this.asked || shut || now === 'mine';
     mute.hidden = now !== 'theirs' || this.theirs === BASE;
     mute.textContent = 'Σίγαση';
-    this.seat.queued();
+    this.seat.air();
   }
   update() {
     if (this.rides !== this.g.fares.done) (this.rides = this.g.fares.done), this.show();

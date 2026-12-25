@@ -8,6 +8,7 @@ const WINDOW = [[1.1, -1.45], [1.9, -1.5], [2.6, -1.85]]; // where they stand: m
 const KERB = [[2.2, 0.1], [2.95, 0.2], [3.6, 0.35]]; // or on the pavement: the second number is how far from its edge
 
 export class Caller {
+  from = [-10, -7, -5]; // how far ahead of the middle of the cab they begin, so behind it: what is tried first
   came = 0; // when they were last there, by the street's own clock: whoever has not been for longest may come first
   /** pace: how fast they come, in m/s. */
   constructor(street, pace) {
@@ -17,13 +18,18 @@ export class Caller {
     const all = () => (this.who.length ? [...before.walkers, ...this.who] : before.walkers);
     traffic.people = { get walkers() { return all(); }, get others() { return before.others; } };
   }
+  /** The driver has something else to do: a question to answer, something to read or in the hand, somebody else at the window. Not that the passenger talks, that a turn is near or that there is a hint in the corner. */
+  get engaged() {
+    const { car, fares, hud, map, cabin, nav } = this.g, { kalanta, seller, nuts, washer, police } = this.st;
+    return hud.full || map.open || fares.talk.busy || !!fares.asking || !!fares.ride?.waiting || !!cabin.smoker?.on || cabin.rightBusy || !!police?.holds || [kalanta, seller, nuts, washer].some((c) => c && c !== this && c.step)
+      || !!(nav.shut.on.length && nav.shut.has(nav.nearest(car.x, car.z, 20)?.e)); // nor against the drum of a march
+  }
   /** What has to do with whether anybody may come now. */
   get facts() {
-    const { car, fares, hud, map, weather, clock, cabin, nav } = this.g, { first } = fares.g, { kalanta, seller, nuts, washer, police } = this.st, R = fares.ride, T = fares.talk, at = (p) => Math.hypot(p.x - car.x, p.z - car.z);
+    const { car, fares, hud, weather, clock } = this.g, { first } = fares.g, R = fares.ride, at = (p) => Math.hypot(p.x - car.x, p.z - car.z);
     return {
       hour: clock.hour, rain: weather.rain, still: this.still, shift: this.shift, done: fares.done, learning: !!first?.on,
-      busy: hud.busy || map.open || T.busy || !!fares.asking || !!fares.queue.length || fares.hush > -0.5 || !!R?.waiting || fares.turning || !!cabin.smoker?.on || cabin.rightBusy || !!police?.holds || [kalanta, seller, nuts, washer].some((c) => c && c !== this && c.step)
-        || !!(nav.shut.on.length && nav.shut.has(nav.nearest(car.x, car.z, 20)?.e)), // nor against the drum of a march
+      busy: fares.hush > -0.5 || !!fares.queue.length || fares.turning || hud.busy || this.engaged,
       alone: this.st.t - (this.st.visited ?? -Infinity), state: fares.state, ride: R?.t ?? 0, left: R ? Math.min(at(R.dest), Math.hypot(R.dest.px - car.x, R.dest.pz - car.z)) : 1e9, hailer: Math.min(1e9, ...fares.hail.map(at)),
     };
   }
@@ -68,7 +74,7 @@ export class Caller {
    *  traffic leaves no room there and the kerb is close, they stay on it and talk through the other window. */
   way(n = this.tries++) {
     // trees, signs and railings stand about: each time another line along the pavement is tried
-    const left = this.kerb(-1), right = this.kerb(1), v = [0.5, 1.3, 2.1][n % 3], from = [-10, -7, -5][Math.floor(n / 3) % 3], ways = [], add = (slots, ...way) => ways.push([slots, way]);
+    const left = this.kerb(-1), right = this.kerb(1), v = [0.5, 1.3, 2.1][n % 3], from = this.from[Math.floor(n / 3) % 3], ways = [], add = (slots, ...way) => ways.push([slots, way]);
     if (left < 13) add(WINDOW, [from, -Math.max(2.1, left + v)], [1.7, -Math.max(2.1, left + v)]);
     if (right < 13) for (const u of [3.9, 3.3, -3.4, -4.4]) if (u > from) add(WINDOW, [from, right + v], [u, right + v], [u, -1.7]);
     if (right < 3.4) add(KERB.map(([u, d]) => [u, right + d]), [from, right + v + 0.2], [1.6, right + v + 0.2]);

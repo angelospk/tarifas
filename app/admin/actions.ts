@@ -12,6 +12,7 @@ import { forgive as takeBack } from '@/lib/moderate';
 import { allowFriend, breaks as setBreaks, change as changeCity, dropFriend, dropQuestion, eraseRide, giveCodes as makeCodes, headlines as readNews, invent as write, license as setLicences, playNow, poster, radioAd as saveRadioAd, saveQuestion, shares, silence as setQuiet, turnQuestion, type Told } from '@/lib/panel';
 import { voiced } from '@/lib/prompts';
 import { drop as dropAd, turnOn } from '@/lib/radio';
+import { correct } from '@/lib/thanks';
 import { dropUpdate as eraseUpdate, pinUpdate as holdUpdate, saveUpdate as keepUpdate } from '@/lib/updates';
 import { LIMIT as HEAVY } from '@/src/game/onair.js';
 import { LIMIT } from '@/src/world/posters.js';
@@ -149,6 +150,19 @@ export async function silence(f: FormData) {
 export async function moderate(f: FormData) {
   await requireAdmin();
   await changeCity({ moderate: text(f, 'to') === 'on' });
+  revalidatePath('/admin/wireless');
+}
+/** Whether drivers who talk like cabbies are thanked, or only shown here. */
+export async function thank(f: FormData) {
+  await requireAdmin();
+  const to = (['off', 'watch', 'on'] as const).find((m) => m === text(f, 'to'));
+  if (to) await changeCity({ thanks: to });
+  revalidatePath('/admin/wireless');
+}
+/** What AI made of one line of theirs was wrong, or it was right after all. */
+export async function mark(f: FormData) {
+  await requireAdmin();
+  await correct(text(f, 'id', 36), text(f, 'to') === 'on');
   revalidatePath('/admin/wireless');
 }
 /** A strike, given by AI. */

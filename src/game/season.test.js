@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { hourAt } from './clock.js';
 import { nextTalk } from './chat.js';
-import { aloft, carol, christmas, dayAt, decked, hot, LIFE, midnight, SHELLS, SHOW, until } from './season.js';
+import { aloft, bare, carol, christmas, dayAt, decked, hot, LIFE, midnight, SHELLS, SHOW, until } from './season.js';
 
 const at = (s) => Date.parse(s + '+02:00'); // an hour in Athens, in winter
 
@@ -20,6 +20,7 @@ test('each thing begins and ends at midnight', () => {
     assert.ok(f(at(to) - 1), 'until ' + to), assert.ok(!f(at(to)), 'after ' + to);
   };
   span(decked, '2026-12-01T00:00:00', '2027-01-08T00:00:00');
+  span(bare, '2026-11-20T00:00:00', '2027-03-16T00:00:00');
   span(christmas, '2026-12-24T00:00:00', '2027-01-07T00:00:00');
   span((t) => carol(t) === 'birth', '2026-12-24T00:00:00', '2026-12-31T00:00:00');
   span((t) => carol(t) === 'year', '2026-12-31T00:00:00', '2027-01-02T00:00:00');

@@ -287,6 +287,9 @@ export const talks = pgTable('talks', {
   why: text().notNull().default(''), // for the admin, in Greek
   counts: boolean().notNull().default(true), // of a strike. Not one that came in the same breath as the one before, and not one that an admin has taken back
   trouble: text(), // why it was not written down, or not checked
+  role: real(), // how much it sounds like a real cabbie, from 0 to 1: see lib/thanks.ts. null: nobody asked
+  thanks: text({ enum: ['sent', 'watch', 'soon', 'most'] }), // what came of it. null: it did not sound like one
+  amiss: boolean().notNull().default(false), // an admin says that this was wrong
 }, (t) => [index('talks_at').on(t.at), index('talks_player').on(t.playerId, t.at)]);
 
 /** Programs that have asked to be connected to the panel, by their own word: anybody can register, and it gives them nothing. See lib/connect.ts. */

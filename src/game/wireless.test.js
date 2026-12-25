@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-globalThis.location ??= new URL('http://localhost/'); // the line asks for it at once
+globalThis.location ??= new URL('http://localhost/?q=light'); // the line asks for it at once
+globalThis.matchMedia ??= () => ({ matches: false, addEventListener() {} }); // and the rides ask whether there are fingers
 const { default: Wireless, Listener } = await import('./wireless.js');
 const { KEYS } = await import('../ui/bits.js'), { BASE } = await import('./wire.js');
 
@@ -53,19 +54,40 @@ test('the finer copy goes out only if the city asks for it, and never at the cos
   assert.equal(sent.splice(0).join(''), 'cd');
   assert.equal(begin(true), 'aAbB');
 });
+test('who is thanked sees it shine, gets half a star on their worst ride and hears it', async () => {
+  const { Fares } = await import('./fares.js'), { Licence } = await import('./licence.js');
+  const did = [], span = { append: (b) => did.push(b.textContent) }, hud = { to: { firstChild: span, classList: { add: (c) => did.push(c) } }, toast: (text) => did.push(text), stats: (f) => did.push(f.rating) };
+  const fares = Object.assign(Object.create(Fares.prototype), { stars: [5, 1, 4, 1.5], g: { hud }, save: () => did.push('saved') }), real = globalThis.document;
+  const w = Object.assign(Object.create(Wireless.prototype), { show() {}, g: { hud, fares, sound: { cash: () => did.push('sound') }, record: { note: (...n) => did.push(n) } } });
+  const seat = Object.assign(Object.create(Licence.prototype), { extra: w, more() {}, g: {} });
+  globalThis.document = { createElement: () => ({}) };
+  try {
+    seat.hear({ t: 'set', licences: 20, radio: 1 });
+    assert.deepEqual(did, []);
+    seat.hear({ t: 'set', licences: 20, radio: 1, thanks: true });
+    assert.deepEqual([fares.stars, did.splice(0)], [[5, 1.5, 4, 1.5], ['saved', 3, 'Ευχαριστούμε που μιλάτε με τους συναδέλφους ταρίφες.', 'thanks', '+½ αστέρι', 'sound', ['thanks', { stars: 0.5, rating: 3 }]]]);
+    fares.stars = [1, ...Array(29).fill(5), 4.9]; // the first one is not kept any more
+    seat.hear({ t: 'set', licences: 20, radio: 1, thanks: true });
+    assert.deepEqual([fares.stars[0], fares.stars.at(-1)], [1, 5]);
+    did.length = 0, seat.hear({ t: 'set', licences: 20, radio: 1, thanks: true });
+    assert.deepEqual(did, ['Ευχαριστούμε που μιλάτε με τους συναδέλφους ταρίφες.', 'thanks', 'sound', ['thanks', { stars: 0, rating: +fares.rating.toFixed(2) }]], 'nothing to add: only a good word');
+  } finally {
+    globalThis.document = real;
+  }
+});
 test('an admin is «Κέντρο» wherever the number of a cab would be, and cannot be muted', () => {
   const look = (theirs) => {
-    const parts = {}, part = (q) => (parts[q] ??= {}), w = { e: { dataset: {}, querySelector: part }, on: true, theirs, key: { querySelector: part }, hush() {}, seat: { queued() {} }, g: { fares: { done: 1 } } };
+    const parts = {}, part = (q) => (parts[q] ??= {}), w = { e: { dataset: {}, querySelector: part }, on: true, theirs, key: { querySelector: part }, hush() {}, seat: { air() {} }, g: { fares: { done: 1 } } };
     Object.setPrototypeOf(w, Wireless.prototype);
     w.show();
-    return [parts.span.textContent, parts['.mute'].hidden, w.waiting.says];
+    return [parts.span.textContent, parts['.mute'].hidden, w.waiting.live];
   };
-  assert.deepEqual(look(7), ['Ταξί 7', false, 'Στον ασύρματο μιλάει το ταξί 7.']);
-  assert.deepEqual(look(BASE), ['Κέντρο', true, 'Στον ασύρματο μιλάει το κέντρο.']);
+  assert.deepEqual(look(7), ['Ταξί 7', false, 'Μιλάει το ταξί 7']);
+  assert.deepEqual(look(BASE), ['Κέντρο', true, 'Μιλάει το κέντρο']);
 });
 test('the button says how many would hear it, and nothing as long as nobody knows', () => {
   const look = (ears, more = {}) => {
-    const parts = {}, part = (q) => (parts[q] ??= {}), w = { e: { dataset: {}, querySelector: part }, on: true, key: { querySelector: part }, hush() {}, seat: { ears, queued() {} }, g: { fares: { done: 1 } }, ...more };
+    const parts = {}, part = (q) => (parts[q] ??= {}), w = { e: { dataset: {}, querySelector: part }, on: true, key: { querySelector: part }, hush() {}, seat: { ears, air() {} }, g: { fares: { done: 1 } }, ...more };
     Object.setPrototypeOf(w, Wireless.prototype);
     w.show();
     return [parts.span.textContent, parts.small.textContent].join('|');
@@ -77,7 +99,7 @@ test('the button says how many would hear it, and nothing as long as nobody know
 });
 test('whoever has closed it can open it again, with thumbs too', () => {
   const look = (touch, on, asked, done) => {
-    const parts = {}, part = (q) => (parts[q] ??= {}), e = { dataset: {}, querySelector: part }, w = { e, on, asked, key: { querySelector: part }, hush() {}, seat: { queued() {} }, g: { touch, fares: { done } } };
+    const parts = {}, part = (q) => (parts[q] ??= {}), e = { dataset: {}, querySelector: part }, w = { e, on, asked, key: { querySelector: part }, hush() {}, seat: { air() {} }, g: { touch, fares: { done } } };
     Object.setPrototypeOf(w, Wireless.prototype);
     w.show();
     return [!e.hidden, !parts['.off'].hidden, w.key.ariaLabel];
