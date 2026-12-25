@@ -4,7 +4,7 @@
 import { BANS } from './bans.js';
 import { called } from './way.js';
 
-const EVERY = 0.4, SURE = 4; // seconds from one look at the street to the next, and after how many of them somebody has really gone another way
+const EVERY = 0.4, SLOW = 1.2, SURE = 4; // seconds from one look at the street to the next, and from one way to the next for a cab that has to turn back; after how many looks somebody has really gone another way
 const SKY = 6, CALC = 1.2; // seconds until it has found its satellites, and for a way
 const THERE = 24, NEAR = 60; // metres to the pin where one has arrived, and to the end of a ride where it says so
 const REACH = 160, MOST = 500; // metres from where somebody taps to the street that is meant, and on a map of the whole city
@@ -29,7 +29,7 @@ export class Gps {
   /** What it shows: 'sky', 'calc', 'way', 'there' or 'idle'. */
   get shows() {
     if (this.busy > 0) return this.sky ? 'sky' : 'calc';
-    return this.there > 0 ? 'there' : this.plan ? 'way' : 'idle';
+    return this.there > 0 ? 'there' : this.plan ? 'way' : this.dest ? 'calc' : 'idle'; // its streets may still be on their way
   }
   /** The next turn, and how far it is by now. Null: straight on to the end. Without `at`: back, wherever one can. */
   get turn() {
@@ -55,10 +55,10 @@ export class Gps {
     if (this.there > 0) this.there -= dt;
     const { dest } = this;
     if (dest !== this.to) {
-      Object.assign(this, { to: dest, plan: null, strays: 0 }), this.routes++;
+      Object.assign(this, { to: dest, plan: null, strays: 0, lost: 0 }), this.routes++;
       if (dest) (this.there = 0), this.sky || (this.busy = CALC);
     }
-    if ((this.next -= dt) < 0) (this.next = EVERY), this.look();
+    if ((this.next -= dt) < 0) (this.next = this.plan?.back ? SLOW : EVERY), this.look();
   }
   look() {
     const { dest, plan: old, g: { car, fares } } = this;
@@ -73,9 +73,8 @@ export class Gps {
     if (!w.kept) this.routes++;
     this.travel = car.travel;
     if (old && !w.kept && !old.back && this.busy <= 0) this.strays++, (this.again = true), (this.busy = CALC);
-    const far = Math.hypot(dest.x - car.x, dest.z - car.z);
-    if (fares.ride) this.there = far < NEAR && w.dist < NEAR * 2 ? 1 : 0;
-    else if (far < THERE) this.clear(), (this.there = 8);
+    if (fares.ride) this.there = !w.turns.length && !w.back && w.dist < NEAR ? 1 : 0;
+    else if (Math.hypot(dest.x - car.x, dest.z - car.z) < THERE) this.clear(), (this.there = 8);
   }
   /** The driver taps a place on the map: a promise of whether there is a street to go to. */
   async set(x, z, reach = 0) {

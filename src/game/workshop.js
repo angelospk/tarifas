@@ -97,7 +97,7 @@ export class Workshop {
     R.ask = yesNo('dealer', [true, false].map((yes) => [ANSWERS[yes ? 'yes' : 'no'], [REPLY[yes ? 'yes' : 'no']], 0, () => {
       R.repair.yes = yes && f.buy('gps', NAMES.gps); // at once, and it is there for the rest of this ride
       if (!yes) bought.no('gps');
-      else if (!R.arrow) f.g.hud.job(R.dest, false, false, R.extra); // no need to pay for the arrow any more
+      else if (!R.arrow) f.g.hud.job(R.dest, false, false, R.extra || f.refusal.offer); // no need to pay for the arrow any more
       f.g.record.note('dealer', { yes: R.repair.yes });
     }]), TAKE);
   }
