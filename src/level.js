@@ -116,7 +116,7 @@ export const LEAN = SMALL || LEVEL === 'low';
 export const PLAIN = SMALL && /iPhone|iPod/.test(globalThis.navigator?.platform) && half('plain');
 
 const AGAIN = 'tarifas-again';
-/** Why the page has just started over by itself: 'card' for the graphics, 'map' because there is a newer one, or nothing if it has not. */
+/** Why the page has just started over by itself: 'card' for the graphics, 'map' because there is a newer one, 'update' because they asked for what is new in the game, or nothing if it has not. */
 export const restarted = (() => {
   try {
     const was = sessionStorage.getItem(AGAIN);
