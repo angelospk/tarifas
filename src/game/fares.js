@@ -45,7 +45,7 @@ const plain = (s) => s.toLocaleUpperCase('el').normalize('NFD').replace(/\u0301/
 export const RANKS = [
   { from: 0, el: 'Πρωτάρης', her: 'Πρωτάρα', what: 'Μέρη που τα ξέρουν όλοι', free: 2, cost: 0.1, lead: 3, pace: 5.5, stray: 700, dent: 0.4, ear: 0.75, call: 36, quiet: 32, reach: 22, out: 0.3 },
   { from: 4, el: 'Του κέντρου', what: 'Μουσεία, νοσοκομεία, θέατρα', free: 1, cost: 0.15, lead: 2, pace: 6.3, stray: 600, dent: 0.5, ear: 0.9, call: 60, quiet: 180, reach: 17, out: 0 },
-  { from: 9, el: 'Παλιός', her: 'Παλιά', what: 'Νούμερα στις μεγάλες λεωφόρους. Τέλος το κίτρινο «Ταξί!»', free: 0, cost: 0.15, lead: 2, pace: 7, stray: 500, dent: 0.6, ear: 1, call: 90, quiet: 190, reach: 13, out: 0 },
+  { from: 9, el: 'Παλιός', her: 'Παλιά', what: 'Νούμερα στις μεγάλες λεωφόρους', free: 0, cost: 0.15, lead: 2, pace: 7, stray: 500, dent: 0.6, ear: 1, call: 90, quiet: 190, reach: 13, out: 0 },
   { from: 15, el: 'Ταρίφας', her: 'Ταρίφισσα', what: 'Όποια διεύθυνση θέλετε στην Αθήνα', free: 0, cost: 0.2, lead: 1, pace: 7.6, stray: 450, dent: 0.7, ear: 1.15, call: 120, quiet: 200, reach: 11, out: 0 },
 ];
 /** What a rank is called. */
@@ -869,13 +869,13 @@ export class Fares {
   /** Turns the arrow, once the camera has: it goes by what is on the screen, also when the driver looks aside. */
   point(camera) {
     const R = this.ride;
-    this.flag(camera, this.state === 'free' && this.rank < 2 && !this.g.map.open ? this.sees : null);
+    this.flag(camera, this.state === 'free' && !this.g.map.open ? this.sees : null);
     if (this.state !== 'ride' || !R.arrow) return this.g.hud.arrow(null);
     const m = camera.matrixWorld.elements, x = R.dest.x - camera.position.x, z = R.dest.z - camera.position.z;
     const right = x * m[0] + z * m[2], ahead = -x * m[8] - z * m[10];
     this.g.hud.arrow(Math.atan2(right, ahead));
   }
-  /** A «Ταξί!» over the head of whoever is waving, for newcomers: a raised arm is easy to miss among the people walking by. */
+  /** A «Ταξί!» over the head of whoever is waving, at every rank: a raised arm is easy to miss among the people walking by. */
   flag(camera, p) {
     const { hud, city } = this.g;
     if (!p) return hud.flag(null);
