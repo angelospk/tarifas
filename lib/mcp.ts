@@ -177,7 +177,7 @@ export const TOOLS: Record<string, Tool> = {
   }),
   get_player: tool({
     title: 'One player', reads: true,
-    about: 'All there is to know about one player, whether they are driving now or not: since when they play, shifts, hours and rides, what they have paid, whether they may speak on the radio between drivers and come into the city, their strikes, and the last things they said there. Name one of the two.',
+    about: 'All there is to know about one player, whether they are driving now or not: since when they play, shifts, hours and rides, what they have paid, whether they may speak on the radio between drivers and come into the city, their strikes, and the last things they said there. same_address: who else came to the city from an address of theirs in the last 30 days, which may be the same person in another browser, but also a family, a café or strangers on one mobile network. Name one of the two.',
     takes: z.strictObject({ driver: Driver.optional().describe('The short name from get_city, list_codes or read_wireless'), taxi: z.number().int().min(1).optional().describe('Or the number of the taxi that they drive now') }),
     async run({ driver: name, taxi }) {
       const p = name || taxi ? await player(name || taxi!) : null;
@@ -187,6 +187,7 @@ export const TOOLS: Record<string, Tool> = {
         ...brief({ may_not_speak_until: p.quiet && ends(p.quiet), kept_out_until: p.banned && ends(p.banned) }),
         first_seen: when(p.first), last_seen: when(p.last), shifts: p.shifts, hours: n1(p.seconds / 3600), km: n1(p.km), rides_completed: p.rides, rides_completed_today: p.today, paid_euros: euro(p.bought),
         ...(p.pass && { pass: brief({ kind: p.pass.kind === 'paid' ? 'bought' : p.pass.kind, name: p.pass.name, finer: p.pass.fine, until: when(p.pass.until) }) }),
+        ...(p.known.of && { same_address: { players: p.known.of, last: p.known.near.map((o) => ({ driver: o.id.slice(0, 8), last_seen: when(o.last), ...brief({ kept_out: o.banned }) })) } }),
         strikes: p.strikes, off_the_air_at: p.of, said_in_48_hours: p.lines, from_players: p.said.map((t) => ({ at: when(t.at, 19), ...brief({ said: t.text, trouble: t.trouble, strike: t.strike }) })),
       };
     },

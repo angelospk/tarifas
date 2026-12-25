@@ -20,7 +20,7 @@ const city = createServer((req, res) => {
 await new Promise((r) => city.once('listening', r));
 const HOME = 'https://game.example', SECRETS = { SESSION_SECRET: 'geheim'.repeat(8), ADMIN_PASSWORD: 'ο κωδικός μου εδώ', STRIPE_SECRET_KEY: 'sk_test_verysecret', STRIPE_WEBHOOK_SECRET: 'whsec_verysecret', ANTHROPIC_API_KEY: 'sk-ant-verysecret' };
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '', SITE_URL: HOME, CITY_URL: `http://127.0.0.1:${(city.address() as { port: number }).port}`, ...SECRETS });
-const { db } = await import('./db'), s = await import('../db/schema'), { RESOURCE, agree } = await import('./connect'), { BY_HAND, TOOLS, serve } = await import('./mcp'), { settled } = await import('./settings'), { loudness } = await import('./files'), { sheet } = await import('./moderate');
+const { db } = await import('./db'), s = await import('../db/schema'), { RESOURCE, agree } = await import('./connect'), { BY_HAND, TOOLS, serve } = await import('./mcp'), { settled } = await import('./settings'), { seen } = await import('./bans'), { loudness } = await import('./files'), { sheet } = await import('./moderate');
 const { POST } = await import('../app/oauth/[what]/route'), { shown } = await import('./codes'), { services } = await import('./talk/services');
 
 // nobody outside is asked anything. The one who writes questions answers with what we want to hear
@@ -237,10 +237,12 @@ test('the city', async () => {
   await good('silence_driver', { driver: '00000000' });
   assert.deepEqual(await days('quiet'), [[ME, 1]]);
   await good('silence_driver', { driver: '00000000', for: 'week' }), await good('ban_player', { driver: '00000000', for: 'ever' });
+  await seen(ME, '1.2.3.4'), await seen('00000001-0000-4000-8000-000000000001', '1.2.3.4');
   const p = await good('get_player', { driver: '00000000' }), { drivers, kept_out } = await good('get_city');
   assert.deepEqual([await days('quiet'), await days('banned'), kept_out, p.kept_out_until, p.may_not_speak_until], [[[ME, 7]], [[ME, 366]], [{ driver: '00000000', until: 'for good' }], 'for good', p.may_not_speak_until]);
   assert.deepEqual([p.driver, p.taxi, p.driving_now.street, p.shifts, p.hours, p.rides_completed, p.paid_euros, p.pass.kind, drivers[0].driver], ['00000000', 7, 'Σταδίου', 3, 0.5, 3, 3, 'bought', '00000000']);
   assert.equal((await good('get_player', { taxi: 7 })).driver, '00000000');
+  assert.deepEqual([p.same_address.players, p.same_address.last[0].driver, JSON.stringify(p).includes('1.2.3.4')], [1, '00000001', false]); // who, but not from where
   await bad('get_player', { taxi: 8 }, /αυτό το ταξί/), await bad('get_player', {}, /ταξί/), await bad('ban_player', { driver: 'ffffffff' }, /Δεν υπάρχει/);
   await good('silence_driver', { driver: '00000000', for: 'day' }); // an admin may also shorten it
   assert.deepEqual(await days('quiet'), [[ME, 1]]);

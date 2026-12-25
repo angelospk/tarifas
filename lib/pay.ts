@@ -12,6 +12,7 @@ import { FINER, HOUR, alone, lay, main, own, put, row } from './hours';
 import { key } from './keys';
 import { post, type Bought } from './mail';
 import { OLD, type Pass } from './passes';
+import { settled } from './settings';
 import { NAME, SITE } from './site';
 
 const WHAT = 'tarifas-24h'; // the same account at Stripe may sell other things. The name is from when there was one pass, for a day: for how long it is stands beside it
@@ -117,11 +118,13 @@ export async function claim(what: string, player: string): Promise<'ok' | 'wait'
     if (s?.metadata?.what !== WHAT) return 'unknown';
     if (!(await grant(s))) return 'wait';
   }
+  const { banned } = await settled();
   return alone(async (t, now) => {
     const [p] = await t.select({ ...getTableColumns(passes), fine: FINER }).from(passes).where(which);
     if (!p) return 'unknown';
     if (p.refundedAt || (p.until && +p.until <= now)) return 'over';
     if (p.until && p.playerId === player) return 'ok';
+    if (p.until && (banned[p.playerId!] || 0) > now) return 'over'; // whoever has it is kept out, and this may well be them in another browser
     if (p.kind === 'prize' && p.code === code) { // many have seen it: whoever came second would throw the first out of the cab
       if (p.until) return 'taken';
       await t.update(passes).set({ mine: make() }).where(eq(passes.id, p.id)); // and the first can still take it to another device
