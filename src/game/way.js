@@ -12,8 +12,11 @@ export const bare = (n) => n.replace(/^(Λεωφόρος|Οδός) /, '');
 const PAIRS = { ου: 'ou', αι: 'ai', ει: 'ei', οι: 'oi', μπ: 'b', ντ: 'nt', γγ: 'ng', γκ: 'gk', τσ: 'ts', τζ: 'tz', αυ: 'av', ευ: 'ev' };
 const ONE = Object.fromEntries([...'αβγδεζηθικλμνξοπρσςτυφχψω'].map((c, i) => [c, 'a v g d e z i th i k l m n x o p r s s t y f ch ps o'.split(' ')[i]]));
 const latin = (t) => (/[α-ω]/i.test(t) ? t.normalize('NFD').replace(/\u0301/g, '').normalize('NFC').split(' ').map((w) => cap(w.toLowerCase().replace(/ου|αι|ει|οι|μπ|ντ|γγ|γκ|τσ|τζ|αυ|ευ/g, (m) => PAIRS[m]).replace(/[α-ω]/g, (c) => ONE[c] ?? c) || ' ')).join(' ') : t);
-// where the map has a translation, or the parts of a name the wrong way round
-const ALIAS = { 'September 3': '3rd of September', 'King Heraklion': 'Vasileos Irakleiou', 'Gennadios John': 'Gennadiou Ioanni', "Vasileos Georgiou A'": 'Vasileos Georgiou I' };
+// where the map has a translation, a misspelling, or the parts of a name the wrong way round
+const ALIAS = {
+  'September 3': '3rd of September', '25is Martiou': '25th of March', 'King Heraklion': 'Vasileos Irakleiou', 'Gennadios John': 'Gennadiou Ioanni', "Vasileos Georgiou A'": 'Vasileos Georgiou I', "Vasileos Georgiou B'": 'Vasileos Georgiou II',
+  Lasonos: 'Iasonos', 'Skouzé': 'Skouze', 'Iktίnoy': 'Iktinou',
+};
 export const bareEn = (n) => ((t) => ALIAS[t] ?? t)(latin(n).replace(/\u200b/g, '').replace(/ϊ/g, 'i').trim().replace(/^(Leoforos|Odos) /, '').replace(/ (Avenue|Street|str\.|st)$/i, ''));
 /** As people say it: Αγίου for Αγ., and without initials. */
 const full = (n) => n.replace(/(^| )Αγ\. /, '$1Αγίου ').replace(/(^| )Ag\. /, '$1Agiou ').replace(/(^| )\p{Lu}\p{L}{0,2}\.(?= |$)/gu, '').trim();
