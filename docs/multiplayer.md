@@ -1,6 +1,6 @@
 # Multiplayer: the plan
 
-20 free cab licences in one shared Athens, and up to 50 if an admin says so. Every player holds one. When they run out, people wait in a queue. Drivers see each other, drive in the same traffic and, if an admin turns it on, talk over a radio.
+20 free cab licences in one shared Athens, and up to 80 if an admin says so. Every player holds one. When they run out, people wait in a queue. Drivers see each other, drive in the same traffic and, if an admin turns it on, talk over a radio.
 
 This is the game from then on: there is no other mode and no switch for it. The only thing an admin switches on and off is the radio.
 
@@ -99,7 +99,7 @@ The rules:
 - A code can be bought at any time, for 4 hours (€1.80) or for 48 (€3.50). `lib/passes.ts` holds the prices and the hours. A page says which price it shows when somebody pays, so whoever has had it open since before a change pays the old one, for as long as `BEFORE` and `GONE` in that file say. The menu shows one ticket, «από 1,80 €», and the page behind it has a button for each length. The queue has both buttons. In both places the ticket of the finer one stands under them (`src/ui/finer.js`): in the queue it goes to the payment, in the menu to its own page. On the road the same pages open over the street (`src/game/shop.js`), and nothing opens by itself: whoever drives without a pass sees «Απαντήστε, με πάσο, από 1,80 €» where the button to talk would be, for a few seconds after the passenger has brought something up or when they press the talk key (not on their first ride), and a line in small print on the first receipt of a shift. While one of the pages is open the cab stands and the ride waits; whoever pays goes on with the same passenger, who hears them from then on.
 - There is a second, dearer one for seven days, with a better cab: see below.
 - Everybody else drives for nothing at any hour, and their passengers only say what was recorded: nothing is transcribed, written or spoken for them.
-- 20 play for nothing at the same time. In `/admin/city` that can be anything from 1 to 50. Whoever has a code does not count, bought or given.
+- 20 play for nothing at the same time. In `/admin/city` that can be anything from 1 to 80. Whoever has a code does not count, bought or given.
 
 Nothing on the page mentions it unless both keys of Stripe are there.
 
@@ -213,7 +213,7 @@ The waiting room is the same screen with the place, the ETA and a live map of th
 
 ## Admin
 
-A tab «Πόλη»: licences (1 to 50; fewer than are driving throws nobody out), how many drive and wait, and who is driving, with how many rides each has brought to their end (`done` in `lib/stats.ts`) and a button that takes the licence away. The web asks the city for that with signed requests (`lib/city.ts`), which do not get in from outside. The same way «Ραδιόφωνο» asks how many radios are on, and has an advert played at once. With the radio come its switch, off by default, and «Ασύρματος», a page with the switch of the check, the strikes, who may not speak and the transcript; with the ETA, how good it was.
+A tab «Πόλη»: licences (1 to 80; fewer than are driving throws nobody out), how many drive and wait, and who is driving, with how many rides each has brought to their end (`done` in `lib/stats.ts`) and a button that takes the licence away. The web asks the city for that with signed requests (`lib/city.ts`), which do not get in from outside. The same way «Ραδιόφωνο» asks how many radios are on, and has an advert played at once. With the radio come its switch, off by default, and «Ασύρματος», a page with the switch of the check, the strikes, who may not speak and the transcript; with the ETA, how good it was.
 
 **It answers a press at once.** `loading.tsx` stands where the page will be from the press on, a line at the top moves where only the days or a filter change (`going.tsx`), a tab fetches its page as soon as the mouse rests on it (`tabs.tsx`), and a page stays good for 30 seconds in the browser (`staleTimes` in `next.config.ts`). The sums over many days are worked out once a minute at most (`kept.ts`); the tools for Claude always ask anew.
 
