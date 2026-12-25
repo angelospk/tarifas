@@ -65,7 +65,7 @@ test('a no, or no answer, costs nothing and does not stop him', () => {
   no.until('wash'), no.go(ASKS + 0.1), no.f.answers.give(1, 'key');
   assert.ok(SAY.no.includes(no.heard.at(-1)));
   assert.equal(no.washer.step, 'wash');
-  assert.ok(no.until('bye'));
+  no.go(DONE - ASKS + 1), assert.equal(no.washer.step, 'bye', 'he does not stand about when he is done');
   assert.ok(no.soap.left < 0.05, 'the glass is as clean as after a yes');
   assert.deepEqual([no.f.money, no.heard.at(-1), no.notes, bought.nos], [20, SAY.after[0], [['washer', { yes: false }]], { glass: 1 }]);
   const late = street();

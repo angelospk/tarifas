@@ -76,7 +76,7 @@ export class Washer extends Seller {
     }
     if (S === 'come' && (!this.who[0].way.length || this.t > SLOW)) {
       if (this.t > SLOW || !soap.ready || fares.talk.busy) return this.leave();
-      this.said = null, this.does = '';
+      this.said = null, this.does = '', this.spoke = 0;
       soap.start(), this.go('wash');
     } else if (S === 'wash') {
       fares.hush = Math.max(fares.hush, 0.6); // the passenger watches as well
@@ -87,7 +87,8 @@ export class Washer extends Seller {
         this.asks('washer', ANSWERS, () => this.say(this.again ? 'more' : 'ask'), YES, DONE - ASKS + WAITS);
         (this.step = S), (this.t = t); // which does not stop him
       }
-      if (this.t >= DONE && this.said && (this.spoke -= dt) <= 0) this.finish();
+      this.spoke -= dt;
+      if (this.t >= DONE && this.said && this.spoke <= 0) this.finish();
     } else if (S === 'bye' && this.t > 2.6 && (this.t > 10 || v > 0.9 || this.calm(this.who[0].home))) this.leave();
   }
   /** The driver's answer. late: there was none. */
