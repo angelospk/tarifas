@@ -18,7 +18,8 @@ export const SAY = {
 /** What the driver can say to him: the yes and the no. */
 export const ANSWERS = [`Αφού αρχίσατε, ${COIN} €`, 'Όχι, ευχαριστώ'];
 
-const APART = 7 * 60, SOON = 80; // seconds between two visits, and from the start of a shift to the first
+const APART = 7 * 60, SOON = 60; // seconds between two visits, and from the start of a shift to the first
+const CALM = { ride: 8, left: 90, hailer: 25 }; // see carols.js: he needs less than the others do, because he does not wait until anybody has time for him
 const PATIENT = 3; // refusals: he comes less often, but no less than after so many
 
 /** Whether he may come now, or why not. since: seconds since he was last there, refused: how often the driver said no, red: whether the cab will still be waiting when he is done. The rest as in carols.js. */
@@ -27,7 +28,7 @@ export function may({ money, since, refused, red, ...now }) {
   if (now.hour < 7.5 || now.hour > 23) return 'asleep';
   if (now.rain > 0.05) return 'rain does it';
   if (since < APART * (1 + Math.min(refused, PATIENT) / 2) || now.shift < SOON) return 'too soon';
-  return quiet(now) || (red ? '' : 'green');
+  return quiet(now, CALM) || (red ? '' : 'green');
 }
 
 /** Where his tool is, in metres on the glass as its shader counts them (cab/glass.js), from the driver's lower corner: [seconds, across, up, what it does on the way there].
