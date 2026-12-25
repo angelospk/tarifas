@@ -46,7 +46,7 @@ export function sheet(sound: Float32Array[], rate: number) {
 
 /** Whether something is a strike. Without Jev Claude hears all of it. role: how much it sounds like a real cabbie, if we want to know and Jev has said. */
 export async function judge(ears: Outside['ears'], said: Heard, before: Heard[], cabbies = false): Promise<Ruling & { role: number | null }> {
-  const jev = await ears.doubt(said.text, cabbies ? ROLE : null).catch((e) => console.warn('[wireless] Jev:', why(e).slice(0, 40))), role = jev?.role ?? null; // no more of it: it could have the words in it
+  const jev = await ears.doubt(said.text, cabbies).catch((e) => console.warn('[wireless] Jev:', why(e).slice(0, 40))), role = jev?.role ?? null; // no more of it: it could have the words in it
   return { ...(jev && Math.max(...Object.values(jev.doubt)) < DOUBT ? { verdict: 'none', why: '' } as const : await ears.referee(said, before)), role };
 }
 
@@ -71,13 +71,13 @@ export class Moderator {
   }
   private async weigh({ id, licence, at }: Spoken, file: Uint8Array<ArrayBuffer>, secs: number, { text, trouble }: { text: string; trouble: string | null }) {
     if (!text && !trouble) return; // only noise
-    const now = this.o.now?.() ?? Date.now(), before = this.before.filter((b) => at - b.at < TALK).slice(-LINES), { thanks: mode } = await settled();
+    const now = this.o.now?.() ?? Date.now(), before = this.before.filter((b) => at - b.at < TALK).slice(-LINES), { thanks } = await settled();
     let r: Awaited<ReturnType<typeof judge>> = { verdict: 'none', why: '', role: null };
     if (text) this.before = [...before, { licence, text, at }];
     if (text && now - at > LATE) trouble = 'Άργησε, και δεν ελέγχθηκε.';
-    else if (text) r = await this.rule({ licence, text }, before, mode !== 'off', () => this.o.ears.words(file, secs, { terms: [] })).catch((e) => ((trouble = why(e)), r));
+    else if (text) r = await this.rule({ licence, text }, before, thanks === 'on', () => this.o.ears.words(file, secs, { terms: [] })).catch((e) => ((trouble = why(e)), r));
     const kind = r.verdict === 'none' ? null : r.verdict, had = kind ? await strikes(id) : [], counts = !had.length || at - had[0] > SAME;
-    const role = kind ? null : r.role, good = role !== null && role >= ENOUGH ? await due(id, at, mode) : null; // whoever attacks somebody is not thanked for the traffic report that came with it
+    const role = kind ? null : r.role, good = role !== null && role >= ENOUGH ? await due(id, at) : null; // whoever attacks somebody is not thanked for the traffic report that came with it
     const [kept] = await rows(sql`
       insert into talks (player_id, licence, at, secs, text, strike, why, counts, trouble, role, thanks) select id, ${licence}::int, ${new Date(at).toISOString()}::timestamptz, ${secs}::real, ${text}, ${kind}, ${kind ? r.why : ''}, ${counts}, ${trouble}, ${role}::real, ${good && good.outcome}
       from players where id = ${id} returning id`); // whoever has had everything about them deleted is not there any more
@@ -121,7 +121,7 @@ export async function prune() {
 export type Talk = { id: string; player: string; licence: number; at: number; secs: number; text: string; strike: Kind | null; why: string; counts: boolean; trouble: string | null; role: number | null; thanks: Outcome | null; amiss: boolean };
 /** in_role: also those that brought nothing, because the driver had been thanked shortly before, or often enough. */
 export const ONLY = ['strikes', 'unchecked', 'thanked', 'in_role', 'not_in_role', 'marked_wrong'] as const;
-const THOSE = { strikes: sql`t.strike is not null`, unchecked: sql`t.trouble is not null`, thanked: sql`t.thanks in ('sent', 'watch')`, in_role: sql`t.thanks is not null`, not_in_role: sql`t.role is not null and t.thanks is null`, marked_wrong: sql`t.amiss` };
+const THOSE = { strikes: sql`t.strike is not null`, unchecked: sql`t.trouble is not null`, thanked: sql`t.thanks = 'sent'`, in_role: sql`t.thanks is not null`, not_in_role: sql`t.role is not null and t.thanks is null`, marked_wrong: sql`t.amiss` };
 /** What an admin looks for in what was said. at: around that moment. page: further back, from the last thing said. */
 export type Look = { player?: string; text?: string; only?: (typeof ONLY)[number]; at?: number; page?: number };
 const PAGE = 100, AROUND = 40; // before that moment, and as many after it
