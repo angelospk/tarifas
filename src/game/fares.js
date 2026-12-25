@@ -228,7 +228,7 @@ export class Fares {
   scene() {
     const { car, weather, clock } = this.g;
     return {
-      hour: clock.hour, rain: weather.rain, hot: hot(clock.now), speed: Math.abs(car.v), stopped: this.stopFor, tourist: this.ride?.tourist, old: this.ride?.p.old,
+      hour: clock.hour, rain: weather.rain, hot: hot(clock.now), speed: Math.abs(car.v), stopped: this.stopFor, tourist: this.ride?.tourist, old: this.ride?.p.old, gps: bought.has.has('gps'),
       near: (re) => Math.min(...this.known.filter((k) => re.test(k[1])).map((k) => Math.hypot(k[2] - car.x, k[3] - car.z)), 1e9),
     };
   }
@@ -286,7 +286,7 @@ export class Fares {
         sgn = ex * Math.cos(car.h) + ez * Math.sin(car.h) > 0 ? 1 : -1;
       }
       const [x, z, dx, dz] = this.g.people.side(e, s, sgn, 0.38);
-      if (this.hail.some((h) => Math.hypot(h.x - x, h.z - z) < 60) || Math.hypot(x - car.x, z - car.z) < min * 0.6 || this.g.city?.barred(car.x, car.z, x, z)) continue;
+      if (this.hail.some((h) => Math.hypot(h.x - x, h.z - z) < 60) || Math.hypot(x - car.x, z - car.z) < min * 0.6 || this.g.city?.barred(car.x, car.z, x, z) || this.g.street?.night?.near(x, z)) continue;
       const p = { x, z, h: Math.atan2(-dx * sgn, dz * sgn), look: dressed(look(), quarter(x, z)), wave: 0, phase: 0, stride: 0, umbrella: false, hail: true, street: e.name };
       this.hail.push(p);
       this.g.people.actors.push(p);
@@ -592,7 +592,7 @@ export class Fares {
     soon([dest.ask, ...first]);
     this.talk.streets(p.voice).then(() => soon(first)); // the same with the names of the streets
     if (this.ride.first && plan && !was) this.queue.push(Object.assign([], { 3: true, way: () => this.unasked() }));
-    hud.job(dest, !was?.arrow, this.ride.first, was?.extra);
+    hud.job(dest, !was?.arrow && !bought.has.has('gps'), this.ride.first, was?.extra);
     hud.prompt('');
     const from = (this.ride.start = was?.start || { x: car.x, z: car.z });
     this.g.map.ride(from, { x: dest.px, z: dest.pz });
@@ -820,7 +820,7 @@ export class Fares {
   /** The button for the lost: an arrow over the road until the cab gets there, for half the fare. On the first ride it is free, and comes by itself after a wrong turn. given: it did. */
   arrow(given = false) {
     const R = this.ride;
-    if (this.state !== 'ride' || R.arrow) return;
+    if (this.state !== 'ride' || R.arrow || (bought.has.has('gps') && !given)) return; // nobody pays half a ride for what the GPS says anyway
     R.arrow = true;
     R.given = given;
     this.g.record.note('arrow', { ...(given && { given }), t: Math.round(R.t), left: Math.round(R.left) });
@@ -1009,7 +1009,7 @@ export class Fares {
     this.save();
     this.g.streets?.settle();
     const done = this.workshop.arrive(R);
-    this.say(...(done ? done : times >= 0.8 && R.hurt > 0.6 ? KEPT : times >= 2 ? pick(PARTING.great) : times >= 0.8 ? pick(PARTING.good) : stars >= 4.5 ? pick([['Ευχαριστώ πολύ, κρατήστε τα ρέστα!', 'Thank you, keep the change!'], ...(R.arrow ? [] : [['Τέλεια, ούτε GPS δεν χρειαστήκατε!', "Perfect, you didn't even need GPS!"]])]) : stars >= 3 ? [['Ευχαριστώ, καλή συνέχεια.', 'Thanks, have a good one.']][0] : [['Επιτέλους. Αντίο.', 'Finally. Goodbye.']][0]));
+    this.say(...(done ? done : times >= 0.8 && R.hurt > 0.6 ? KEPT : times >= 2 ? pick(PARTING.great) : times >= 0.8 ? pick(PARTING.good) : stars >= 4.5 ? pick([['Ευχαριστώ πολύ, κρατήστε τα ρέστα!', 'Thank you, keep the change!'], ...(R.arrow || bought.has.has('gps') ? [] : [['Τέλεια, ούτε GPS δεν χρειαστήκατε!', "Perfect, you didn't even need GPS!"]])]) : stars >= 3 ? [['Ευχαριστώ, καλή συνέχεια.', 'Thanks, have a good one.']][0] : [['Επιτέλους. Αντίο.', 'Finally. Goodbye.']][0]));
     // what the passenger writes on it when no story was told, and the ride by its name on the server, for whoever wants to send it to a friend
     const line = remark({ hits: R.hits, tour, late, lost: R.lost, arrow: R.arrow, asks: R.asks, wet: R.wet, tourist: R.tourist, stars, talked: !!R.turns }, this.wrote);
     this.wrote = [...(this.wrote || []), line].slice(-6);

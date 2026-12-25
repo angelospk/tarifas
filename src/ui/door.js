@@ -25,10 +25,10 @@ export class Door {
     this.e = document.createElement('div');
     this.e.className = 'door';
     this.e.setAttribute('role', 'dialog');
-    this.e.innerHTML = '<div><p class="sign"></p><h2 role="status"></h2><div class="says"></div><div class="ear"></div><button class="go"></button><div class="now" hidden></div>' + TICKET + '<button class="also"></button><button class="back"></button><div class="athens"></div></div>';
+    this.e.innerHTML = '<div><p class="sign"></p><h2 role="status"></h2><div class="says"></div><div class="ear"></div><button class="go"></button><div class="now" hidden></div>' + TICKET + '<button class="also"><span><b></b><small></small></span></button><button class="back"></button><div class="athens"></div></div>';
     root.append(this.e);
     const at = (s) => this.e.querySelector(s);
-    Object.assign(this, { sign: at('.sign'), head: at('h2'), text: at('.says'), ear: at('.ear'), map: at('.athens'), go: at('.go'), now: at('.now'), also: at('.also'), back: at('.back') });
+    Object.assign(this, { sign: at('.sign'), head: at('h2'), text: at('.says'), ear: at('.ear'), map: at('.athens'), go: at('.go'), now: at('.now'), also: at('.also'), other: at('.also b'), live: at('.also small'), back: at('.back') });
     this.go.onclick = () => this.onGo?.(false);
     this.also.onclick = () => this.onGo?.(true);
     at('.fine').onclick = () => this.onBuy?.('fine');
@@ -46,15 +46,25 @@ export class Door {
     if (this.head.textContent !== head) this.head.textContent = head;
     this.text.innerHTML = says.filter(Boolean).map((s) => `<p>${s}</p>`).join('');
     this.go.hidden = !go;
-    this.also.hidden = !also;
+    this.second(also);
     this.buy(null);
-    this.also.textContent = also;
     this.back.hidden = !back;
     this.label = go;
     this.back.textContent = back;
     this.done = undefined;
     this.ready(true);
     if (look !== 'offer' && look !== 'choice') this.call(false); // it is not their turn any more, or they have come
+  }
+  /** The other button. live: what there is to say about it at this moment, in the button itself. Its parts stay the same ones, or a press would be lost when they change under it. */
+  second(text = '', live = '', on = false) {
+    this.also.hidden = !text;
+    this.also.classList.toggle('live', on);
+    if (this.other.textContent !== text) this.other.textContent = text;
+    if (this.live.textContent !== live) this.live.textContent = live;
+  }
+  /** What there is to hear while somebody waits. Nothing else on the page moves when somebody begins to speak, or stops. */
+  air(extra) {
+    if (this.e.dataset.look === 'waiting') this.second(extra?.button, extra?.live, extra?.on);
   }
   /** What gets them in at once: a button for each length of the plain pass, and the ticket of the finer one. */
   buy(sale) {
@@ -73,7 +83,7 @@ export class Door {
     this.open = false;
     this.e.classList.remove('on');
     setTimeout(() => {
-      if (!this.open) for (const e of [this.sign, this.head, this.text, this.go, this.also]) e.textContent = '';
+      if (!this.open) for (const e of [this.sign, this.head, this.text, this.go, this.other, this.live]) e.textContent = '';
     }, 800); // nothing stays behind of what has been switched off
     this.call(false);
   }
@@ -105,9 +115,10 @@ export class Door {
     this.show('waiting', {
       sign: place, head: place === 1 ? `Είστε ${called('ο επόμενος', 'η επόμενη')} στην ουρά.` : `Είστε στη θέση ${place} της ουράς.`,
       says: held ? ['Η πόλη δεν χωράει άλλο ταξί αυτή τη στιγμή. Μπαίνετε μόλις βγει ένα.']
-        : [licences === 1 ? 'Η πόλη έχει μία δωρεάν άδεια ταξί, και την έχει άλλος.' : `Η πόλη έχει ${licences} δωρεάν άδειες ταξί, και τις έχουν όλες άλλοι.`, eta && `<b>Μάλλον ${span(eta)}</b> θα έχετε ταξί.`, `Όταν έρθει η σειρά σας θα ακούσετε κόρνα. Μπορείτε ως τότε να ανοίξετε άλλη καρτέλα${behind > 0 ? `: πίσω σας ${behind === 1 ? 'περιμένει ένας ακόμη' : `περιμένουν ${behind}`}` : ''}.`, extra?.says, sale && `Αλλιώς <b>μπαίνετε τώρα με πάσο, από ${euros(sale.passes[0].cents)}</b>, και παίζετε χωρίς ουρά${sale.plain ? '. Τότε μιλάτε με τους πελάτες: όσο πιο τρελή η ιστορία, τόσο μεγαλύτερο το τιπ' : ''}. Όσο πληρώνετε, κρατάμε τη θέση σας εδώ. <a href="/oroi" target="_blank">Όροι</a>`, sale?.wrong && `<b>${sale.wrong}</b>`],
-      also: extra?.button, back: 'Βγαίνω από την ουρά',
+        : [licences === 1 ? 'Η πόλη έχει μία δωρεάν άδεια ταξί, και την έχει άλλος.' : `Η πόλη έχει ${licences} δωρεάν άδειες ταξί, και τις έχουν όλες άλλοι.`, eta && `<b>Μάλλον ${span(eta)}</b> θα έχετε ταξί.`, `Όταν έρθει η σειρά σας θα ακούσετε κόρνα. Μπορείτε ως τότε να ανοίξετε άλλη καρτέλα${behind > 0 ? `: πίσω σας ${behind === 1 ? 'περιμένει ένας ακόμη' : `περιμένουν ${behind}`}` : ''}.`, sale && `Αλλιώς <b>μπαίνετε τώρα με πάσο, από ${euros(sale.passes[0].cents)}</b>, και παίζετε χωρίς ουρά${sale.plain ? '. Τότε μιλάτε με τους πελάτες: όσο πιο τρελή η ιστορία, τόσο μεγαλύτερο το τιπ' : ''}. Όσο πληρώνετε, κρατάμε τη θέση σας εδώ. <a href="/oroi" target="_blank">Όροι</a>`, sale?.wrong && `<b>${sale.wrong}</b>`],
+      back: 'Βγαίνω από την ουρά',
     });
+    this.air(extra);
     this.buy(sale);
   }
   /** The licence, for whoever comes with a pass or out of the queue. until: when their pass ends, and the code of it. plain: they do not talk to the passengers. short: they have read it before. */

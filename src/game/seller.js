@@ -1,5 +1,5 @@
 // The street seller at a red light: what he has, what he says and when he may come. How he walks up to the cab is in street/seller.js.
-import { quiet } from './carols.js';
+import { quiet, RED } from './carols.js';
 import { HIS } from './cast.js';
 
 export const WARES = ['tree', 'magnet', 'dog'];
@@ -17,14 +17,14 @@ export const SAY = {
   left: ['Καλά. Στο επόμενο κόκκινο.'],
 };
 
-const APART = 5 * 60, SOON = 60; // seconds between two visits, and from the start of a shift to the first
-const PATIENT = 5; // refusals: he comes less and less often, but no less than after so many
+const APART = 8 * 60, SOON = 60; // seconds between two times that he asks, and from the start of a shift to the first
+const PATIENT = 3; // refusals: he comes less often, but no less than after so many
 
-/** Whether he may come now, or why not. ware: what he would offer, since: seconds since he was last there, refused: how often the driver said no. The rest as in carols.js. */
-export function may({ ware, since, refused, ...now }) {
+/** Whether he may come now, or why not. ware: what he would offer, since: seconds since he last asked, refused: how often the driver said no, red: whether the light stays red until he is there. The rest as in carols.js. */
+export function may({ ware, since, refused, red, ...now }) {
   if (!ware) return 'nothing to sell';
   if (now.hour < 7.5 || now.hour > 23) return 'asleep';
   if (now.rain > 0.3) return 'rain';
-  if (since < APART * (1 + Math.min(refused, PATIENT)) || now.shift < SOON) return 'too soon';
-  return quiet(now);
+  if (since < APART * (1 + Math.min(refused, PATIENT) / 2) || now.shift < SOON) return 'too soon';
+  return quiet(now, RED) || (red ? '' : 'green');
 }

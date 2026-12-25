@@ -69,6 +69,10 @@ float sunContact(vec3 p, vec3 n){
 }
 `;
 
+// Asphalt: how bright it is, of its photographs (with less, side streets at night are a black hole), and how much of the sun and the sky it throws back while it is dry.
+// With all of it a road towards the sun is as pale as the pavement beside it.
+const TAR = 0.56, GLARE = 0.35;
+
 /** How far a tree has gone over into its form from afar, 0 to 1: see Both in props.js. By where the cab is and not the lens, so that shadows and the mirror agree. */
 const NEARER = 'attribute vec4 aFar; uniform vec4 uCrown;\nfloat faraway() { return smoothstep(uCrown.z, uCrown.w, distance((modelMatrix * instanceMatrix[3]).xz, uCrown.xy)); }';
 
@@ -771,6 +775,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
             gx *= .8; gy *= .8; // a little sharper than the card would have it
             if (vLayer == 0) {
               t.rgb = asphalt(p, gx, gy, a, b, mm);
+              t.rgb = mix(t.rgb, vec3(dot(t.rgb, vec3(.33))) * vec3(.97, 1., 1.04), .75) * ${TAR}; // the photographs are of old, pale, brownish roads
               m = vec4(mm.xy * .5 + .5, mm.zw);
             } else if (vLayer == 1 || vLayer == 2) {
               float c = cos(vTurn), s = sin(vTurn), k = uScale[vLayer]; mat2 M = mat2(c, -s, s, c);
@@ -937,6 +942,10 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
             float lost = mix(.13, .5, mirror);
           #endif
           reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular * lost, hit.rgb * F * mix(.4, .85, mirror), hit.a);
+        }
+        if (vLayer == 0) {
+          float dull = mix(${GLARE}, 1., smoothstep(0., .3, uWet));
+          reflectedLight.directSpecular *= dull; reflectedLight.indirectSpecular *= dull;
         }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = fRough;')
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(fNormal, 0.)).xyz);')
