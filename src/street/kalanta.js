@@ -19,8 +19,8 @@ export class Kalanta extends Caller {
     this.last = +localStorage.getItem(STORE) || 0;
   }
   may() {
-    const { now } = this.g.clock;
-    return !may({ ...this.facts, carol: carol(now), since: Math.abs(now - this.last) / 1000 });
+    const { clock: { now }, fares } = this.g;
+    return !fares.ride?.repair && !may({ ...this.facts, carol: carol(now), since: Math.abs(now - this.last) / 1000 });
   }
 
   // ---------------------------------------------------------------- the visit
@@ -29,7 +29,6 @@ export class Kalanta extends Caller {
     this.wait = found ? 0 : 0.25; // no room now
     if (!found) return;
     const { way, to } = found, n = this.xmas.few ? 2 : 3, { things } = this.xmas;
-    this.remember();
     for (let i = 0; i < n; i++) {
       const slot = to[i], [x, z] = this.back(way, i * 1.1), l = look();
       l.size = 0.64 + 0.09 * Math.random() + (i === 1 ? 0.06 : 0), l.kind[3] = i === 2 ? 1 : pick([0, 0, 4]), l.kind[2] = 0, l.top.set(COATS[(i * 2 + Math.floor(Math.random() * 6)) % 6]);
@@ -50,7 +49,9 @@ export class Kalanta extends Caller {
       if (S !== 'come') fares.hush = Math.max(fares.hush, 0.6); // the passenger listens as well
     }
     if (S === 'come' && (this.who.every((k) => !k.way.length) || this.t > 16)) {
-      if (this.t > 16 || this.g.fares.talk.busy) return this.leave();
+      if (this.t > 16 || fares.talk.busy) return this.leave();
+      if (fares.hush > 0.6 || fares.asking) return; // not into the words of the passenger
+      this.remember();
       this.asks('kalanta', ['Πείτε τα!', 'Όχι τώρα'], () => this.say('ask'), SING);
     } else if (S === 'sing') {
       // by the same time as the sound, which does not wait for a slow machine

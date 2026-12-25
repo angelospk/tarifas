@@ -225,12 +225,15 @@ export class Fares {
     this.g.hud.prompt(el);
     this.signFor = secs;
   }
-  /** Drops the small talk that was still to come. talks: the driver is about to say something, which may be the answer to what they have been asked. */
-  hold(talks) {
+  /** Drops the small talk that was still to come. What they want a yes or a no to (yesNo in workshop.js) is more than that, and waits.
+      talks: the driver is about to say something, which may be the answer to it. all: they get out, and nothing waits any more. */
+  hold(talks, all) {
+    const { ride: R } = this;
     this.queue = this.queue.filter((q) => q[3]);
-    if (talks && this.ride?.ask?.hears) this.asks();
-    if (this.ride) this.ride.ask = null;
-    if (this.asking && !(talks && this.asking.hears)) this.answers.lapse(this.asking);
+    if (R && (all || !R.ask?.hears)) R.ask = null;
+    if (talks && R?.ask) this.asks();
+    if (this.asking && (all || !this.asking.hears)) this.answers.lapse(this.asking);
+    if (all) this.answers.gone = null; // nor does a word that comes too late buy anything
   }
 
   // ---------------------------------------------------------------- conversation
@@ -744,7 +747,7 @@ export class Fares {
   leaving(R, unpaid, halt = HALT) {
     this.refusal.end(); // whatever they were haggling about
     this.talk.stop();
-    this.hold();
+    this.hold(false, true);
     this.g.sound.hushNow();
     this.queue.length = 0;
     this.hush = 0;
@@ -1054,8 +1057,7 @@ export class Fares {
     } else people.actors.push((this.gone = p));
     this.queue.length = 0;
     this.tape.clear();
-    this.hold();
-    this.answers.gone = null;
+    this.hold(false, true);
     this.refusal.end();
     this.workshop.end(R);
     this.g.map.ride(null, null);
