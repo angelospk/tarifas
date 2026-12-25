@@ -3,6 +3,7 @@
 // the waves are there on the average, and with the slopes among them that face us: those mirror the sky well above the horizon, and are partly looked into.
 import * as THREE from 'three';
 import { U } from './materials.js';
+import { SANE } from '../picture/quad.js';
 import { heaven } from './sky.js';
 import { height, LAMP } from './lights.js';
 import { N, STEEP } from './waves.js';
@@ -32,7 +33,7 @@ export class Sea {
       fragmentShader: /* glsl */ `
         #include <common>
         #include <fog_pars_fragment>
-        varying vec3 vP; uniform sampler2D tWaves, tShelter, tGround, prevColor, prevDepth; uniform vec3 uLight, uSun; uniform vec2 uFine, clip; uniform float uTurn, uRain; uniform mat4 prevVP; uniform vec4 uLamp[${LAMPS}]; uniform vec3 uTone[${LAMPS}];
+        varying vec3 vP; ${SANE} uniform sampler2D tWaves, tShelter, tGround, prevColor, prevDepth; uniform vec3 uLight, uSun; uniform vec2 uFine, clip; uniform float uTurn, uRain; uniform mat4 prevVP; uniform vec4 uLamp[${LAMPS}]; uniform vec3 uTone[${LAMPS}];
         ${heaven(4)}
         vec2 slope = vec2(0.); float lost = 0., high = 0.;
         /** One lot of waves: a square so many metres wide, turned, drifting downwind, and how steep they are. */
@@ -81,7 +82,7 @@ export class Sea {
               vec3 to = E + w * far - vP; if (far < D * 1.01 || to.y < .12) continue; // before it, or water again
               vec3 h = normalize(to) + V; float need = dot(h.xz, f) / h.y, wide = clamp(need - was, 0., .2); was = max(was, need); float away = length(to.xz); if (b < .99999 && to.y > wall.x * away) wall = vec2(to.y / away, away);
               float s2 = lost + wide * wide * .3, k = max(c + need, 0.) * exp(-.5 * (need - t0) * (need - t0) / s2) * sg / sqrt(s2) * wide;
-              sum += k * min(textureLod(prevColor, s, max(lod, 0.)).rgb, vec3(14.)); all += k;
+              sum += k * min(sane(textureLod(prevColor, s, max(lod, 0.)).rgb), vec3(14.)); all += k;
             }
             all /= max(most, 1e-5); sum /= max(most, 1e-5); float too = max(all, 1.); sky = sky * max(1. - all / too, 0.) + sum / too;
           }` : ''}

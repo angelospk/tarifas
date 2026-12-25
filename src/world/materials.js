@@ -16,6 +16,7 @@ import { FRONTS, HOMELY, OLD, PIC } from './quarters.js';
 import { adverts, hangAdverts } from './ads.js';
 import { COLD } from './rooms.js';
 import { roundU, ROUND_GLSL } from './round.js';
+import { SANE } from '../picture/quad.js';
 import { grain, grainTexture, BARK, CAST, METAL, PEEL, STONE } from './grain.js';
 
 /** Uniforms shared by every material; the sky updates them. */
@@ -664,7 +665,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
       .replace('#include <common>', `#include <common>
         precision highp sampler2DArray;
         uniform sampler2DArray tSurf, tSurfMat; uniform sampler2D tNoise; uniform float uScale[${photo ? 12 : 10}]; uniform float uNight; uniform float uTime; uniform float uDay;
-        uniform float uWet, uRain; uniform sampler2D prevColor;
+        uniform float uWet, uRain; uniform sampler2D prevColor; ${SANE}
         flat varying int vLayer; varying vec3 vWP; varying vec3 vWN; vec3 fNormal; float fRough; vec3 fGlow; float fWater;
         ${GLSL_HASH}
         #ifdef PHOTO
@@ -780,7 +781,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
             float over = c.w - z;
             if (over > 0. && over < dt * 2.4 + .4 && d < .99999) {
               vec2 e = smoothstep(vec2(0.), vec2(.12), uv) * smoothstep(vec2(0.), vec2(.12, .34), 1. - uv);
-              return vec4(min(textureLod(prevColor, uv, rough * 6.).rgb, vec3(14.)), e.x * e.y);
+              return vec4(min(sane(textureLod(prevColor, uv, rough * 6.).rgb), vec3(14.)), e.x * e.y);
             }
             t += dt;
             dt *= ${SMALL ? '1.34' : '1.17'};

@@ -9,6 +9,10 @@ export const LIN = 'float lin(float d){ return clip.x * clip.y / (clip.y - d * (
 /** How far the driver's eyes are open: to the street, and to the cabin. Where nothing is known yet: as they are by nature. */
 export const EYES = 'uniform sampler2D tEyes; vec2 eyes(){ vec2 e = texelFetch(tEyes, ivec2(0), 0).xy; return e.x > .1 && e.x < 10. ? e : vec2(1.); }';
 
+/** A dot that is not a number, or without end, counts as black. It is asked by its bits: Direct3D's compiler takes for granted that there is none, so that it may leave out a comparison
+    which only such a dot fails, and min(dot, 60.) makes the brightest there is of it. In a smaller size of the picture it takes everything round it along. */
+export const SANE = 'bool wild(vec3 c){ return (floatBitsToUint(c.r + c.g + c.b) & 0x7f800000u) == 0x7f800000u; } vec3 sane(vec3 c){ return wild(c) ? vec3(0.) : c; }';
+
 /** All there are, so that their shaders can be asked for beforehand (warm.js). */
 export const quads = [];
 export class Quad extends FullScreenQuad {
