@@ -2,7 +2,7 @@
 import { called, driver } from '../game/driver.js';
 import { INSTAGRAM, PAGE } from '../game/follow.js';
 import { lasts } from '../game/lasts.js';
-import { restarted } from '../level.js';
+import { CALM, restarted } from '../level.js';
 import { CREST, bare, el, esc, euro, keyList } from './bits.js';
 import { dots } from './cabs.js';
 import { codeForm } from './code.js';
@@ -66,7 +66,7 @@ export class Menu {
         <section class="pass" hidden></section>
         ${was ? old(was) : ''}
         ${DEAF ? `<a class="chrome with-talk" href="${esc(chrome())}">Άνοιγμα στον Chrome</a>` : ''}
-        <div class="begin"><div class="road">${hud.follows ? TOW : ''}${CAB}</div><button class="start"></button>${was ? '<button class="other" disabled></button>' : ''}</div>
+        <div class="begin${CALM ? ' calm' : ''}"><div class="road">${hud.follows ? TOW : ''}${CAB}</div><button class="start"></button>${was ? '<button class="other" disabled></button>' : ''}</div>
         <button class="dumb" hidden>Οδηγήστε χωρίς κουβέντα</button>
         <p class="need" role="status"></p>
         <p class="nokeys">Η κουβέντα είναι κλειστή προς το παρόν. Μπορείτε όμως να οδηγήσετε.</p>
@@ -119,6 +119,7 @@ export class Menu {
     const { again, fit, going, can } = this, b = this.at('.start'), other = this.at('.other'), pays = can?.paid || can?.own;
     this.e.classList.toggle('again', again);
     b.classList.toggle('fit', fit);
+    b.classList.toggle('going', going);
     b.textContent = going ? (!fit ? 'Μπαίνετε μόλις φορτώσει' : can?.think ? 'Περιμένει το μικρόφωνο…' : 'Μια στιγμή…') : again ? (pays ? 'Συνέχεια' : 'Συνεχίστε δωρεάν') : pays ? 'Ξεκινήστε τη βάρδια' : 'Παίξτε δωρεάν';
     if (other) (other.textContent = again ? 'Νέο παιχνίδι' : 'Παλιά βάρδια'), (other.disabled = !fit || going);
   }
@@ -154,7 +155,7 @@ export class Menu {
     this.at('.begin').style.setProperty('--done', p.toFixed(3));
     this.at('.road small').textContent = `${Math.round(p * 100)}%`;
     const tow = this.at('.tow:not(.on)');
-    if (tow && p >= ROOM) tow.classList.add('on'), this.hud.onFollows?.();
+    if (tow && p >= ROOM && (this.going || !CALM)) tow.classList.add('on'), this.hud.onFollows?.();
     this.label();
   }
   ready() {

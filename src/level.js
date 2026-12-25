@@ -93,10 +93,9 @@ export const APPLE = /^Apple/.test(globalThis.navigator?.vendor) || (SMALL && /i
 export const FEW = APPLE || /Mac/.test(globalThis.navigator?.platform);
 // No iPhone kept 60 pictures a second for more than a minute. Half of them are held to 30 from the start and half at the first sign (picture/pace.js), to see which does them more good (24 Dec 2026)
 export const HELD = SMALL && /iPhone|iPod/.test(globalThis.navigator?.platform) && Math.random() < 0.5;
-/** Half of the phones line up with the street by themselves, and slow down without gas (cab/help.js), to see whether they crash less (24 Dec 2026). The same every time, so
-    that nobody's cab drives now this way and now the other. ?help and ?help=0 choose. */
-export const HELP = TOUCH && (() => {
-  const want = new URLSearchParams(location.search).get('help'), KEY = 'tarifas-help';
+/** Which half of a trial somebody is in: the same every time, so that nobody's game is now this way and now the other. ?name and ?name=0 choose. */
+function half(name) {
+  const want = new URLSearchParams(globalThis.location?.search).get(name), KEY = 'tarifas-' + name;
   try {
     const was = localStorage.getItem(KEY) ?? (Math.random() < 0.5 ? '1' : '0'), now = want === null ? was : want === '0' ? '0' : '1';
     localStorage.setItem(KEY, now);
@@ -104,7 +103,12 @@ export const HELP = TOUCH && (() => {
   } catch {
     return want !== '0';
   }
-})();
+}
+/** Half of the phones line up with the street by themselves, and slow down without gas (cab/help.js), to see whether they crash less (24 Dec 2026). */
+export const HELP = TOUCH && half('help');
+/** Half of the players see how far the loading is only once they have pressed the button (ui/menu.js). It works from the first second, but a number above it says «wait»: on the
+    night of 25 Dec 2026, 89 of 90 iPhones on which somebody had pressed it early went on to drive, and of the other 128 only 52. The trial is to tell whether more of them press it like that. */
+export const CALM = half('calm');
 /** Whose card chokes on triangles before it does on pixels: the same shapes with fewer of them. */
 export const LEAN = SMALL || LEVEL === 'low';
 
