@@ -544,6 +544,7 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
   .touch .onair { padding-left: 32px; }
   .touch .onair .loud { position: absolute; left: 9px; top: calc(50% - 7px); width: 17px; height: 14px; }
   .touch .playing:has(.job.on, .prompt.on) .toast:not(.tuner) { top: 170px; }
+  .touch .playing:has(.toast.on:not(.tuner)) .plate { opacity: 0; } /* they stand in the same place */
   .touch .playing:has(.job.on, .prompt.on) .keys { top: 170px; }
   .touch .playing:has(.job.on):has(.prompt.on) .toast:not(.tuner) { top: 238px; }
   .touch .playing:has(.job.on):has(.prompt.on) .keys { top: 238px; }
