@@ -74,8 +74,8 @@ export class Loose {
   }
   /** For the right hand: the other one has the wheel, or lies on it with a cigarette, and stays there for so many seconds. */
   steady(secs) {
-    const { smoker } = this.g.cabin, s = smoker.steps?.[smoker.step];
-    return !s || (s.to === 'rest' && s.at + s.secs - smoker.t > secs);
+    const { smoker, palms } = this.g.cabin, s = smoker.steps?.[smoker.step];
+    return !palms?.[0].on && (!s || (s.to === 'rest' && s.at + s.secs - smoker.t > secs));
   }
   left(R) {
     const { car } = this.g;

@@ -37,6 +37,7 @@ export const POSES = {
   cross: [[-6, 46, 42, 20], [2, 46, 41, 13], [-10, 72, 74, 40], [-16, 74, 74, 40], [-9, 0, -11, 7, -10, 3, -4]], // the tips of the thumb and the first two meet
   cup: [[2, 15, 45, 28], [0, 22, 25, 34], [-3, 25, 8, 36], [-6, 20, 8, 22], [-14, -24, -32, 57, -6, -12, 4]], // around something as thick as a glass
   dial: [[-9, 58, 44, 23], [8, 51, 48, 9], [-10, 60, 62, 34], [-16, 64, 64, 36], [-8, 3, -1, -5, -11, 7, -3]], // around a knob of the radio
+  palm: [[15, -6, 3, 2], [2, -9, 3, 2], [-13, -7, 3, 2], [-31, -4, 4, 3], [16, 0, 28, -10, 0, -14, 0]], // all five as far from each other as they go
   lighter: [[-34, 12, 66, 48], [-36, 12, 68, 48], [-35, 14, 68, 46], [-38, 16, 66, 44], [8, 0, 0, 10, 0, 22, 0]],
 };
 /** Where each bone of a pose is turned to, from its parent: four fingers of three, then the thumb. */

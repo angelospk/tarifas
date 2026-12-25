@@ -134,5 +134,5 @@ test('everything in the list has a name on every make, and its key is one that t
   for (const id of ['', 'dualshock', 'switch']) for (const [b] of BUTTONS) for (const one of b.split(' ')) assert.ok(printed(id)[one], one);
   const codes = pad.match(/const KEYS = {(.*)}/)[1].match(/'\w+'/g).map((c) => c.slice(1, -1));
   assert.ok(codes.length > 10);
-  for (const c of codes) assert.ok(game.includes(c.replace('Digit1', '(Digit|Numpad)[12]')), c);
+  for (const c of codes) assert.ok(game.includes(c.replace('Digit1', '(Digit|Numpad)[12]').replace('Digit5', '(Digit|Numpad)5')), c);
 });
