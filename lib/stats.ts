@@ -3,6 +3,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import { rides } from '../db/schema';
 import { db, rows } from './db';
 import { today } from './guard';
+import { LEVELS, type Level } from './levels';
 import { heard, spent } from './money';
 
 const day = (col: string) => sql.raw(`(${col} at time zone 'Europe/Athens')::date`);
@@ -47,9 +48,31 @@ export async function answered() {
   return { answers: u.said || 0, own: u['all:own-turn'] || 0, friends: used.reduce((sum, r) => sum + (r.key.startsWith('friend:') ? r.n : 0), 0), claude, voice, each: u.said ? (claude + voice) / u.said : null, letters: u['used:voice-letters'] || 0 };
 }
 
+export type Drawn = { touch: boolean; level: Level; hours: number; fell: number };
+/** How long was played on each level of detail, in hours. fell: of these, the ones after a machine that was too slow had gone down to it in the middle of a shift. */
+export async function drawn(days: number): Promise<Drawn[]> {
+  // no page can say more of the levels below than it has played
+  const list = await rows<Drawn>(sql`
+    with s as (select touch, quality, seconds, thinned, (select coalesce(sum(v::float8), 0) from jsonb_each_text(thinned) t(k, v)) as down from sessions where ${day('started_at')} > ${today} - ${days}::int),
+         p as (select touch, quality as level, greatest(seconds - down, 0) as secs, 0 as fell from s
+               union all select touch, k, x, x from s, jsonb_each_text(thinned) t(k, v), lateral (select v::float8 * least(1, seconds / nullif(down, 0)) as x) x)
+    select touch, level, sum(secs) / 3600 as hours, sum(fell) / 3600 as fell from p group by 1, 2 having sum(secs) > 0`);
+  return list.filter((d) => LEVELS.includes(d.level)).sort((a, b) => +a.touch - +b.touch || LEVELS.indexOf(a.level) - LEVELS.indexOf(b.level));
+}
+/** The same as parts of the time: of everybody, on computers, on phones and tablets. Null where nobody has played. */
+export type Shares = [all: number | null, computers: number | null, phones: number | null];
+export function shares(list: Drawn[]) {
+  const by = <T,>(how: (part: Drawn[]) => T) => [list, list.filter((d) => !d.touch), list.filter((d) => d.touch)].map(how) as [all: T, computers: T, phones: T];
+  const sum = (part: Drawn[], what: 'hours' | 'fell' = 'hours') => part.reduce((n, d) => n + d[what], 0), of = (n: number, part: Drawn[]) => (part.length ? n / sum(part) : null);
+  return {
+    levels: LEVELS.map((level) => ({ level, of: by((part) => of(sum(part.filter((d) => d.level === level)), part)) })),
+    fell: by((part) => of(sum(part, 'fell'), part)), hours: by((part) => sum(part)),
+  };
+}
+
 export async function stats(days: number) {
   const recent = (col: string) => sql`${day(col)} > ${today} - ${days}::int`;
-  const [now, before, byDay, steps, hours, machines, countries, asked, talks, played] = await Promise.all([
+  const [now, before, byDay, steps, hours, machines, countries, asked, talks, played, quality] = await Promise.all([
     totals(days, 0), totals(days * 2, days),
     daily(days),
     rows<{ opened: number; started: number; boarded: number; spoke: number; paid: number }>(sql`
@@ -72,11 +95,12 @@ export async function stats(days: number) {
       select width_bucket(m, array[1, 2, 5, 10, 20, 40]::numeric[])::int as bin, count(*)::int as n,
              (select percentile_cont(0.5) within group (order by m) from p)::float as median, (select percentile_cont(0.9) within group (order by m) from p)::float as long
       from p group by 1`),
+    drawn(days).then(shares),
   ]);
   const time = ['Κάτω από 1 λεπτό', '1–2 λεπτά', '2–5 λεπτά', '5–10 λεπτά', '10–20 λεπτά', '20–40 λεπτά', 'Πάνω από 40 λεπτά'].map((at, i) => ({ at, n: played.find((r) => r.bin === i)?.n || 0 }));
   return {
     now, before, daily: byDay, steps: steps[0], hours, machines, countries, asked, time: { bins: time, median: played[0]?.median || 0, long: played[0]?.long || 0 },
-    today: talks,
+    today: talks, quality,
   };
 }
 

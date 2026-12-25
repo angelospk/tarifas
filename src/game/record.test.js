@@ -47,3 +47,18 @@ test('the mark says what happened last, and is gone when the page goes in the or
   tell('pagehide');
   assert.equal(mark(), null);
 });
+
+test('a report says how long there was less in the picture than the shift began with, and on which level', async () => {
+  const r = new Record({ ms: 50 });
+  await r.start({ hour: 1, weather: 'dry' }, { x: 0, z: 0, v: 0 });
+  r.session = 'x', r.at = performance.now();
+  const last = () => (r.beat(), sent.findLast((b) => 'seconds' in b)), play = (secs) => { for (let i = 0; i < secs; i++) r.tick(1, 0); };
+  play(10);
+  assert.equal(last().thinned, undefined);
+  play(4), r.thin('light', 0.667), play(6), r.thin('least', 0.5), play(3);
+  const { seconds, thinned, log } = last();
+  assert.deepEqual([seconds, thinned], [13, { light: 6, least: 3 }]);
+  assert.deepEqual(log.items.filter(([, what]) => what === 'thin').map(([, , more]) => more), [{ to: 'light', scale: 0.67 }, { to: 'least', scale: 0.5 }]);
+  play(5);
+  assert.deepEqual(last().thinned, { least: 5 });
+});
