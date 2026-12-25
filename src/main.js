@@ -278,6 +278,7 @@ hud.onPaid = async (renew) => {
 };
 hud.hears();
 hud.onAllow = () => (sound.start(), fares.talk.allow());
+if (TOUCH) fares.talk.mic.wide = Touch.wide;
 hud.onQuiet = () => fares.talk.without();
 const voices = () => (record.use('voices'), sound.quiet(!sound.mute), hud.voices(!sound.mute), hud.toast(sound.mute ? 'Χωρίς φωνές' : 'Με φωνές'));
 hud.onVoices = voices;
@@ -359,7 +360,7 @@ const tune = (to) => sound.dial((st, state) => {
 const tuner = () => {
   const { st, state } = station;
   if (!st) return hud.toast('Το ραδιόφωνο έκλεισε');
-  const text = state === 'tuning' ? `${st.name} ${st.fm}…` : `♪ ${st.name} ${st.fm}`;
+  const what = `${st.name} ${st.by || st.fm}`, text = state === 'tuning' ? `${what}…` : `♪ ${what}`;
   if (sound.fixedVolume) hud.toast(text);
   else hud.radio(text, sound.volume, LOUDEST);
 };

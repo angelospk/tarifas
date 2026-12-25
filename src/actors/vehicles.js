@@ -176,7 +176,7 @@ export class Vehicles {
     x.textAlign = 'center';
     for (let i = 0; i < 121; i++) {
       const word = i === 120 ? 'ΑΣΤΥΝΟΜΙΑ' : !i && 'ΤΑΞΙ';
-      x.font = word ? `800 ${i ? 45 : 57}px "Avenir Next Condensed", "Arial Narrow", Arial` : '900 84px Arial';
+      x.font = word ? `800 ${i ? 45 : 57}px "Arial Narrow", Arial` : '900 84px Arial';
       x.fillText(word || i, (i % 11) * 192 + 96, Math.floor(i / 11) * 72 + (i === 120 ? 52 : i ? 66 : 56), 177);
     }
     const sign = spent(new THREE.CanvasTexture(c));
