@@ -11,6 +11,11 @@ export const euro = (v) => v.toFixed(2).replace('.', ',') + ' €';
 export const CREST = '<svg class="crest" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="2.2"/><path d="M2.5 10.5h7.4M14.1 10.5h7.4M12 14.4v7.4"/></svg>'; // our own: a steering wheel
 
 export const KEYS = [['W A S D', 'Οδήγηση'], ['Κλικ', 'Κοιτάτε γύρω'], ['Space', 'Μιλάτε'], ['T', 'Βέλος, με μισή κούρσα'], ['R', 'Ξανά η διεύθυνση'], ['1 2', 'Απαντάτε'], ['M', 'Χάρτης'], ['N', 'Ραδιόφωνο, άλλος σταθμός'], ['+ −', 'Ένταση ραδιοφώνου'], ['0', 'Κλείνει το ραδιόφωνο'], ['F', 'Τσιγάρο, και το πετάτε'], ['J', 'Φρέντο, μια γουλιά'], ['K', 'Με ή χωρίς φωνές'], ['H', 'Κόρνα'], ['Z X', 'Φλας'], ['Q E', 'Ματιά στο πλάι'], ['Shift', 'Χειρόφρενο'], ['?', 'Αυτή η λίστα']];
+/** The same on a controller, by the names of src/ui/pad.js. */
+export const BUTTONS = [['rt', 'Γκάζι'], ['lt', 'Φρένο και όπισθεν'], ['ls', 'Τιμόνι, ο αριστερός μοχλός'], ['rs', 'Κοιτάτε γύρω, ο δεξιός μοχλός'], ['lb', 'Μιλάτε'], ['rb', 'Χειρόφρενο'], ['up', 'Βέλος, με μισή κούρσα'], ['down', 'Ξανά η διεύθυνση'], ['a b', 'Απαντάτε'], ['x', 'Κόρνα'], ['view', 'Χάρτης'], ['right', 'Ραδιόφωνο, άλλος σταθμός'], ['left', 'Τσιγάρο, και το πετάτε'], ['menu', 'Αυτή η λίστα']];
+/** A key on the page. pad: the button of a controller that does the same. Its name stands there instead while somebody drives with one: see .cap in style.css. */
+export const cap = (pad, key = '') => `<kbd class="cap" style="--cap: var(--pad-${pad})">${key}</kbd>`;
+export const buttonList = () => BUTTONS.map(([a, b]) => `<span${a === 'lb' ? ' class="with-talk"' : ''}><i>${a.split(' ').map((id) => cap(id)).join('')}</i>${b}</span>`).join('');
 export const keyList = () => KEYS.map(([a, b]) => `<span${a === 'Space' ? ' class="with-talk"' : ''}><kbd>${a}</kbd>${b}</span>`).join('');
 
 export const SIDES = ['μπροστά', 'δεξιά', 'πίσω', 'αριστερά'];
