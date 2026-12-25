@@ -1,16 +1,17 @@
 import assert from 'node:assert/strict';
-import { before, test } from 'node:test';
+import { after, before, test } from 'node:test';
 
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '' });
-const { db } = await import('./db'), { everyUpdate, html, latest, out, saveUpdate, told } = await import('./updates');
+const { db } = await import('./db'), { everyUpdate, html, latest, out, pinUpdate, saveUpdate, shown, told, when } = await import('./updates');
 before(async () => (await import('drizzle-orm/pglite/migrator')).migrate((await db()) as never, { migrationsFolder: 'db/migrations' }));
+after(async () => (await db() as unknown as { $client: { close(): Promise<void> } }).$client.close()); // it sets its timers by the clock, which the tests move on by days: they would keep this process
 
 test('only what is out is told, the last one first, and after a week it is no longer new', async (t) => {
   const make = async (title: string, more = {}) => { const made = await saveUpdate({ title, ...more }); assert.ok('id' in made, JSON.stringify(made)); return made.id; };
   const old = await make('Παλιό', { at: '2026-01-02 12:00' }), now = await make('Τώρα', { out: true, reload: true });
   await make('Πρόχειρο'), await make('Αργότερα', { at: '2099-01-01T12:00' });
   assert.deepEqual([(await out()).map((u) => u.id), (await everyUpdate()).map((u) => u.title)], [[now, old], ['Πρόχειρο', 'Αργότερα', 'Τώρα', 'Παλιό']]);
-  assert.equal((await out())[1].at!.toISOString(), '2026-01-02T10:00:00.000Z'); // Athens
+  assert.deepEqual([(await out())[1].at!.toISOString(), when((await out())[1])], ['2026-01-02T10:00:00.000Z', '2 Ιανουαρίου 2026, 12:00']); // Athens
   const [one, ...more] = await told();
   assert.deepEqual([more, one.id, one.title, one.reload, one.ago >= 0 && one.ago < 60e3, await latest()], [[], now, 'Τώρα', true, true, { title: 'Τώρα', fresh: true }]);
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 8 * 86400e3 });
@@ -23,6 +24,17 @@ test('other words do not send it out again, and what is out can be taken back', 
   assert.deepEqual([await saveUpdate({ id, text: 'Β' }), (await is()).at, (await is()).title, (await is()).text], [{ id, ok: 'Αποθηκεύτηκε.' }, at, 'Α', 'Β']);
   assert.deepEqual([await saveUpdate({ id, out: true }), (await is()).at], [{ id, ok: 'Αποθηκεύτηκε.' }, at]);
   await saveUpdate({ id, out: false }), assert.equal((await is()).at, null);
+});
+test('the pinned one is named in the menu, however old, and only one is', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 9 * 86400e3 });
+  const asked = async () => { t.mock.timers.tick(6e3); await latest(); await new Promise((r) => setImmediate(r)); return latest(); }, ids = (await everyUpdate()).map((u) => u.id), pinned = async () => (await everyUpdate()).filter((u) => u.pinned).map((u) => u.id);
+  const [a, b] = (await out()).slice(-2), draft = (await everyUpdate()).find((u) => !u.at)!;
+  await pinUpdate(a.id), assert.deepEqual([await asked(), await pinned()], [{ title: a.title, fresh: true }, [a.id]]);
+  assert.deepEqual([(await shown())[0].id, when((await shown())[0]).startsWith('Καρφιτσωμένο, ')], [a.id, true]);
+  await pinUpdate(b.id), assert.deepEqual([await asked(), await pinned()], [{ title: b.title, fresh: true }, [b.id]]);
+  await pinUpdate(draft.id), assert.deepEqual([(await asked())!.fresh, await pinned()], [false, [draft.id]]); // nobody hears of a draft
+  await pinUpdate(draft.id, false), assert.deepEqual([(await asked())!.fresh, await pinned()], [false, []]);
+  assert.deepEqual([await pinUpdate('nothing'), (await everyUpdate()).map((u) => u.id)], [false, ids]);
 });
 test('too long, without a title or at no hour is refused, and says why', async () => {
   for (const [wrong, why] of [[{}, /τίτλο/], [{ title: 'x'.repeat(61) }, /61.*60/], [{ title: 'x', text: 'x'.repeat(501) }, /501.*500/], [{ title: 'x', at: '25/12' }, /ώρα/], [{ id: 'nothing', title: 'x' }, /Δεν υπάρχει/]] as const) {
