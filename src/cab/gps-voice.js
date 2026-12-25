@@ -10,12 +10,12 @@ export const PIECES = {
   over: [18.168, 1.008], under: [19.326, 1.507], bridge: [20.983, 1.197], back: [22.331, 0.928], anywhere: [23.409, 1.776],
   'again:0': [25.335, 1.163], 'again:1': [26.647, 2.43], 'again:2': [29.227, 0.738], 'again:3': [30.115, 0.868], there: [31.134, 0.684], parking: [31.967, 1.387],
 };
-const LOUD = 1.5, LEFT = -0.2; // it stands to the left of the wheel
+const LOUD = 2.2, LEFT = -0.2; // a little less than a passenger, and it stands to the left of the wheel
 const COMMA = 0.09, STOP = 0.45; // seconds between two pieces
 const FAR = [500, 300, 200, 100, 50]; // metres it can say
 const AHEAD = 16, LEAST = 120; // seconds before a turn, and metres, from which it speaks of it
 const NOW = 3.2, HERE = 30, PAST = 8; // the same for the second time, and metres from which it is too late for that
-const APART = 4; // seconds from the first time to the second
+const APART = 2.5; // seconds from the first time to the second
 const TWICE = 25; // seconds until it says once more that one has to turn back
 const JOKE = 0.3; // how often it speaks of parking, after the first time
 const LATER = 20e3; // milliseconds until it asks once more for a file that did not arrive
