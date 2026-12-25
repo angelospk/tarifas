@@ -74,3 +74,20 @@ test('the one in the back says something once in a ride at the most, and a touri
   }
   for (const { el } of MOUTZA_LINES) assert.doesNotMatch(el, /φίλε|μάστορα|κύριε|οδηγέ/i); // the driver may be a woman
 });
+
+test('the skin between the thumb and the palm stretches and does not tear', async () => {
+  const { web } = await import('./fingers.js');
+  // a strip of 20 by 6 places, the thumb's on the left and the palm's on the right
+  const wide = 20, index = [], I = [], W = [], at = (x, y) => y * wide + x;
+  for (let y = 0; y < 6; y++) for (let x = 0; x < wide; x++) {
+    I.push(14, 1, 0, 0), W.push(...(x < 10 ? [1, 0] : x === 10 ? [0.5, 0.5] : [0, 1]), 0, 0);
+    if (x && y) index.push(at(x - 1, y - 1), at(x, y - 1), at(x, y), at(x - 1, y - 1), at(x, y), at(x - 1, y));
+  }
+  for (const _ of web(index, I, W, 40));
+  const thumb = (x, y) => [0, 1, 2, 3].reduce((s, k) => s + (I[at(x, y) * 4 + k] === 14 ? W[at(x, y) * 4 + k] : 0), 0);
+  for (let y = 0; y < 6; y++) {
+    for (let x = 1; x < wide; x++) assert.ok(Math.abs(thumb(x, y) - thumb(x - 1, y)) < 0.2, `${x},${y}`);
+    assert.ok(thumb(0, y) === 1 && thumb(wide - 1, y) === 0, 'and what is further off stays as it was');
+  }
+  for (let i = 0; i < W.length; i += 4) assert.ok(Math.abs(W.slice(i, i + 4).reduce((s, w) => s + w) - 1) < 1e-6);
+});

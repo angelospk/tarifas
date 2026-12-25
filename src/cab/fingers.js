@@ -103,7 +103,28 @@ function* sculpt(grid) {
     I.push(...a), W.push(...b);
     if (i % 24 === 0) yield;
   }
+  yield* web(g.index.array, I, W, Math.round(3e-4 / grid ** 2));
   return tie(g, I, W);
+}
+/** The skin between the thumb and the palm: each place takes after the ones around it, so many times, or it tears as soon as the thumb stands off. */
+export function* web(index, I, W, times) {
+  const n = I.length / 4, near = Array.from({ length: n }, () => new Set()), of = (i, bone) => W.slice(i * 4, i * 4 + 4).reduce((s, w, k) => s + (I[i * 4 + k] === bone ? w : 0), 0);
+  for (let t = 0; t < index.length; t += 3) for (let k = 0; k < 3; k++) near[index[t + k]].add(index[t + ((k + 1) % 3)]).add(index[t + ((k + 2) % 3)]);
+  yield;
+  let on = new Set();
+  for (let i = 0; i < n; i++) if (of(i, 1) > 0.02 && of(i, 14) > 0.02) on.add(i);
+  for (let k = 0; k < 4; k++) on = new Set([...on].flatMap((i) => [i, ...near[i]]));
+  yield;
+  const all = new Map([...new Set([...on].flatMap((i) => [i, ...near[i]]))].map((i) => [i, Float32Array.from({ length: 17 }, (_, b) => of(i, b))]));
+  for (let k = 0; k < times; k++) {
+    const next = [...on].map((i) => [i, all.get(i).map((w, b) => w / 2 + [...near[i]].reduce((s, j) => s + all.get(j)[b], 0) / near[i].size / 2)]);
+    for (const [i, w] of next) all.set(i, w);
+    yield;
+  }
+  for (const i of on) {
+    const top = [...all.get(i)].map((w, b) => [w, b]).sort((a, b) => b[0] - a[0]).slice(0, 4), sum = top.reduce((s, q) => s + q[0], 0);
+    top.forEach(([w, b], k) => ((I[i * 4 + k] = b), (W[i * 4 + k] = w / sum)));
+  }
 }
 /** Fixes all of a thing to one bone. */
 const fix = (g, bone) => tie(g, Array.from({ length: g.attributes.position.count }, () => [bone, 0, 0, 0]).flat(), Array.from({ length: g.attributes.position.count }, () => [1, 0, 0, 0]).flat());
