@@ -38,7 +38,7 @@ export class Nav {
   }
 
   /** A network without streets, which pieces.js fills. first: its first.json. */
-  begin({ edges, nodes, named, tram, boundary, famous }) {
+  begin({ edges, nodes, named, tram, boundary, famous, towns }) {
     this.names = [];
     (this.nodes = Array(nodes).fill(null)), (this.edges = Array(edges).fill(null)); // null: not here
     this.hash = new Hash(40, OF), (this.decks = new Decks(this));
@@ -48,6 +48,7 @@ export class Nav {
     this.named = named; // how many streets with a name there are in town
     this.churches = [];
     this.places = { famous, landmarks: [] };
+    this.towns = towns; // if the southern suburbs are in it
     lay(tram, this);
     this.rim(boundary);
   }
@@ -80,7 +81,8 @@ export class Nav {
     this.lights();
     yield;
     this.trams = this.halts = null;
-    this.gates = lay(g.tram, this);
+    this.tram = lay(g.tram, this);
+    (this.towns = p?.towns), (this.lines = g.lines); // only with the southern suburbs, see sheets.js: the names of the towns there, and which buses call where
     this.places = amend(this, p);
     this.rim(g.boundary);
     return this;
