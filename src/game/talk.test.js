@@ -66,6 +66,18 @@ test('they ask, tell, ask, and let it go. Near the end they come back to what th
   assert.equal(go(), 'rest');
   assert.equal(t.beat({ turns: 1, run: 1, left: 50, dist: 3000 }), 'rest', 'one answer is nothing to come back to');
 });
+test('neither the way back to an old story nor something odd comes between a driver and the answer to what they were asked', () => {
+  const { t } = set(), near = { turns: 5, run: 1, left: 300, dist: 3000 }, dull = { turns: 3, run: 3, left: 3000, dist: 3000, sane: 2 };
+  t.f.state = 'ride';
+  assert.deepEqual([t.beat(near), t.beat(near, false, true), t.beat(near, true)], ['back', 'ask', 'ask']);
+  assert.deepEqual([t.beat(dull), t.beat(dull, false, true)], ['odd', 'ask']);
+});
+test('what shows itself twice in the street is remarked on once', () => {
+  const { t, said } = set(), R = { ...rider('anna'), t: 60, openAt: 0, used: new Set() }, see = (el) => ((t.g.street = { sights: [{ el, en: el, time: performance.now() }] }), t.saw(R, 500));
+  t.speak = () => false;
+  assert.deepEqual([see('Ένα φάντασμα.'), see('Ένα φάντασμα.'), see('Μια αρκούδα.')], [true, false, true]);
+  assert.deepEqual(said.map((l) => l[0]), ['Ένα φάντασμα.', 'Μια αρκούδα.']);
+});
 test('to one who gives sensible answers they say something odd, once, and not in place of an answer', () => {
   const { t } = set(), R = { turns: 3, run: 3, left: 3000, dist: 3000, sane: 2 };
   t.f.state = 'ride';
@@ -149,4 +161,16 @@ test('where something keeps the browser from ElevenLabs the story goes by our ow
   assert.deepEqual((await told({})).error, 'NetworkError when attempting to fetch resource.', 'no network at all');
   assert.deepEqual(await told({ us: { text: 'Γεια' } }), { text: 'Γεια', asked: ['them', ['talk/hear', 'once', 4000]], round: true, error: undefined });
   assert.deepEqual((await told({ us: { text: 'Hi' }, english: true })).asked, [['talk/hear?english', 'once', 4000]]);
+});
+test('what is said to a tourist is Greek or English, and never taken for a third language', async () => {
+  const live = [], whole = [];
+  globalThis.WebSocket = class { constructor(u) { live.push(u.searchParams); queueMicrotask(() => this.onclose()); } close() {} };
+  globalThis.fetch = async (_, { body }) => (whole.push(body), Response.json({ text: 'Hi' }));
+  for (const english of [true, false]) {
+    const ear = new Ear(Promise.resolve({ token: 'a', whole: 'once' }), { english, onText() {} });
+    ear.up = true; // they can be reached
+    await ear.words();
+  }
+  assert.deepEqual(live.map((p) => [p.get('language_code'), p.getAll('secondary_languages')]), [['en', ['el']], ['el', []]]);
+  assert.deepEqual(whole.map((f) => [f.get('language_code'), f.getAll('secondary_language_codes'), f.has('keyterms')]), [['en', ['el'], false], ['el', [], true]]);
 });

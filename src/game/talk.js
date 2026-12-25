@@ -156,8 +156,10 @@ export class Ear {
       const u = new URL('wss://api.elevenlabs.io/v1/speech-to-text/realtime');
       const set = { model_id: 'scribe_v3_live', token, audio_format: 'pcm_16000', commit_strategy: 'manual' };
       for (const k in set) u.searchParams.set(k, set[k]);
-      // a tourist may be answered in either language
-      if (!english) u.searchParams.set('language_code', 'el'), TERMS.forEach((t) => u.searchParams.append('keyterms', t));
+      // a tourist may be answered in either language, but in no third one
+      u.searchParams.set('language_code', english ? 'en' : 'el');
+      if (english) u.searchParams.append('secondary_languages', 'el');
+      else TERMS.forEach((t) => u.searchParams.append('keyterms', t));
       const ws = (this.ws = new WebSocket(u));
       ws.onmessage = (e) => {
         const m = JSON.parse(e.data);
@@ -489,6 +491,8 @@ export class Talk {
     const s = this.g.street?.sights.at(-1), age = s && (performance.now() - s.time) / 1000;
     if (!s || s.said || age > 8 || age > R.t || d < 90 || this.f.turning) return false;
     s.said = true;
+    if (R.used.has(s.el)) return false; // the same thing again further on: they have said so
+    R.used.add(s.el);
     if ((R.seen = (R.seen || 0) + 1) > SEEN) return false;
     R.still = 0;
     R.waiting = null; // whatever was asked before can wait
@@ -616,12 +620,13 @@ export class Talk {
     return l;
   }
   /** What suits the passenger now, see RHYTHM in lib/talk/ask.ts: ask, tell something, ask... and after a few rounds let the subject go.
-      Once in a ride they bring back what the driver said, near the end, and once they say something odd to one who gives sensible answers. */
-  beat(R, asks) {
+      Once in a ride they bring back what the driver said, near the end, and once they say something odd to one who gives sensible answers.
+      told: the driver has just answered what the passenger brought up. That may be the story of the ride, and nothing comes in between. */
+  beat(R, asks, told) {
     const paying = this.f.state === 'paying';
-    if (R.turns > 2 && !R.recalled && (paying || R.left < Math.max(NEAR, R.dist / 3))) return 'back';
+    if (R.turns > 2 && !R.recalled && !asks && !told && (paying || R.left < Math.max(NEAR, R.dist / 3))) return 'back';
     if (paying || (R.run > 4 && !asks)) return 'rest';
-    if (R.sane > 1 && !R.baited && !asks) return 'odd';
+    if (R.sane > 1 && !R.baited && !asks && !told) return 'odd';
     return R.questioned ? 'give' : 'ask';
   }
   /** sound: what the microphone heard of it, for the tape. */
@@ -633,8 +638,8 @@ export class Talk {
     R.turns++;
     R.run++;
     R.shy = 0;
+    const asks = /[;?]\s*$/.test(text), rhythm = this.beat(R, asks, !!R.waiting);
     R.waiting = null;
-    const asks = /[;?]\s*$/.test(text), rhythm = this.beat(R, asks);
     R.questioned = rhythm !== 'give';
     const log = { heard, words: text.length, asks }, t0 = performance.now(), take = tape.heard(text, sound);
     await this.answer(R, rhythm, log, my);
@@ -698,11 +703,13 @@ export class Talk {
           }
           if (m.theme && m.marks?.absurd > 3.5) this.g.street?.omen(m.theme); // the city has heard it too
           if (rhythm === 'alone') continue;
-          if (m.marks) (R.sane = m.marks.absurd < 2 ? (R.sane || 0) + 1 : 0), this.mark(m.marks);
+          if (m.marks) (R.sane = m.marks.absurd < 2 && m.mood !== 'cold' && m.mood !== 'shame' ? (R.sane || 0) + 1 : 0), this.mark(m.marks);
           else this.weigh();
           // a recorded word at once, but only one that fits. When in doubt a small «μμμ», and the answer itself does the rest.
           const fits = m.firm || !HEAVY.includes(m.mood) ? REACT[m.mood] : REACT.plain;
+          const spent = m.mood === 'cold' && REACT.cold.every((l) => R.used.has(l[0])); // «τι μαθαίνει κανείς…» is no answer to an insult: only the live line, then
           if (!m.reply) (log.short = true), astray ? react(ABROAD) : rhythm === 'ask' ? react(ASK[m.follow], true) : react(fits);
+          else if (spent) continue;
           else if (fits && m.firm && !astray && !log.asks && (m.mood !== 'curious' || rhythm === 'ask')) react(fits);
           else sound.say(pick(NODS)[R.tourist ? 1 : 0], R.p.voice, 'soft');
         } else if (m.t === 'say') {
