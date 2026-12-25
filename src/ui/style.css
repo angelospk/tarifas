@@ -120,6 +120,7 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 .road:has(~ .fit) { left: calc(100% - var(--cab-w)); transition-duration: .8s; } /* it has arrived, and the sign on its roof lights up */
 .road:has(~ .fit) small { display: none; }
 .lamp { transition: fill .2s .7s; }
+.calm .road:not(:has(~ :is(.fit, .going))), .calm .start:not(.fit, .going)::after { opacity: 0; } /* CALM in level.js: nothing that says «wait» until they have pressed */
 .road:has(~ .fit) .lamp { fill: var(--paper); stroke: var(--ink); stroke-width: 1.6; }
 .start { position: relative; flex: 1; min-width: 0; padding: 19px 22px 21px; border: 0; background: var(--ink); color: var(--cab); font-size: 27px; line-height: 1.12; font-weight: 900; letter-spacing: -.025em; text-align: left; cursor: pointer; transition: background .15s, color .15s; }
 .start::after { content: ''; position: absolute; inset: auto 0 0; height: 4px; background: var(--cab); transform: scaleX(var(--done, 0)); transform-origin: 0 50%; transition: transform .5s cubic-bezier(.3,.6,.3,1), opacity .4s .3s; }
@@ -300,6 +301,12 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 .deaf > button { position: absolute; right: 4px; top: 3px; width: 44px; height: 44px; border: 0; background: none; color: inherit; font: 400 26px/1 var(--text); cursor: pointer; pointer-events: auto; }
 .broken { position: absolute; inset: 0; z-index: 20; display: grid; place-content: center; justify-items: center; gap: 8px; padding: 24px; background: #0b0d12; text-align: center; }
 .broken p { margin: 0; max-width: 36ch; font-size: 18px; line-height: 1.5; text-wrap: balance; }
+.broken ol { display: grid; gap: 16px; max-width: 40ch; margin: 18px 0 0; padding: 0 0 0 1.4em; font-size: 17px; line-height: 1.45; text-align: left; }
+.broken li::marker { color: var(--cab); font-weight: 800; }
+.broken li button { display: flex; align-items: center; justify-content: space-between; gap: 18px; width: 100%; margin-top: 8px; padding: 12px 14px; border: 0; background: #1b1e26; color: inherit; font: 600 16px var(--text); cursor: pointer; }
+.broken li button b { user-select: all; }
+.broken li button span { color: var(--cab); }
+.broken li button:hover { background: #262a35; }
 .map { position: absolute; left: 7vw; top: 6vh; width: 86vw; height: 84vh; translate: 0 106vh; visibility: hidden; transition: translate .4s cubic-bezier(.2,.8,.2,1), visibility 0s .4s; box-shadow: 0 20px 70px rgba(0,0,0,.6); cursor: grab; }
 .map.on { translate: 0 0; visibility: visible; transition-delay: 0s; } /* hidden as well: browsers from before 2022 know no translate, and the map would never go */
 .fold { position: absolute; left: calc(7vw + 22px); top: calc(6vh + 22px); display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 18px; border: 0; background: #16150f; color: #fff; font: 800 17px var(--text); cursor: pointer; box-shadow: 0 8px 28px rgba(0,0,0,.35); visibility: hidden; opacity: 0; transition: opacity .2s; }
