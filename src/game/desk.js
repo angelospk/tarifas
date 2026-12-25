@@ -4,6 +4,7 @@ import { Mic } from './talk.js';
 import { Listener } from './wireless.js';
 
 const KEPT = 30; // pieces of a tenth of a second that wait until the city lets them through
+const STORE = 'tarifas-desk', AWHILE = 60_000; // when the page went away with the wireless on, and for how many milliseconds the next one takes it from there
 const LONGEST = 58_000; // milliseconds: about when the city ends it (`base` in server/city.ts). Sooner than that it was something else
 const NO = { NotFoundError: 'Δεν βρέθηκε μικρόφωνο', NotReadableError: 'Το μικρόφωνο το κρατάει άλλο πρόγραμμα' };
 
@@ -18,6 +19,23 @@ export class Desk extends Listener {
     if (!on) this.drop(), this.mic.drop();
     this.note = '';
     super.turn(on, why);
+    if (on) this.A.onstatechange = () => this.show();
+  }
+
+  // ---- the page is loaded anew: the first click after every release does that, whatever it was on
+  leave() {
+    sessionStorage.setItem(STORE, this.on ? Date.now() : 0);
+  }
+  back() {
+    if (Date.now() - sessionStorage.getItem(STORE) < AWHILE) this.turn(true);
+  }
+  /** On, but the browser wants a press on this page first. Safari does each time, Chrome only if nobody had pressed anything on the one before. */
+  get silent() {
+    return this.on && this.A.state !== 'running';
+  }
+  /** Somebody has pressed something, anywhere. */
+  wake() {
+    if (this.silent) this.A.resume().catch(() => {});
   }
   hear(m) {
     if (m.t === 'busy') return this.drop('Μιλάει ήδη άλλος από το κέντρο');
@@ -33,6 +51,7 @@ export class Desk extends Listener {
     this.held = true;
     this.note = '';
     if (!this.on) this.turn(true); // in the press itself, or it stays silent
+    this.wake();
     if (this.mine || this.asking) return;
     if (!this.mic.node) {
       try {
