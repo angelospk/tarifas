@@ -1,9 +1,9 @@
 'use client';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import type { Desk } from '@/src/game/desk.js';
 import type { BASE } from '@/src/game/wire.js';
+import { Who } from './player';
 
 type Now = { on: boolean; up: boolean; silent: boolean; opening: boolean; asking: boolean; theirs: number | typeof BASE | null; why?: string; mine: number | false; ears: number; note: string };
 const FIELD = 'input:not([type=checkbox], [type=radio]), textarea, select'; // where a C is a letter
@@ -63,7 +63,7 @@ export function Listen() {
   }, [note]);
   if (!now) return null;
   const { on, up, silent, opening, asking, why, mine, ears } = now, speak = asking && up, press = () => void set.current?.press(), release = () => void set.current?.release();
-  const says = mine ? (ears ? `Σας ακούν ${ears}` : 'Δεν σας ακούει κανείς') : speak ? 'Μιλήστε' : opening ? 'Ανοίγει το μικρόφωνο…' : note || (!on ? why : !up ? 'Συνδεόμαστε…' : silent ? 'Πατήστε οπουδήποτε για να ακούσετε' : typeof theirs === 'string' ? 'Μιλάει το κέντρο' : last ? <>{theirs ? 'Μιλάει' : 'Τελευταίο μίλησε'} το <Link href={`/admin/city#taxi-${last}`}>ταξί {last}</Link></> : 'Τώρα δεν μιλάει κανείς');
+  const says = mine ? (ears ? `Σας ακούν ${ears}` : 'Δεν σας ακούει κανείς') : speak ? 'Μιλήστε' : opening ? 'Ανοίγει το μικρόφωνο…' : note || (!on ? why : !up ? 'Συνδεόμαστε…' : silent ? 'Πατήστε οπουδήποτε για να ακούσετε' : typeof theirs === 'string' ? 'Μιλάει το κέντρο' : last ? <>{theirs ? 'Μιλάει' : 'Τελευταίο μίλησε'} το <Who licence={last}>ταξί {last}</Who></> : 'Τώρα δεν μιλάει κανείς');
   return (
     <div className="listen" data-now={mine || speak ? 'mine' : !on ? 'off' : theirs ? 'theirs' : 'on'}>
       {says && <p role="status">{says}</p>}

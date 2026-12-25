@@ -58,6 +58,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .listen[data-now=mine]::before { background: #fff; }
 .listen p { font-variant-numeric: tabular-nums; }
 .listen button { padding: 5px 11px; border: 1px solid currentColor; border-radius: 3px; background: none; cursor: pointer; }
+.listen .who, .listen .who:hover { padding: 0; border: 0; background: none; }
 .listen button:hover { background: rgb(128 128 128 / .3); }
 .listen .hold { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .listen[data-now=mine] .hold { background: #fff; color: var(--bad); }
