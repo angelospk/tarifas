@@ -13,7 +13,7 @@ const CARD = {
   '@graph': [
     { '@type': 'WebSite', name: NAME, alternateName: ['Tarifas', 'tarifas.cab'], url: `${SITE}/`, inLanguage: 'el' }, // the name that Google writes over a result
     {
-      '@type': ['VideoGame', 'WebApplication'], name: NAME, description: ABOUT, url: `${SITE}/`, image: `${SITE}/icons/share.jpg`, inLanguage: 'el', sameAs: [PAGE],
+      '@type': ['VideoGame', 'WebApplication'], name: NAME, alternateName: 'Tarifas', description: `Παιχνίδι οδήγησης στον browser. ${ABOUT}`, url: `${SITE}/`, image: `${SITE}/icons/share.jpg`, inLanguage: 'el', sameAs: [PAGE],
       genre: 'Προσομοίωση οδήγησης', gamePlatform: 'Web browser', applicationCategory: 'GameApplication', operatingSystem: 'Any', playMode: 'MultiPlayer',
       offers: { '@type': 'Offer', price: 0, priceCurrency: 'EUR' },
     },
