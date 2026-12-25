@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { momentOf } from './clock.js';
 import { central } from '../../tools/geo.mjs';
+import { drawn } from '../../tools/south.mjs';
 import { LIFTS } from './lifts.js';
 import { BUS, Flow, TROLLEY } from './flow.js';
 import { FROM, LINES } from './lines.js';
@@ -34,6 +35,14 @@ function facts(nav) {
 }
 test('the south was made for the centre that is here', () => {
   assert.deepEqual(S.after, [G.names.length, G.nodes.length, G.edges.length]);
+});
+
+test('nobody is sent to a place in the south where nothing is drawn', () => {
+  const { edges } = joined(), out = new Set(edges.slice(G.edges.length).filter((e) => !e.pts.every((p) => drawn(...p))));
+  assert.ok(out.size > 500, 'the data reaches further than the map');
+  assert.deepEqual([...out].filter((e) => e.main), []);
+  assert.deepEqual(D.stops.filter(([e]) => out.has(edges[e])), []);
+  assert.deepEqual(D.places.addresses.filter((a) => out.has(edges[a[4]])), []);
 });
 
 test('no stop of a bus is there twice, also not on a street that both sheets have', () => {
