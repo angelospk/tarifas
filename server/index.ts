@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { PLAYER, count as use, reopened, seal, signed } from '../lib/guard';
 import { look as machine, meter, note, pulse } from '../lib/box';
-import { FRESH, type OnAir, WEB, stamp } from '../lib/city';
+import { DESK, FRESH, type OnAir, WEB, stamp } from '../lib/city';
 import { note as credits } from '../lib/credits';
 import { key, secret } from '../lib/keys';
 import { Moderator, prune } from '../lib/moderate';
@@ -15,7 +15,7 @@ import { Adverts } from './adverts';
 import { type Bought, City, type Saved, type ToPlayer } from './city';
 import { books, count, remember, returned, shifts } from './past';
 import { Streets, streets } from './traffic';
-import { SOUND } from '../src/game/wire.js';
+import { BASE, SOUND } from '../src/game/wire.js';
 
 const PORT = +(process.env.CITY_PORT || 5181), HOST = process.env.CITY_HOST || 'localhost';
 const CROWD = 3000, EACH = 6; // connections, and those of one player
@@ -33,6 +33,7 @@ type Line = { ws: WebSocket; player: string; joined: boolean; tokens: number; he
 let open = false, closing = false; // open: this is the city. There is never more than one: a new one waits until it has taken over from the one before
 const lines = new Map<WebSocket, Line>(), here = new Map<string, Line>(); // every connection, and the one each player is in the city with
 const ears = new Set<Line>(); // who only listens to the radio: no place in the queue, no licence, and nobody in the city knows of them
+let desk: Line | null = null; // the one of them on which an admin speaks, or was the last to
 const post = (l: Line | undefined, text: string) => void (l?.ws.readyState === 1 && l.ws.send(text));
 
 const city = new City({
@@ -46,8 +47,8 @@ const city = new City({
     }
   },
   outside: (m) => {
-    const what = m instanceof Uint8Array ? Buffer.concat([VOICE, m]) : JSON.stringify(m);
-    for (const { ws } of ears) if (ws.readyState === 1 && ws.bufferedAmount < SLOW) ws.send(what);
+    const what = m instanceof Uint8Array ? Buffer.concat([VOICE, m]) : JSON.stringify(m), self = m instanceof Uint8Array && city.voice === BASE ? desk : null; // nobody hears themselves
+    for (const l of ears) if (l.ws.readyState === 1 && l.ws.bufferedAmount < SLOW && l !== self) l.ws.send(what);
   },
   close: (id) => {
     const l = here.get(id);
@@ -148,9 +149,9 @@ function bought(paid: unknown, id: string): Bought | null {
   return +until > Date.now() && which ? { until: +until, which, ...(+fine > Date.now() && { fine: +fine }), at: +at || 0 } : null;
 }
 
-/** /admin, by way of the web. */
-function web(req: IncomingMessage) {
-  const until = +(signed(req.headers.authorization, WEB) || 0), now = Date.now();
+/** Whether the web has signed this for /admin, a moment ago. */
+function web(stamp: unknown, what = WEB) {
+  const until = +((typeof stamp === 'string' && signed(stamp, what)) || 0), now = Date.now();
   return until > now && until <= now + FRESH + 1000;
 }
 const server = createServer(async (req, res) => {
@@ -160,7 +161,7 @@ const server = createServer(async (req, res) => {
     if (req.url === '/city/begin/alone') alone(), await taking?.catch(() => {}); // a try that was on its way may still fail because of the one that has been stopped
     return begin().then(() => say(200), (e) => (console.warn('[city]', why(e)), say(503)));
   }
-  if (!web(req)) return say(404);
+  if (!web(req.headers.authorization)) return say(404);
   if (req.url === '/city/look' || req.url === '/city/hand') {
     const what = req.url === '/city/hand' ? handOver() : handed || (open && all());
     return what ? void res.writeHead(200, { 'content-type': 'application/json' }).end(what) : void res.writeHead(204).end();
@@ -207,6 +208,7 @@ function connected(ws: WebSocket, id: string) {
   ws.on('close', () => {
     lines.delete(ws);
     ears.delete(l);
+    if (l === desk) city.over(BASE), (desk = null);
     if (closing || here.get(id) !== l) return; // they are in from another page by now, or not at all
     here.delete(id);
     adverts.dial(id, false);
@@ -216,13 +218,14 @@ function connected(ws: WebSocket, id: string) {
     l.heard = true;
     if (closing) return;
     if (l.tokens-- < 1) return ws.close(1008, 'too much');
-    if (binary) return void (here.get(id) === l && (data as Buffer).length <= PIECE && city.sound(id, data as Buffer));
+    const who = l === desk ? BASE : here.get(id) === l && id;
+    if (binary) return void (who && (data as Buffer).length <= PIECE && city.sound(who, data as Buffer));
     let m: unknown;
     try {
       m = JSON.parse(String(data));
     } catch {}
     if (Array.isArray(m)) return void (here.get(id) === l && city.at(id, m)); // where the cab is: the only thing that comes often
-    const { t, ticket, paid, on, licence, car, n, back, at, way, force } = (m || {}) as Record<'ticket' | 'paid' | 'on' | 'licence' | 'car' | 'n' | 'back' | 'at' | 'way' | 'force', unknown> & { t?: string };
+    const { t, ticket, paid, voice, on, licence, car, n, back, at, way, force } = (m || {}) as Record<'ticket' | 'paid' | 'voice' | 'on' | 'licence' | 'car' | 'n' | 'back' | 'at' | 'way' | 'force', unknown> & { t?: string };
     if (t === 'join' && !l.joined) {
       const other = here.get(id);
       l.joined = true;
@@ -239,6 +242,13 @@ function connected(ws: WebSocket, id: string) {
       for (const m of [city.set(), city.speaker]) if (m) post(l, JSON.stringify(m));
       return;
     }
+    if (ears.has(l) && t === 'talk' && web(voice, DESK)) {
+      const n = city.base();
+      if (n === null) return post(l, JSON.stringify({ t: 'busy' } satisfies ToPlayer));
+      desk = l;
+      return post(l, JSON.stringify({ t: 'mine', ears: n + ears.size - 1 } satisfies ToPlayer));
+    }
+    if (l === desk && t === 'over') return city.over(BASE);
     if (here.get(id) !== l) return;
     if (t === 'take') city.take(id);
     else if (t === 'alive') city.alive(id);
