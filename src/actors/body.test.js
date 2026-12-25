@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { far, near, posed } from './body.js';
+import { far, near, plain, posed } from './body.js';
 import { scooterGeometry } from '../world/scooters.js';
 
 const size = (g) => g.index.count / 3, box = (g) => (g.computeBoundingBox(), g.boundingBox);
@@ -13,6 +13,15 @@ test('people and scooters stay as light as the ones they came for', () => {
   assert.ok(size(near()) <= 3600), assert.ok(size(far()) <= 540);
   for (const kind of ['CITY', 'ROUND']) assert.ok(size(scooterGeometry({ kind })) <= 2200, kind), assert.ok(size(scooterGeometry({ kind, lite: true })) <= 720, kind);
   assert.ok(size(scooterGeometry({ rider: true })) <= 3430), assert.ok(size(scooterGeometry({ rider: true, lite: true })) <= 1124);
+});
+
+test('one in a crowd is light, and still a whole person', () => {
+  const g = plain(far()), { position: P, slot } = g.attributes, used = new Set(g.index.array), at = (k, f) => [...used].filter((i) => slot.getX(i) === k).map((i) => f(P, i));
+  assert.ok(size(g) <= 135, `${size(g)} triangles`);
+  assert.ok(g.index.array.every((i) => i < P.count));
+  const all = [...used].map((i) => P.getY(i));
+  assert.ok(Math.min(...all) < 0.06 && Math.max(...all) > 1.68, 'from the feet to the hair');
+  assert.ok(at(0, (p, i) => p.getY(i)).length > 6, 'a head');
 });
 
 test('everybody stands on the ground, is as tall as gait.js and the hats expect, and looks forward', () => {
