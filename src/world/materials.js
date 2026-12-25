@@ -20,6 +20,7 @@ import { grain, grainTexture, BARK, CAST, METAL, PEEL, STONE } from './grain.js'
 /** Uniforms shared by every material; the sky updates them. */
 export const U = {
   night: { value: 0 },
+  tar: { value: new THREE.Vector3(1, 0, 1) }, // MOCK-UP: how bright asphalt is, how grey, and how much of the sun glares on it while it is dry
   time: { value: 0 },
   noise: { value: null },
   wet: { value: 0 }, // how wet surfaces are, 0..1
@@ -620,7 +621,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
   const ground = lit('ground', new THREE.MeshStandardMaterial(), (s) => {
     s.uniforms.tSurf = { value: surface.map };
     s.uniforms.tSurfMat = { value: surface.mat };
-    s.uniforms.uScale = { value: (photo ? GROUND_SIZE : SURF_SCALE).map((v) => 1 / v) };
+    s.uniforms.uScale = { value: (photo ? GROUND_SIZE : SURF_SCALE).map((v) => 1 / v) }; s.uniforms.uTar = U.tar;
     s.uniforms.prevColor = U.prevColor;
     if (photo) Object.assign(s.uniforms, roads.uniforms);
     s.vertexShader = s.vertexShader
@@ -633,7 +634,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
         precision highp sampler2DArray;
-        uniform sampler2DArray tSurf, tSurfMat; uniform sampler2D tNoise; uniform float uScale[${photo ? 12 : 10}]; uniform float uNight; uniform float uTime; uniform float uDay;
+        uniform vec3 uTar; uniform sampler2DArray tSurf, tSurfMat; uniform sampler2D tNoise; uniform float uScale[${photo ? 12 : 10}]; uniform float uNight; uniform float uTime; uniform float uDay;
         uniform float uWet, uRain; uniform sampler2D prevColor;
         flat varying int vLayer; varying vec3 vWP; varying vec3 vWN; vec3 fNormal; float fRough; vec3 fGlow; float fWater;
         ${GLSL_HASH}
@@ -769,6 +770,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
             gx *= .8; gy *= .8; // a little sharper than the card would have it
             if (vLayer == 0) {
               t.rgb = asphalt(p, gx, gy, a, b, mm);
+              t.rgb = mix(t.rgb, vec3(dot(t.rgb, vec3(.33))) * vec3(.97, 1., 1.04), uTar.y) * uTar.x;
               m = vec4(mm.xy * .5 + .5, mm.zw);
             } else if (vLayer == 1 || vLayer == 2) {
               float c = cos(vTurn), s = sin(vTurn), k = uScale[vLayer]; mat2 M = mat2(c, -s, s, c);
@@ -935,7 +937,8 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
             float lost = mix(.13, .5, mirror);
           #endif
           reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular * lost, hit.rgb * F * mix(.4, .85, mirror), hit.a);
-        }`)
+        }
+        if (vLayer == 0) { float dull = mix(uTar.z, 1., smoothstep(0., .3, uWet)); reflectedLight.directSpecular *= dull; reflectedLight.indirectSpecular *= dull; }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = fRough;')
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(fNormal, 0.)).xyz);')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += fGlow;');
@@ -1024,7 +1027,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
       s.uniforms.uFresh = U.fresh;
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform float uNight; varying vec2 vGlow;')
-        .replace('#include <alphatest_fragment>', PLAIN ? '' : DOTS('vGlow.y'))
+        .replace('#include <alphatest_fragment>', 'if (diffuseColor.a < .45) discard;\n' + (PLAIN ? '' : DOTS('vGlow.y')))
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * uNight * (.16 + vGlow.x * 1.25);');
     }, { relief: [PEEL, 0.35, 0.1, 0.3] });
 
@@ -1048,7 +1051,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform vec3 uSun; uniform float uDay, uNight, uWet; varying vec3 vWP; varying vec2 vTint;')
         .replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\n' + DOTS('vTint.y'))
-        .replace('#include <color_fragment>', '#include <color_fragment>\nfloat fruit = step(diffuseColor.g * 1.35, diffuseColor.r); diffuseColor.rgb *= mix(vTint.x, 1., fruit) * (1. - .25 * uWet);')
+        .replace('#include <color_fragment>', '#include <color_fragment>\nfloat fruit = step(diffuseColor.g * 2.2, diffuseColor.r); diffuseColor.rgb *= mix(vTint.x, 1., fruit) * (1. - .25 * uWet);')
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .28, max(uWet, fruit * .6));')
         .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
           vec3 leafN = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
