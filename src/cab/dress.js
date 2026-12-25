@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { inSteps } from '../breathe.js';
 import { SMALL } from '../level.js';
 import { U } from '../world/materials.js';
+import { spent } from '../world/photo.js';
 import { wt } from './body.js';
 import { onDash, onRim, RIM, well } from './cabin.js';
 import { compiled, lerp, mesh, pane, skin, sm, stuff, tube, V } from './kit.js';
@@ -18,7 +19,7 @@ function dice(seed) {
 function canvas(w, h, wrap) {
   const c = document.createElement('canvas');
   c.width = w, c.height = h;
-  const t = new THREE.CanvasTexture(c);
+  const t = spent(new THREE.CanvasTexture(c)); // all of them are painted once, before anybody sees them
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
   if (wrap) t.wrapS = t.wrapT = THREE.RepeatWrapping;
