@@ -1,6 +1,5 @@
 // «Κατέβα!»: how a driver tells the passenger to get out. The page knows a plain order by itself, at once. A longer sentence with such a word in it may be part of a story:
 // the server asks about those (lib/talk).
-import { plain } from './answers.js';
 
 /** What passengers say who are put out far from where they wanted to go, and who are told to get out while the cab still moves. */
 export const PUTOUT = [
@@ -13,6 +12,8 @@ export const HALT = ['Εντάξει, σταματήστε να κατέβω.', 
 /** Words that may be such an order. */
 export const MAYBE = /κατ[εέ]β|βγ[εέ][ςσιί]|βγα[ιί]ν|(^|[^α-ωά-ώ])[εέ]ξω|φ[υύ]γ[εέ]|(get|hop|step) (out|off)|out of my|(your|the) stop/i;
 
+/** Words as they are compared: small, without accents or signs. */
+export const plain = (s) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/ς/g, 'σ').replace(/[^\p{L}'\s]/gu, ' ').replace(/\s+/g, ' ').trim();
 const ORDER = /^(κατεβα|κατεβειτε|κατεβαινε|κατεβαινετε|κατεβαινεισ|κατεβεισ|κατεβετε|κατεβεστε|κατεβαινεται|βγεσ|βγειτε|βγαινε|βγαινετε)$/;
 const OUTSIDE = /^((αντε|ελα|εμπροσ|ουστ|τωρα|μπροσ) )*εξω( (τωρα|αμεσωσ|ρε|γρηγορα|παρακαλω|φιλε|κυριε|κυρια μου|απο (το|τ) (ταξι|αμαξι|αυτοκινητο)( μου)?))*$/;
 const TOLD = /(^| )(μην?|δεν|οταν|αν|που|ποτε|πωσ|γιατι|πριν|αφου|μολισ)( |$)|(^| )(του|τησ|τουσ|μου|τον|την) (λεω|ειπα|ειπε|λεει|ελεγα|φωναζω|φωναξα)|(^| )(λεει|ειπε|ειπαν|λενε)( |$)/;

@@ -1,8 +1,8 @@
 // «Κέντρο δεν πάω.» For a few seconds after somebody has said where to go the driver can refuse, with the two buttons of answers.js, or in words, if the passenger hears them.
 // Most get out. Now and then one stays and promises more, rather in the rain, at night and when it is far. Then the driver can refuse again. Saying nothing is a yes, both times.
 import { bare } from '../ui/bits.js';
-import { means, plain } from './answers.js';
-import { sends } from './out.js';
+import { means } from './answers.js';
+import { plain, sends } from './out.js';
 
 const THINK = 5, LATEST = 18; // seconds to make up one's mind, from when the passenger has said it, and until it is over, however long that takes to be heard
 const PAUSE = 1.3; // seconds until they answer: as long as it takes to read what the driver says

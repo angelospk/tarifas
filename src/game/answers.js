@@ -1,8 +1,6 @@
 // How the driver answers without talking: two buttons over the road, on the keys 1 and 2. They are the same two whoever has asked, a passenger or somebody at the window, and wherever it can be
 // said that way the first is a yes and the second a no. Whoever has a pass can say it as well, and the buttons stay. A plain yes or no is understood here, in the page.
-
-/** Words as they are compared: small, without accents or signs. */
-export const plain = (s) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/ς/g, 'σ').replace(/[^\p{L}'\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+import { plain } from './out.js';
 
 const YES = /^(ναι|αμε|(ε)?νταξει|οκ|οκει|ok|okay|yes|yeah|sure|of course|φυσικα|βεβαι\S*|αντε|καλα|ωραια|τελεια|συμφων\S*|καν\S*|φτιαξ\S*|φτιαχ\S*|βαλ\S*|αλλαξ\S*|παμε(?! (απο|προσ|στ\S*|δεξια|αριστερα|ευθεια))|φυγαμε|ελα|γιατι οχι|(το|τα|τισ) θελω)( |$)/;
 const NO = /(^| )(οχι|μπα|δεν|δε|μη|μην|αλλη φορα|αστ[οα]|ασ[ετ]\S*|αφησ\S*|ακριβ\S*|φυγε(τε)?|τιποτα|παρ\S* δρομο|no|nope|not)( |$)|^ευχαριστω/;
