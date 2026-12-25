@@ -1,5 +1,5 @@
 // Small noises from the pavement, all synthesised but the scrap collector: near ones louder, on their own side, and none while the driver talks.
-import { file } from '../files.js';
+import { load } from '../files.js';
 
 const CALLS = 10, LOUD = 12; // recordings of a real scrap collector, and how much louder than his hum they are
 
@@ -92,17 +92,19 @@ export class Sounds {
     }
     if (name === 'scrap') {
       noise(3100, 2, 0.05); // the loudspeaker hums between the calls as well
-      const calls = [];
-      for (let i = 0; i < CALLS; i++) fetch(file(`voices/street/scrap${i}.mp3`)).then((r) => r.arrayBuffer()).then((b) => A.decodeAudioData(b)).then((b) => calls.push(b)).catch(() => {});
-      let n = 0, last;
+      // only the next one is here: unpacked, all of them together would take a phone 12 MB
+      let next, last, n = 0;
+      const bring = () => load(`voices/street/scrap${n++ % CALLS}.mp3`, 'arrayBuffer', (b) => A.decodeAudioData(b)).then((b) => (next = b)).catch(() => setTimeout(bring, 2e4));
       this.call = () => {
-        if (!calls.length) return 0;
+        if (!next || this.s.mute) return 0;
         const s = A.createBufferSource(), v = A.createGain();
-        s.buffer = calls[n++ % calls.length], v.gain.value = LOUD;
+        s.buffer = next, v.gain.value = LOUD;
         last?.stop(); // two collectors share this one loudspeaker
         (last = s).connect(v).connect(g), s.start();
+        next = null, bring();
         return s.buffer.duration;
       };
+      bring();
     }
     return (this.loops[name] = { g, p });
   }
