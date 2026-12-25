@@ -433,7 +433,7 @@ export class City {
     (U.crown.value.x = x), (U.crown.value.y = z);
     for (const l of this.lods) l.update(x, z);
     this.south?.sea?.update(x, z);
-    this.sight += Math.max(-80 * dt, Math.min(80 * dt, R - this.sight)); // whoever sees further or less far from now on does not see all of it come at once
+    this.sight += Math.max(-80 * dt, Math.min(80 * dt, R - this.sight)); // whoever sees further or less far from now on does not see all of it come or go at once
     U.edge.value.set(x, z, (this.sight - LATE) * 0.7, this.sight - LATE);
     U.trunk.value.set(x, z, TRUNKS * 0.75, TRUNKS);
     for (const f of U.fresh.value) f.z = Math.min(1, f.z + dt / COMES);
@@ -447,7 +447,7 @@ export class City {
     for (const [k, c] of this.chunks) {
       const d = dist(c.i, c.j);
       c.trunks?.forEach((m) => (m.visible = d < TRUNKS));
-      if (d > R + 200 && c.base === 'on' && c.detail !== 'loading') this.unload(k, c);
+      if (d > Math.max(R, this.sight) + 200 && c.base === 'on' && c.detail !== 'loading') this.unload(k, c);
       else if (c.detail === 'on' && d > D + 130) this.dropDetail(k, c);
     }
   }
