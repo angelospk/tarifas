@@ -1,11 +1,12 @@
 // The city: who holds a licence, who waits for one, and where the cabs are. All in memory, and with no sockets or clocks of its own, so that
 // a test can run a whole evening in a moment. server/index.ts connects it to the world.
-import { type Driver, EDGE } from '../lib/city';
+import { type Driver, EDGE, type Handover } from '../lib/city';
 import { DEFAULTS, EXTRA, FREE, LAST, type Settings } from '../lib/settings';
 import type { Kind, Spoken } from '../lib/moderate';
 import { type Eta, etas } from './eta';
 import { type Spawn, spawn } from './spawns';
 import type { Driver as AtWheel } from './traffic';
+import { BASE } from '../src/game/wire.js';
 
 const S = 1000;
 export const T = {
@@ -23,6 +24,7 @@ export const T = {
   pause: 4 * S, // after a handover nothing is handed out for this long: everybody is on their way here, and whoever is quickest must not get what belongs to the first in line
   blip: 3 * S, // a cab whose line has just been cut stays in the street for this long, and so does the traffic around it
   speech: 15 * S, // on the radio, at a time
+  base: 60 * S, // the same for an admin
   hush: 1.5 * S, // no sound for this long: they have let go
   breath: 2 * S, // before the same one may speak again
   quiet: 600 * S, // off the air, when three have had enough of somebody
@@ -44,6 +46,8 @@ export type Spot = [x: number, z: number, h: number, v: number, flags: number];
 export type Cab = [licence: number, ...Spot, age: number];
 /** What one city hands to the next. */
 export type Saved = ReturnType<City['save']>;
+/** Who speaks on the radio: a cab, or an admin. */
+type Voice = number | typeof BASE;
 export type Out = 'idle' | 'late' | 'elsewhere' | 'admin' | 'refund';
 export type ToPlayer =
   | { t: 'wait'; place: number; of: number; soon?: true; eta?: Eta } // soon: the city was just restarted and does not know yet how many are free
@@ -53,10 +57,11 @@ export type ToPlayer =
   | { t: 'warn'; secs: number | null } // null: never mind
   | { t: 'out'; why: Out }
   | { t: 'ticket'; ticket: string }
-  | { t: 'set'; licences: number; radio?: number; checked?: true } // since when. While the radio is off, not even its name goes out. checked: what is said on it is written down (lib/moderate.ts)
+  | { t: 'set'; licences: number; radio?: number } // since when. While the radio is off, not even its name goes out
   | { t: 'bump'; licence: number; way: [number, number]; force: number } // that cab has run into yours: which way you are pushed, and how fast it came, in metres a second
-  | { t: 'air'; licence: number | null; late?: number } // who speaks on it, or nobody any more. late: the longest pause between two pieces of what they said, in milliseconds. A piece is 100 long
+  | { t: 'air'; licence: Voice | null; late?: number } // who speaks on it, or nobody any more. late: the longest pause between two pieces of what they said, in milliseconds. A piece is 100 long
   | { t: 'busy' } // somebody else does
+  | { t: 'mine'; ears: number } // to an admin who has asked for it: speak, so many hear you
   | { t: 'strike'; n: number; of: number; days: number; kind: Kind } // for what they have just said on it. At the last one they are off the air for so many days
   | { t: 'quiet'; secs: number }; // three have had enough of you, or an admin, or it was the last strike
 
@@ -102,12 +107,13 @@ export class City {
   people = new Map<string, Person>();
   shifts: number[] = []; // how long past ones were, in minutes: for the ETA
   private guessed = 0;
-  private air: { id: string; licence: number; since: number; last: number; late: number; pieces: Uint8Array[] | null } | null = null; // who has the radio. pieces: their words so far, if they are to be checked
+  private air: { id: string; licence: Voice; since: number; last: number; late: number; pieces: Uint8Array[] | null } | null = null; // who has the radio. pieces: their words so far, if they are to be checked
   private quiet = new Map<string, number>(); // off the air, until when
   private enough = new Map<string, Set<string>>(); // whom somebody has muted, and who
   private born: number;
   private opens: number; // when licences are handed out from
   private moved = 0; // when we took over from another city, or 0
+  private came: { drove: number; ms: number[] } | null = null; // how many drove at that moment, and how long those who are back were cut off
   private back = new Set<string>(); // who has come back with a ticket since the restart: once is enough
   private tills = new Map<string, number>(); // who is about to pay, and since when
   private returned = new Set<string>(); // payments whose money went back
@@ -136,6 +142,7 @@ export class City {
     const now = this.io.now();
     this.born = was.born;
     this.moved = now;
+    this.came = { drove: was.people.filter((p) => p.state === 'drive' && !p.lost).length, ms: [] };
     this.opens = Math.max(was.born + T.grace, now + T.pause);
     this.back = new Set(was.back), this.tills = new Map(was.tills), this.quiet = new Map(was.quiet), this.enough = new Map(was.enough.map(([id, who]) => [id, new Set(who)]));
     this.people = new Map(was.people.map((p) => [p.id, { ...this.person(p.id), ...p, muted: new Set(p.muted), lost: p.lost || now }]));
@@ -207,6 +214,7 @@ export class City {
     if (others.some((o) => (o.paid!.at || 0) > (paid!.at || 0))) paid = null; // it has moved there while this page slept, and the page does not know
     else for (const o of others) this.out(o.id, 'elsewhere'); // it has moved here
     if (old) {
+      if (old.state === 'drive' && old.lost && old.lost === this.moved) this.came?.ms.push(now - this.moved);
       Object.assign(old, { paid, paying: false, busy: 0, lost: 0, told: '', ticketAt: 0 });
       if (old.state === 'drive') Object.assign(old, { touched: now, warned: 0 }), this.io.send(id, { t: 'back', licence: old.licence, at: old.at });
     } else {
@@ -299,7 +307,7 @@ export class City {
     this.settle();
   }
   set(): ToPlayer {
-    return { t: 'set', licences: this.settings.licences, ...(this.settings.radio && { radio: this.settings.radio, ...(this.settings.moderate && { checked: true as const }) }) };
+    return { t: 'set', licences: this.settings.licences, ...(this.settings.radio && { radio: this.settings.radio }) };
   }
 
   /** Hands out what is free, and tells those who wait where they stand. That the queue has grown behind them they hear once a second: when hundreds come at a time, each of them would be news for all the others. */
@@ -373,7 +381,7 @@ export class City {
       else if (p.warned) now - p.warned > T.warning && this.out(p.id, 'idle');
       else if (now - p.touched > T.idle) (p.warned = now), this.io.send(p.id, { t: 'warn', secs: T.warning / S });
     }
-    if (this.air && (now - this.air.since > T.speech || now - (this.air.last || this.air.since) > T.hush)) this.over(this.air.id);
+    if (this.air && (now - this.air.since > (this.air.id === BASE ? T.base : T.speech) || now - (this.air.last || this.air.since) > T.hush)) this.over(this.air.id);
     this.settle(true);
   }
 
@@ -396,6 +404,14 @@ export class City {
     this.air = { id, licence: p.licence, since: now, last: 0, late: 0, pieces: this.settings.moderate ? [] : null };
     this.tune({ t: 'air', licence: p.licence });
   }
+  /** An admin wants to, from /admin. Whoever speaks at this moment has to stop, and nobody can mute it. Says how many in the city hear it, or null if another admin speaks or there is no radio. */
+  base() {
+    if (!this.settings.radio || this.air?.id === BASE) return null;
+    if (this.air) this.over(this.air.id);
+    this.air = { id: BASE, licence: BASE, since: this.io.now(), last: 0, late: 0, pieces: null };
+    this.tune({ t: 'air', licence: BASE });
+    return this.listeners().length;
+  }
   /** A tenth of a second of it, for everybody who listens. */
   sound(id: string, what: Uint8Array) {
     if (this.air?.id !== id) return;
@@ -414,7 +430,7 @@ export class City {
     const { licence, since: at, late, pieces } = this.air;
     this.tune({ t: 'air', licence: null, ...(late && { late }) });
     this.air = null;
-    if (pieces?.length && this.settings.moderate) this.io.spoke?.({ id, licence, at, pieces });
+    if (pieces?.length && licence !== BASE && this.settings.moderate) this.io.spoke?.({ id, licence, at, pieces });
   }
   /** Does not want to hear somebody. When three do not, that one is off the air for a while. */
   mute(id: string, licence: number, on: boolean) {
@@ -437,7 +453,11 @@ export class City {
     for (const p of this.listeners()) this.io.send(p.id, m);
     this.io.outside?.(m);
   }
-  /** Who speaks right now, for somebody who has just begun to listen. */
+  /** Who speaks right now. */
+  get voice() {
+    return this.air?.licence ?? null;
+  }
+  /** The same for somebody who has just begun to listen. */
   get speaker(): ToPlayer | null {
     return this.air && { t: 'air', licence: this.air.licence };
   }
@@ -448,7 +468,11 @@ export class City {
   /** Who drives, for /admin. */
   get drivers(): Driver[] {
     const now = this.io.now();
-    return this.all('drive').sort((a, b) => a.licence - b.licence).map((p) => ({ id: p.id, licence: p.licence, since: p.started, at: p.at && [Math.round(p.at[0]), Math.round(p.at[1])], h: p.at?.[2] || 0, v: p.at?.[3] || 0, ride: !!((p.at?.[4] || 0) & FLAG.ride), idle: now - p.touched > T.idle, away: !!p.lost, paid: this.vip(p), radio: p.radio, quiet: (this.settings.quiet[p.id] || 0) > now }));
+    return this.all('drive').sort((a, b) => a.licence - b.licence).map((p) => ({ id: p.id, licence: p.licence, since: p.started, at: p.at && [Math.round(p.at[0]), Math.round(p.at[1])], h: p.at?.[2] || 0, v: p.at?.[3] || 0, ride: !!((p.at?.[4] || 0) & FLAG.ride), idle: now - p.touched > T.idle, away: this.gone(p, now), paid: this.vip(p), radio: p.radio, quiet: (this.settings.quiet[p.id] || 0) > now }));
+  }
+  /** How the last change from one city to the next went for those who drove. Null if there was none since this one was started. */
+  get handover(): Handover | null {
+    return this.came && { at: this.moved, drove: this.came.drove, back: [...this.came.ms].sort((a, b) => a - b) };
   }
   /** For whom there has to be traffic, and where each cab is by now. Who has a licence but no place yet is about to start. */
   wheels(): AtWheel[] {

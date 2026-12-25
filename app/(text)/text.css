@@ -23,4 +23,23 @@ kbd { display: inline-block; min-width: 28px; padding: 1px 7px; border: 1px soli
 article { margin-top: 38px; padding-top: 18px; border-top: 1px solid #dedbd0; overflow-wrap: anywhere; }
 article h2 { margin: 0; font-size: 23px; line-height: 1.25; }
 time { display: block; margin: 3px 0 10px; font-size: 15px; color: #6a675d; }
+.pinned { padding: 18px 20px 6px; border: 0; border-radius: 3px; background: #f2b008; } /* the one that the start page names for now */
+.pinned > b { display: block; width: max-content; margin-bottom: 9px; padding: 1px 8px 2px; background: #1b1a17; color: #f2b008; font-size: 14px; }
+.pinned :is(time, a) { color: inherit; }
+.deal { margin: 26px 0 34px; padding: 20px 20px 8px; border-radius: 3px; background: #f2b008; } /* what an advertiser gets */
+.deal h2 { margin: 0 0 10px; font: 800 clamp(25px, 7vw, 34px)/1.1 var(--cond); text-wrap: balance; }
+.deal li { margin-bottom: 6px; }
+.deal a.go, .deal a.go:hover { background: #1b1a17; color: #fff; }
+.deal a:focus-visible { outline-color: #1b1a17; }
+ol ul { margin: 4px 0 8px; }
+.sums { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 14px 16px; margin: 0 0 18px; }
+.sums div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
+.sums dt { font-size: 15px; line-height: 1.3; color: #6a675d; }
+.sums dd { margin: 0; font: 800 clamp(28px, 8vw, 38px)/1.1 var(--cond); }
+.bars { line-height: 1.3; }
+.bars caption { padding-bottom: 6px; text-align: left; font-size: 15px; font-weight: 600; }
+.bars :is(th, td) { width: 1px; padding-block: 5px; border: 0; vertical-align: middle; white-space: nowrap; font-size: 15px; }
+.bars td:nth-child(2) { width: auto; }
+.bars i { display: block; min-width: 2px; height: 16px; border-radius: 0 3px 3px 0; background: #f2b008; }
+.small { font-size: 15px; color: #6a675d; }
 footer { display: flex; flex-wrap: wrap; gap: 4px 20px; max-width: 640px; margin: 0 auto; padding: 0 22px 40px; font-size: 15px; }

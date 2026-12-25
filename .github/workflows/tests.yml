@@ -21,7 +21,9 @@ jobs:
           - { part: city and picture, files: "src/!(game)/*.test.js" }
           - { part: server, files: "{server,lib}/*.test.ts" }
     steps:
-      - &code { uses: actions/checkout@v7, with: { persist-credentials: false } }
+      # It takes half a minute. Once it hung for good, and all that was merged after it had to wait: so there is a limit, and a second try
+      - &code { id: code, uses: actions/checkout@v7, with: { persist-credentials: false }, timeout-minutes: 2, continue-on-error: true }
+      - &again { if: steps.code.outcome != 'success', uses: actions/checkout@v7, with: { persist-credentials: false }, timeout-minutes: 2 }
       - &node { uses: actions/setup-node@v7, with: { node-version: 24, cache: npm } }
       - &packages { run: npm ci --no-audit --no-fund }
       # Now and then Node itself dies on WebAssembly, which is what our database is made of here: github.com/nodejs/node/issues/67556. The flag is said to help.
@@ -37,6 +39,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - *code
+      - *again
       - run: shellcheck deploy/*.sh
       - *node
       - *packages
@@ -49,13 +52,18 @@ jobs:
     permissions: { contents: read, packages: write }
     steps:
       - *code
+      - *again
       - run: docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<< "$TOKEN"
         env: { TOKEN: "${{ github.token }}" }
-      - run: >
-          docker build --push -f deploy/Dockerfile -t "$IMAGE:$GITHUB_SHA" -t "$IMAGE:latest"
-          --cache-from "$IMAGE:latest" --build-arg BUILDKIT_INLINE_CACHE=1
-          --label org.opencontainers.image.source=https://github.com/christosporios/tarifas
-          --build-arg SITE_URL=https://www.tarifas.cab --build-arg BUILD_SHA="${GITHUB_SHA::7}" .
+      # It takes one and a half minutes. If it hangs or fails: once more
+      - run: |
+          go() {
+            timeout -k 10 300 docker build --push -f deploy/Dockerfile -t "$IMAGE:$GITHUB_SHA" -t "$IMAGE:latest" \
+              --cache-from "$IMAGE:latest" --build-arg BUILDKIT_INLINE_CACHE=1 \
+              --label org.opencontainers.image.source=https://github.com/christosporios/tarifas \
+              --build-arg SITE_URL=https://www.tarifas.cab --build-arg BUILD_SHA="${GITHUB_SHA::7}" .
+          }
+          go || { echo '::warning::No image: once more' && go; }
         env: { IMAGE: ghcr.io/christosporios/tarifas }
   passed:
     if: always()

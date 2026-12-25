@@ -1,0 +1,138 @@
+// Somebody who comes to the driver's window while the cab stands still and nobody has anything important to say, and goes again: children with carols in kalanta.js,
+// a street seller in seller.js, and in chestnuts.js the one who leaves his fire for a cab that has stopped beside it. They belong to this cab alone, like the people who hail it.
+import { walk } from '../actors/gait.js';
+import { beware } from '../game/carols.js';
+
+const WINDOW = [[1.1, -1.45], [1.9, -1.5], [2.6, -1.85]]; // where they stand: metres ahead of the middle of the cab and to its right. They are seen past the wing mirror without turning the head
+const KERB = [[2.2, 0.1], [2.95, 0.2], [3.6, 0.35]]; // or on the pavement: the second number is how far from its edge
+
+export class Caller {
+  /** pace: how fast they come, in m/s. */
+  constructor(street, pace) {
+    const { g } = street, { traffic, people } = g, before = traffic.people || people;
+    Object.assign(this, { st: street, g, pace, who: [], step: null, still: 0, shift: 0, wait: 0, t: 0, tries: 0 });
+    // whoever drives by stops for them as for anybody else on the road
+    const all = () => (this.who.length ? [...before.walkers, ...this.who] : before.walkers);
+    traffic.people = { get walkers() { return all(); }, get others() { return before.others; } };
+  }
+  /** What has to do with whether anybody may come now. */
+  get facts() {
+    const { car, fares, hud, map, weather, clock, cabin, nav } = this.g, { first } = fares.g, { kalanta, seller, nuts, police } = this.st, R = fares.ride, T = fares.talk, at = (p) => Math.hypot(p.x - car.x, p.z - car.z);
+    return {
+      hour: clock.hour, rain: weather.rain, still: this.still, shift: this.shift, done: fares.done, learning: !!first?.on,
+      busy: hud.busy || map.open || T.busy || !!fares.asking || !!fares.queue.length || fares.hush > -0.5 || !!R?.waiting || fares.turning || !!cabin.smoker?.on || !!cabin.crosser?.on || !!police?.holds || [kalanta, seller, nuts].some((c) => c && c !== this && c.step)
+        || !!(nav.shut.on.length && nav.shut.has(nav.nearest(car.x, car.z, 20)?.e)), // nor against the drum of a march
+      state: fares.state, ride: R?.t ?? 0, left: R ? Math.min(at(R.dest), Math.hypot(R.dest.px - car.x, R.dest.pz - car.z)) : 1e9, hailer: Math.min(1e9, ...fares.hail.map(at)),
+    };
+  }
+
+  update(dt, playing) {
+    const { car } = this.g, v = Math.abs(car.v);
+    this.still = playing && v < 0.35 ? this.still + dt : 0;
+    if (playing) this.shift += dt;
+    if (this.step) this.play(dt, v, playing);
+    else if (playing && (this.wait -= dt) < 0 && this.still > 1 && this.may()) this.come();
+    this.move(dt);
+  }
+  go(step) { (this.step = step), (this.t = 0); }
+
+  /** A place beside the cab, u metres ahead and v to the right. */
+  at(u, v) {
+    const { car } = this.g, c = Math.cos(car.h), s = Math.sin(car.h);
+    return [car.x + c * u - s * v, car.z + s * u + c * v];
+  }
+  /** Can somebody stand there? */
+  free(x, z) {
+    const { traffic, others } = this.g;
+    for (const o of [...traffic.cars, ...others.solid]) {
+      const dx = x - o.x, dz = z - o.z, c = Math.cos(o.h), s = Math.sin(o.h);
+      if (Math.abs(dx * c + dz * s) < (o.len ?? 4.6) / 2 + 0.35 && Math.abs(dz * c - dx * s) < (o.hw ?? 0.95) + 0.35) return false;
+    }
+    return this.st.places.clear(x, z, 0.22, 0.3);
+  }
+  /** From behind the driver's back along the nearest pavement and over to the window: on the left, or else round the bonnet or the boot. If the
+   *  traffic leaves no room there and the kerb is close, they stay on it and talk through the other window. */
+  way(n = this.tries++) {
+    const { nav } = this.g, kerb = (k) => { let d = 1.6; while (d < 13 && !(nav.offRoad(...this.at(1.7, k * d)) && nav.offRoad(...this.at(-6, k * d)))) d += 0.45; return d; };
+    // trees, signs and railings stand about: each time another line along the pavement is tried
+    const left = kerb(-1), right = kerb(1), v = [0.5, 1.3, 2.1][n % 3], from = [-10, -7, -5][Math.floor(n / 3) % 3], ways = [], add = (slots, ...way) => ways.push([slots, way]);
+    if (left < 13) add(WINDOW, [from, -Math.max(2.1, left + v)], [1.7, -Math.max(2.1, left + v)]);
+    if (right < 13) for (const u of [3.9, 3.3, -3.4, -4.4]) if (u > from) add(WINDOW, [from, right + v], [u, right + v], [u, -1.7]);
+    if (right < 3.4) add(KERB.map(([u, d]) => [u, right + d]), [from, right + v + 0.2], [1.6, right + v + 0.2]);
+    for (const [slots, way] of ways) {
+      const at = [...way, slots[0]].map((p) => this.at(...p)), to = slots.map((p) => this.at(...p));
+      if (to.every((p) => this.free(...p)) && at.every((p, i) => !i || this.along(at[i - 1], p)) && this.calm(at.slice(1))) return { way: at.slice(0, -1), to };
+    }
+    return null;
+  }
+  /** Nobody drives up to these places within three seconds. */
+  calm(places) {
+    const { traffic, others } = this.g;
+    for (const o of [...traffic.cars, ...others.solid]) {
+      if (Math.abs(o.v || 0) < 1.5) continue;
+      const c = Math.cos(o.h), s = Math.sin(o.h);
+      for (const [x, z] of places) { const u = (x - o.x) * c + (z - o.z) * s; if (u > 0 && u < Math.abs(o.v) * 3 + 5 && Math.abs((z - o.z) * c - (x - o.x) * s) < 2.4) return false; }
+    }
+    return true;
+  }
+  along([x0, z0], [x1, z1]) {
+    const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 0.7);
+    for (let j = 0; j <= n; j++) if (!this.free(x0 + ((x1 - x0) * j) / n, z0 + ((z1 - z0) * j) / n)) return false;
+    return true;
+  }
+  back([[x0, z0], [x1, z1]], d) { const l = Math.hypot(x1 - x0, z1 - z0) || 1; return [x0 - ((x1 - x0) / l) * d, z0 - ((z1 - z0) / l) * d]; }
+  /** Back the way they came, and on along the pavement for as long as there is room: nobody should vanish next to the cab. */
+  leave() {
+    if (this.step === 'ask') this.g.hud.choices(null);
+    const [near, far] = this.who[0].home.slice(-2);
+    let d = 9;
+    while (d > 0 && !this.along(far, this.back([far, near], d))) d -= 1.5;
+    for (const k of this.who) this.off(k), (k.way = [...k.home, this.back([far, near], d)]), (k.off = true);
+    this.go('go');
+  }
+  /** What somebody does who has arrived at the window, how they stand there, what becomes of what they carry, and what they do when they go. */
+  there() {}
+  stand() {}
+  dress() {}
+  off() {}
+
+  // ---------------------------------------------------------------- on their feet
+  move(dt) {
+    if (!this.who.length) return;
+    const { car, nav, city } = this.g, c = Math.cos(car.h), s = Math.sin(car.h);
+    for (const k of this.who) {
+      const { wait, push } = beware((k.x - car.x) * c + (k.z - car.z) * s, (k.z - car.z) * c - (k.x - car.x) * s, car.v, dt);
+      (k.x -= s * push), (k.z += c * push);
+      const to = wait && k.off ? null : k.way[0], dx = to ? to[0] - k.x : car.x + c * -0.2 + s * 0.4 - k.x, dz = to ? to[1] - k.z : car.z + s * -0.2 - c * 0.4 - k.z, d = Math.hypot(dx, dz), want = to ? this.pace : 0;
+      k.v += (want - k.v) * Math.min(1, dt * 7);
+      const th = Math.atan2(dz, dx) - k.h, turn = Math.atan2(Math.sin(th), Math.cos(th));
+      if (d > 0.05) k.h += turn * Math.min(1, dt * 9);
+      if (to) {
+        const go = push ? 0 : Math.min(d, k.v * dt);
+        (k.x += (dx / (d || 1)) * go), (k.z += (dz / (d || 1)) * go);
+        if (d < 0.12 + go) k.way.shift();
+        if (!k.way.length && !k.off) this.there(k);
+      }
+      walk(k, dt);
+      if (!to) this.stand(k, dt);
+      k.on = !nav.offRoad(k.x, k.z);
+      k.y = city.H(k.x, k.z) + (k.on ? 0 : 0.14);
+      this.dress(k);
+    }
+    if (this.step === 'go' && this.who.every((k) => !k.way.length || Math.hypot(k.x - car.x, k.z - car.z) > 60)) this.clear();
+  }
+  /** With both hands up in front, holding something, or as anybody walks. */
+  hold(k, on) {
+    const { folk, g: { people } } = this.st;
+    if (!!k.held === on) return;
+    k.held = on;
+    if (on) people.actors = people.actors.filter((q) => q !== k), folk.hold.who.add(k);
+    else folk.hold.who.delete(k), people.actors.push(k);
+  }
+  clear() {
+    const { people } = this.g;
+    for (const k of this.who) this.st.folk.hold.who.delete(k);
+    people.actors = people.actors.filter((q) => !this.who.includes(q));
+    (this.who = []), (this.step = null), (this.wait = 5);
+  }
+}

@@ -15,7 +15,8 @@ export default async function Page() {
       <p>Τι άλλαξε στην πιάτσα, το πιο πρόσφατο πρώτο.</p>
       <p><a className="go" href="/?via=nea">Παίξτε</a></p>
       {all.map((u) => (
-        <article key={u.id} id={u.id}>
+        <article key={u.id} id={u.id} className={u.pinned ? 'pinned' : undefined}>
+          {u.pinned && <b>Καρφιτσωμένο</b>}
           <h2>{u.title}</h2>
           <time dateTime={u.at!.toISOString()}>{when(u)}</time>
           <div dangerouslySetInnerHTML={{ __html: html(u.text) }} />

@@ -54,9 +54,19 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .listen[data-now=on]::before { background: #35b567; }
 .listen[data-now=theirs] { background: var(--cab); color: var(--ink); }
 .listen[data-now=theirs]::before { background: var(--bad); }
+.listen[data-now=mine] { background: var(--bad); }
+.listen[data-now=mine]::before { background: #fff; }
 .listen p { font-variant-numeric: tabular-nums; }
 .listen button { padding: 5px 11px; border: 1px solid currentColor; border-radius: 3px; background: none; cursor: pointer; }
 .listen button:hover { background: rgb(128 128 128 / .3); }
+.listen .hold { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.listen[data-now=mine] .hold { background: #fff; color: var(--bad); }
+@media (max-width: 560px) { /* the words above, so that the button does not move from under a thumb */
+  .listen { left: 12px; right: 12px; bottom: 12px; flex-wrap: wrap; gap: 8px 10px; padding: 9px; }
+  .listen:not(:has(p))::before { display: none; }
+  .listen p { flex: 1 0 calc(100% - 20px); }
+  .listen button { flex: 1 1 0; min-height: 48px; line-height: 1.2; }
+}
 .item[id] { scroll-margin: 20px 0 80px; }
 .item[id]:target { background: #fff6d9; box-shadow: -12px 0 #fff6d9, 12px 0 #fff6d9; }
 

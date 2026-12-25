@@ -5,7 +5,7 @@ import { test } from 'node:test';
 globalThis.location = new URL('http://localhost/?q=light');
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
 globalThis.localStorage = { kept: {}, getItem(k) { return this.kept[k] ?? null; }, setItem(k, v) { this.kept[k] = v; } };
-const { Fares } = await import('./fares.js'), { Talk } = await import('./talk.js'), { HALT } = await import('./out.js'), { Tape } = await import('./tape.js');
+const { Fares } = await import('./fares.js'), { Talk } = await import('./talk.js'), { HALT } = await import('./out.js'), { Tape } = await import('./tape.js'), { Workshop } = await import('./workshop.js');
 const { DEAL, LEAVE, LINES, MORE, OFFERS, Refusal, STILL, declines, stays } = await import('./refuse.js');
 const el = (list) => list.map((l) => l[0] ?? l.el);
 
@@ -25,7 +25,7 @@ function ride(t, { luck = [0.99], rain = 0, hour = 12, dist = 2000, tourist = fa
     },
     talk: { state: 'idle', get busy() { return this.state !== 'idle'; }, on: false, plain: true, stop() { this.state = 'idle'; }, update: none, leave: none, keep: none, weigh: () => null, note: none, bring: () => false },
   });
-  f.refusal = new Refusal(f);
+  f.refusal = new Refusal(f), f.workshop = new Workshop(f), f.treat = { update() {}, hears() {} };
   f.ride = { key: 'r', p: { woman: false, voice: 'anna' }, tourist, t: 0, travel: 0, wait: 0, held: 0, expect: 600, most: 9, km: 1, dist, left: dist, best: dist, hits: 0, help: 0, asks: 0, mood: 0, moan: 99, chat: 17, chats: 0, guide: 99, turns: 0, worth: 0, dest: { x: 900, z: 0, px: 900, pz: 0, radius: 34, el: 'στο Παγκράτι, Αθήνα', en: 'Pangrati', ask: ['Στο Παγκράτι', 'Pangrati'] } };
   const go = (secs, v = 0) => {
     for (let i = 0; i < secs * 10 && f.state === 'ride'; i++) (car.v = v), (f.t += 0.1), (f.stopFor = v < 0.6 ? f.stopFor + 0.1 : 0), (f.hush -= 0.1), f.riding(0.1, v);

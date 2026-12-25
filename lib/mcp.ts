@@ -11,7 +11,7 @@ import { NAME as FINER } from '../src/game/fine.js';
 import { MOMENTS } from '../src/game/moments.js';
 import { EVERY, LIMIT as LOUD, LONGEST } from '../src/game/onair.js';
 import { agenda } from '../src/game/shut.js';
-import { MOST as PANELS, SHELTERS, spread } from '../src/world/posters.js';
+import { MOST as PANELS, shelters, spread } from '../src/world/posters.js';
 import { KEPT, adverts, light, picture, takeDown, words } from './ads';
 import { copied, full, lately, look, meter, past, weight, worries } from './box';
 import { count as heads, onAir, putOut, state, streets } from './city';
@@ -29,7 +29,7 @@ import { key } from './keys';
 import { live } from './live';
 import { GUIDE, counts, shifts, visits } from './log';
 import { DOUBT, KEEP, OFF, SPAN, STRIKES, type Talk, forgive as takeBack, transcript, wireless } from './moderate';
-import { type Day, FEE, RATE, SERVER, money, total } from './money';
+import { COPIES, type Day, FEE, RATE, SERVER, money, total } from './money';
 import { GONE, allowFriend, breaks, change, dropFriend, dropQuestion, eraseRide, everyQuestion, giveCodes, headlines, invent, license, newsroom, playNow, poster, radioAd, saveQuestion, shares, silence, stories, turnQuestion, type Told } from './panel';
 import { DEAR, PLAIN } from './passes';
 import { sales, sells, testing } from './pay';
@@ -106,7 +106,7 @@ export const TOOLS: Record<string, Tool> = {
         questions: top.map((q) => ({ id: q.id, question: names.get(q.id) || '(deleted)', ...did(q) })),
         today: { answers: s.today.answers, answers_of_friends: s.today.friends, answers_with_own_keys: s.today.own, claude_dollars: n1(s.today.claude, 2), voice_dollars: n1(s.today.voice, 2), dollars_per_answer: n1(s.today.each, 4) },
         money: {
-          means: `Euros. paid: by players, without what went back to them. vat: what is in the price. stripe: ${FEE.each} and ${FEE.part * 100}% of each payment. claude, voice: what was used, at list prices; voice is ElevenLabs, speaking and listening. server: $${SERVER} a month. One euro counts as $${RATE}. Jev (TypeSafe), subscriptions, advertising and income tax are not in it. An estimate, not the books. all_days_together: the same columns, without the day`,
+          means: `Euros. paid: by players, without what went back to them. vat: what is in the price. stripe: ${FEE.each} and ${FEE.part * 100}% of each payment. claude, voice: what was used, at list prices; voice is ElevenLabs, speaking and listening. server: $${SERVER} a month, and since ${COPIES.since} $${COPIES.month} more for the nightly copies of the database at DigitalOcean Spaces. One euro counts as $${RATE}. Jev (TypeSafe), subscriptions, advertising and income tax are not in it. An estimate, not the books. all_days_together: the same columns, without the day`,
           columns: ['day', 'payments', 'paid', 'vat', 'stripe', 'claude', 'voice', 'server', 'profit'],
           rows: known.map((d) => [d.day, ...sums(d)]), all_days_together: sums(total(known)),
         },
@@ -126,17 +126,18 @@ export const TOOLS: Record<string, Tool> = {
   }),
   get_city: tool({
     title: 'The city now', reads: true,
-    about: 'Who is driving right now, in which street, how fast and whether with a passenger, who of them has paid (pass: `bought`, or the kind of free code that they drive with now; paid_euros: for all passes so far, also those that are over), how many wait in the queue or are just getting in, what time it is in the city, whether it rains there and which streets a market or a march closes, how many other cars there are (with too much to do for the server they become fewer by themselves, not slower), the settings of the city, how often the waiting time that was promised came true, the last payments, and how full the server is (more in get_server). Gives the short name of each driver that silence_driver and expel_driver want.',
+    about: 'Who is driving right now, in which street, how fast and whether with a passenger, who of them has paid (pass: `bought`, or the kind of free code that they drive with now; paid_euros: for all passes so far, also those that are over), how many wait in the queue or are just getting in, what time it is in the city, whether it rains there and which streets a market or a march closes, how many other cars there are (with too much to do for the server they become fewer by themselves, not slower), how soon everybody was back on the line when a new version of the city server last took over (last_new_version; whoever is missing there had closed the page or was on a phone that slept), the settings of the city, how often the waiting time that was promised came true, the last payments, and how full the server is (more in get_server). lost_connection: for more than three seconds. Gives the short name of each driver that silence_driver and expel_driver want.',
     takes: z.strictObject({}),
     async run() {
       const [s, city, eta, sold, b, last, copy, voice, street] = await Promise.all([settled(), state(), guesses(), sales(), look(), lately(), copied(), left(), streets()]), wrong = [...worries(b, last, copy), ...short(voice)], has = await holders(city?.drivers.map((d) => d.id) || []);
       const pass = (id: string) => { const h = has.get(id), now = h?.now; return { pass: now && (now.kind === 'paid' ? 'bought' : now.kind), finer: now?.fine, pass_until: when(now?.until), paid_euros: h?.bought ? euro(h.bought) : null }; };
-      const now = Date.now(), hour = hourAt(now), today = dayAt(now), all = city && heads(city);
+      const now = Date.now(), hour = hourAt(now), today = dayAt(now), all = city && heads(city), moved = city?.handover;
       return {
         settings: { free_licences: s.licences, free_licences_at_most: MOST, finer_pass_for_sale: s.fine, prices: [...PLAIN, DEAR].map((p) => ({ pass: p.fine ? FINER : 'plain', euros: euro(p.cents), hours: p.hours })), driver_radio: !!s.radio, wireless_moderation: s.moderate, southern_suburbs: s.south, minutes_between_radio_breaks: s.breaks },
         ...(city ? {
           waiting: city.waiting, getting_in: city.offered, driving: city.drivers.length, of_them: { for_nothing: all!.free, with_a_code: all!.paid, not_at_the_wheel_or_cut_off: all!.left },
           ...(city.traffic && { other_cars: { now: city.traffic.cars, percent_of_the_usual_number: full(city.traffic.thin, 1) } }),
+          ...(moved && { last_new_version: { at: when(moved.at), were_driving: moved.drove, back_within_3_seconds: moved.back.filter((ms) => ms <= 3000).length, half_of_them_after_ms: moved.back[moved.back.length >> 1] ?? null, back_later: moved.back.filter((ms) => ms > 3000).length } }),
           drivers: city.drivers.map((d) => ({ driver: d.id.slice(0, 8), taxi: d.licence, since: when(d.since), at_metres_east_and_south_of_syntagma: d.at, ...brief({ street: street?.[d.licence], with_a_passenger: d.ride, km_per_hour: d.idle || d.away ? null : Math.round(Math.abs(d.v || 0) * 3.6), with_code: d.paid, ...pass(d.id), lost_connection: d.away, not_at_the_wheel: d.idle, radio_on: d.radio, silenced: d.quiet }) })),
         } : { city: CITY }),
         in_the_game: {
@@ -236,11 +237,11 @@ export const TOOLS: Record<string, Tool> = {
   }),
   list_posters: tool({
     title: 'Adverts at the bus stops', reads: true,
-    about: `What hangs in the bus shelters: the game's own twelve and up to ${KEPT} pictures of the admin, which are on, and how the ${SHELTERS} shelters are shared out. A poster without a share takes turns with the others.`,
+    about: `What hangs in the bus shelters: the game's own twelve and up to ${KEPT} pictures of the admin, which are on, and how the shelters are shared out, with those of the southern suburbs while these are open. A poster without a share takes turns with the others.`,
     takes: z.strictObject({}),
     async run() {
-      const all = await adverts(), on = all.filter((a) => a.on), at: Record<string, number> = spread(on.map((a) => a.id), Object.fromEntries(on.flatMap((a) => (a.share ? [[a.id, a.share]] : []))));
-      return { on: on.length, at_most_on: PANELS, shelters: SHELTERS, posters: all.map((a) => ({ id: a.id, name: a.name, on: a.on, ...(a.share && { share_percent: a.share }), ...(a.on && { shelters: Math.round(at[a.id]) }), ...(a.hash ? { picture: `${HOME}/posters/${a.hash}` } : { drawn_by_the_game: true }) })) };
+      const [all, { south }] = await Promise.all([adverts(), settled()]), on = all.filter((a) => a.on), at: Record<string, number> = spread(on.map((a) => a.id), Object.fromEntries(on.flatMap((a) => (a.share ? [[a.id, a.share]] : []))), south);
+      return { on: on.length, at_most_on: PANELS, shelters: shelters(south), posters: all.map((a) => ({ id: a.id, name: a.name, on: a.on, ...(a.share && { share_percent: a.share }), ...(a.on && { shelters: Math.round(at[a.id]) }), ...(a.hash ? { picture: `${HOME}/posters/${a.hash}` } : { drawn_by_the_game: true }) })) };
     },
   }),
   see_poster: tool({

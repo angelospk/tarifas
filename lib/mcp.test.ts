@@ -14,7 +14,7 @@ const city = createServer((req, res) => {
   let body = '';
   req.on('data', (d) => (body += d)).on('end', () => {
     if (body) out.push(`${req.url} ${JSON.parse(body).id}`);
-    res.end(JSON.stringify({ '/city/drivers': { licences: 5, offered: 0, waiting: 2, drivers: [cab], traffic: { cars: 900, thin: 0.8 } }, '/city/streets': { 7: 'Σταδίου' }, '/city/radio': { radios: 3, air: null, next: null }, '/city/ad': { out: { radios: 3, secs: 8 } } }[req.url!] || {}));
+    res.end(JSON.stringify({ '/city/drivers': { licences: 5, offered: 0, waiting: 2, drivers: [cab], traffic: { cars: 900, thin: 0.8 }, handover: { at: Date.UTC(2026, 11, 25, 10), drove: 4, back: [300, 500, 4000] } }, '/city/streets': { 7: 'Σταδίου' }, '/city/radio': { radios: 3, air: null, next: null }, '/city/ad': { out: { radios: 3, secs: 8 } } }[req.url!] || {}));
   });
 }).listen(0, '127.0.0.1');
 await new Promise((r) => city.once('listening', r));
@@ -111,6 +111,7 @@ test('the pages that only show something', async () => {
   assert.deepEqual([st.on_the_road.list, carols.what, carols.players, carols.times, carols.what_they_did.rows, carols.by_day.rows[0].slice(1)], [[], 'carols', 1, 3, [['coin', 1, 2], ['no', 1, 1]], [1, 3]]);
   const now = await good('get_city');
   assert.deepEqual(now.other_cars, { now: 900, percent_of_the_usual_number: 80 });
+  assert.deepEqual(now.last_new_version, { at: '2026-12-25 12:00', were_driving: 4, back_within_3_seconds: 2, half_of_them_after_ms: 500, back_later: 1 });
   assert.deepEqual([now.waiting, now.drivers[0].driver, now.drivers[0].taxi, now.payments.euros], [2, '00000000', 7, 3]);
   assert.deepEqual([now.drivers[0].pass, now.drivers[0].paid_euros, now.drivers[0].finer], ['bought', 3, undefined]);
   assert.deepEqual([now.drivers[0].street, now.drivers[0].with_a_passenger, now.drivers[0].km_per_hour, now.of_them, now.getting_in], ['Σταδίου', true, 36, { for_nothing: 1, with_a_code: 0, not_at_the_wheel_or_cut_off: 0 }, 0]);
@@ -136,7 +137,7 @@ test('the pages that only show something', async () => {
   assert.match(news.news[0].recorded_voices, /^0 of [1-9]/);
   assert.deepEqual([news.news[0].recordings, (await good('get_news', { listen: true })).news[0].recordings, (await good('get_news', { page: 1 })).news], [undefined, [], []]);
   const posters = await good('list_posters'), own = posters.posters[0];
-  assert.deepEqual([posters.on, own.drawn_by_the_game, posters.posters.reduce((n: number, p: Got) => n + (p.shelters || 0), 0) > 0], [12, true, true]);
+  assert.deepEqual([posters.on, own.drawn_by_the_game, posters.shelters, posters.posters.reduce((n: number, p: Got) => n + (p.shelters || 0), 0) > 900], [12, true, 913, true]);
   for (const p of posters.posters) assert.ok((await good('see_poster', { id: p.id })).says.length > 1, p.id);
   assert.ok((await good('see_poster', { id: 'metro' })).says.includes('ΜΕΤΡΟ'));
   await bad('see_poster', { id: 'nothing' }, /Δεν υπάρχει/);
@@ -214,6 +215,7 @@ test('codes and friends', async () => {
 test('the city', async () => {
   const { now } = await good('change_settings', { free_licences: 9, driver_radio: true, wireless_moderation: true, finer_pass_for_sale: false, southern_suburbs: true, minutes_between_radio_breaks: 12 });
   assert.deepEqual(now, { free_licences: 9, finer_pass_for_sale: false, driver_radio: true, wireless_moderation: true, southern_suburbs: true, minutes_between_radio_breaks: 12 });
+  assert.equal((await good('list_posters')).shelters, 1701); // now with those of the south
   assert.equal((await settled()).licences, 9);
   await bad('change_settings', {}, /καμία αλλαγή/);
   await bad('change_settings', { free_licences: 0 }, /nvalid|mall/);
