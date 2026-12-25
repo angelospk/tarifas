@@ -27,7 +27,7 @@ test('every house that makes room is in its piece once, and nobody else has its 
     const [i, j] = piece.split('_').map(Number), file = [south, map].map((m) => `${m}/c/${piece}.bin`).find((f) => fs.existsSync(f)), all = [...houses(file, i, j)];
     for (const [seed, high] of gone) {
       assert.equal(all.filter((h) => h.seed === seed).length, 1, `${piece} ${seed}`);
-      assert.ok(high >= 1 && high < 60);
+      assert.ok(high >= 1 && high < 130);
     }
   }
 });

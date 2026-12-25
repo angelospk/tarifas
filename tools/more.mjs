@@ -628,6 +628,62 @@ function fotini(S, [b]) {
   S.prism(circle(...c, 0.12, 6), y1 + 4.9, y1 + 5.8, trim), S.prism(F.quad(F.L / 2 - 0.36, F.L / 2 + 0.36, -F.L / 2 - 0.04, -F.L / 2 + 0.04), y1 + 5.35, y1 + 5.45, 0xd8c68a);
 }
 
+// What factories and the port are full of. The map has their outlines but calls them houses, and says nothing about their height.
+const RUST = 0x8c5a44, STEELY = 0xe6e4dc, CEMENT = 0xc4beb0, BRICK = 0x98644d;
+/** The outline as a circle: its middle and how wide it is. */
+const round = (b) => [...mid(b.rings[0]), Math.sqrt(Math.abs(G.ringArea(b.rings[0])) / Math.PI)];
+/** A chimney, h high, a little narrower with every ring. hoops: colours from the ground to the top, one for each stretch. lamps: red ones for aeroplanes. */
+const stack = (h, hoops, { slim = 0.55, lamps, sides = 18 } = {}) => (S, [b]) => {
+  const [x, z, r] = round(b), n = hoops.length, at = (y) => r * 0.94 * (1 - ((1 - slim) * y) / h);
+  S.flood = 0.02; // nobody lights it at night
+  S.prism(circle(x, z, r, sides), 0, h * 0.03, CEMENT);
+  hoops.forEach((col, k) => S.prism(circle(x, z, at((h * k) / n), sides), k ? (h * k) / n - 0.02 : 0, (h * (k + 1)) / n, col));
+  S.prism(circle(x, z, at(h) + 0.25, sides), h - 1.1, h + 0.1, hoops.at(-1)), S.prism(circle(x, z, at(h) - 0.35, sides), h + 0.1, h + 0.14, 0x1a1816);
+  if (lamps) for (const y of [h * 0.52, h - 1.6]) for (const a of [0.4, 2.5, 4.6]) { const d = at(y - 1) + 0.15; S.prism(circle(x + Math.cos(a) * d, z + Math.sin(a) * d, 0.32, 6), y, y + 0.7, 0xff2a1c, { flood: 1 }); }
+};
+/** Tanks and silos next to one another, all of one sort. Each stands on its own ground. */
+const vessels = (sort) => (S, list) => {
+  S.flood = 0.08;
+  for (const [k, b] of list.entries()) {
+    const [x, z, r] = round(b), n = r > 9 ? 28 : r > 5 ? 22 : 16;
+    S.settle(b.rings[0], 0.6), sort(S, x, z, r, n, k, b.rings[0]);
+  }
+};
+/** For oil: white steel in courses, a flat cone on top, a rail round it and a stair that winds up the side. */
+function tank(S, x, z, r, n, k) {
+  const h = r > 11 ? 14.6 : r > 7 ? 12.8 : 11.4, col = [STEELY, 0xdedbd0, 0xeceae4][k % 3], q = circle(x, z, r - 0.12, n);
+  S.prism(circle(x, z, r, n), 0, 0.5, CEMENT), S.prism(q, 0.4, h, col, { pat: [SLABS, 6, 2.4], from: 0.5 });
+  for (const y of [h * 0.5, h - 0.35]) S.prism(circle(x, z, r - 0.02, n), y, y + 0.16, 0xb9b4a6);
+  S.prism(circle(x, z, r - 0.15, n), h, h + r * 0.12, 0xd3d0c6, { shape: 5, rh: r * 0.12 });
+  // the steps: short pieces, each a little higher and further round
+  const steps = Math.round(h / 0.8), turn = (h * 1.5) / r;
+  for (let i = 0; i < steps; i++) {
+    const a = 0.7 + k + (turn * i) / steps, b = a + (turn / steps) * 1.05, P = (w, d) => [x + Math.cos(w) * d, z + Math.sin(w) * d], y = 0.5 + ((h - 0.6) * (i + 1)) / steps;
+    S.prism([P(a, r - 0.14), P(b, r - 0.14), P(b, r + 0.75), P(a, r + 0.75)], y - 0.12, y, RUST), S.prism([P(a, r + 0.7), P(b, r + 0.7), P(b, r + 0.75), P(a, r + 0.75)], y + 0.85, y + 0.93, RUST);
+  }
+}
+/** For cement and grain: a tall tube of concrete with a ladder, a house for the lift on every third. */
+function silo(S, x, z, r, n, k) {
+  const h = 19 + r * 1.1, col = [CEMENT, 0xbdb6a6, 0xcbc6b9][k % 3];
+  S.prism(circle(x, z, r - 0.05, n), 0, h, col, { pat: [SLABS, 50, 3.1], from: 0 }), S.prism(circle(x, z, r + 0.12, n), h - 0.9, h + 0.15, 0xaaa394);
+  S.prism(circle(x, z, r - 0.1, n), h + 0.1, h + r * 0.4, 0xb5aea0, { shape: 5, rh: r * 0.36 });
+  const F = S.face([x - 0.3, z + r + 0.02], [x + 0.3, z + r + 0.02], [x, z]);
+  F.fins(0.02, 0.58, 1, 0.06, 0, 0.32, 1, h, RUST), F.slabs(0, 0.6, range(2, h - 1, 8), 0.06, 0, 0.32, RUST);
+  if (k % 3 === 0) S.prism(circle(x, z, r * 0.42, 4), h, h + 3.4, 0xa9a497, { pat: [SLOTS, 1.4, 1.2], from: h + 1 });
+}
+/** For water, on a hill: low, of concrete, with ribs and a flat roof. Not all are round. */
+function cistern(S, x, z, r, n, k, ring) {
+  const h = 7.4, q = grow(ring, -0.4);
+  S.prism(q, 0, h, 0xd6d1c4), S.prism(grow(ring, -0.1), h - 0.7, h, 0xc3bdae), S.prism(grow(ring, -0.6), h, h + 0.5, 0xb9b3a4);
+  for (const E of S.around(q)) for (const u of range(0, E.L, Math.max(2, Math.round(E.L / 5) + 1)).slice(1)) E.box(u - 0.25, u + 0.25, -0.2, 0.3, 0, h - 0.6, 0xc3bdae);
+}
+/** For gas: a drum between posts that hold it upright while it rises and sinks. */
+function gasholder(S, x, z, r, n) {
+  const h = 13, m = 10;
+  S.prism(circle(x, z, r - 0.1, n), 0, 1.4, CEMENT), S.prism(circle(x, z, r - 0.9, n), 1.3, h - 2.2, 0x8f9a94, { pat: [SLABS, 5, 2.6], from: 1.4 }), S.prism(circle(x, z, r - 0.9, n), h - 2.2, h - 1.2, 0x9da7a1, { shape: 5, rh: 0.9 });
+  for (const E of S.around(circle(x, z, r - 0.55, m))) E.box(-0.16, 0.16, -0.16, 0.16, 1.2, h, 0x6d7672), E.slabs(0, E.L, [h - 0.3, h * 0.55], 0.22, -0.1, 0.1, 0x6d7672);
+}
+
 /** Name, a place on the map near it, the outlines it replaces (the first is the main one), recipe, from how far a road has it in sight between the houses. */
 export const MORE = [
   ['Τζαμί Τζισταράκη', [-770, -52], ['w729674900'], mosque, 1000],
@@ -664,7 +720,23 @@ export const MORE = [
 export const TWICE = [['r11199493', [-683, 145], 12]];
 
 /** The same for the sheet of the southern suburbs, public/south. */
-export const SOUTHERN = [['Κωδωνοστάσιο Αγίας Φωτεινής', [-1509, 3109], ['w8939'], fotini, 2000]];
+export const SOUTHERN = [
+  ['Κωδωνοστάσιο Αγίας Φωτεινής', [-1509, 3109], ['w8939'], fotini, 2000],
+  // the chimney of the fertiliser works in Δραπετσώνα, all that is left of them: about 120 m, and red and white, long faded
+  ['Καμινάδα Λιπασμάτων', [-10402, 3503], ['w156275154'], stack(120, [CEMENT, CEMENT, CEMENT, 0xbab3a4, 0xd8d2c5, 0xb0584a, 0xd8d2c5, 0xb0584a, 0xd8d2c5, 0xb0584a, 0xd8d2c5, 0xb0584a], { lamps: true }), 6000],
+  ['Καμινάδα Νέου Φαλήρου', [-5521, 2232], ['w204736279'], stack(32, [BRICK, BRICK, 0x905d48, 0x9f6a52, BRICK], { slim: 0.6, sides: 14 }), 1500],
+  // their heights are guesses from how wide they are
+  ['Δεξαμενές Μιχαλήνου', [-10230, 3045], ['w154425638', 'w154426452', 'w154936674', 'w154936675', 'w154936677'], vessels(tank), 1200],
+  ['Δεξαμενές Δραπετσώνας', [-10410, 3165], ['w154967181', 'w154967186', 'w154967190', 'w203678028', 'w203678031', 'w203678032'], vessels(tank), 1200],
+  ['Σιλό Δραπετσώνας', [-10410, 3160], ['w203678029', 'w203678030', 'w203678033', 'w203678035', 'w203678036', 'w203678037', 'w203678038', 'w203678039', 'w203678040'], vessels(silo), 1500],
+  ['Σιλό Παλαιολόγου', [-10638, 3043], ['w155534889'], vessels(silo), 1500],
+  ['Σιλό Περιφερειακής', [-10728, 2890], ['w203678034'], vessels(silo), 1500],
+  ['Σιλό Κηφισού', [-5493, 2609], ['w194548442', 'w194548443'], vessels(silo), 1500],
+  ['Αεριοφυλάκιο Κηφισού', [-5489, 2567], ['w194548444'], vessels(gasholder), 1200],
+  ['Δεξαμενή νερού Δραπετσώνας', [-9987, 3298], ['w154936678'], vessels(cistern), 700],
+  ['Δεξαμενές νερού Καρέα', [3352, 3370], ['w554847911', 'w554847912'], vessels(cistern), 1500],
+  ['Δεξαμενή Βουλιαγμένης', [1039, 9034], ['w595773287'], vessels(tank), 700],
+];
 
 export const number = (id) => Number(id.slice(1)) % 32749; // as the pieces keep it
 /** The houses in a piece of the map as [style, levels, height, number, area, ...rings], in world metres. */
