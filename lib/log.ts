@@ -54,6 +54,7 @@ export const GUIDE = {
     advert: 'one on the car radio. whole: from its first word on; share: how much of it nobody talked over',
     air: 'spoke on the wireless. secs: of sound. It leaves in pieces of 100 ms; page: the longest pause between two in ms when they left, city: and when they reached the city. Far more than page: it was the line. lost: seconds that the microphone swallowed. No city: the line was cut', rough: 'heard a colleague on the wireless with holes in between. licence: whom; silent: seconds of holes; late: ms that a piece came too late', // «air heard» under `used`: with or without holes
     insta: 'our Instagram. at: where it stood, as under `counts`; opened: they opened it',
+    update: 'heard of something new in the game (list_updates has it by its id), in a line over the street. late: this page was open before that, and the line asked to load it again; opened: they pressed it, which opens the page about it, or loads this one again',
     streets: 'somebody paid, and on so many streets the driver has been, on all shifts together',
     kalanta: 'children asked at the window whether to sing. yes: let them; coin: euros it cost, late: gave no answer, left: drove off in the middle, or without yes while they asked',
     check: 'an alcohol test. secs: how long they waited for it, again: they had just been at another one and were waved through, left: drove off in the middle, ran: did not stop at all',
