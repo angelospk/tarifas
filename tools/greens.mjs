@@ -7,6 +7,7 @@ import sharp from 'sharp';
 import * as G from './geo.mjs';
 import { SITE, inside } from '../src/world/airfield-plan.js';
 import { BANDS, CELL, FIRST, LOW, RUN, SIDE, SORTS, TREE, spot } from '../src/world/greens.js';
+import { RIM } from '../src/world/rim-map.js';
 import { taken } from '../src/world/works.js';
 
 const { CHUNK, X0, Z0, rnd } = G, Q = 1 / 50, hyp = Math.hypot;
@@ -19,15 +20,17 @@ const LEAST = 3, HOUSE = 9; // squares that are worth it, and metres from the mi
 /** How far the foot of a tree is from each of these, in metres. */
 const CLEAR = { asphalt: 4, walk: 2.2, ped: 2.2, water: 3, pitch: 3, house: 4.5, rail: 7, solid: 4, old: 4 };
 
-/** One piece of the map, as the worker takes it: what is on its ground as triangles, its houses as rings, its trees. */
-export function piece(i, j) {
+const RIMS = fs.readFileSync(new URL('src/world/rim.bin', root)), rims = new Int16Array(RIMS.buffer.slice(RIMS.byteOffset, RIMS.byteOffset + RIMS.length));
+/** One piece of the map, as the worker takes it: what is on its ground as triangles, its houses as rings, its trees. rim: with those that tools/rim.mjs put to them. */
+export function piece(i, j, rim = true) {
   const file = ['levels', 'map', 'south'].map((m) => new URL(`public/${m}/c/${i}_${j}.bin`, root)).find((f) => fs.existsSync(f));
   if (!file) return null;
   const b = fs.readFileSync(file), n = b.readUInt32LE(0), head = JSON.parse(b.subarray(4, 4 + n)).s, ox = X0 + i * CHUNK, oz = Z0 + j * CHUNK, T = { i2: Int16Array, u2: Uint16Array, u4: Uint32Array };
   const s = (name) => { if (!head[name]) return []; const [t, o, l] = head[name], at = b.byteOffset + 4 + n + o; return new T[t](b.buffer.slice(at, at + l * T[t].BYTES_PER_ELEMENT)); };
   const tris = (l) => { const P = s(`${l}P`), I = s(`${l}I`), out = []; for (let k = 0; k < I.length; k += 3) out.push([0, 1, 2].map((e) => [ox + P[I[k + e] * 2] * Q, oz + P[I[k + e] * 2 + 1] * Q])); return out; };
-  const house = [], old = [], B = s('bld'), t = s('trees');
-  for (let p = 0; p < B.length; ) { let m = B[p + 5]; for (p += 6; m--; ) { const c = B[p++], r = []; for (let k = 0; k < c; k++, p += 3) r.push([ox + B[p] * Q, oz + B[p + 1] * Q]); house.push(r); } }
+  const house = [], old = [], t = s('trees');
+  const [from, len] = (rim && RIM[`${i}_${j}`]) || [0, 0];
+  for (const B of [s('bld'), rims.subarray(from, from + len)]) for (let p = 0; p < B.length; ) { let m = B[p + 5]; for (p += 6; m--; ) { const c = B[p++], r = []; for (let k = 0; k < c; k++, p += 3) r.push([ox + B[p] * Q, oz + B[p + 1] * Q]); house.push(r); } }
   for (let k = 0; k < t.length; k += 4) old.push([[ox + t[k] * Q, oz + t[k + 1] * Q]]);
   return { ox, oz, tris, house, old };
 }
