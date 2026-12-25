@@ -71,32 +71,32 @@ test('a cab goes over a bridge on the bridge and under it on the ground, and hit
   assert.ok(tried > 260, `${tried}`);
 });
 
-test('the edge of a bridge or an underpass holds a cab where the walls have a gap or are still on their way', () => {
-  let held = 0;
+test('whoever gets out of a bridge or an underpass, where the walls have a gap or are still on their way, is put back on the road', () => {
+  let back = 0;
   for (const e of lifted.filter(driven)) for (const [turn, dir] of [[0.5, 1], [-0.5, 1], [1.2, e.one ? 1 : -1]]) {
     const at = e.len / 2, car = new Car(CITY, nav), [x, z, dx, dz] = nav.at(e, at, dir);
     if (Math.abs(liftAt(e, dir > 0 ? at : e.len - at)) < ROOM) continue;
     car.place(x, z, Math.atan2(dz, dx)), (car.h += turn), (car.v = 9);
     for (let t = 0; t < 4; t += 0.04) {
       car.update(0.04, { gas: 0.7, brake: 0, steer: 0 }, 0, []);
-      held += car.hits.length > 0;
+      back += car.hits.length > 0;
       if (Math.abs(car.deck) <= ROOM) break; // down at the end of the ramp
       const off = Math.min(...nav.decks.near(car.x, car.z).map((o) => { const [d, s] = onStreet(o, car.x, car.z); return Math.abs(liftAt(o, s) - car.deck) < ROOM ? d - o.hw : Infinity; }));
-      assert.ok(off < 1.6, `${off.toFixed(1)} m beside ${e.i}, at ${Math.round(car.x)},${Math.round(car.z)} and ${car.deck.toFixed(1)} m high`);
+      assert.ok(off < 3.6, `${off.toFixed(1)} m beside ${e.i}, at ${Math.round(car.x)},${Math.round(car.z)} and ${car.deck.toFixed(1)} m high`);
     }
   }
-  assert.ok(held > 300, `${held}`);
+  assert.ok(back > 300, `${back}`);
 });
 
-test('and nobody who keeps to the lanes of any street is ever held', () => {
+test('and nobody who keeps to the lanes of any street is ever moved', () => {
   const car = new Car(CITY, nav);
   let n = 0;
   for (const e of nav.edges) for (let s = 0.5; s < e.len; s += 3) {
     const [mx, mz, dx, dz] = nav.at(e, s);
     if (e.cls < 6 && nav.decks.near(mx, mz)) for (const aside of [0, 0.9 - e.hw, e.hw - 0.9]) {
       const x = mx - dz * aside, z = mz + dx * aside;
-      Object.assign(car, { x, z, h: Math.atan2(dz, dx), v: 9, side: 0, deck: nav.decks.at(x, z, liftAt(e, s)) }).stay(x - dx * 0.1, z - dz * 0.1);
-      if (car.x !== x || car.z !== z || car.deck === undefined) assert.ok(!e.up && Math.abs(aside) > 1, `${e.i} at ${Math.round(x)},${Math.round(z)}`); // at the edge of a street right beside a ramp, whose wall would be nearer
+      Object.assign(car, { x, z, h: Math.atan2(dz, dx), v: 9, side: 0, deck: nav.decks.at(x, z, liftAt(e, s)) }).stay();
+      assert.ok(car.x === x && car.z === z && car.deck !== undefined, `${e.i} at ${Math.round(x)},${Math.round(z)}`);
       n++;
     }
   }

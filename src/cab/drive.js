@@ -8,9 +8,7 @@ const WHEELBASE = 2.7;
 const TALL = 1.6; // metres
 const KERB = 0.14;
 const LEVEL = 1.6; // metres: a road further above or below us is another one
-const HELD = 0.8; // metres above or below the ground, from where on only the road holds us
-const SOLID = 3.2; // metres: up to here a ramp is filled in, and further up there is room below it (OPEN in tools/decks.mjs)
-const BESIDE = 0.6, BETWEEN = 1.5; // metres: how far the middle of the cab gets beside the lanes of a bridge or underpass, and how far where two of them run side by side
+const LOST = 2, BETWEEN = 3.5; // metres beside the lanes of a bridge or underpass: there its asphalt has ended, however wide it is, and how far it can go on between two that run side by side
 /** How far the front wheels turn at full lock, in radians: less and less with speed. */
 const lockAt = (v) => 0.6 / (1 + v * v * 0.011);
 const clamp = THREE.MathUtils.clamp;
@@ -24,12 +22,6 @@ export const TUNES = {
 /** What a workshop does to any cab (game/workshop.js): brakes as good as those of the finer one, and no better than them on it, and tyres that lose only half as much on a wet road. */
 export const PARTS = { brakes: TUNES.fine.brake, tyres: 0.5 };
 const DRY = 0.95, WET = 0.34; // how well the tyres hold on to a dry road, and how much of that the rain takes
-
-/** Whether a ramp fills this place, for somebody on the ground. near: the bridges and underpasses here. */
-const inRamp = (near, x, z) => near.some((e) => {
-  const [d, s] = onStreet(e, x, z), up = liftAt(e, s);
-  return d < e.hw && up > LEVEL && up < SOLID;
-});
 
 export class Car {
   constructor(city, nav) {
@@ -130,7 +122,6 @@ export class Car {
     const turn = this.yaw * dt * this.drift, ct = Math.cos(turn), st = Math.sin(turn);
     [this.v, this.side] = [this.v * ct + this.side * st, this.side * ct - this.v * st];
 
-    const { x, z } = this;
     this.x += (c * this.v - s * this.side) * dt;
     this.z += (s * this.v + c * this.side) * dt;
     this.travel += this.v * dt;
@@ -138,7 +129,7 @@ export class Car {
     this.lateral += (clamp(this.yaw * this.v, -12, 12) - this.lateral) * Math.min(1, dt * 9);
 
     this.collide(movers);
-    this.stay(x, z);
+    this.stay();
 
     // automatic gearbox, for the engine note and rev counter
     const kmh = speed * 3.6;
@@ -214,34 +205,22 @@ export class Car {
     }
   }
 
-  /** On a bridge and in an underpass there is nothing but the road. Its walls hold us there, but a few of them have gaps, and on a slow line they come late: so the edge of the road holds us as well.
-      And from the ground nobody drives into the side of a ramp. x, z: where we were a moment ago. */
-  stay(x, z) {
-    const near = this.nav?.decks?.near(this.x, this.z);
+  /** On a bridge and in an underpass there is nothing but the road. Its walls hold us there, but a few of them have gaps, and on a slow line they come late:
+      whoever has got out is put back on the lanes, and does not drive on in the air, or in the earth with the city above. */
+  stay() {
+    const near = Math.abs(this.deck) > LEVEL && this.nav?.decks?.near(this.x, this.z);
     if (!near) return;
-    if (Math.abs(this.deck) > HELD) return this.keepOn(near);
-    const d = Math.hypot(x - this.x, z - this.z);
-    if (d && inRamp(near, this.x, this.z) && !inRamp(near, x, z)) this.hit((x - this.x) / d, (z - this.z) / d, d, 'wall');
-  }
-  /** near: the bridges and underpasses here. */
-  keepOn(near) {
-    const { x, z, deck, nav } = this, low = Math.abs(deck) <= LEVEL;
-    let edge = null, beside = 0;
+    let road = null, roads = 0;
     for (const e of near) {
-      const [d, s] = onStreet(e, x, z), over = d - e.hw;
-      if (over > 2 * BETWEEN || Math.abs(liftAt(e, s) - deck) > LEVEL) continue;
-      if (over < BETWEEN) beside++;
-      if (!edge || over < edge.over) edge = { e, d, s, over };
+      const [d, s] = onStreet(e, this.x, this.z), over = d - e.hw;
+      if (over > BETWEEN || Math.abs(liftAt(e, s) - this.deck) > LEVEL) continue;
+      roads++;
+      if (!(road?.over <= over)) road = { e, d, s, over };
     }
-    if (!edge) {
-      if (!low) this.deck = undefined; // no road is as high as we are, however that came about: settle() finds the one that is here, or the ground
-      return;
-    }
-    const over = edge.over - (beside > 1 ? BETWEEN : BESIDE);
-    if (over <= 0) return;
-    if (low && nav.nearest(x, z, 12, (e) => !e.up && onStreet(e, x, z)[0] < e.hw)) return; // a street on the ground meets the ramp here
-    const [rx, rz] = nav.at(edge.e, edge.s);
-    this.hit((rx - x) / edge.d, (rz - z) / edge.d, over, 'wall');
+    if (!road) return void (this.deck = undefined); // no road is as high as we are, however that came about: settle() finds the one that is here, or the ground
+    if (road.over < (roads > 1 ? BETWEEN : LOST)) return;
+    const [x, z] = this.nav.at(road.e, road.s);
+    this.hit((x - this.x) / road.d, (z - this.z) / road.d, road.over + 1, 'wall');
   }
 
   box(px, pz, R, bx, bz, bh, hl, hw, kind, push, mover) {
