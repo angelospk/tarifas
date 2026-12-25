@@ -25,6 +25,8 @@ export const HNZ = (NCZ * CHUNK) / CELL + 1;
 export const sheet = (i0, j0, ni, nj) => ({ i0, j0, ni, nj, x0: X0 + i0 * CHUNK, z0: Z0 + j0 * CHUNK, nx: (ni * CHUNK) / CELL + 1, nz: (nj * CHUNK) / CELL + 1 });
 export const CENTRE = sheet(0, 0, NCX, NCZ);
 export const SOUTH = sheet(-25, 30, 64, 54);
+/** West of this, in Piraeus and round its workshops, land with nothing on it is a yard. */
+export const YARDS = -4750;
 /** How its far.bin counts, to fit 16 bits: from where, and so many steps to the metre. */
 SOUTH.at = [-2750, 7500, 4];
 /** Both in one. */

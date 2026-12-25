@@ -4,7 +4,6 @@ import * as G from './geo.mjs';
 
 const C = 5; // metres, a square of the grid that it is looked for on
 const LARGE = 9000, PLOT = 900; // square metres that a piece must have
-const SUBURBS = -4800; // west of this are Piraeus and its workshops, where a small empty place is a yard
 const PORT = [[-8600, 3300, 1150], [-9700, 3400, 900], [-10500, 2500, 1300]]; // here it is all concrete: x, z, how far around
 export const [EARTH, GRASS] = [8, 9]; // as in cover.bin
 
@@ -75,7 +74,7 @@ export function wild({ x0, z0, wide, deep }, { lines, boxes, rings, wet }) {
       const q = piece[n], i = q % nx;
       for (const [r, there] of [[q - 1, i > 0], [q + 1, i < nx - 1], [q - nx, q >= nx], [q + nx, q + nx < free.length]]) if (there && free[r]) (free[r] = 0), piece.push(r);
     }
-    if (piece.length * C * C < (X(k) > SUBURBS ? PLOT : LARGE)) continue;
+    if (piece.length * C * C < (X(k) > G.YARDS ? PLOT : LARGE)) continue;
     for (const [kind, squares] of [[GRASS, piece], [EARTH, piece.filter((q) => isEarth(X(q), Z(q)))]]) {
       const all = outlines(squares, nx).map((r) => soft(r).map(([i, j]) => [x0 + i * C, z0 + j * C]));
       if (all.length) out.push({ kind, rings: all, bb: bounds(all.flat()) });
