@@ -132,11 +132,11 @@ export async function shoot(set, film, clip, { sizes, show, done, signal }) {
       done((i + 1) / n);
       await breathe(); // a timer after each picture would cost 4 ms, and a second once somebody looks at another tab
       const full = performance.now();
-      while (video.encodeQueueSize > 3 && !broken) await nap();
+      while (video.encodeQueueSize > 3) await nap(), check(); // an encoder that stands still must not keep whoever has closed the page
       waited += performance.now() - full;
       check();
     }
-    await video.flush();
+    await Promise.race([video.flush(), new Promise((_, no) => signal.addEventListener('abort', () => no(signal.reason), { once: true }))]);
     check();
     return { packets, config, fine, each: Math.round(each), waited: Math.round(waited), ms: Math.round(performance.now() - from), pictures: Math.round(film.secs * FPS) };
   } finally {
