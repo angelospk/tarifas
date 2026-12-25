@@ -581,12 +581,13 @@ export class Fares {
     soon([dest.ask, ...first]);
     this.talk.streets(p.voice).then(() => soon(first)); // the same with the names of the streets
     if (this.ride.first && plan && !was) this.queue.push(Object.assign([], { 3: true, way: () => this.unasked() }));
-    hud.job(dest, !was?.arrow, this.ride.first);
+    hud.job(dest, !was?.arrow, this.ride.first, was?.extra);
     hud.prompt('');
     const from = (this.ride.start = was?.start || { x: car.x, z: car.z });
     this.g.map.ride(from, { x: dest.px, z: dest.pz });
     if (!was) this.workshop.board(this.ride);
     this.talk.board(this.ride, was);
+    if (was?.quits) (this.queue.length = 0), (this.ride.out = this.t || 0.01); // they were about to get out, and still are
     if (!this.ride.first && !was) this.refusal.begin(); // the first of all is a lesson
     this.g.record.board(this.ride);
     this.g.record.note('board', { ride: this.ride.key, metres: Math.round(dist), rank: this.rank, tourist: !!p.tourist, alone: Math.round(this.t - this.freeAt), ...(was && { again: true }) });
@@ -806,7 +807,7 @@ export class Fares {
     R.arrow = true;
     R.given = given;
     this.g.record.note('arrow', { ...(given && { given }), t: Math.round(R.t), left: Math.round(R.left) });
-    this.g.hud.job(R.dest, false); // the arrow needs no words, and the note has said what it costs
+    this.g.hud.job(R.dest, false, false, R.extra || this.refusal.offer); // the arrow needs no words, and the note has said what it costs
   }
   /** Turns the arrow, once the camera has: it goes by what is on the screen, also when the driver looks aside. */
   point(camera) {

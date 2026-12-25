@@ -9,12 +9,13 @@ export function enough(q: Question, quick: Quick) {
   if (quick.way) return quick.way !== 'other'; // the map answers these, in the game
   const said = q.talk.at(-1)?.text || '', drivers = q.talk.filter((l) => l.who === 'd').length;
   if (astray(q)) return !q.talk.some((l) => l.who === 'p' && ABROAD.some(([, en]) => en === l.text)); // «sorry, I don't speak Greek», once. After that they do their best
+  if (quick.mood === 'cold') return false; // an insult gets an answer of their own
   if (q.rhythm === 'give') return quick.reply === false && !!quick.mood && !/[;?]\s*$/.test(said); // in the middle of a story: «πω πω!», and on with it
-  // a recorded question only where it fits what was said, and never two questions in a row
-  if (q.rhythm !== 'ask' || !quick.follow) return false;
+  // a recorded question only where it surely fits what was said, and never two questions in a row
+  if (q.rhythm !== 'ask' || !quick.follow || !quick.sure) return false;
   // nor after two words, or after something that is no story: «και μετά;» what?
   if ((quick.follow === 'then' && said.trim().split(/\s+/).length < 4) || (quick.marks?.absurd ?? 1) < 1) return false;
-  return quick.reply === false || (!!quick.sure && !/[;?]\s*$/.test(said) && q.asked.length * 5 < drivers);
+  return quick.reply === false || (!/[;?]\s*$/.test(said) && q.asked.length * 5 < drivers);
 }
 
 /** One answer: a quick reaction first, then, if it is due, a line of the passenger's own, as text and as sound. */

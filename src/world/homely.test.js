@@ -1,22 +1,32 @@
-// Flats down to the ground on the quiet streets of the south, and the lamps on their balconies.
+// Flats down to the ground on quiet streets, and the lamps on their balconies.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
 import { homely, lived } from './houses.js';
-import { HOMELY, PORT, RIVIERA } from './quarters.js';
+import { EXARCHIA, HOMELY, KOLONAKI, PLAKA, PORT, RIVIERA } from './quarters.js';
 import { bayOf } from './signs.js';
 
 const glsl = fs.readFileSync(new URL('./materials.js', import.meta.url), 'utf8');
 const house = (seed, more = {}, busy = 0) => ({ seed, style: 0, levels: 5, area: 200, q: 0, shops: [], rings: [[[0, 0, 1, busy], [12, 0, 0, 0], [12, 9, 0, 0], [0, 9, 0, 0]]], ...more });
 const share = (of) => { let n = 0; for (let seed = 0; seed < 2000; seed++) n += of(seed); return n / 2000; };
 
-test('nine in ten blocks on quiet streets of the south have flats at street level, and none elsewhere', () => {
-  const all = share((s) => homely(house(s), true));
-  assert.ok(all > 0.87 && all < 0.93, `${all}`);
-  assert.equal(share((s) => homely(house(s), false)), 0, 'the centre stays as it is');
-  for (const [name, b] of [['a busier street', (s) => house(s, {}, 1)], ['the port', (s) => house(s, { q: PORT })], ['an old house', (s) => house(s, { style: 1 })], ['a single floor', (s) => house(s, { levels: 1 })], ['a shop on the map', (s) => house(s, { shops: [[6, 0.1]] })]])
-    assert.equal(share((s) => homely(b(s), true)), 0, name);
+test('nine in ten blocks on quiet streets have flats at street level, in the south and in the centre', () => {
+  for (const south of [true, false]) {
+    const all = share((s) => homely(house(s), south));
+    assert.ok(all > 0.87 && all < 0.93, `${all}`);
+    for (const [name, b] of [['a busy street', (s) => house(s, {}, 2)], ['the port', (s) => house(s, { q: PORT })], ['Εξάρχεια', (s) => house(s, { q: EXARCHIA })], ['Πλάκα', (s) => house(s, { q: PLAKA })],
+      ['an old house', (s) => house(s, { style: 1 })], ['a single floor', (s) => house(s, { levels: 1 })], ['a shop on the map', (s) => house(s, { shops: [[6, 0.1]] })]])
+      assert.equal(share((s) => homely(b(s), south)), 0, name);
+  }
   assert.ok(share((s) => homely(house(s, { q: RIVIERA }), true)) > 0.87);
+  assert.ok(share((s) => homely(house(s, { q: KOLONAKI }), false)) > 0.87);
+});
+
+test('where a street has a little more going on, the centre mixes flats and shops, and the south keeps its shops', () => {
+  assert.equal(share((s) => homely(house(s, {}, 1), true)), 0);
+  const without = share((s) => homely(house(s, {}, 1), false)), beside = share((s) => homely(house(s, { shops: [[30, -8]] }, 1), false));
+  assert.ok(without > 0.82 && without < 0.88, `${without}`);
+  assert.ok(beside > 0.5 && beside < 0.6, `${beside}`);
 });
 
 test('they have no shops, and still a front door', () => {

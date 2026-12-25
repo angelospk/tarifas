@@ -4,7 +4,7 @@ import { INSTAGRAM, PAGE } from '../game/follow.js';
 import { lasts } from '../game/lasts.js';
 import { CALM, restarted } from '../level.js';
 import { CREST, bare, el, esc, euro, keyList } from './bits.js';
-import { dots } from './cabs.js';
+import { put } from './cabs.js';
 import { codeForm } from './code.js';
 import { buy, early, euros, till } from './pay.js';
 import { Sheets } from './sheet.js';
@@ -301,7 +301,7 @@ export class Menu {
       if (now) this.hud.onTime?.(now);
       f.hidden = !n;
       f.firstChild.textContent = `Παίζουν τώρα ${n} ταρίφες`;
-      f.lastChild.innerHTML = dots(cabs).map((d) => `<i style="left:${d.x}%;top:${d.y}%">${d.n > 1 ? d.n : ''}</i>`).join('');
+      put(f.lastChild, cabs);
     }
     setTimeout(() => this.e.isConnected && this.others(), 30_000);
   }

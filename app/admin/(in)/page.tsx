@@ -47,7 +47,7 @@ function Air({ t, days, on }: { t: Talk; days: number; on: boolean }) {
 export default async function Page({ searchParams }: PageProps<'/admin'>) {
   await requireAdmin();
   const days = pick((await searchParams).days, DAYS, 14);
-  const [played, cash, t, playing, city, crowd, { radio }] = await Promise.all([daily(days), money(days), talk(days), live(), headcount(), history(1), settled()]);
+  const [played, cash, t, playing, city, crowd, { radio, south }] = await Promise.all([daily(days), money(days), talk(days), live(), headcount(), history(1), settled()]);
   const heard = (d: { day: string }) => !!t.since && d.day >= day(t.since);
   const [before, now] = played.slice(-2), [paidBefore, paid] = cash.list.slice(-2), [saidBefore, said] = t.days.slice(-2), most = crowd.list.reduce((a, b) => (b.online > a.online ? b : a)), ends = [dayName(played[0].day), dayName(now.day)];
   return (
@@ -57,7 +57,7 @@ export default async function Page({ searchParams }: PageProps<'/admin'>) {
         <nav className="pick" aria-label="Διάστημα">{DAYS.map((d) => <Link key={d} href={`/admin?days=${d}`} aria-current={d === days ? 'true' : undefined}>{d} μέρες</Link>)}</nav>
       </div>
       <div className="now">
-        <LiveMap first={{ ...playing, city }} />
+        <LiveMap first={{ ...playing, city }} south={south} />
         <div className="tiles">
           <Tile name="Παίκτες σήμερα" now={now.players} was={before.players} to="/admin/players" />
           <Tile name="Ώρες παιχνιδιού" now={now.minutes / 60} was={before.minutes / 60} to="/admin/players" />

@@ -1,6 +1,6 @@
 // The black screen between the menu and the street: who else is out there, the place in the queue, and why somebody was put out.
 import { called } from '../game/driver.js';
-import { dots } from './cabs.js';
+import { put } from './cabs.js';
 import { codeForm } from './code.js';
 import { lasts } from '../game/lasts.js';
 import { TICKET, finer } from './finer.js';
@@ -138,7 +138,7 @@ export class Door {
   /** The other cabs, while somebody waits. */
   cabs(list) {
     if (this.e.dataset.look !== 'waiting') return;
-    this.map.innerHTML = dots(list.map(([, x, z]) => [x, z])).map((d) => `<i style="left:${d.x}%;top:${d.y}%">${d.n > 1 ? d.n : ''}</i>`).join('');
+    put(this.map, list.map(([, x, z]) => [x, z]));
   }
   /** It is their turn, and they may be looking at something else. */
   call(on) {
