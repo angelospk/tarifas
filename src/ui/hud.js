@@ -338,12 +338,15 @@ export class Hud {
   slow(on) {
     this.mn?.slow(on);
   }
-  /** The microphone gives no sound: a card with room for the bar that shows it. Null when it is over. shut: they close it themselves. */
-  deaf(shut) {
+  /** The microphone gives no sound: a card with room for the bar that shows it. Null when it is over. shut: they close it themselves. out: the way from an app to the phone's own browser, and whether their pass goes along. */
+  deaf(shut, out) {
     this.df?.remove();
     this.df = null;
     if (!shut) return;
-    this.df = el('div', 'deaf', '<button aria-label="Κλείσιμο">×</button><b>Το μικρόφωνο δεν δίνει ήχο</b><div></div><p>Δείτε αν είναι κλειστό, στο ίδιο, στο πληκτρολόγιο ή στις ρυθμίσεις ήχου.</p>');
+    this.df = el('div', 'deaf', '<button aria-label="Κλείσιμο">×</button><b>Το μικρόφωνο δεν δίνει ήχο</b><div></div><p></p>');
+    const says = this.df.lastChild;
+    says.textContent = document.body.classList.contains('touch') ? 'Αν έχετε ακουστικά ή αυτοκίνητο στο Bluetooth, αποσυνδέστε τα.' : 'Δείτε αν είναι κλειστό, στο ίδιο, στο πληκτρολόγιο ή στις ρυθμίσεις ήχου.';
+    if (out) says.append(` Αλλιώς ανοίξτε το παιχνίδι ${out.name}${out.code ? ', το πάσο σας έρχεται μαζί' : ''}.`), (this.df.appendChild(el('button', 'chrome', `Άνοιγμα ${out.name}`)).onclick = () => (location.href = out.to));
     this.df.firstChild.onclick = () => (shut(), this.deaf(null));
     document.pointerLockElement && document.exitPointerLock(); // the mouse is needed here
     this.root.append(this.df);

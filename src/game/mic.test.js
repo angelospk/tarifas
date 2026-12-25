@@ -7,7 +7,7 @@ let ask;
 const box = { connect: (to) => to, disconnect() {} };
 Object.assign(globalThis, { location: new URL('http://localhost/'), localStorage: { getItem: () => null, setItem() {} }, document: page });
 Object.assign(globalThis, { BiquadFilterNode: function () { return { ...box }; }, AudioWorkletNode: function () { return { ...box, port: {} }; } });
-Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'Macintosh Safari', vendor: 'Apple Computer, Inc.', mediaDevices: { getUserMedia: () => ask() } } });
+Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'Macintosh Safari', vendor: 'Apple Computer, Inc.', mediaDevices: { getUserMedia: (o) => ask(o) } } });
 const { Mic, Talk } = await import('./talk.js');
 
 const stream = () => { const t = { stop() { t.stopped = true; } }; return { t, getTracks: () => [t], getAudioTracks: () => [t] }; };
@@ -72,4 +72,28 @@ test('another microphone, chosen while the first one is awaited, is the one that
   answers[0](first), answers[1](second);
   await other, await soon();
   assert.deepEqual([first.t.stopped, second.t.stopped, mic.tracks], [true, undefined, [second.t]]);
+});
+test('an iPhone whose microphone gives nothing gets the others that it has, each of them once, and at the end the usual one anew', async () => {
+  const { t, mic, told, notes } = set(), asked = [];
+  t.g.touch = true;
+  navigator.mediaDevices.enumerateDevices = async () => [{ kind: 'audioinput', deviceId: 'ears' }, { kind: 'videoinput', deviceId: 'eye' }, { kind: 'audioinput', deviceId: 'phone' }];
+  ask = async ({ audio }) => {
+    const s = stream(), id = audio.deviceId;
+    asked.push(id);
+    return Object.assign(s.t, { getSettings: () => ({ deviceId: id || 'ears', sampleRate: 48000 }) }), s;
+  };
+  await t.asks('ok');
+  assert.deepEqual([await t.another(), await t.another(), await t.another()], [true, true, false]);
+  assert.deepEqual(asked, [undefined, 'phone', undefined]);
+  assert.deepEqual([!!mic.node, told.length, notes.length], [true, 3, 4]);
+  mic.tracks[0].onended(); // the headset has gone: from here on it may be any of them again
+  assert.equal(mic.tried, null);
+});
+test('on a computer nobody opens another microphone than the one that was switched off', async () => {
+  const { t, mic } = set();
+  ask = async () => stream();
+  await t.asks('ok');
+  const { tracks } = mic;
+  assert.equal(await t.another(), false);
+  assert.equal(mic.tracks, tracks);
 });

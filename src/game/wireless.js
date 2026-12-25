@@ -1,6 +1,6 @@
 // The radio between the drivers. Only downloaded while an admin has it switched on (licence.js), with its texts and its looks: until then
 // nothing on the page knows about it.
-import { aloud } from './aloud.js';
+import { NOTHING, aloud } from './aloud.js';
 import { Coder, Gate, Queue, RATE, Stretch, decode } from './adpcm.js';
 import { Line } from './line.js';
 import { BASE } from './wire.js';
@@ -443,8 +443,10 @@ export default class Wireless {
     this.kept = [];
     const coder = new Coder(), finer = new Coder(true), out = (this.out = { secs: 0, page: 0, lost: 0 }); // seconds of sound, the longest pause between two pieces in milliseconds, and seconds that never came out of the microphone
     let from, last;
-    talk.air(({ pcm }) => {
+    this.top = 0; // how loud it was at its loudest
+    talk.air(({ pcm, level }) => {
       if (!pcm.length) return;
+      this.top = Math.max(this.top, level);
       const pieces = [coder.code(pcm), finer.code(pcm)], now = performance.now(), secs = pcm.length / (2 * RATE);
       if (last) (out.page = Math.max(out.page, Math.round(now - last))), (out.lost = +Math.max(0, (now - from) / 1000 - out.secs).toFixed(1));
       else from = now - secs * 1000;
@@ -460,13 +462,14 @@ export default class Wireless {
     this.gone = true;
     if (!this.mine || this.ending) return;
     this.ending = true;
-    const { mic } = this.g.fares.talk;
+    const { talk } = this.g.fares, { mic } = talk;
     await new Promise((ok) => setTimeout(ok, 150)); // the last syllable often comes after the finger
     if (mic.node) await mic.flush();
     this.ending = false;
     if (!this.mine) return;
     this.seat.line.say({ t: 'over' });
     this.drop(true);
+    if (this.top < NOTHING && this.out.secs > 0.5 && !(await talk.another())) this.g.hud.toast('Το μικρόφωνό σας δεν δίνει ήχο. Δεν σας άκουσε κανείς.', 6);
   }
   /** Off the air, whoever ended it. */
   drop(over) {

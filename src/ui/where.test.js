@@ -25,6 +25,10 @@ test('the way out of X and Instagram takes along what the address says, and whic
     [at('Instagram'), at('Instagram').replace('https', 'intent') + '#Intent;scheme=https;package=com.android.chrome;end'],
   ]);
 });
+test('a pass that was bought inside an app goes along', () => {
+  globalThis.location = new URL('https://www.tarifas.cab/');
+  assert.equal(outside('GSA', false, 'AEHK-3479').to, 'x-safari-https://www.tarifas.cab/?code=AEHK-3479&app=GSA');
+});
 test('whoever plays on a computer in a browser made of Chrome is told where its graphics card is switched on', () => {
   const pc = (more = '') => `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36${more}`;
   assert.deepEqual([system(pc()), system(pc(' Edg/159.0.0.0')), system(pc(' OPR/142.0.0.0')), system(pc(), {})], ['chrome', 'edge', 'opera', 'brave'].map((b) => b + '://settings/system'));

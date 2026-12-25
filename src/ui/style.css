@@ -320,7 +320,9 @@ button.chrome { width: 100%; border: 0; text-align: left; cursor: pointer; } /* 
 .deaf { position: absolute; left: 50%; bottom: calc(7vh + 86px); z-index: 7; width: min(370px, 90vw); padding: 15px 18px 16px; translate: -50% 0; background: #16150f; color: #f3eee0; font-size: 15px; line-height: 1.4; box-shadow: 0 8px 28px rgba(0,0,0,.45); }
 .deaf > b { display: block; margin: 0 34px 9px 0; font: 800 19px/1.15 var(--text); color: #ffc400; }
 .deaf > p { margin: 11px 0 0; color: #cfc9b8; }
-.deaf > button { position: absolute; right: 4px; top: 3px; width: 44px; height: 44px; border: 0; background: none; color: inherit; font: 400 26px/1 var(--text); cursor: pointer; pointer-events: auto; }
+.deaf > button:first-child { position: absolute; right: 4px; top: 3px; width: 44px; height: 44px; border: 0; background: none; color: inherit; font: 400 26px/1 var(--text); cursor: pointer; pointer-events: auto; }
+@media (max-height: 460px) { .deaf { bottom: 8px; width: min(520px, 90vw); max-height: calc(100% - 16px); box-sizing: border-box; overflow-y: auto; pointer-events: auto; } }
+.deaf > .chrome { margin-top: 13px; padding: 14px 16px; background: #ffc400; color: #16150f; font: 800 17px var(--text); letter-spacing: 0; }
 .broken { position: absolute; inset: 0; z-index: 20; display: grid; place-content: center; justify-items: center; gap: 8px; padding: 24px; background: #0b0d12; text-align: center; }
 .broken p { margin: 0; max-width: 36ch; font-size: 18px; line-height: 1.5; text-wrap: balance; }
 .broken ol { display: grid; gap: 16px; max-width: 40ch; margin: 18px 0 0; padding: 0 0 0 1.4em; font-size: 17px; line-height: 1.45; text-align: left; }
