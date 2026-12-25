@@ -143,6 +143,8 @@ renderer.toneMapping = THREE.AgXToneMapping;
   record.note('picture', { level: LEVEL, ...(few && { few: true }), card });
   // Windows draws in place of the card, at less than two pictures a second: better to say what to switch on than to let them load all of it for that
   if (/Basic Render/.test(card)) await stuck('flat', 'picture', new Error('drawn without a graphics card'));
+  // Firefox can hide what the card can do, against sites that recognise people by it, and then lets no shader have more than 8 of these: ours take up to 13, and the cars, the people and the walls were all missing. No real card has fewer than 15
+  if (gl.getParameter(gl.MAX_VARYING_VECTORS) < 15) await stuck('shy', 'picture', new Error('the browser hides the graphics card'));
 }
 // A shader that the card refuses leaves a hole where its things should be, or all of the picture black
 let refused = 0;
