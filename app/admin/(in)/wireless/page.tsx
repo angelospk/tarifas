@@ -90,14 +90,14 @@ export default async function Page({ searchParams }: PageProps<'/admin/wireless'
               <h2>Δεν μιλάνε τώρα <span className="soft">{w.off.length}</span></h2>
               <ul className="list">{w.off.map((o) => (
                 <li key={o.player} className="item">
-                  <p><Who id={o.player} licence={o.licence} look="" /> {o.until >= EVER ? 'Για πάντα' : `Ως ${when(o.until)}`}<span className="soft small"> {o.strikes >= STRIKES ? `για ${o.strikes} προειδοποιήσεις` : 'από διαχειριστή'}</span></p>
+                  <p>{o.licence ? <Who id={o.player} licence={o.licence} look="" /> : <Who id={o.player}>Παίκτης {o.player.slice(0, 8)}</Who>} {o.until >= EVER ? 'Για πάντα' : `Ως ${when(o.until)}`}<span className="soft small"> {o.strikes >= STRIKES ? `για ${o.strikes} προειδοποιήσεις` : 'από διαχειριστή'}</span></p>
                   <Acts id={o.player} quiet={o.until} only="quiet" />
                 </li>
               ))}</ul>
             </section>
           )}
           <section>
-            <h2>Προειδοποιήσεις <span className="soft">{w.strikes.length > 0 && w.strikes.length} τις τελευταίες {SPAN} μέρες</span></h2>
+            <h2>Προειδοποιήσεις <span className="soft">{w.strikes.length > 0 && w.strikes.length} σε {SPAN} μέρες</span></h2>
             {w.strikes.length ? <Strikes list={w.strikes.slice(0, FEW)} /> : <p className="soft">Καμία.</p>}
             {w.strikes.length > FEW && <details className="rest"><summary>Οι παλιότερες, {w.strikes.length - FEW}</summary><Strikes list={w.strikes.slice(FEW)} /></details>}
           </section>
