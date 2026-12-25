@@ -180,6 +180,13 @@ export class Fingers {
     if (done) (this.free[0].geometry = value), (this.ready = true), (this.work = null);
     return this.ready;
   }
+  /** So many milliseconds of it now, for who waits for the hand: a busy page has next to no idle time, and make() can take a minute there. */
+  hurry(ms) {
+    if (this.twin) return this.twin.hurry(ms);
+    this.work ??= this.ready ? null : sculpt(this.grid);
+    const till = performance.now() + ms;
+    while (!this.step() && performance.now() < till);
+  }
   /** Right now, if there is no time left. */
   finish() {
     this.work ??= this.ready || this.twin ? null : sculpt(this.grid);
