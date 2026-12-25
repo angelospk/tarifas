@@ -12,9 +12,10 @@ const SAID: [RegExp, string][] = [
 ], SAID_EN: [RegExp, string][] = [
   [/ II(?=[.,])/, ' the Second'], [/ I(?=[.,])/, ' the First'], [/34ou/, 'Thirty-fourth'], [/25th/, 'Twenty-fifth'], [/&/, 'and'], [/ - /, ' '], [/Mpotsari/, 'Botsari'], [/Aisxilou/, 'Aischylou'], [/Evaggel/, 'Evangel'], [/Afentoouli/, 'Afentouli'], [/Flemingk/, 'Fleming'],
 ];
+export const aloud = (text: string, tourist = false) => (tourist ? SAID_EN : SAID).reduce((t, [from, to]) => t.replace(from, to), text);
 const line = (text: string, tourist: boolean): Line => {
-  const aloud = (tourist ? SAID_EN : SAID).reduce((t, [from, to]) => t.replace(from, to), text);
-  return { el: tourist ? '' : text, en: tourist ? text : '', tourist, old: false, ...(aloud !== text && { aloud }) };
+  const read = aloud(text, tourist);
+  return { el: tourist ? '' : text, en: tourist ? text : '', tourist, old: false, ...(read !== text && { aloud: read }) };
 };
 const lines = (turns: string[][]) => turns.flatMap(([el, en]) => [line(el, false), line(en, true)]);
 /** In another order on every server: while two of them are up, after an update, they do not pay for the same one. */

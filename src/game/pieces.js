@@ -3,15 +3,15 @@
 //   first.json    what is needed from the first moment and all over town: the index, the tram, the famous places, and the streets that are closed at times
 //   wide/x_z      the avenues and through streets, and the longest of the others. With them alone one finds the way almost anywhere
 //   side/x_z      side streets and footpaths
-//   doors/x_z     addresses that passengers ask for
-//   sights.json   all other places with a name, and the churches: needed only once somebody drives
+//   doors/voice   addresses that a passenger with this voice asks for: those that are recorded in it
+//   sights.json   all other places with a name, and who has them recorded, and the churches: needed only once somebody drives
 // Every street, junction and name keeps the number that it has in graph.json, so a page and the city server mean the same one.
 // All but the first have a mark in their name that says what is in them (`put` in the tool): a page of yesterday cannot take a piece of today's map for its own.
 import { gently, inSteps } from '../breathe.js';
 import { load } from '../files.js';
 
 /** Metres: how large the squares are, and from where on a street counts as long. A street is in the square of its middle. */
-export const SIZE = { wide: 2000, side: 1000, doors: 1000 }, LONG = 500;
+export const SIZE = { wide: 2000, side: 1000 }, LONG = 500;
 /** What has to be here before anybody drives, what comes round a cab after that, and what a passenger's destination needs. In metres, by kind: a street of up to `LONG` can reach a quarter of a kilometre into the next square. */
 export const START = { wide: 900, side: 500 }, ROUND = { wide: 7000, side: 1000 }, THERE = { wide: 900, side: 500 }, ALONG = { side: 250 };
 const LONGER = 6000; // metres as the crow flies: the avenues on the way to a place further than this may not all be round the cab
@@ -172,14 +172,12 @@ export class Pieces {
     return [{ x, z, ...THERE }, ...box, ...legs.map(({ e }) => ({ x: e.pts[0][0], z: e.pts[0][1], ...ALONG }))];
   }
 
-  /** Addresses in one square between so many metres from here, any of them as likely as any other in town, as in places.json, and at the end of each the class of its street, and in the southern suburbs the number of its town. big: only those in through streets. */
-  async doors(x, z, [least, most], big) {
-    const S = SIZE.doors, all = this.index.doors.map(([k, mark, some, every]) => { const [i, j] = k.split('_').map(Number), d = Math.hypot(i * S - x, j * S - z); return [`${k}.${mark}`, d > least && d < most ? (big ? some : every) : 0]; });
-    let n = Math.random() * all.reduce((s, [, m]) => s + m, 0);
-    const [k] = all.find(([, m]) => m && (n -= m) < 0) || [];
-    if (!k) return [];
-    const t = await this.get(`doors/${k}`), called = names(this.nav, t.names), [X, Z, E] = [t.x, t.z, t.e].map(sums);
-    return t.no.map((no, k) => [called[t.name[k]], no, X[k], Z[k], E[k], X[k] + t.px[k], Z[k] + t.pz[k], k < t.big ? 3 : 4, t.town?.[k]]);
+  /** The addresses that a voice has recorded, all over town, as in places.json, and at the end of each the class of its street, in the southern suburbs the number of its town, and [recording, seconds]. */
+  async doors(voice) {
+    const mark = this.index.doors[voice];
+    if (!mark) return [];
+    const t = await this.get(`doors/${voice}.${mark}`), called = names(this.nav, t.names), [X, Z, E] = [t.x, t.z, t.e].map(sums);
+    return t.no.map((no, k) => [called[t.name[k]], no, X[k], Z[k], E[k], X[k] + t.px[k], Z[k] + t.pz[k], k < t.big ? 3 : 4, t.town?.[k], [t.id[k], t.secs[k]]]);
   }
   /** Shows somebody the streets of a file, each made as Nav makes them, without putting them into the network. */
   async read(k, see) {

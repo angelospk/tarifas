@@ -4,7 +4,7 @@ import { before, test } from 'node:test';
 import { sql } from 'drizzle-orm';
 
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '' });
-const { db } = await import('./db'), { answers, passes, players, rides, sessions, usage } = await import('../db/schema'), { RATE, SERVER, money, spent, total } = await import('./money');
+const { db } = await import('./db'), { answers, passes, players, rides, sessions, usage } = await import('../db/schema'), { COPIES, RATE, SERVER, machine, money, spent, total } = await import('./money');
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 0.005, `${a} is not ${b}`);
 
 before(async () => {
@@ -42,7 +42,9 @@ test('a day is what was paid, without VAT, Stripe and what was used', async () =
   near(first.vat, 1.3); // 6.70 has 24% in it
   near(first.stripe, 0.5 + 0.335);
   near(first.voice, (10 + 5.2) / RATE);
-  near(first.server * 365, (SERVER * 12) / RATE);
+  assert.equal(first.server, machine(first.day));
+  near(machine('2026-12-24') * 365, (SERVER * 12) / RATE);
+  near(machine(COPIES.since) * 365, ((SERVER + COPIES.month) * 12) / RATE);
   near(first.profit, first.paid - first.vat - first.stripe - first.voice - first.server);
   near(second.profit, -4 / RATE - second.server);
   assert.ok(now.profit < 0 && now.server > 0); // the machine runs also when nobody plays

@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 /** Where the game lives. On our own server SITE_URL says so; on Vercel it is the project's domain. */
 export const SITE = process.env.SITE_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : 'http://localhost:5180');
 export const NAME = 'Ταρίφας';
+export const MAIL = 'hello@tarifas.cab';
 export const ABOUT = 'Οδηγείτε ταξί στην αληθινή Αθήνα, χωρίς GPS. Ο πελάτης λέει πού πάει, τον δρόμο τον βρίσκετε εσείς. Τα άλλα ταξί τα οδηγούν παίκτες.';
 
 /** ?2: X and the others keep a picture by its address. A new picture gets the next number. */
