@@ -31,53 +31,76 @@ function canvas(w, h, wrap) {
   return { g, t };
 }
 
+/** A picture out of numbers. They are let go once the graphics card has them. */
+function pixels(data, w, h) {
+  const t = new THREE.DataTexture(data, w, h);
+  return Object.assign(t, { colorSpace: THREE.SRGBColorSpace, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 8, needsUpdate: true, onUpdate: () => ((t.onUpdate = null), (t.image.data = null)) });
+}
+
 /** For what has the outline of its picture. */
 const cut = (o) => Object.assign(pane({ side: THREE.DoubleSide, ...o }), { alphaTest: 0 });
 
 // ---------------------------------------------------------------- the leopard
 const PLUSH = 0.0026; // metres that the cover is thick
-/** Rosettes on tawny plush, seamless both ways. */
-function spots(w, h) {
-  const { g, t } = canvas(w, h, true), roll = dice(7), placed = [], R = h * 0.092;
-  g.fillStyle = '#c9944e', g.fillRect(0, 0, w, h);
-  for (let i = 0; i < 40; i++) {
-    const x = roll() * w, y = roll() * h, r = h * (0.2 + roll() * 0.3), light = g.createRadialGradient(x, y, 0, x, y, r);
-    light.addColorStop(0, i % 2 ? 'rgba(232,190,122,.4)' : 'rgba(158,98,36,.35)'), light.addColorStop(1, 'rgba(190,130,60,0)');
-    g.fillStyle = light, g.fillRect(x - r, y - r, r * 2, r * 2);
+/** Rosettes on tawny plush, seamless both ways, and every hair of it. What is see-through is where no tip of a hair reaches: that is for the layer above. */
+function* spots(w, h) {
+  const { c, g } = sheet(w, h), roll = dice(7), placed = [], R = h * 0.095;
+  g.fillStyle = 'rgb(218,174,112)', g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 60; i++) {
+    const x = roll() * w, y = roll() * h, r = h * (0.15 + roll() * 0.25), light = g.createRadialGradient(x, y, 0, x, y, r);
+    light.addColorStop(0, i % 2 ? 'rgba(236,204,150,.45)' : 'rgba(176,122,62,.35)'), light.addColorStop(1, 'rgba(218,174,112,0)');
+    for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) g.setTransform(1, 0, 0, 1, dx, dy), (g.fillStyle = light), g.fillRect(x - r, y - r, r * 2, r * 2);
   }
   const apart = (a, b, all) => { const d = Math.abs(a - b); return Math.min(d, all - d); };
   for (let i = 0; i < 9000; i++) {
-    const x = roll() * w, y = roll() * h, r = R * (0.72 + roll() * 0.5);
-    if (placed.some((q) => Math.hypot(apart(x, q[0], w), apart(y, q[1], h)) < (r + q[2]) * 1.1)) continue;
+    const x = roll() * w, y = roll() * h, r = R * (0.5 + roll() * 0.58);
+    if (placed.some((q) => Math.hypot(apart(x, q[0], w), apart(y, q[1], h)) < (r + q[2]) * 0.98)) continue;
     placed.push([x, y, r]);
-    const turn = roll() * TAU, parts = r < R * 0.82 ? 1 : 2 + Math.floor(roll() * 3), flat = 0.72 + roll() * 0.25, lumps = Array.from({ length: 40 }, () => roll());
+    const turn = roll() * TAU, parts = r < R * 0.72 ? 1 : 2 + Math.floor(roll() * 3), flat = 0.74 + roll() * 0.24, lumps = Array.from({ length: 40 }, () => roll());
     for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) {
       if (x + dx < -r * 2 || x + dx > w + r * 2 || y + dy < -r * 2 || y + dy > h + r * 2) continue;
-      g.save();
-      g.translate(x + dx, y + dy), g.rotate(turn), g.scale(1, flat);
-      if (parts > 1) (g.fillStyle = 'rgba(140,78,26,.75)'), g.beginPath(), g.arc(0, 0, r * 0.7, 0, 7), g.fill();
-      g.fillStyle = '#23130a';
-      if (parts === 1) g.beginPath(), g.ellipse(0, 0, r * 0.55, r * 0.42, 0, 0, 7), g.fill();
+      g.setTransform(1, 0, 0, 1, x + dx, y + dy), g.rotate(turn), g.scale(1, flat);
+      if (parts > 1) (g.fillStyle = 'rgba(182,128,72,.8)'), g.beginPath(), g.arc(0, 0, r * 0.7, 0, 7), g.fill();
+      g.fillStyle = 'rgb(30,19,12)';
+      if (parts === 1) g.beginPath(), g.ellipse(0, 0, r * 0.62, r * 0.46, 0, 0, 7), g.fill();
       else for (let k = 0; k < parts; k++) {
-        const a0 = (k / parts) * TAU + 0.16, a1 = ((k + 1) / parts) * TAU - 0.22;
+        const a0 = (k / parts) * TAU + 0.12 + 0.2 * lumps[k], a1 = ((k + 1) / parts) * TAU - 0.18 - 0.25 * lumps[k + 4];
         for (let n = 0; n < 9; n++) {
-          const a = lerp(a0, a1, n / 8), q = r * (0.2 + 0.12 * lumps[k * 9 + n]) * (n % 8 ? 1 : 0.7);
-          g.beginPath(), g.arc(Math.cos(a) * r * 0.78, Math.sin(a) * r * 0.78, q, 0, 7), g.fill();
+          const a = lerp(a0, a1, n / 8), q = r * (0.17 + 0.15 * lumps[k * 9 + n]) * (n % 8 ? 1 : 0.7), out = r * (0.74 + 0.1 * lumps[39 - n]);
+          g.beginPath(), g.arc(Math.cos(a) * out, Math.sin(a) * out, q, 0, 7), g.fill();
         }
       }
-      g.restore();
     }
   }
-  // the pile, all combed the same way
-  for (let i = 0; i < w * h * 0.035; i++) (g.fillStyle = i % 2 ? 'rgba(255,226,170,.13)' : 'rgba(40,20,8,.13)'), g.fillRect(roll() * w, roll() * h, 1, 3 + roll() * 5);
-  return t;
+  yield;
+  // the pile: a hair has the colour of the skin that it grows on, dark at its root and light at its tip, and lies over its neighbours
+  const { data: bare } = g.getImageData(0, 0, w, h), data = new Uint8Array(bare), all = w * h * 0.24, long = h / 26;
+  c.width = c.height = 0;
+  for (let i = 3; i < data.length; i += 4) data[i] = 0;
+  for (let i = 0; i < all; i++) {
+    const x = roll() * w, y = roll() * h, from = ((y | 0) * w + (x | 0)) * 4, tone = 0.8 + roll() * 0.36, n = Math.round(long * (0.7 + roll() * 0.6));
+    const way = 0.5 * Math.sin((x / w) * TAU * 3 + 2 * Math.sin((y / h) * TAU)) + 0.5 * Math.sin((y / h) * TAU * 2 + (x / w) * TAU * 5) + (roll() - 0.5) * 0.7, dx = Math.cos(way), dy = Math.sin(way);
+    for (let q = 0; q < n; q++) {
+      const at = ((((y + dy * q + h) | 0) % h) * w + (((x + dx * q + w) | 0) % w)) * 4, light = tone * (0.78 + (0.42 * q) / n);
+      for (let e = 0; e < 3; e++) data[at + e] = Math.min(255, bare[from + e] * light + (q / n) * 6);
+      data[at + 3] = q > n * 0.45 ? 255 : 0;
+    }
+    if (i % 12000 === 11999) yield;
+  }
+  const map = pixels(data, w, h);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  return map;
 }
 function* leopard() {
-  const all = new THREE.Group(), [n, m] = SMALL ? [96, 14] : [160, 22], map = spots(SMALL ? 1024 : 2048, SMALL ? 102 : 204);
+  const all = new THREE.Group(), [n, m] = SMALL ? [96, 14] : [160, 22], map = yield* spots(SMALL ? 1024 : 2048, SMALL ? 204 : 408), looks = { map, roughness: 1, specularIntensity: 0.15 };
   yield;
-  mesh(skin(Array.from({ length: n + 1 }, (_, i) => Array.from({ length: m + 1 }, (_, k) => onRim((i / n) * TAU, (-k / m) * TAU, PLUSH)))), stuff({ map, roughness: 0.95, specularIntensity: 0.35 }), all);
-  const { uv } = all.children[0].geometry.attributes;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i), uv.getX(i));
+  // the cover, and above it the tips of its hairs: at its edge one sees between them
+  for (const up of SMALL ? [0, 0.0011] : [0, 0.0007, 0.0014]) {
+    const on = mesh(skin(Array.from({ length: n + 1 }, (_, i) => Array.from({ length: m + 1 }, (_, k) => onRim((i / n) * TAU, (-k / m) * TAU, PLUSH + up)))), up ? cut({ ...looks, side: THREE.FrontSide, depthWrite: false }) : stuff(looks), all, !up), { uv } = on.geometry.attributes;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i) * 2, uv.getX(i)); // twice the same picture round the wheel: nobody sees both halves at once
+    on.renderOrder = up * 1e4;
+    yield;
+  }
   // laced up along the inside, as such covers are
   const lace = [];
   for (let i = 0; i < 64; i++) {
@@ -92,11 +115,19 @@ function* leopard() {
 const PARTS = 6, HALF = 0.556, CORD = 0.022, BALLS = 3;
 /** A burgundy braid with cords and little balls. What hangs does so in parts, and each swings a little after the one beside it. */
 function* fringe() {
-  const all = new THREE.Group(), { g, t } = canvas(64, 64, true), gold = stuff({ color: 0xc99b3a, roughness: 0.5 }), wine = stuff({ color: 0x7c1320, roughness: 0.9 });
-  g.fillStyle = '#6d0f1b', g.fillRect(0, 0, 64, 64);
+  const all = new THREE.Group(), { g, t } = canvas(128, 128, true), roll = dice(11);
+  g.scale(2, 2), (g.fillStyle = '#6d0f1b'), g.fillRect(0, 0, 64, 64);
   g.fillStyle = '#d2a545', g.fillRect(0, 0, 64, 7), g.fillRect(0, 56, 64, 8);
   g.strokeStyle = '#d2a545', g.lineWidth = 5;
   g.beginPath(), g.moveTo(-4, 44), g.lineTo(16, 20), g.lineTo(32, 44), g.lineTo(48, 20), g.lineTo(68, 44), g.stroke();
+  for (let i = 0; i < 64; i += 2) (g.fillStyle = i % 4 ? 'rgba(0,0,0,.26)' : 'rgba(255,235,190,.1)'), g.fillRect(i, 0, 1, 64), g.fillRect(0, i, 64, 0.8); // woven
+  // gold thread twisted into cords, and wool cut into balls
+  const twist = canvas(32, 32, true), wool = canvas(64, 64, true);
+  twist.g.fillStyle = '#c08f35', twist.g.fillRect(0, 0, 32, 32), (twist.g.lineWidth = 5);
+  for (let i = -2; i < 5; i++) for (const [at, c] of [[0, '#5d3c10'], [5, '#e9c877']]) (twist.g.strokeStyle = c), twist.g.beginPath(), twist.g.moveTo(-4, i * 16 + at), twist.g.lineTo(36, i * 16 + at + 20), twist.g.stroke();
+  wool.g.fillStyle = '#6b101b', wool.g.fillRect(0, 0, 64, 64);
+  for (let i = 0; i < 900; i++) { const x = roll() * 64, y = roll() * 64, a = roll() * TAU; (wool.g.strokeStyle = ['rgba(176,42,56,.75)', 'rgba(52,4,12,.7)', 'rgba(140,24,38,.8)'][i % 3]), wool.g.beginPath(), wool.g.moveTo(x, y), wool.g.lineTo(x + Math.cos(a) * 5, y + Math.sin(a) * 5), wool.g.stroke(); }
+  const gold = stuff({ map: twist.t, roughness: 0.55 }), wine = stuff({ map: wool.t, roughness: 1, specularIntensity: 0.2 });
   const on = (z, down) => { const [x, y] = wt(z); return [x - 0.0135 + down * 0.18, y - 0.017 - down, z]; };
   const braid = skin([0, 0.004, 0.0115, 0.0155].map((d, i) => Array.from({ length: 49 }, (_, c) => { const [x, y, z] = on(lerp(HALF, -HALF, c / 48), d); return [x + (i % 3 ? 0 : 0.0025), y, z]; }))), { uv } = braid.attributes;
   for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * 74);
@@ -104,13 +135,17 @@ function* fringe() {
   yield;
   const swings = [];
   for (let k = 0; k < PARTS; k++) {
-    const from = lerp(-HALF, HALF, k / PARTS), to = lerp(-HALF, HALF, (k + 1) / PARTS), part = new THREE.Group(), [x0, y0, z0] = on((from + to) / 2, 0.014), cords = [], balls = [], many = SMALL ? 21 : 33, hang = (i) => (i % (many / BALLS) === (many / BALLS - 1) / 2 ? 0.006 : 0); // longer where a ball hangs
+    const from = lerp(-HALF, HALF, k / PARTS), to = lerp(-HALF, HALF, (k + 1) / PARTS), part = new THREE.Group(), [x0, y0, z0] = on((from + to) / 2, 0.014), cords = [], balls = [], many = SMALL ? 27 : 51, hang = (i) => (i % (many / BALLS) === (many / BALLS - 1) / 2 ? 0.006 : 0); // longer where a ball hangs
     part.position.set(x0, y0, z0);
     for (let i = 0; i < many; i++) {
       const [x, y, z] = on(lerp(from, to, (i + 0.5) / many), 0.014);
-      const long = CORD + hang(i);
-      cords.push(new THREE.CylinderGeometry(0.0014, 0.0021, long, 5, 1, true).translate(x - x0, y - y0 - long / 2, z - z0));
-      if (hang(i)) balls.push(new THREE.IcosahedronGeometry(0.0078, SMALL ? 1 : 2).translate(x - x0, y - y0 - long - 0.0055, z - z0));
+      const long = CORD + (hang(i) || (roll() - 0.5) * 0.0016), thick = SMALL ? 0.0016 : 0.00115, cord = new THREE.CylinderGeometry(thick, thick * 1.12, long, 5, 1, true).rotateY(roll() * 3).rotateX((roll() - 0.5) * 0.05), { uv: at } = cord.attributes;
+      for (let q = 0; q < at.count; q++) at.setY(q, at.getY(q) * long * 260);
+      cords.push(cord.translate(x - x0, y - y0 - long / 2, z - z0));
+      if (!hang(i)) continue;
+      const ball = new THREE.IcosahedronGeometry(0.0078, SMALL ? 2 : 4), { position: place, uv: wound } = ball.attributes, v = V(0, 0, 0);
+      for (let q = 0; q < place.count; q++) { v.fromBufferAttribute(place, q); const k = v.multiplyScalar(1 / 0.0078), out = 0.0078 * (1 + 0.05 * Math.sin(k.x * 19 + i) * Math.sin(k.y * 17) + 0.05 * Math.sin(k.z * 23 + k.x * 9)); place.setXYZ(q, k.x * out, k.y * out, k.z * out), wound.setXY(q, wound.getX(q) * 2, wound.getY(q) * 1.4); }
+      balls.push(ball.translate(x - x0, y - y0 - long - 0.0055, z - z0));
     }
     mesh(mergeGeometries(cords), gold, part, false), mesh(mergeGeometries(balls), wine, part, false);
     all.add(part);
@@ -155,8 +190,7 @@ function* doily() {
     yield;
   }
   c.width = c.height = 0;
-  const map = new THREE.DataTexture(data, size, size);
-  Object.assign(map, { colorSpace: THREE.SRGBColorSpace, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 8, needsUpdate: true, onUpdate: () => ((map.onUpdate = null), (map.image.data = null)) });
+  const map = pixels(data, size, size);
   const [n, m] = SMALL ? [56, 18] : [96, 34], round = (up) => {
     const at = skin(Array.from({ length: m + 1 }, (_, r) => Array.from({ length: n + 1 }, (_, i) => { const w = (i / n) * TAU, k = (r / m) * LACE.r; return laid(Math.sin(w) * k, Math.cos(w) * k, up); }))), { uv } = at.attributes;
     for (let r = 0, i = 0; r <= m; r++) for (let k = 0; k <= n; k++, i++) uv.setXY(i, 0.5 + (Math.sin((k / n) * TAU) * r) / m / 2, 0.5 + (Math.cos((k / n) * TAU) * r) / m / 2);
@@ -178,7 +212,7 @@ function* lights() {
   all.userData.blue = blue;
   return all;
 }
-const GLOW = { p: V(0.3, 0.9, 0.02), c: new THREE.Color(0.1, 0.28, 1), d: 1.7, k: 0.4 };
+const GLOW = { p: V(0.3, 0.9, 0.02), c: new THREE.Color(0.1, 0.28, 1), d: 0.92, k: 0.42 };
 
 // ---------------------------------------------------------------- where it goes
 const MADE = { leopard, fringe, doily, lights };

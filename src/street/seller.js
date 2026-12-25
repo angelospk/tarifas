@@ -28,9 +28,9 @@ export function tray() {
   for (const z of [-0.12, 0.1]) for (const [x, y, dz, a, b, c, hue] of [[0, 0.036, 0, 0.022, 0.028, 0.022, 0x8a5a2c], [0.012, 0.078, 0, 0.022, 0.019, 0.019, 0x8a5a2c], [0.036, 0.07, 0, 0.017, 0.009, 0.01, 0xd9b98c], [0.052, 0.074, 0, 0.004, 0.004, 0.005, 0x141210], [0.01, 0.066, 0.021, 0.01, 0.024, 0.006, 0x4a2c16], [0.01, 0.066, -0.021, 0.01, 0.024, 0.006, 0x4a2c16]]) k.ball(x + 0.03, y, z + dz, a, b, c, hue, { rough: 0.6 }, 8);
   for (const [i, z] of [-0.045, 0.02].entries()) k.at(-0.02 + i * 0.03, 0.01, z, 0, 0.5).box(0.004, 0.036, 0.056, 0, 0, 0, i ? 0xc9ccd0 : 0x1d3f8c, { rough: 0.35 }), (k.m = null);
   const odd = (n) => (Math.sin(n * 12.9898) * 43758.5453) % 1, R = 0.112, r = 0.019; // the cover, and its spots: small rings and dots that lie on it
-  k.at(-0.085, 0.13, -0.09, -0.1, 0.2).add(new THREE.TorusGeometry(R, r, 10, 36).rotateY(Math.PI / 2), 0xb9793a, { rough: 0.9 });
+  k.at(-0.085, 0.13, -0.09, -0.1, 0.2).add(new THREE.TorusGeometry(R, r, 10, 36).rotateY(Math.PI / 2), 0xcfa063, { rough: 1 });
   for (let i = 0; i < 84; i++) {
-    const a = i * 0.2244 + odd(i + 50) * 0.05, b = (i % 3) * 2.1 + a * 0.6 + odd(i) * 0.4, out = R + (r + 0.002) * Math.cos(b), g = i % 2 ? new THREE.CircleGeometry(0.0055, 6) : new THREE.RingGeometry(0.0042, 0.0098, 7, 1, a, 5.2);
+    const a = i * 0.2244 + odd(i + 50) * 0.05, b = Math.PI / 2 + ((i % 3) - 1) * 0.8 + odd(i) * 0.35, out = R + (r + 0.002) * Math.cos(b), g = i % 2 ? new THREE.CircleGeometry(0.0055, 6) : new THREE.RingGeometry(0.0042, 0.0098, 7, 1, a, 5.2);
     g.scale(1, 1.3, 1).rotateY(Math.PI / 2 - b);
     g.applyMatrix4(new THREE.Matrix4().makeTranslation(out, 0, (r + 0.002) * Math.sin(b))).rotateZ(a).rotateY(Math.PI / 2);
     k.add(g, 0x1a0f07, { rough: 0.9 });
