@@ -12,8 +12,8 @@ import { db, rows } from './db';
 const MB = 2 ** 20;
 /** Megabytes, and hours since it was switched on. */
 export type Box = { memory: number; memoryOf: number; swap: number; swapOf: number; disk: number; diskOf: number; processors: number; hours: number };
-/** city, busy, late, stood: the city server alone, as in db/schema.ts. */
-export type Minute = { cpu: number; memory: number; swap: number; disk: number; city?: number; busy?: number; late?: number; stood?: Stood | null };
+/** city, busy, queue, late, stood: the city server alone, as in db/schema.ts. */
+export type Minute = { cpu: number; memory: number; swap: number; disk: number; city?: number; busy?: number; queue?: number | null; late?: number; stood?: Stood | null };
 
 /** Used and in all, from /proc/meminfo. Where there is no such file, as on a Mac, none. */
 export function swapped(info: string): [used: number, of: number] {
@@ -51,7 +51,7 @@ function turns(): [number, number] | null {
 }
 /** For the city server itself: step() at each of its steps, which should come every `every` milliseconds, and since() once a minute, which tells how it was doing since the last time. */
 export function pulse(every: number, now = () => performance.now(), had = turns) {
-  let first = 0, last = 0, late = 0, loop = performance.eventLoopUtilization(), was = had(), stood: (Stood & { from: number }) | null = null, cleared: { startTime: number; duration: number }[] = [];
+  let first = 0, last = 0, late = 0, loop = performance.eventLoopUtilization(), was = had(), then = [now(), was?.[1]] as const, stood: (Stood & { from: number }) | null = null, cleared: { startTime: number; duration: number }[] = [];
   new PerformanceObserver((l) => void cleared.push(...l.getEntries().filter((e) => e.duration > 20))).observe({ entryTypes: ['gc'] }); // it only hears of them afterwards, so since() puts the two together
   return {
     step() {
@@ -66,8 +66,9 @@ export function pulse(every: number, now = () => performance.now(), had = turns)
     since() {
       const all = performance.eventLoopUtilization(), { from = 0, ...s } = stood ?? {}, to = from + (stood?.ms ?? 0) + every;
       const clearing = Math.round(cleared.reduce((sum, { startTime: a, duration }) => sum + Math.max(0, Math.min(to, a + duration) - Math.max(from, a)), 0));
-      const minute = { city: Math.round(process.memoryUsage.rss() / MB), busy: performance.eventLoopUtilization(all, loop).utilization, late: Math.round(late), stood: stood && ({ ...s, clearing } as Stood) };
-      loop = all, late = 0, stood = null, cleared = [];
+      const t = now(), waited = had()?.[1], queue = waited === undefined || then[1] === undefined || t <= then[0] ? null : Math.min(1, (waited - then[1]) / (t - then[0]));
+      const minute = { city: Math.round(process.memoryUsage.rss() / MB), busy: performance.eventLoopUtilization(all, loop).utilization, queue, late: Math.round(late), stood: stood && ({ ...s, clearing } as Stood) };
+      loop = all, then = [t, waited], late = 0, stood = null, cleared = [];
       return minute;
     },
   };
@@ -77,13 +78,13 @@ export function pulse(every: number, now = () => performance.now(), had = turns)
 export async function note(m: Minute) {
   await (await db()).insert(box).values({ at: sql`date_trunc('minute', now())`, ...m }).onConflictDoUpdate({ target: box.at, set: m });
 }
-/** cpu, busy: the mean, and peak the busiest minute. The others: the most. driving: the most at any one moment. */
-export type Stretch = { from: number; cpu: number; peak: number; memory: number; swap: number; disk: number; driving: number | null; city: number | null; busy: number | null; late: number | null };
+/** cpu, busy, queue: the mean, and peak the busiest minute. The others: the most. driving: the most at any one moment. */
+export type Stretch = { from: number; cpu: number; peak: number; memory: number; swap: number; disk: number; driving: number | null; city: number | null; busy: number | null; queue: number | null; late: number | null };
 /** Only the stretches in which something was noted. */
 export async function past(days: Range): Promise<Stretch[]> {
   const { start, step } = stretch(days), from = new Date(start).toISOString();
   const list = await rows<Omit<Stretch, 'from'> & { i: number }>(sql`
-    select floor((extract(epoch from b.at) * 1000 - ${start}::float8) / ${step}::float8)::int as i, avg(cpu)::float8 as cpu, max(cpu)::float8 as peak, max(memory)::int as memory, max(swap)::int as swap, max(disk)::int as disk, max(free + paid)::int as driving, max(city)::int as city, avg(busy)::float8 as busy, max(late)::int as late
+    select floor((extract(epoch from b.at) * 1000 - ${start}::float8) / ${step}::float8)::int as i, avg(cpu)::float8 as cpu, max(cpu)::float8 as peak, max(memory)::int as memory, max(swap)::int as swap, max(disk)::int as disk, max(free + paid)::int as driving, max(city)::int as city, avg(busy)::float8 as busy, avg(queue)::float8 as queue, max(late)::int as late
     from box b left join crowd c on c.at = b.at where b.at >= ${from}::timestamptz group by 1 order by 1`);
   return list.map(({ i, ...m }) => ({ from: start + i * step, ...m }));
 }
@@ -99,14 +100,14 @@ export async function weight() {
 /** The longest of those moments in the last 24 hours. */
 export const stood = async () => (await rows<{ stood: Stood }>(sql`select stood from box where at > now() - interval '1 day' and stood is not null order by (stood ->> 'ms')::int desc limit 12`)).map((r) => r.stood);
 
-/** Of the last quarter of an hour: cpu and busy the mean, late and city the most. calm: what a quarter of the minutes of the last hour stayed under, which is about what the game takes while nothing is being built. Null: nothing was noted. */
+/** Of the last quarter of an hour: cpu, busy and queue the mean, late and city the most. calm: what a quarter of the minutes of the last hour stayed under, which is about what the game takes while nothing is being built. Null: nothing was noted. */
 export async function lately() {
   const recent = sql`filter (where at > now() - interval '15 minutes')`;
   const [r] = await rows<Lately & { calm: number | null }>(sql`
-    select avg(cpu) ${recent}::float8 as cpu, avg(busy) ${recent}::float8 as busy, (max(late) ${recent})::int as late, (max(city) ${recent})::int as city, (percentile_cont(0.25) within group (order by cpu))::float8 as calm from box where at > now() - interval '1 hour'`);
+    select avg(cpu) ${recent}::float8 as cpu, avg(busy) ${recent}::float8 as busy, avg(queue) ${recent}::float8 as queue, (max(late) ${recent})::int as late, (max(city) ${recent})::int as city, (percentile_cont(0.25) within group (order by cpu))::float8 as calm from box where at > now() - interval '1 hour'`);
   return r;
 }
-export type Lately = Record<'cpu' | 'busy' | 'late' | 'city', number | null>;
+export type Lately = Record<'cpu' | 'busy' | 'queue' | 'late' | 'city', number | null>;
 /** The nightly copy of the database outside this machine, in the words of deploy/backup.sh, which makes it: when the last good one was sent and how big it is, and what went wrong since. */
 export type Copy = { at?: number; mb?: number; trouble?: string };
 export const copied = async (): Promise<Copy> => (await rows<{ value: Copy }>(sql`select value from settings where key = 'backup'`))[0]?.value ?? {};
@@ -120,7 +121,7 @@ export function worries(b: Box, { cpu, busy, late: stood }: Pick<Lately, 'cpu' |
     ...(full(b.swap, b.swapOf) >= 50 ? [`${full(b.swap, b.swapOf)}% of the swap is in use: memory is short`] : []),
     ...(disk >= 80 ? [`the disk is ${disk}% full`] : []),
     ...(cpu !== null && cpu >= 0.75 ? [`the processors were ${Math.round(cpu * 100)}% busy over the last 15 minutes`] : []),
-    ...(busy !== null && busy >= 0.7 ? [`the city server was at work ${Math.round(busy * 100)}% of the last 15 minutes: at 100% it no longer keeps up`] : []),
+    ...(busy !== null && busy >= 0.85 ? [`the city server was at work ${Math.round(busy * 100)}% of the last 15 minutes: at 100% it no longer keeps up`] : []),
     ...(stood !== null && stood >= 1000 ? [`all other cabs and cars stood still for ${(stood / 1000).toFixed(1)} s at some moment of the last 15 minutes`] : []),
     ...(late ? [`${at ? `the last copy of the database outside this machine is ${Math.round((Date.now() - at) / 3600e3)} hours old` : 'there is no copy of the database outside this machine'}${trouble ? `: ${trouble}` : ''}`] : []),
   ];

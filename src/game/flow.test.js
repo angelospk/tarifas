@@ -96,6 +96,21 @@ test('it flows at the busiest hour, where the queues are longest', { timeout: 24
   }
 });
 
+test('the city works out less often whoever stands or is far away, and they drive as well as the others', { timeout: 240_000 }, () => {
+  const run = (thrift) => {
+    let way = 0, all = 0, done = 0, stuck = 0, longest = 0;
+    stand(66, 6, 18, 120, (flow, k) => {
+      flow.thrift = thrift;
+      if (k > 300) for (const c of flow.cars) (way += c.v), all++, (done += c.beat === flow.beat), (stuck += c.stuck > 20), (longest = Math.max(longest, c.beat ? flow.beat - c.beat : 0));
+    });
+    return { v: way / all, done: done / all, stuck: stuck / all, longest };
+  };
+  const every = run(false), some = run(true);
+  assert.deepEqual([every.done, every.longest], [1, 0]);
+  assert.ok(some.done < 0.8 && some.longest === 3, JSON.stringify(some));
+  assert.ok(Math.abs(some.v / every.v - 1) < 0.15 && some.stuck < every.stuck + 0.01, JSON.stringify([every, some]));
+});
+
 test('a bus never gets to where it cannot go on, and finds a way out if it is there already', () => {
   const flow = new Flow(nav, 0);
   for (const wired of [false, true]) for (const e of nav.edges) if (e.main && e.cls < 5) for (const dir of [1, -1]) {

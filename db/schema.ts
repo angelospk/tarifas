@@ -222,6 +222,7 @@ export const box = pgTable('box', {
   // the city server alone. Null: the version that ran then did not say
   city: integer(), // megabytes
   busy: real(), // how much of the minute it was at work, from 0 to 1. It can only do one thing at a time: at 1 it no longer keeps up
+  queue: real(), // how much of the minute it had something to do and waited for a processor, from 0 to 1. Null as well where the machine does not say
   late: integer(), // milliseconds that the slowest of its ten steps a second came too late: that long the other cabs and cars stood still for everybody
   stood: jsonb().$type<Stood>(), // what it did in that moment, if it was a long one
 });
