@@ -10,8 +10,8 @@ const VOICE = 40; // dollars per million letters, for eleven_v4_turbo
 const EAR = 0.22 + 0.2 + 2 * 0.05, PACE = 14;
 /** And for an hour of the drivers' wireless, written down once by scribe_v3, also with words to look out for, while it is being checked (lib/moderate.ts). */
 const AIR = 0.2 + 0.05;
-/** Dollars a month for the machine that everything runs on. */
-export const SERVER = 32;
+/** Dollars a month for the machine that everything runs on, and for the bucket at DigitalOcean Spaces with the nightly copies of its database (deploy/backup.sh): one price for up to 250 GB. */
+export const SERVER = 32, COPIES = { month: 5, since: '2026-12-25' };
 /** Dollars for one euro. The European Central Bank had 1.0695 on 24 December 2026. */
 export const RATE = 1.07;
 /** Of every payment: the VAT that is in the price, which Stripe pays for us (that of Greece: hardly anybody buys from elsewhere), and what Stripe keeps, 1.5% for the card and 3.5% for being the seller (lib/pay.ts). */
@@ -25,7 +25,10 @@ export const spent = (used: Record<string, number>) => ({
   voice: ((used['used:voice-letters'] || 0) * VOICE) / 1e6 + ((used['said:letters'] || 0) / PACE / 3600) * EAR + ((used['used:air-ms'] || 0) / 3600e3) * AIR,
 });
 
-/** paid: what players paid, without what went back to them. voice: ElevenLabs, for speaking and for listening. */
+/** What the machine and the copies cost on a day, in euros. */
+export const machine = (day: string) => ((SERVER + (day >= COPIES.since ? COPIES.month : 0)) * 12) / 365 / RATE;
+
+/** paid: what players paid, without what went back to them. voice: ElevenLabs, for speaking and for listening. server: with the copies. */
 export type Day = { day: string; sold: number; paid: number; vat: number; stripe: number; claude: number; voice: number; server: number; profit: number };
 /** since: the first day of which we know anything. Those before it cost nothing here, but only because nobody has counted. */
 export async function money(days: number): Promise<{ list: Day[]; since: string | null }> {
@@ -37,12 +40,12 @@ export async function money(days: number): Promise<{ list: Day[]; since: string 
     rows<{ since: string | null }>(sql`
       select to_char(least((select min(day) from usage where key like 'used:%'), (select min((created_at at time zone 'Europe/Athens')::date) from passes where kind = 'paid')), 'YYYY-MM-DD') as since`),
   ]);
-  const by = Map.groupBy(used, (u) => u.day), machine = (SERVER * 12) / 365 / RATE;
+  const by = Map.groupBy(used, (u) => u.day);
   return {
     since,
     list: sales.map(({ day, sold, cents }) => {
       const dollars = spent(Object.fromEntries((by.get(day) || []).map((u) => [u.key, u.n]))), paid = cents / 100;
-      const vat = paid - paid / (1 + VAT), stripe = sold * FEE.each + paid * FEE.part, claude = dollars.claude / RATE, voice = dollars.voice / RATE, server = since && day >= since ? machine : 0;
+      const vat = paid - paid / (1 + VAT), stripe = sold * FEE.each + paid * FEE.part, claude = dollars.claude / RATE, voice = dollars.voice / RATE, server = since && day >= since ? machine(day) : 0;
       return { day, sold, paid, vat, stripe, claude, voice, server, profit: paid - vat - stripe - claude - voice - server };
     }),
   };

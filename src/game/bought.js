@@ -1,19 +1,22 @@
 // What a driver has bought with what the passengers paid. There is no shop: somebody comes to the window at a red light (seller.js), or sits in the back and
-// owns a workshop (workshop.js). Like the money it is kept in this browser alone, and goes with it when somebody starts all over.
+// owns a workshop (workshop.js), or one stops beside somebody who roasts chestnuts (chestnuts.js). Like the money it is kept in this browser alone, and goes with it when somebody starts all over.
 const STORE = 'tarifas-bought';
 /** In euros of the game. */
-export const PRICES = { tree: 3, magnet: 5, dog: 10, brakes: 40, tyres: 60 };
+export const PRICES = { tree: 3, magnet: 5, dog: 10, brakes: 40, tyres: 60, nuts: 2 };
+export const PIECES = 6; // chestnuts in a paper cone, and one of them is bad
 /** What it is called where the money is taken. */
-export const NAMES = { tree: 'Δεντράκι', magnet: 'Μαγνητάκι', dog: 'Σκυλάκι', brakes: 'Φρένα', tyres: 'Λάστιχα' };
+export const NAMES = { tree: 'Δεντράκι', magnet: 'Μαγνητάκι', dog: 'Σκυλάκι', brakes: 'Φρένα', tyres: 'Λάστιχα', nuts: 'Κάστανα' };
 
 export class Bought {
   constructor() {
     this.has = new Set();
     this.nos = {}; // how often each was refused
     this.called = {}; // when the seller was last there, and when the mechanic, by the city's clock
+    this.nuts = 0; // how many chestnuts are left
+    this.bad = false; // and whether the bad one is among them
     try {
-      const { has = [], nos = {}, called = {} } = JSON.parse(localStorage.getItem(STORE)) || {};
-      Object.assign(this, { has: new Set(has.filter((id) => PRICES[id])), nos, called });
+      const { has = [], nos = {}, called = {}, nuts = 0, bad = false } = JSON.parse(localStorage.getItem(STORE)) || {};
+      Object.assign(this, { has: new Set(has.filter((id) => PRICES[id] && (id !== 'nuts' || nuts > 0))), nos, called, nuts, bad });
     } catch {}
   }
   /** What somebody who sells these would offer now, or undefined: only what the driver can pay and does not have. First what was refused least, of those the cheapest. */
@@ -26,7 +29,14 @@ export class Bought {
   }
   add(id) {
     this.has.add(id);
+    if (id === 'nuts') (this.nuts = PIECES), (this.bad = true);
     delete this.nos[id];
+    this.save();
+  }
+  /** Somebody takes a chestnut. bad: it is the bad one. The paper goes with the last of them. */
+  take(bad) {
+    if (bad) this.bad = false;
+    if (--this.nuts < 1) this.has.delete('nuts');
     this.save();
   }
   no(id) {
@@ -46,13 +56,15 @@ export class Bought {
     this.has.clear();
     this.nos = {};
     this.called = {};
+    this.nuts = 0;
+    this.bad = false;
     try {
       localStorage.removeItem(STORE);
     } catch {}
   }
   save() {
     try {
-      localStorage.setItem(STORE, JSON.stringify({ has: [...this.has], nos: this.nos, called: this.called }));
+      localStorage.setItem(STORE, JSON.stringify({ has: [...this.has], nos: this.nos, called: this.called, nuts: this.nuts, bad: this.bad }));
     } catch {}
   }
 }

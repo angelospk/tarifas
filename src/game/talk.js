@@ -638,7 +638,7 @@ export class Talk {
     const { refusal } = this.f, fresh = refusal.on, told = sends(text, this.f.here);
     if (fresh && (told || declines(text, `${R.dest.el} ${R.dest.en}`))) return (this.state = 'idle'), refusal.no('voice');
     if (told) return (this.state = 'idle'), this.f.out();
-    if (this.f.workshop.hears(R, text)) return void (this.state = 'idle');
+    if (this.f.workshop.hears(R, text) || this.f.treat.hears(R, text)) return void (this.state = 'idle');
     this.state = 'thinking';
     R.turns++;
     R.run++;

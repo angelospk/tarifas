@@ -1,6 +1,6 @@
 // The city: who holds a licence, who waits for one, and where the cabs are. All in memory, and with no sockets or clocks of its own, so that
 // a test can run a whole evening in a moment. server/index.ts connects it to the world.
-import { type Driver, EDGE } from '../lib/city';
+import { type Driver, EDGE, type Handover } from '../lib/city';
 import { DEFAULTS, EXTRA, FREE, LAST, type Settings } from '../lib/settings';
 import type { Kind, Spoken } from '../lib/moderate';
 import { type Eta, etas } from './eta';
@@ -113,6 +113,7 @@ export class City {
   private born: number;
   private opens: number; // when licences are handed out from
   private moved = 0; // when we took over from another city, or 0
+  private came: { drove: number; ms: number[] } | null = null; // how many drove at that moment, and how long those who are back were cut off
   private back = new Set<string>(); // who has come back with a ticket since the restart: once is enough
   private tills = new Map<string, number>(); // who is about to pay, and since when
   private returned = new Set<string>(); // payments whose money went back
@@ -141,6 +142,7 @@ export class City {
     const now = this.io.now();
     this.born = was.born;
     this.moved = now;
+    this.came = { drove: was.people.filter((p) => p.state === 'drive' && !p.lost).length, ms: [] };
     this.opens = Math.max(was.born + T.grace, now + T.pause);
     this.back = new Set(was.back), this.tills = new Map(was.tills), this.quiet = new Map(was.quiet), this.enough = new Map(was.enough.map(([id, who]) => [id, new Set(who)]));
     this.people = new Map(was.people.map((p) => [p.id, { ...this.person(p.id), ...p, muted: new Set(p.muted), lost: p.lost || now }]));
@@ -212,6 +214,7 @@ export class City {
     if (others.some((o) => (o.paid!.at || 0) > (paid!.at || 0))) paid = null; // it has moved there while this page slept, and the page does not know
     else for (const o of others) this.out(o.id, 'elsewhere'); // it has moved here
     if (old) {
+      if (old.state === 'drive' && old.lost && old.lost === this.moved) this.came?.ms.push(now - this.moved);
       Object.assign(old, { paid, paying: false, busy: 0, lost: 0, told: '', ticketAt: 0 });
       if (old.state === 'drive') Object.assign(old, { touched: now, warned: 0 }), this.io.send(id, { t: 'back', licence: old.licence, at: old.at });
     } else {
@@ -465,7 +468,11 @@ export class City {
   /** Who drives, for /admin. */
   get drivers(): Driver[] {
     const now = this.io.now();
-    return this.all('drive').sort((a, b) => a.licence - b.licence).map((p) => ({ id: p.id, licence: p.licence, since: p.started, at: p.at && [Math.round(p.at[0]), Math.round(p.at[1])], h: p.at?.[2] || 0, v: p.at?.[3] || 0, ride: !!((p.at?.[4] || 0) & FLAG.ride), idle: now - p.touched > T.idle, away: !!p.lost, paid: this.vip(p), radio: p.radio, quiet: (this.settings.quiet[p.id] || 0) > now }));
+    return this.all('drive').sort((a, b) => a.licence - b.licence).map((p) => ({ id: p.id, licence: p.licence, since: p.started, at: p.at && [Math.round(p.at[0]), Math.round(p.at[1])], h: p.at?.[2] || 0, v: p.at?.[3] || 0, ride: !!((p.at?.[4] || 0) & FLAG.ride), idle: now - p.touched > T.idle, away: this.gone(p, now), paid: this.vip(p), radio: p.radio, quiet: (this.settings.quiet[p.id] || 0) > now }));
+  }
+  /** How the last change from one city to the next went for those who drove. Null if there was none since this one was started. */
+  get handover(): Handover | null {
+    return this.came && { at: this.moved, drove: this.came.drove, back: [...this.came.ms].sort((a, b) => a - b) };
   }
   /** For whom there has to be traffic, and where each cab is by now. Who has a licence but no place yet is about to start. */
   wheels(): AtWheel[] {

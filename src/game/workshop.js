@@ -58,6 +58,9 @@ export function agrees(text) {
   return YES.test(t) && !NO.test(t.replace(/^γιατι οχι/, '')) ? true : NO.test(t) ? false : undefined;
 }
 
+/** Whether a passenger may bring something up now: nobody speaks or is about to, and nothing else is going on. */
+export const open = (f, R) => f.hush <= -1 && !(f.asking || f.queue.length || f.turning || f.refusal.step || R.quits || R.out || R.waiting || f.talk.busy || f.g.onair?.soon);
+
 /** Part of Fares: asks once in a ride. R.repair: { part, at: when they asked, yes }. */
 export class Workshop {
   constructor(fares) {
@@ -76,7 +79,7 @@ export class Workshop {
     if (!this.waits(R, d)) return;
     const { f } = this, { car, weather } = f.g;
     if (car.accel < HARD && R.t > SOONEST - 6) R.repair.felt = true; // now they have a reason
-    if (R.t < (R.repair.felt ? SOONEST : LATEST) || f.hush > -1 || f.asking || f.queue.length || f.turning || f.refusal.step || R.quits || R.out || R.waiting || f.talk.busy || f.g.onair?.soon) return;
+    if (R.t < (R.repair.felt ? SOONEST : LATEST) || !open(f, R)) return;
     this.offer(R, weather.wet > 0.4);
   }
   offer(R, wet) {
