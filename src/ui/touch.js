@@ -31,8 +31,10 @@ const RADIO = 'M6.5 7 17 3.2l.6 1.6L11.4 7H20a1.6 1.6 0 0 1 1.6 1.6v9.8A1.6 1.6 
 const SMOKE = 'M2 15.4h13.4v3.4H2zm14.8 0h1.9v3.4h-1.9zm3.3 0H22v3.4h-1.9zM16.9 13.4c0-3.4-3.6-2.7-3.6-5.3 0-1.8 1.5-2.2 1.5-4.1h1.9c0 2.7-1.5 2.8-1.5 4 0 1.2 3.6 1 3.6 5.4z';
 const FREDDO = 'M5.6 8.6h10.8l-1.3 12.9H6.9zM5 5.9h12v1.8H5zM10.6 5V3.4L15.8 1l.7 1.5-4.3 2V5z';
 
+const TAP = 300; // milliseconds
+
 export class Touch {
-  /** on: { horn(down), map(), radio(), smoke(), freddo(), wheel(end) } */
+  /** on: { horn(down), map(), radio(), smoke(), freddo(), wheel(end), tap(event): somebody only touched the place for the thumb, which part of the cab is behind } */
   constructor(root, on) {
     this.gas = this.brake = this.steer = 0;
     const box = document.createElement('div');
@@ -42,7 +44,7 @@ export class Touch {
       <div class="extras"><button data-do="horn" aria-label="Κόρνα">${icon(HORN)}</button><button data-do="map" aria-label="Χάρτης">${icon(MAP)}</button><button data-do="radio" aria-label="Ραδιόφωνο: σταθμός και ένταση">${icon(RADIO)}</button><button data-do="smoke" aria-label="Τσιγάρο">${icon(SMOKE)}</button><button data-do="freddo" aria-label="Φρέντο">${icon(FREDDO)}</button></div>`;
     root.append(box);
     const wheel = box.querySelector('.wheel'), rail = wheel.firstChild, knob = rail.firstChild;
-    let from = null, room = 0; // how far the knob can go
+    let from = null, room = 0, tap = null; // where the thumb went down, how far the knob can go, and since when a finger that has not moved is there
     const turn = (x) => {
       const v = turned(x, from);
       this.steer = gentle(v);
@@ -54,6 +56,7 @@ export class Touch {
       room = (r.width - knob.offsetWidth) / 2;
       from = ahead(e.clientX, drawn ? r.left + r.width / 2 : null);
       on.wheel(from !== e.clientX);
+      tap = drawn ? null : { x: e.clientX, y: e.clientY, t: e.timeStamp };
       turn(e.clientX);
     };
     const press = (e, down, move, up) => {
@@ -71,11 +74,18 @@ export class Touch {
         if (ev.pointerId !== finger) return;
         finger = null;
         e.classList.remove('down');
-        up();
+        up(ev);
       });
       e.addEventListener('contextmenu', (ev) => ev.preventDefault());
     };
-    press(wheel, grab, (e) => from !== null && turn(e.clientX), () => ((this.steer = 0), (from = null), (knob.style.translate = '')));
+    const slide = (e) => {
+      if (from !== null) turn(e.clientX);
+      if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 8) tap = null;
+    };
+    press(wheel, grab, slide, (e) => {
+      (this.steer = 0), (from = null), (knob.style.translate = '');
+      if (tap && e.type === 'pointerup' && e.timeStamp - tap.t < TAP) on.tap(e);
+    });
     // or an iPhone takes a thumb that comes in from the edge for a wish to leave the page
     wheel.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
     press(box.querySelector('.gas'), () => (this.gas = 1), null, () => (this.gas = 0));

@@ -24,17 +24,19 @@ export const piece = ({ kind, side }) => (kind in PIECES ? kind : `${kind}:${sid
 
 export class Voice {
   constructor(game, way) {
-    Object.assign(this, { g: game, way, t: 0, end: -APART, turn: null, said: 0, strays: 0, dest: null, home: false, turned: -TWICE, joked: false, on: null, later: 0 });
+    Object.assign(this, { g: game, way, t: 0, end: -APART, turn: null, said: 0, strays: 0, dest: null, home: false, turned: -TWICE, joked: false, left: false, on: null, later: 0 });
   }
   /** Somebody speaks, is about to, or shows the way in person. */
   get taken() {
     const { sound, fares, street } = this.g;
     return !!(sound.mute || sound.speaking || sound.listening || sound.aired || sound.left > 0 || fares.hush > 0 || fares.queue.length || fares.talk.busy || fares.ride?.lead > 0 || street?.shows);
   }
-  update(dt) {
+  /** guides: it is switched on. */
+  update(dt, guides = true) {
     this.t += dt;
-    this.load();
+    if (guides) this.load();
     if (this.on && this.taken) return this.cut();
+    if (!guides) return;
     const { way } = this, { shows, dest } = way;
     if (dest && dest !== this.dest) Object.assign(this, { dest, home: false, turned: -TWICE });
     if (way.strays < this.strays) this.strays = 0; // another way
@@ -56,6 +58,11 @@ export class Voice {
     if (this.home) return;
     const joke = !this.joked || Math.random() < JOKE;
     if (joke ? this.say('there', 'parking') : this.say('there')) (this.home = true), (this.joked ||= joke);
+  }
+  /** Switched off: not a word more. The first time it takes leave. */
+  bye() {
+    if (this.on) this.cut();
+    if (!this.left && !this.taken) this.left = this.say('again:3');
   }
   /** Whether it can. */
   say(...names) {

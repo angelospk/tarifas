@@ -5,10 +5,10 @@ import { gentle } from './thumb.js';
 import { awake } from './touch.js';
 
 const IDS = ['a', 'b', 'x', 'y', 'lb', 'rb', 'lt', 'rt', 'view', 'menu', 'l3', 'r3', 'up', 'down', 'left', 'right']; // in the order of the standard: a is the lower one of the four, whatever is printed on it
-const KEYS = { a: 'Digit1', b: 'Escape', x: 'KeyH', y: 'KeyC', lb: 'Space', rb: 'ShiftLeft', view: 'KeyM', menu: 'Slash', up: 'KeyT', down: 'KeyR', left: 'KeyF', right: 'KeyN' };
-const XBOX = { a: 'A', b: 'B', x: 'X', y: 'Y', lb: 'LB', rb: 'RB', lt: 'LT', rt: 'RT', view: 'View', menu: 'Menu', ls: 'Ⓛ', rs: 'Ⓡ', up: '↑', down: '↓', left: '←', right: '→' };
-const SONY = { ...XBOX, a: '✕', b: '○', x: '□', y: '△', lb: 'L1', rb: 'R1', lt: 'L2', rt: 'R2', view: 'Share', menu: 'Options' };
-const NINTENDO = { ...XBOX, a: 'B', b: 'A', x: 'Y', y: 'X', lb: 'L', rb: 'R', lt: 'ZL', rt: 'ZR', view: '−', menu: '+' };
+const KEYS = { a: 'Digit1', b: 'Escape', x: 'KeyH', y: 'KeyC', lb: 'Space', rb: 'ShiftLeft', view: 'KeyM', menu: 'Slash', r3: 'KeyG', up: 'KeyT', down: 'KeyR', left: 'KeyF', right: 'KeyN' };
+const XBOX = { a: 'A', b: 'B', x: 'X', y: 'Y', lb: 'LB', rb: 'RB', lt: 'LT', rt: 'RT', view: 'View', menu: 'Menu', ls: 'Ⓛ', rs: 'Ⓡ', r3: 'RS', up: '↑', down: '↓', left: '←', right: '→' };
+const SONY = { ...XBOX, a: '✕', b: '○', x: '□', y: '△', lb: 'L1', rb: 'R1', lt: 'L2', rt: 'R2', r3: 'R3', view: 'Share', menu: 'Options' };
+const NINTENDO = { ...XBOX, a: 'B', b: 'A', x: 'Y', y: 'X', lb: 'L', rb: 'R', lt: 'ZL', rt: 'ZR', r3: 'Ⓡ', view: '−', menu: '+' };
 /** What is printed on its buttons. id: how the browser calls it. Those that we do not know mostly have the letters of the Xbox. */
 export const printed = (id) => (/dualsense|0ce6/i.test(id) ? { ...SONY, view: 'Create' } : /054c|dualshock|playstation|^wireless controller/i.test(id) ? SONY : /057e|nintendo|switch|joy-?con|^pro controller/i.test(id) ? NINTENDO : XBOX);
 

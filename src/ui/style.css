@@ -445,6 +445,7 @@ button.chrome { width: 100%; border: 0; text-align: left; cursor: pointer; } /* 
 .touch .receipt button { position: sticky; bottom: 0; min-height: 44px; margin-top: 9px; box-shadow: 0 12px #fbfaf5; } /* a long paper scrolls behind it */
 .touch .receipt kbd { display: none; }
 /* thumbs */
+body:not(.gps) .with-gps { display: none !important; }
 .no-talk, .plain .with-talk { display: none !important; } /* what there is only for those who talk to the passengers, and only for those who do not */
 .plain .no-talk { display: inline !important; }
 .for-touch, .pads { display: none; }
