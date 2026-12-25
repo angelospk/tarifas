@@ -86,6 +86,7 @@ const plan = async (every = adverts.every) => void (key('DATABASE_URL') && adver
 type Handed = { v: number; city: Saved; traffic: ReturnType<Streets['save']> };
 const HAND = 1; // one more when what is handed over no longer fits: then people come back with their tickets, as after a restart
 const KEPT = 10_000; // milliseconds that it can be asked for once more, by a new city that has stumbled. After that the tickets know better
+const BACK = 2000; // and that the cars wait at most for those who are on their way here: to work out where they drive would hold up the calls of everybody
 const ALONE = 10_000; // and that pages wait for a city that does not manage to take over: then it opens all the same
 let before = process.env.CITY_FROM, handed = ''; // before: the city that was online when this one was started, http://city-blue:5181
 const gone = new AbortController(); // whoever has stopped it says so: from here one that has just been stopped looks like one that takes its time
@@ -120,10 +121,10 @@ async function takeOver() {
   const people = copy?.v === HAND && fine(() => trial.load(copy.city));
   let cars = people && fine(() => traffic.load(copy.traffic));
   for (let k = 0; cars && k < 30; k++, await nap(0)) cars = fine(() => (trial.tick(), traffic.tick(copy!.traffic.last + k * 100, trial.wheels())));
-  const was = copy && (await ask('hand')), from = performance.now();
+  const from = performance.now(), was = copy && (await ask('hand'));
   if (!was || !people || !fine(() => city.load(was.city))) city.begin();
   if (!was || !cars || !fine(() => traffic.load(was.traffic))) traffic.empty();
-  open = true;
+  open = true, city.took = performance.now() - from, away = Date.now() + BACK;
   console.log(was ? `Taken over in ${Math.round(performance.now() - from)} ms: ${JSON.stringify(city.counts)}, ${traffic.flow.cars.length} cars.` : 'Open. Nobody was here before.');
 }
 let taking: Promise<void> | null = null;
@@ -275,7 +276,7 @@ function connected(ws: WebSocket, id: string) {
 
 // ten times a second to those who drive, once a second to those who wait
 const STEP = 100, health = pulse(STEP);
-let beat = 0;
+let beat = 0, away = 0; // away: until when most of those who drive may still be on their way here from the city before
 setInterval(() => {
   if (!open) return;
   beat++, health.step();
@@ -283,6 +284,7 @@ setInterval(() => {
   // first the cabs: they are never late because there are many cars
   const now = Date.now(), text = JSON.stringify({ t: 'cabs', now, cabs: city.cabs(), trams: traffic.trams(now) }), on = [...here].filter(([, l]) => l.ws.readyState === 1 && l.ws.bufferedAmount <= SLOW);
   for (const [id, l] of on) if (city.people.get(id)?.state === 'drive' || beat % 10 === 0) post(l, text);
+  if (now < away && !city.together) return;
   traffic.tick(now, city.wheels());
   for (const [id, l] of on) {
     const cars = traffic.frame(id);

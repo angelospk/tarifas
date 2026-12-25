@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { type Box, look, meter, pulse, swapped, worries } from './box';
+import { type Box, lent, look, meter, pulse, swapped, worries } from './box';
 
 const fine: Box = { memory: 1500, memoryOf: 3900, swap: 100, swapOf: 4096, disk: 20_000, diskOf: 78_000, processors: 2, hours: 30 }, now = Date.now(), copy = { at: now - 20 * 3600e3, mb: 5, trouble: '' };
 const calm = { cpu: 0.2, busy: 0.2, late: 80 };
@@ -8,6 +8,12 @@ const calm = { cpu: 0.2, busy: 0.2, late: 80 };
 test('swap in megabytes, and none where nobody says anything about it', () => {
   assert.deepEqual(swapped('MemTotal:        4015000 kB\nSwapCached:        900 kB\nSwapTotal:       4194304 kB\nSwapFree:        4091904 kB\n'), [100, 4096]);
   assert.deepEqual(swapped(''), [0, 0]);
+});
+test('how long others had our processors', () => {
+  const was = 'cpu  100 0 50 800 40 0 10 40 0 0\ncpu0 1 1 1 1 1 1 1 1 1 1\n';
+  assert.equal(lent(was), 0.2);
+  assert.equal(lent('cpu  130 0 60 900 90 0 10 100 0 0\n', was), 0.6);
+  assert.deepEqual([lent(was, was), lent('')], [null, null]);
 });
 test('it only speaks up when something runs short', () => {
   assert.deepEqual(worries(fine, calm, copy), []);
