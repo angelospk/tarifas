@@ -997,6 +997,7 @@ function fronts(c, ox, oz) {
 
 /** Everything with writing on it, in one picture and one mesh per block. */
 function signsMesh(c, ox, oz, P, shops) {
+  const SHEET = -12, NAMES = -5; // of traffic signs, and of the names of the streets
   const W = 2048, RH = 64, jobs = [], cache = new Map(), pos = [], nrm = [], uv = [], glow = [], idx = [];
   const want = (key, w, h, draw) => {
     if (!cache.has(key)) cache.set(key, { w, h, draw, use: [] }), jobs.push(cache.get(key));
@@ -1012,7 +1013,6 @@ function signsMesh(c, ox, oz, P, shops) {
   const both = (j, x, y, z, r, hw, hh, lit, pts, gap = 0.02) => {
     flat(j, x - r[1] * gap, y, z + r[0] * gap, r, hw, hh, lit, pts);
     flat(j, x + r[1] * gap, y, z - r[0] * gap, [-r[0], -r[1]], hw, hh, lit, pts);
-  const SHEET = -12, NAMES = -5; // of traffic signs, and of the names of the streets
   };
   for (const corner of c.signs) {
     const [x, z, a1, n1, e1, a2, n2, e2] = corner, px = x * Q, pz = z * Q, up = lift(corner, c.traffic), y = H(ox + px, oz + pz) + KERB;
