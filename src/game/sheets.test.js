@@ -3,11 +3,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { momentOf } from './clock.js';
 import { central } from '../../tools/geo.mjs';
+import { cut } from '../../tools/pieces.mjs';
 import { drawn } from '../../tools/south.mjs';
 import { LIFTS } from './lifts.js';
 import { BUS, Flow, TROLLEY } from './flow.js';
 import { FROM, LINES } from './lines.js';
 import { Nav } from './nav.js';
+import { Pieces, START, THERE } from './pieces.js';
 import { Shut, MARCHES, MARKETS } from './shut.js';
 import { both } from './sheets.js';
 import { away } from './south.js';
@@ -202,4 +204,24 @@ test('a bus in the south shows a line that stops nearby, and one in the centre n
   assert.ok(away[Math.floor(away.length * 0.9)] < 500 && away.at(-1) < 2000, `${away[Math.floor(away.length * 0.9)]} and up to ${away.at(-1)} m from its stops`);
   assert.ok(seen.size > LINES.length - 4, `${seen.size} of ${LINES.length}: not ${LINES.filter((l) => !seen.has(l))}`);
   assert.equal(new Flow(centre(), 0).looks(BUS, -3000, 2000, 777), 777 % FROM);
+});
+
+test('a passenger still knows the way when the driver takes them to the other end of the map instead', async () => {
+  const T = both(C, D), whole = network(T), files = cut(T.graph, T.places, T.stops), known = whole.places.famous.map((f) => [f[0], f[1], f[2] / 10, f[3] / 10]);
+  const spot = (nav, [x, z]) => { const h = nav.nearest(x, z, 1500, (e) => e.main && e.cls < 6); return { x: h.x, z: h.z, px: h.x, pz: h.z, e: h.e, s: h.s, en: '' }; };
+  for (const [from, to, instead] of [[[-857, -1011], [700, 1300], [2811, 13454]], [[-600, -4000], [1500, -6500], [2811, 13454]]]) {
+    const pieces = new Pieces(new Nav(), async (k) => structuredClone(files.get(k))), here = new Way(pieces.nav, known), quiet = async () => { while (pieces.work.length || [...pieces.here.values()].some((q) => !q.in)) await new Promise((go) => setTimeout(go, 0)); };
+    const A = spot(whole, from), [, , dx, dz] = whole.at(A.e, A.s, 1), car = { x: A.x, z: A.z, h: Math.atan2(dz, dx) };
+    await pieces.begin({ x: A.x, z: A.z, ...START }), pieces.update(car, true), await quiet(), await pieces.hold('ride', [{ x: to[0], z: to[1], ...THERE }]);
+    const dest = spot(pieces.nav, to);
+    let plan = here.plan(car, dest), n = 0;
+    await pieces.hold('ride', pieces.along(dest, plan.legs));
+    for (const { e, dir } of new Way(whole, known).route(A, car.h, spot(whole, instead))) for (let s = 0; s < e.len; s += 60) {
+      const [x, z, c, d] = whole.at(e, s, dir);
+      Object.assign(car, { x, z, h: Math.atan2(d, c) }), pieces.update(car, true);
+      if (n++ % 2) await quiet();
+      plan = here.plan(car, dest, plan); // it used to stop here, at a junction of the old way that the page had let go of
+      assert.ok(plan, `no way back from ${Math.round(x)}, ${Math.round(z)}`);
+    }
+  }
 });
