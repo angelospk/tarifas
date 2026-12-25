@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { watchRings } from './rings.js';
 import { oneSun, RINGS } from './sun.js';
+import { lowBeam } from './headlights.js';
 import { CSM } from 'three/examples/jsm/csm/CSM.js';
 import { LampLight } from './lamplight.js';
 import { noises, facadeTextures, surfaceTextures, propTextures, leafTexture, noiseTexture, SURF_SCALE, SHOP } from './textures.js';
@@ -103,6 +104,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
   });
   csm.fade = true;
   THREE.ShaderChunk.lights_fragment_begin = oneSun(THREE.ShaderChunk.lights_fragment_begin); // where CSM has put its own
+  THREE.ShaderChunk.lights_pars_begin = lowBeam(THREE.ShaderChunk.lights_pars_begin);
   watchRings(csm);
   for (const l of csm.lights) l.shadow.normalBias = 0.06;
 
@@ -1025,7 +1027,10 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform float uNight; varying vec2 vGlow;')
         .replace('#include <alphatest_fragment>', PLAIN ? '' : DOTS('vGlow.y'))
-        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * uNight * (.16 + vGlow.x * 1.25);');
+        .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += diffuseColor.rgb * uNight * (.16 + max(vGlow.x, 0.) * 1.25);
+          #if NUM_SPOT_LIGHTS > 0
+            fThrown = 1. + max(-vGlow.x, 0.); // the sheet of a traffic sign throws the headlights back
+          #endif`);
     }, { relief: [PEEL, 0.35, 0.1, 0.3] });
 
   // ------------------------------------------------------------ trees
