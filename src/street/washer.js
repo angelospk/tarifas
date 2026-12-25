@@ -41,7 +41,7 @@ export class Washer extends Seller {
   }
   /** From the pavement, but to the front of the cab. */
   way(n = this.tries++) {
-    const left = this.kerb(-1), right = this.kerb(1), v = [0.5, 1.3, 2.1][n % 3], from = [-5, -7, -10][Math.floor(n / 3) % 3], u = AHEAD + 0.15, ways = [];
+    const left = this.kerb(-1), right = this.kerb(1), v = [0.5, 1.3, 2.1][n % 3], from = this.from[Math.floor(n / 3) % 3], u = AHEAD + 0.15, ways = [];
     if (right < 13) ways.push([right, [[from, right + v], [u, right + v]]]);
     if (left < 13) ways.push([left, [[from, -Math.max(2.1, left + v)], [u, -Math.max(2.1, left + v)]]]);
     return this.clearest(ways.sort(([a], [b]) => a - b).map(([, way]) => [[[AHEAD, FROM], [AHEAD, TO]], way]));

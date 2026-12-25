@@ -8,6 +8,7 @@ const WINDOW = [[1.1, -1.45], [1.9, -1.5], [2.6, -1.85]]; // where they stand: m
 const KERB = [[2.2, 0.1], [2.95, 0.2], [3.6, 0.35]]; // or on the pavement: the second number is how far from its edge
 
 export class Caller {
+  from = [-10, -7, -5]; // how far ahead of the middle of the cab they begin, so behind it: what is tried first
   came = 0; // when they were last there, by the street's own clock: whoever has not been for longest may come first
   /** pace: how fast they come, in m/s. */
   constructor(street, pace) {
@@ -73,7 +74,7 @@ export class Caller {
    *  traffic leaves no room there and the kerb is close, they stay on it and talk through the other window. */
   way(n = this.tries++) {
     // trees, signs and railings stand about: each time another line along the pavement is tried
-    const left = this.kerb(-1), right = this.kerb(1), v = [0.5, 1.3, 2.1][n % 3], from = [-10, -7, -5][Math.floor(n / 3) % 3], ways = [], add = (slots, ...way) => ways.push([slots, way]);
+    const left = this.kerb(-1), right = this.kerb(1), v = [0.5, 1.3, 2.1][n % 3], from = this.from[Math.floor(n / 3) % 3], ways = [], add = (slots, ...way) => ways.push([slots, way]);
     if (left < 13) add(WINDOW, [from, -Math.max(2.1, left + v)], [1.7, -Math.max(2.1, left + v)]);
     if (right < 13) for (const u of [3.9, 3.3, -3.4, -4.4]) if (u > from) add(WINDOW, [from, right + v], [u, right + v], [u, -1.7]);
     if (right < 3.4) add(KERB.map(([u, d]) => [u, right + d]), [from, right + v + 0.2], [1.6, right + v + 0.2]);

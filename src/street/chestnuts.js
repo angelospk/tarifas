@@ -60,6 +60,8 @@ export class Chestnuts extends Seller {
     super.answer(i, late);
     this.served = this.fire;
   }
+  /** He is another one, and nobody counts when he was last there: that depends on where the driver stops. */
+  met() {}
   /** It is in the cab now. */
   sold() {
     this.st.things.drop(this.who[0].cones.pop());
