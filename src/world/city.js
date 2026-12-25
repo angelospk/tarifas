@@ -17,6 +17,7 @@ import { fit } from './photo.js';
 import { Boats } from './boats.js';
 import { Far } from './far.js';
 import { mirrored } from './round.js';
+import { between } from './between.js';
 import { buildMaterial } from './build.js';
 
 /** Who builds the pieces. They are asked for as soon as the page runs, before the files: only the browser can fetch them, and where a connection falls silent it goes on waiting
@@ -659,11 +660,6 @@ export class City {
   }
   /** Does a rail run between two places, such as the one down the middle of an avenue? */
   barred(ax, az, bx, bz) {
-    const x = (ax + bx) / 2, z = (az + bz) / 2, dx = bx - ax, dz = bz - az;
-    for (const { rails } of this.around(x, z, Math.hypot(dx, dz) / 2)) for (const [cx, cz, ex, ez] of rails?.query(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz)) || []) {
-      const side = (px, pz) => dx * (pz - az) - dz * (px - ax), over = (px, pz) => (ex - cx) * (pz - cz) - (ez - cz) * (px - cx);
-      if (side(cx, cz) * side(ex, ez) < 0 && over(ax, az) * over(bx, bz) < 0) return true;
-    }
-    return false;
+    return this.around((ax + bx) / 2, (az + bz) / 2, Math.hypot(bx - ax, bz - az) / 2).some(({ rails }) => rails && between(rails, ax, az, bx, bz));
   }
 }

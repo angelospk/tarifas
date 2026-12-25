@@ -6,6 +6,8 @@ import { dividers, everything, pieces } from '../../tools/dividers.mjs';
 import { Car } from '../cab/drive.js';
 import { liftAt, onStreet } from '../game/decks.js';
 import { NARROW } from '../game/narrow.js';
+import { Way } from '../game/way.js';
+import { between } from './between.js';
 import { RAILS } from './dividers.js';
 import { bars, draw, palms, rails } from './median.js';
 
@@ -66,11 +68,36 @@ test('no cab gets through, however fast and on however slow a phone', () => {
   assert.equal(cross(false), 1);
 });
 
+/** The city as a cab meets it, with all rails at once and nothing else. */
+const lines = new Hash(12), city = { H, rocks: null, around: () => [{ rails: lines, walls: new Hash(12) }], barred: (...way) => between(lines, ...way) };
+for (const k of keys) { const B = bars(...k, H); for (let q = 0; q < B.length; q += 6) { const [a, b, c, d, from, to] = B.subarray(q, q + 6); lines.insert(Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d), [a, b, c, d, to, from]); } }
+
+test('the passenger never takes the other side for the street that the cab is on, not even when it drives against the traffic', () => {
+  const ways = new Way(nav, [['x', 'x', 9e6, 9e6]], city);
+  let n = 0, wrong = 0;
+  for (const { x, z, up, dx, dz } of steps.filter((_, k) => k % 5 === 0)) for (const s of [1, -1]) for (const deg of [0, 40, 180]) {
+    const me = { x: x - dz * 1.2 * s, z: z + dx * 1.2 * s, h: Math.atan2(dz * s, dx * s) + (deg * Math.PI) / 180, deck: up }, hit = ways.here(me);
+    n++, (wrong += city.barred(me.x, me.z, ...nav.at(hit.e, hit.s)));
+  }
+  assert.ok(wrong < n * 0.003, `${wrong} of ${n}`);
+});
+
+test('a cab that has run into a rail gets free again', () => {
+  const some = steps.filter((p, k) => k % 97 === 0 && !p.up);
+  assert.ok(some.length > 80);
+  for (const [k, { x, z, dx, dz }] of some.entries()) {
+    const s = k & 1 ? 1 : -1, c = new Car(city, null), go = (secs, input) => { const from = [c.x, c.z]; let far = 0; for (let t = 0; t < secs; t += 1 / 30) c.update(1 / 30, { gas: 0, brake: 0, steer: 0, ...input }, 0, []), (far = Math.max(far, Math.hypot(c.x - from[0], c.z - from[1]))); return far; };
+    c.place(x - dz * 3 * s, z + dx * 3 * s, k * 0.7);
+    go(3, { gas: 1, steer: (k % 3) - 1 }), go(2, { brake: 1 });
+    assert.ok(go(3, { brake: 1 }) > 2 || go(3, { gas: 1 }) > 2, `stuck at ${Math.round(c.x)},${Math.round(c.z)}`);
+  }
+});
+
 test('what a car runs into is what one sees', () => {
   for (const [i, j] of keys) {
     const B = bars(i, j, H), seen = [];
     draw(i, j, H, true, (...q) => seen.push(q));
-    assert.equal(B.length / 6, rails(i, j).reduce((s, r) => s + r.pts.length - 1, 0));
+    assert.equal(B.length / 12, rails(i, j).reduce((s, r) => s + r.pts.length - 1, 0));
     for (const [a, b, c, d, n, col] of seen) {
       const u = [0, 1, 2].map((k) => b[k] - a[k]), v = [0, 1, 2].map((k) => d[k] - a[k]), face = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
       assert.ok(face[0] * n[0] + face[1] * n[1] + face[2] * n[2] > 0, 'every face looks out');

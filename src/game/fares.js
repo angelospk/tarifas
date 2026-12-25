@@ -89,7 +89,7 @@ export class Fares {
     this.bound = null; // where the next one goes, see `expect`: { tourist, x, z, until, to }
     this.lately = JSON.parse(localStorage.getItem(LATELY) || '[]'); // where the last passengers went, newest last
     this.known = [...game.nav.places.famous.filter((f) => !unrecorded(f[1])).map((f) => [f[0].split(',')[0], f[1], f[2] / 10, f[3] / 10]), ...EXTRA];
-    this.ways = new Way(game.nav, this.known);
+    this.ways = new Way(game.nav, this.known, game.city);
     this.tape = new Tape();
     this.talk = new Talk(this);
   }

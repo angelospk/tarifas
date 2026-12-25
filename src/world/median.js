@@ -5,7 +5,7 @@ import { RAILS } from './dividers.js';
 
 const RED = 0xb3382c, WHITE = 0xe8e6df, STEEL = 0xa3a8aa, POST = 0x7d8284, STONE = 0xbab5a9;
 const PANEL = 4; // metres: from one post to the next, and as long as a piece of rail is
-const TOP = 0.98, DIP = 0.55; // metres: how high the hand-rail is, and how much lower where the rail begins or ends
+const TOP = 0.98, DIP = 0.55, HALF = 0.22; // metres: how high the hand-rail is, how much lower where the rail begins or ends, and how far the steel is from the middle
 const PALM = 4, PALMS = [2280, 3860], APART = 9, YOUNG = [0.64, 0.14]; // the kind of tree, from where to where (z), metres between two, and their size
 
 /** The rails of one piece of the map: { red, pts: [x, z, metres above the ground], first, last: does it begin or end here }. */
@@ -14,12 +14,13 @@ export const rails = (i, j) => (RAILS[i + '_' + j] || []).map(([kind, ...v]) => 
   return { red: !!(kind & 1), first: !!(kind & 4), last: !!(kind & 8), pts: Array.from({ length: v.length / n }, (_, k) => [ox + v[k * n] / 100, oz + v[k * n + 1] / 100, n > 2 ? v[k * n + 2] / 100 : 0]) };
 });
 
-/** What a car runs into: [ax, az, bx, bz, from which height, to which], as in spans.js. */
+/** What a car runs into: [ax, az, bx, bz, from which height, to which], as in spans.js. The steel on either side, so that a cab slides along it and not from one palm to the next. */
 export function bars(i, j, H) {
   const out = [];
   for (const { pts } of rails(i, j)) for (let k = 1; k < pts.length; k++) {
     const [a, b] = [pts[k - 1], pts[k]], y = [a, b].map(([x, z, up]) => H(x, z) + up);
-    out.push(a[0], a[1], b[0], b[1], Math.min(...y) - 0.5, Math.max(...y) + TOP);
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ox = ((a[1] - b[1]) / l) * HALF, oz = ((b[0] - a[0]) / l) * HALF;
+    for (const s of [1, -1]) out.push(a[0] + ox * s, a[1] + oz * s, b[0] + ox * s, b[1] + oz * s, Math.min(...y) - 0.5, Math.max(...y) + TOP);
   }
   return Float32Array.from(out);
 }
