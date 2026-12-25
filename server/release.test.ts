@@ -1,0 +1,93 @@
+// How a merge goes online (deploy/up.sh, and `follow` in deploy/first-boot.sh), with a pretended Docker and GitHub: which commit it is in the end, and who has built it.
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+
+const MADE = 'image', PASSED = 'passed';
+/** A droplet with an empty /srv, and a repository with one commit. */
+function droplet() {
+  const at = mkdtempSync(join(tmpdir(), 'release-')), repo = join(at, 'repo'), srv = join(at, 'srv'), bin = join(at, 'bin'), said = join(at, 'said'), log = join(at, 'log');
+  for (const d of [repo, srv, join(srv, 'hello'), bin, said]) mkdirSync(d);
+  const git = (...a: string[]) => execFileSync('git', ['-c', 'user.name=x', '-c', 'user.email=x@x', '-C', repo, ...a], { encoding: 'utf8' }).trim();
+  const tool = (name: string, text: string) => writeFileSync(join(bin, name), `#!/bin/bash\n${text}\n`, { mode: 0o755 });
+  for (const name of ['systemctl', 'systemd-run', 'nsenter', 'getent']) tool(name, 'exit 0');
+  tool('docker', `echo "$*" >> ${log}
+case "$1 $2" in 'pull -q' | 'manifest inspect') grep -qsx success "${said}/\${3##*:}-${MADE}" ;; esac`);
+  tool('curl', `url="\${*: -1}"; of=\${url#*commits/}; f="${said}/\${of%%/*}-\${url##*=}"; [ ! -f "$f" ] || echo "{\\"conclusion\\": \\"$(cat "$f")\\"}"`);
+  tool('sleep', `[ ! -f ${at}/later ] || { mv ${at}/later ${at}/now; bash ${at}/now; }`); // time passes
+  writeFileSync(join(srv, 'branch'), 'main'), writeFileSync(join(srv, 'env'), 'SITE_URL=https://www.tarifas.cab\n'), writeFileSync(log, '');
+  git('init', '-q', '-b', 'main'), cpSync('deploy', join(repo, 'deploy'), { recursive: true, filter: (f) => !/caddy\/(now|kept)/.test(f) });
+  /** What GitHub says about a commit. An image is there once its check says success. */
+  const says = (commit: string, check: string, how: string) => writeFileSync(join(said, `${commit}-${check}`), how);
+  /** Another commit is merged while the droplet waits. */
+  const later = (passed: string, made: string) => writeFileSync(join(at, 'later'), `cd ${repo}; git -c user.name=x -c user.email=x@x commit -q --allow-empty -m y; b=${said}/$(git rev-parse HEAD); echo ${passed} > $b-${PASSED}; echo ${made} > $b-${MADE}`);
+  const commit = () => (git('add', '-A'), git('commit', '-q', '--allow-empty', '-m', 'x'), git('rev-parse', 'HEAD'));
+  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, AT: srv, SRV: srv, REPO: `file://${repo}`, PAUSE: '0', GIT_CONFIG_GLOBAL: '/dev/null' };
+  writeFileSync(join(bin, 'follow'), /<<'F'\n([^]*?)\nF\n/.exec(readFileSync('deploy/first-boot.sh', 'utf8'))![1], { mode: 0o755 });
+  const read = (f: string) => (existsSync(f) ? readFileSync(f, 'utf8') : '');
+  return {
+    says, commit, later, srv,
+    get newest() { return git('rev-parse', 'HEAD'); },
+    /** The droplet looks for a new commit, as it does every minute. */
+    look: () => spawnSync('follow', { env }).status,
+    byHand: () => spawnSync(join(srv, 'game/deploy/up.sh'), { env }).status,
+    get online() { return /online: (\w+), city \w+\n$/.exec(read(join(srv, 'hello/index.html')))?.[1]; },
+    get built() { return [...read(log).matchAll(/^build .*-f deploy\/Dockerfile.*BUILD_SHA=(\w+)/gm)].map((m) => m[1]); },
+    get asked() { return read(log).match(/^pull /gm)!.length; },
+    [Symbol.dispose]: () => rmSync(at, { recursive: true, force: true }),
+  };
+}
+const short = (commit: string) => commit.slice(0, 7), only = { skip: process.platform !== 'linux' && 'the droplet is a Linux' };
+
+test('a commit whose image is there goes online, and nothing is built', only, () => {
+  using d = droplet();
+  const a = d.commit();
+  d.says(a, PASSED, 'success'), d.says(a, MADE, 'success');
+  assert.equal(d.look(), 0);
+  assert.deepEqual([d.online, d.built], [short(a), []]);
+});
+
+test('while an image hangs at GitHub, a newer commit that is ready goes online in its place', only, () => {
+  using d = droplet();
+  const a = d.commit();
+  d.says(a, PASSED, 'success');
+  d.later('success', 'success');
+  assert.notEqual(d.look(), 0);
+  assert.deepEqual([d.online, d.built], [undefined, []]);
+  assert.equal(d.look(), 0);
+  assert.notEqual(d.newest, a);
+  assert.deepEqual([d.online, d.built], [short(d.newest), []]);
+});
+
+test('a newer one that is not ready either changes nothing: after the usual wait the droplet builds', only, () => {
+  for (const [passed, made] of [['failure', 'success'], ['success', '']]) {
+    using d = droplet();
+    const a = d.commit();
+    d.says(a, PASSED, 'success'), d.later(passed, made);
+    assert.equal(d.look(), 0);
+    assert.deepEqual([d.online, d.built, d.asked], [short(a), [short(a)], 12]);
+  }
+});
+
+test('and at once when GitHub has given up', only, () => {
+  using d = droplet();
+  const a = d.commit();
+  d.says(a, PASSED, 'success'), d.says(a, MADE, 'cancelled'); // which is what it says when the time was up
+  assert.equal(d.look(), 0);
+  assert.deepEqual([d.online, d.built, d.asked], [short(a), [short(a)], 1]);
+});
+
+test('whoever puts a version online by hand gets that one', only, () => {
+  using d = droplet();
+  const a = d.commit();
+  d.says(a, PASSED, 'success'), d.says(a, MADE, 'success');
+  d.look();
+  const b = d.commit();
+  d.says(b, PASSED, 'success'), d.says(b, MADE, 'success');
+  writeFileSync(join(d.srv, 'tried'), b), d.says(a, MADE, '');
+  assert.equal(d.byHand(), 0);
+  assert.deepEqual([d.online, d.built], [short(a), [short(a)]]);
+});
