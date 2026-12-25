@@ -399,6 +399,15 @@ test('whoever pays on our own page is not offered anything behind it, and is fir
   c.city.take('b'), c.city.join('e'), c.city.pay('e', true), c.wait(601), c.city.leave('b'); // has fallen asleep over it
   assert.equal(c.state('e'), 'offer');
 });
+test('whoever fell asleep at the till and drives after all has a free licence like any other, and keeps it for a minute', () => {
+  const c = open(1);
+  c.drive('a');
+  c.city.join('b'), c.city.pay('b', true), c.wait(601), c.city.leave('a');
+  c.city.take('b'), c.city.pay('b', false), c.city.join('d'); // the page tells of it too late
+  assert.equal(c.state('b'), 'drive');
+  c.city.lost('b'), c.wait(62);
+  assert.deepEqual([c.state('b'), c.state('d')], [undefined, 'offer']);
+});
 test('those who never pay do not close the till for the others, and whoever has a pass needs no other place', () => {
   const c = open(1);
   for (let i = 0; i < 2000; i++) c.city.reserve(`x${i}`);
@@ -645,6 +654,22 @@ test('whoever is muted by one is not heard by that one, and by three is off the 
   assert.equal(c.last('a', 'quiet')?.secs, 300);
   drive(350), c.city.mute('b', 1, false), c.city.talk('a');
   assert.deepEqual([c.air('a'), c.air('b')], [1, 1]);
+});
+test('whoever has muted somebody and left does not count any more, and nothing of it is handed on for ever', () => {
+  const c = radio(), kept = () => { const { enough, quiet } = c.city.save(); return [enough.map(([whom, who]) => [whom, who.join('')]), quiet.length]; };
+  c.city.radio('c', true);
+  c.city.mute('b', 1, true), c.city.mute('c', 1, true);
+  c.city.lost('b'), c.wait(30);
+  assert.deepEqual(kept(), [[['a', 'bc']], 0]); // may be back in a moment
+  c.wait(31), c.city.mute('d', 1, true); // two who are here, and one who was
+  assert.deepEqual([kept(), c.last('a', 'quiet')], [[[['a', 'cd']], 0], undefined]);
+  c.city.mute('c', 1, false), c.city.mute('d', 1, false), c.city.mute('d', 3, false), c.wait(1);
+  assert.deepEqual(kept(), [[], 0]);
+  c.city.join('b'), c.city.radio('b', true);
+  for (const id of ['b', 'c', 'd']) c.city.mute(id, 1, true);
+  assert.deepEqual([kept(), c.last('a', 'quiet')?.secs], [[[], 1], 600]);
+  c.wait(601);
+  assert.deepEqual(kept(), [[], 0]);
 });
 test('an admin takes one driver off the air, or all of them, at once', () => {
   const c = radio();
