@@ -16,7 +16,7 @@ test('it only speaks up when something runs short', () => {
   assert.match(worries({ ...fine, swap: 3000 }, calm, copy).join(), /^73% of the swap/);
   assert.match(worries({ ...fine, disk: 70_000 }, calm, copy).join(), /^the disk is 90% full$/);
   assert.match(worries(fine, { ...calm, cpu: 0.8 }, copy).join(), /^the processors were 80% busy/);
-  assert.match(worries(fine, { ...calm, busy: 0.71 }, copy).join(), /^the city server was at work 71% of/);
+  assert.match(worries(fine, { ...calm, busy: 0.86 }, copy).join(), /^the city server was at work 86% of/);
   assert.match(worries(fine, { ...calm, late: 1240 }, copy).join(), /^all other cabs and cars stood still for 1.2 s/);
   assert.match(worries(fine, calm, {}).join(), /^there is no copy of the database outside this machine$/);
   assert.match(worries(fine, calm, { ...copy, at: now - 40 * 3600e3, trouble: 'it went wrong' }).join(), /^the last copy .* is 40 hours old: it went wrong$/);
@@ -37,12 +37,14 @@ test('the slowest step of the city since it was last asked', () => {
   assert.deepEqual([one.late, one.city! > 10, one.busy! >= 0 && one.busy! <= 1], [240, true, true]);
   (t += 130), p.step();
   assert.equal(p.since().late, 30);
+  assert.equal(pulse(100, () => t, () => null).since().queue, null); // where the machine does not say
 });
 test('of a long one it says what the city did meanwhile', async () => {
   let t = 5000, turns: [number, number] = [70, 7];
   const p = pulse(100, () => t, () => turns), step = (ms: number, had: number, waited: number) => ((t += ms), (turns = [turns[0] + had, turns[1] + waited]), p.step());
   step(0, 0, 0), step(100, 40, 1), step(1400, 300, 900), step(800, 700, 5), step(100, 30, 2);
-  const { stood } = p.since();
+  const { stood, queue } = p.since();
+  assert.equal(queue!.toFixed(3), (908 / 2400).toFixed(3)); // of all the time since it was last asked
   assert.ok(Math.abs(Date.now() - stood!.at) < 5000);
   assert.deepEqual({ ...stood, at: 0 }, { at: 0, ms: 1300, open: 2, work: 300, queue: 900, clearing: 0 });
   step(300, 200, 0);

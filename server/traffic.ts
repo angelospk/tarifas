@@ -17,7 +17,7 @@ type Page = Driver & { fresh: boolean; begun: boolean; has: number; told: Map<nu
 
 const JUMP = 150; // metres at once: somewhere else altogether
 const CLOSE = 140; // metres: every piece of news about these cars, and every fourth about the rest
-const SQUARE = REACH + 10; // metres
+const WIDE = 3, SQUARE = (REACH + 10) / WIDE; // squares on either side that anybody hears of, and the size of one in metres
 const TOUCH = 12; // metres: nobody runs into a car whose end is further away
 const CROSSING = 700; // milliseconds that we believe in somebody on a zebra without hearing of them again
 const HONK = 300; // milliseconds that a horn is passed on
@@ -134,7 +134,7 @@ export class Streets {
     for (const o of [...(this.flow.cars as Car[])]) if (!apart(driver, o) && Math.abs((o.x - x) * c + (o.z - z) * s) < 2.7 + o.len / 2 && Math.abs((o.z - z) * c - (o.x - x) * s) < 0.9 + o.hw) this.flow.remove(o);
   }
 
-  /** The cars in the square of a place and in the eight around it: all that a page there may hear of, and with a hundred pages all over the city few of the others. */
+  /** The cars in the squares around a place: all that a page there may hear of, and with a hundred pages all over the city few of the others. */
   private near(x: number, z: number): Car[] {
     const { squares, flow } = this, cars = flow.cars as Car[], key = (i: number, j: number) => i * 100003 + j;
     if (squares.beat !== this.beat || squares.n !== cars.length) {
@@ -146,7 +146,10 @@ export class Streets {
     }
     const i = Math.floor(x / SQUARE), j = Math.floor(z / SQUARE);
     const near: Car[] = [];
-    for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) near.push(...(squares.at.get(key(a, b)) || []));
+    for (let a = i - WIDE; a <= i + WIDE; a++) for (let b = j - WIDE; b <= j + WIDE; b++) {
+      const there = squares.at.get(key(a, b));
+      if (there) for (const c of there) near.push(c);
+    }
     return near;
   }
   /** What this page has not heard yet, or null. */
@@ -162,9 +165,9 @@ export class Streets {
       if (!was && d > REACH - 10) continue;
       if (was) was.turn = turn;
       else fresh.push(c);
+      if (was && d > CLOSE && c.v && (this.flow.beat + c.n) % 4) continue; // the flow moves the far ones at every second of these, or at every one
       const lit = (c.brake && LIT.brake) | (c.blink === BOTH ? LIT.left | LIT.right : c.blink < 0 ? LIT.left : c.blink > 0 ? LIT.right : 0) | (c.honk && this.last - c.honk < HONK ? LIT.horn : 0) | (c.deck ? toBits(c.deck) << DECK : 0);
       if (was && was.x === c.x && was.z === c.z && was.v === c.v && was.lit === lit) continue; // still standing there
-      if (was && d > CLOSE && c.v && (this.flow.beat + c.n) % 4) continue; // the flow moves the far ones at every second of these
       if (!was) {
         const news = { id: c.id, x: c.x, z: c.z, h: c.h, v: c.v, lit, turn };
         told.set(c.id, news), moved.push(news);

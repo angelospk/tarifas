@@ -106,7 +106,8 @@ export function walls(i, j) {
   }
   return out;
 }
-const split = (line, f) => along(line, (ax, az, bx, bz, ux, uz, l) => { const n = Math.ceil(l / 14); for (let k = 0; k < n; k++) f([ax + (ux * l * k) / n, az + (uz * l * k) / n], [ax + (ux * l * (k + 1)) / n, az + (uz * l * (k + 1)) / n], ux, uz); });
+/** Along a line in stretches of up to fourteen metres. */
+export const split = (line, f) => along(line, (ax, az, bx, bz, ux, uz, l) => { const n = Math.ceil(l / 14); for (let k = 0; k < n; k++) f([ax + (ux * l * k) / n, az + (uz * l * k) / n], [ax + (ux * l * (k + 1)) / n, az + (uz * l * (k + 1)) / n], ux, uz); });
 
 const HILLS = 0x5f8050, FAR_HILLS = 0x9db59a, SKY = 0xbfd3dc, BACK = 0x8d9294, OLD = 0xc9bfa9, STEEL = 0x8f9496, DARK = 0x2a2e31, EARTH = 0x9c8059, GRAVEL = 0xb3ab9b, YELLOW_ = 0xd9a11f;
 /** Half as long and half as wide as each of the things is, by their numbers in airfield-map.js. */
@@ -137,15 +138,20 @@ export function draw(i, j, H, fine, quad) {
   });
   for (const [sort, x, z, h] of THINGS) if (here(x, z, ox, oz)) thing(sort, x, H(x, z) + KERB, z, h / 100, rnd(x, z, 8), fine, quad);
 }
-function thing(sort, x, y, z, h, q, fine, quad) {
+/** To draw something at a place, turned by h, with u ahead, v to the right and y as its ground: where a point is, which way a side looks, and a box, whose top may be another colour.
+    lean: how much further up its far end is than a level box would have it. */
+export function shapes(x, y, z, h, quad) {
   const P = frame(x, z, h), at = (u, v, up) => { const [a, b] = P(u, v); return [a, y + up, b]; }, turn = (u, v) => [u * Math.cos(h) - v * Math.sin(h), 0, u * Math.sin(h) + v * Math.cos(h)];
-  /** A box; its top may be another colour. lean: how much further ahead and higher its far end is than a level box would have it. */
   const box = (u0, u1, v0, v1, y0, y1, col, top = col, lean = 0) => {
     const c = (u, v, up) => at(u, v, up + (u === u1 ? lean : 0));
     quad(c(u0, v1, y0), c(u1, v1, y0), c(u1, v1, y1), c(u0, v1, y1), turn(0, 1), col), quad(c(u1, v0, y0), c(u0, v0, y0), c(u0, v0, y1), c(u1, v0, y1), turn(0, -1), col);
     quad(c(u1, v1, y0), c(u1, v0, y0), c(u1, v0, y1), c(u1, v1, y1), turn(1, 0), col), quad(c(u0, v0, y0), c(u0, v1, y0), c(u0, v1, y1), c(u0, v0, y1), turn(-1, 0), col);
     quad(c(u0, v1, y1), c(u1, v1, y1), c(u1, v0, y1), c(u0, v0, y1), [0, 1, 0], top);
   };
+  return { at, turn, box };
+}
+export function thing(sort, x, y, z, h, q, fine, quad) {
+  const { at, turn, box } = shapes(x, y, z, h, quad);
   /** A wheel in eight corners, its outside at v; e: on which side of the axle. */
   const wheel = (u, v, r, wide, e) => {
     const p = Array.from({ length: 8 }, (_, k) => { const w = ((k + 0.5) / 8) * 6.2832; return [u + e * r * Math.cos(w), r + r * Math.sin(w), w]; }), out = turn(0, e);

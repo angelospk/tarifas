@@ -22,12 +22,12 @@ export const DOUBTS = {
   },
 };
 
-/** For Jev as well: whether a driver plays their part. It brings a thank you and never a warning (lib/thanks.ts), so it is better asked too kindly than too strictly. */
+/** For Jev as well: whether a driver plays their part. It brings a thank you and never a warning (lib/thanks.ts). Who asks how the game works, even in the words of the job, is a player and not a cabbie: nothing comes of that either way. */
 export const ROLE = {
-  type: 'noul', instructions: `${SCENE} Is \`said\` something that a real taxi driver at work would say to colleagues on the radio?`,
+  type: 'noul', instructions: `${SCENE} Is \`said\` something that a real taxi driver at work would say to colleagues on the radio, and not something that a player says about the game?`,
   criteria: {
-    true: 'Anything about the job or the road, however short, also with swearing: customers and fares, how much or how little work there is, being tired of the shift, traffic, rain, streets and where somebody is or is heading, police checks, accidents, petrol, prices, Uber, coffee and food on the job, warning or helping a colleague, or a greeting that calls the others colleagues',
-    false: 'Only hello or whether anybody hears; arranging to meet, race or crash into each other; the game itself, its buttons, faults, money or makers, computers and phones; insults and swearing about nothing; sex; singing and noises; private talk without anything of the job in it',
+    true: 'Talk of the job or the road that would make sense in a real taxi, also with swearing: customers and fares, how much or how little work there is, being tired of the shift, traffic, rain, roadworks, streets and where somebody is or is heading, asking or telling the way to a place, police checks, accidents, petrol, prices, Uber, coffee and food on the job, warning or helping a colleague, or a greeting that calls the others colleagues',
+    false: 'Asking, explaining or complaining how the game works, also in the words of the job: how to pick up or drop off somebody, why a passenger does not get out, being stuck, how to see where one is, the map, the receipt, buttons, faults; what the game has, lacks or should get, its makers, money and computers; only hello, good wishes, thanks or whether anybody hears; a scrap of a sentence or an answer that shows nothing of the job; arranging to meet, race or crash into each other; insults, also about a customer, and swearing about nothing; sex; singing and noises; private talk without anything of the job in it',
   },
 };
 export type Role = typeof ROLE;

@@ -108,9 +108,6 @@ function half(name) {
 export const CALM = half('calm');
 /** Whose card chokes on triangles before it does on pixels: the same shapes with fewer of them. */
 export const LEAN = SMALL || LEVEL === 'low';
-/** Half of the iPhones do without some of what makes things come softly: signs, balconies and wires are there from one picture to the next, and the light of lamps far away is missing
-    (world/materials.js, world/lamplight.js). Since all of that came, on 25 Dec 2026, iPhones seemed to hang more often. The trial is to tell whether this is why. */
-export const PLAIN = SMALL && /iPhone|iPod/.test(globalThis.navigator?.platform) && half('plain');
 
 const AGAIN = 'tarifas-again';
 /** Why the page has just started over by itself: 'card' for the graphics, 'map' because there is a newer one, 'update' because they asked for what is new in the game, or nothing if it has not. */

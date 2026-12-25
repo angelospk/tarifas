@@ -1,6 +1,6 @@
 // Turns chunk files into GPU-ready geometry off the main thread.
 import earcut from 'earcut';
-import { X0, Z0, CHUNK, CELL, SOUTH, central, makeHeight, rnd, TINTS, tintIndex, yard } from '../../tools/geo.mjs';
+import { X0, Z0, CHUNK, CELL, SOUTH, central, makeHeight, pointInRing, rnd, TINTS, tintIndex, yard } from '../../tools/geo.mjs';
 import { arriving, load as fetched } from '../files.js';
 import { FACES, openLetters, type } from './letters.js';
 import { bayOf, trade, lookOf, pick, paintBoard, paintBlade, paintCross, paintPlate, paintWay, PLATES, lift, shine } from './signs.js';
@@ -8,6 +8,7 @@ import { BAYS, known, SEATS } from './rooms.js';
 import { busStops } from './stops.js';
 import { GONE } from './gone.js';
 import { KNOWN } from './known.js';
+import { asTrees, gardens } from './gardens.js';
 import { build, HEDGE, layer, tend, walls } from './grounds.js';
 import { PIECES } from '../game/lifts.js';
 import { bars, draw, palms } from './median.js';
@@ -18,12 +19,15 @@ import { aged, AWNINGS, CLOTH, dishes, EXARCHIA, HOMELY, KOLONAKI, KOUKAKI, loca
 import { boards, build as seafront, walls as fenced } from './seafront.js';
 import * as yards from './yards.js';
 import * as airfield from './airfield.js';
+import * as metro from './works.js';
 import { arrows, gantry, hangs, POINT } from './avenues.js';
 import { roofNames } from './roofnames.js';
 import { cinemasIn, marquee, stretch } from './cinema.js';
 import { paving, turns } from './paving.js';
 import { bin, free, own } from './bins.js';
 import * as lowly from './lowly.js';
+import { waiting, waits } from './unfinished.js';
+import { poles, polesIn, ready } from './poles.js';
 import { MAST, masts, pave } from './quay.js';
 import { leaning, RISE, up } from './halfup.js';
 import { aside } from '../street/late.js';
@@ -40,7 +44,7 @@ const files = new Map(), levels = new Set(PIECES.split(' ')); // those with brid
 async function load(i, j, from = 'map') {
   const k = i + '_' + j, name = `${from === 'map' && levels.has(k) ? 'levels' : from}/c/${k}.bin`;
   if (files.has(name)) return files.get(name);
-  const c = await fetched(name, 'arrayBuffer', unpack);
+  const [c] = await Promise.all([fetched(name, 'arrayBuffer', unpack), from === 'south' && ready(fetched)]);
   (c.gone = GONE[k]), (c.known = KNOWN[k]);
   (c.ox = X0 + i * CHUNK), (c.oz = Z0 + j * CHUNK);
     tend(c, i, j, FINE);
@@ -49,6 +53,7 @@ async function load(i, j, from = 'map') {
     palms(c, i, j);
     pave(c, c.ox, c.oz, FINE);
     airfield.tend(c, i, j, FINE);
+    metro.tend(c, i, j);
     arrows(c, c.ox, c.oz);
   files.set(name, c);
   if (files.size > 120) files.delete(files.keys().next().value);
@@ -555,7 +560,7 @@ function buildings(c, ox, oz) {
   }
   part = 255;
   fences(c, ox, oz, tri, idx, p, col);
-  for (const each of [draw, airfield.draw]) each((ox - X0) / CHUNK, (oz - Z0) / CHUNK, H, FINE, (a, b, d, e, n, tint) => {
+  for (const each of [draw, airfield.draw, metro.draw]) each((ox - X0) / CHUNK, (oz - Z0) / CHUNK, H, FINE, (a, b, d, e, n, tint) => {
     const v = p.length / 3;
     for (const [x, y, z] of [a, b, d, e]) tri(x - ox, y, z - oz, ...n, (x + z) / 3, 0.5, 40, 1, 0, 1, blank, tint);
     idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
@@ -569,7 +574,7 @@ function buildings(c, ox, oz) {
 /** The walls of cemeteries, plastered, under a marble coping. Their gates are drawn with the other ironwork in detail(). */
 function fences(c, ox, oz, tri, idx, p, col) {
   const at = [(ox - X0) / CHUNK, (oz - Z0) / CHUNK];
-  for (const [ax, az, bx, bz] of [...walls(...at), ...fenced(...at), ...yards.walls(...at), ...airfield.walls(...at)]) col.push(ax, az, bx, bz, Math.max(H(ax, az), H(bx, bz)) + 2);
+  for (const [ax, az, bx, bz] of [...walls(...at), ...fenced(...at), ...yards.walls(...at), ...airfield.walls(...at), ...metro.walls(...at)]) col.push(ax, az, bx, bz, Math.max(H(ax, az), H(bx, bz)) + 2);
   for (const b of eachBuilding(c)) if (b.own) for (const [a, z] of lowly.walls(b)) col.push(ox + a[0], oz + a[1], ox + z[0], oz + z[1], b.y + 1.5);
   const W = c.s.quay || NONE; // nobody drives into the sea
   for (let k = 0; k < W.length; k += 4) { const [ax, az, bx, bz] = [W[k], W[k + 1], W[k + 2], W[k + 3]].map((v) => v * Q); col.push(ox + ax, oz + az, ox + bx, oz + bz, Math.max(H(ox + ax, oz + az), H(ox + bx, oz + bz)) + 0.6); }
@@ -604,6 +609,7 @@ function matrix(out, o, x, y, z, heading, s, n) {
 
 function base(c, i, j) {
   const ox = X0 + i * CHUNK, oz = Z0 + j * CHUNK;
+  if (FINE) planted(c); // before the trees are counted
   const T = c.s.trees || NONE;
   // the map has more mulberries than Athens: in two of three corners of the town they are bitter oranges, which take up less room
   for (let k = 0; k < T.length; k += 4) if (T[k + 2] === 1 && rnd(Math.floor((ox + T[k] * Q) / 70), Math.floor((oz + T[k + 1] * Q) / 70), 9) < 0.66) T[k + 2] = 0;
@@ -614,6 +620,7 @@ function base(c, i, j) {
     byKind[T[k + 2]].push([x, H(ox + x, oz + z) + KERB - 0.05, z, T[k + 3] / 100, k]);
     if (T[k + 2] < 6 || T[k + 2] === 8) solid.push(ox + x, oz + z, 0.22); // a bush gives way
   }
+  for (const { x, z } of polesIn(ox, oz)) solid.push(x, z, 0.12);
   const trees = byKind.map((list) => {
     const m = new Float32Array(list.length * 16);
     list.forEach(([x, y, z, s, k], n) => matrix(m, n * 16, x, y, z, rnd(k, i, j) * 6.28, s));
@@ -628,6 +635,27 @@ function base(c, i, j) {
   });
   const decks = spans(c, ox, oz);
   return { surf: surfaces(c, ox, oz, decks?.road), decks: decks && { ...decks, road: null }, bars: bars(i, j, H), tombs, marks: markings(c, ox, oz), bld: buildings(c, ox, oz), trees, solid: Float32Array.from(solid), rast: NEW ? raster(c, ox, oz) : null, afar: afar(c, ox, oz) };
+}
+
+/** Whether the front of a house is one of those with a hedge, where there is room for it. Weak machines have only every second one. */
+const hedged = (b) => rnd(b.seed, 98) >= 0.25 && (FINE || b.seed % 2 === 0);
+/** What grows round the flats of quiet streets (gardens.js). On good machines it joins the trees of the map; weak ones get the bushes alone, as flat as the pots by the doors, see `detail`. */
+function planted(c) {
+  if (c.garden) return c.garden;
+  const T = c.s.trees || NONE, taken = [c.s.stuff, c.s.lamps, T].flatMap((s) => Array.from({ length: (s?.length || 0) / 4 }, (_, k) => [s[k * 4] * Q, s[k * 4 + 1] * Q]));
+  const paved = (x, z) => ['walk', 'ped', 'asphalt'].some((kind) => {
+    const P = c.s[kind + 'P'], I = c.s[kind + 'I'] || NONE, u = x / Q, v = z / Q;
+    for (let k = 0; k < I.length; k += 3) {
+      const a = I[k] * 2, b = I[k + 1] * 2, d = I[k + 2] * 2, A = P[a] - u, B = P[b] - u, D = P[d] - u; // most of them lie to one side
+      if ((A > 0 && B > 0 && D > 0) || (A < 0 && B < 0 && D < 0)) continue;
+      if (pointInRing(u, v, [a, b, d].map((e) => [P[e], P[e + 1]]))) return true;
+    }
+  });
+  const courts = eachBuilding(c).filter((b) => b.own?.back > 0).map((b) => { const [[a, z], [A], [, B]] = lowly.walls(b); return [A, a, z, B]; }); // they have pots of their own
+  const door = (b, len) => { const w = wallPlan(b, 1, len); return w.door ? ((w.door - 0.5) * len) / w.n : -9; };
+  const all = gardens(eachBuilding(c), { hedged, door, toKerb: (x, z, most) => toKerb(c, [x, 0, z], most), taken, paved: (x, z) => courts.some((r) => pointInRing(x, z, r)) || paved(x, z) });
+  if (FINE && all.length) c.s.trees = Int16Array.from([...T, ...asTrees(all)]);
+  return (c.garden = FINE ? [] : all.filter(([, , kind]) => kind >= 6));
 }
 
 // ------------------------------------------------------------------ detail (only near the player)
@@ -803,7 +831,7 @@ function facadeProps(P, b, ox, oz, c) {
             P.box(at((k + 0.04) * bay + 0.35, 0.2, y), [rx, rz], [nx, nz], 0.4, 0.16, 0.56, L.plain, 0xdedcd4, L.ac, 0xffffff, false);
           }
       if (b.own?.i === i) lowly.court(P, b, len, at, { R: [rx, rz], F: [nx, nz], N3, R3, UP }, (u, o) => { const g = at(u, o, 0); return H(ox + g[0], oz + g[2]) + KERB; }, FINE);
-      if (b.homely && b.style === 0 && FINE && !hidden) back ? lit(P, back, b, bay, at, N3) : b.own || hedge(P, b, w, i, len, at, { R: [rx, rz], F: [nx, nz], N3, R3, LL, UP }, c, ox, oz);
+      if (b.homely && b.style === 0 && !hidden) back ? lit(P, back, b, bay, at, N3) : b.own || hedge(P, b, w, i, len, at, { R: [rx, rz], F: [nx, nz], N3, R3, LL, UP }, c, ox, oz);
       if (NEW && w.flag === 1 && len > 2.4 && (b.levels > 1 || b.low) && b.style !== 7 && !back) doorway(P, b, w, i, len, at, { rx, rz, nx, nz, N3 }, ox, oz);
       // where the front door is, for the lamps round Φυλής (street/late.js); an old house has it in the middle, see pickLayer in materials.js
       const door = b.style === 1 ? (w.n >> 1) + 1 : w.door;
@@ -835,6 +863,7 @@ function facadeProps(P, b, ox, oz, c) {
         }
     }
   retire(P, b, { railLayer, railCol, awnLayer, awnCol });
+  if (NEW && waits(b, ox + b.rings[0][0][0], central(ox + b.rings[0][0][0], oz + b.rings[0][0][1]))) waiting(P, b, FINE);
   // rooftop: stair house, solar water heaters, aerials
   if (b.style === 0 && b.area > 75 && b.levels > 1) {
     const R = b.up.at(-1) || b.rings[0];
@@ -872,10 +901,11 @@ function lit(P, back, b, bay, at, N3) {
   }
 }
 
-const GREEN = layer(HEDGE, true), BUSH = 0.55; // the picture of a clipped hedge, and how far out one has to reach at least
+const BUSH = 0.55; // how far out a hedge has to reach at least
 /** Before flats on the ground floor: a low wall with a railing on it and a hedge behind, on either side of the front door, where the pavement is wide enough to spare it. */
 function hedge(P, b, w, i, len, at, { R, F, N3, R3, LL, UP }, c, ox, oz) {
-  if (w.flag !== 1 || len < 4 || rnd(b.seed, 98) < 0.25) return;
+  if (w.flag !== 1 || len < 4 || !hedged(b)) return;
+  const GREEN = layer(HEDGE, FINE); // the picture of a clipped hedge
   const room = Math.min(...[0.1, 0.5, 0.9].map((q) => toKerb(c, at(len * q, 0, 0)))), D = Math.min(1.15, room - (room > 2.3 ? 1.75 : 1.4)), bay = len / w.n; // whoever walks by keeps the rest
   if (D < BUSH) return;
   const iron = [0x2b2f31, 0x27402f, 0xd9d6cc][b.seed % 3], things = [c.s.stuff, c.s.lamps, c.s.trees].map((s) => s || NONE), ground = (u) => { const g = at(u, D, 0); return H(ox + g[0], oz + g[2]) + KERB - 0.02; }, [X, , Z] = at(0, 0, 0);
@@ -1069,7 +1099,7 @@ function signsMesh(c, ox, oz, P, shops) {
       both(j, px + d[0] * 0.78, y + up + h, pz + d[1] * 0.78, d, 0.72, 0.18, NAMES);
     });
   }
-  for (const b of [boards, yards.boards, airfield.boards].flatMap((of) => of((ox - X0) / CHUNK, (oz - Z0) / CHUNK, H))) b.gap ? both(want(b.key, b.w, b.h, b.draw), b.x, b.y, b.z, b.r, b.hw, b.hh, b.lit, SQUARE, b.gap) : flat(want(b.key, b.w, b.h, b.draw), b.x, b.y, b.z, b.r, b.hw, b.hh, b.lit);
+  for (const b of [boards, yards.boards, airfield.boards, metro.boards].flatMap((of) => of((ox - X0) / CHUNK, (oz - Z0) / CHUNK, H))) b.gap ? both(want(b.key, b.w, b.h, b.draw), b.x, b.y, b.z, b.r, b.hw, b.hh, b.lit, SQUARE, b.gap) : flat(want(b.key, b.w, b.h, b.draw), b.x, b.y, b.z, b.r, b.hw, b.hh, b.lit);
   for (const s of shops) {
     if (s.cinema) {
       marquee(P, L, s, want, flat);
@@ -1383,10 +1413,12 @@ function roomy(S) {
 }
 
 /** How far it is from here to the nearest kerb. */
-function toKerb(c, [x, , z]) {
+function toKerb(c, [x, , z], best = 99) {
   const K = c.s.kerb || NONE;
-  let best = 99;
-  for (let k = 0; k < K.length; k += 4) best = Math.min(best, beside([x, z], [K[k] * Q, K[k + 1] * Q], [K[k + 2] * Q, K[k + 3] * Q]));
+  for (let k = 0; k < K.length; k += 4) {
+    const ax = K[k] * Q - x, az = K[k + 1] * Q - z, bx = K[k + 2] * Q - x, bz = K[k + 3] * Q - z;
+    if (Math.min(ax, bx) < best && Math.max(ax, bx) > -best && Math.min(az, bz) < best && Math.max(az, bz) > -best) best = Math.min(best, beside([0, 0], [ax, az], [bx, bz]));
+  }
   return best;
 }
 /** The map hung its lamps on walls of seven metres and more, and some of those houses are lower by now. How much lower the lamp at this place has to hang. */
@@ -1454,6 +1486,7 @@ function afar(c, ox, oz) {
     box('posts', x + cs * 0.95, y + 5.63, z + sn * 0.95, a, 1.9, 0.1, 0.12);
     lights.push(x + cs * 1.75, y, z + sn * 1.75, ...WALL_LIGHT);
   }
+  for (const { x, z } of polesIn(ox, oz)) box('posts', x - ox, H(x, z) + KERB, z - oz, 0, 0.2, 7.9, 0.2);
   for (const [x, y, z, ...light] of masts(ox, oz, H)) box('posts', x, y, z, 0, 0.36, MAST, 0.36), box('posts', x, y + MAST - 0.5, z, 0, 3.8, 0.7, 1.5), lights.push(x, y, z, ...light);
   const signals = signalsOf(c, ox, oz);
   for (const [x, y, z, a, , , bare, arm] of signals) {
@@ -1472,6 +1505,13 @@ function afar(c, ox, oz) {
 function detail(c, i, j) {
   const ox = X0 + i * CHUNK, oz = Z0 + j * CHUNK;
   const P = new Props(), shops = fronts(c, ox, oz);
+  for (const [x, z, , size, q] of planted(c)) {
+    const y = H(ox + x, oz + z) + KERB - 0.3 * size; // the picture is a round bush, and this one grows out of the ground
+    for (let k = 0; k < 3; k++) {
+      const t = q * 30 + k * 1.05, dx = Math.cos(t) * size, dz = Math.sin(t) * size, top = y + 1.9 * size;
+      P.quad([x - dx, y, z - dz], [x + dx, y, z + dz], [x + dx, top, z + dz], [x - dx, top, z - dz], [0, 1, 0], L.plant, [0xbccbaa, 0x9db08a, 0xadbe9a][k]);
+    }
+  }
   for (const b of eachBuilding(c)) {
     if (b.style === 6) continue;
     layout(b, ox, oz);
@@ -1516,8 +1556,9 @@ function detail(c, i, j) {
     const [px, pz] = s.at((s.u0 + s.u1) / 2, 1.4);
     glows.push(px, H(ox + px, oz + pz) + KERB, pz, Math.min(3.4, 1.8 + (s.u1 - s.u0) / 5), ...(t < 0.3 ? [2.1, 1.55, 0.95] : [1.5, 1.7, 1.8]));
   }
-  for (const own of [build(P, i, j, H, FINE), seafront(P, i, j, H, FINE, c.s.quay), yards.build(P, i, j, H, FINE)]) glows.push(...own.glows), spots.push(...own.spots);
-  const WR = c.s.wires || NONE, wires = new Float32Array(WR.length);
+  for (const own of [build(P, i, j, H, FINE), seafront(P, i, j, H, FINE, c.s.quay), yards.build(P, i, j, H, FINE), metro.build(P, i, j, H, FINE)]) glows.push(...own.glows), spots.push(...own.spots);
+  const WR = c.s.wires || NONE, more = poles(P, c.list, ox, oz, (x, z) => H(x, z) + KERB, FINE), wires = new Float32Array(WR.length + more.length);
+  wires.set(more, WR.length);
   for (let k = 0; k < WR.length; k += 3) {
     wires[k] = WR[k] * Q;
     wires[k + 1] = H(ox + WR[k] * Q, oz + WR[k + 1] * Q) + WR[k + 2] / 10;

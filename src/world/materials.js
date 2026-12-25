@@ -3,12 +3,12 @@ import { watchRings } from './rings.js';
 import { oneSun, RINGS } from './sun.js';
 import { lowBeam } from './headlights.js';
 import { CSM } from 'three/examples/jsm/csm/CSM.js';
-import { LampLight } from './lamplight.js';
+import { LampLight, LAMP_GLSL } from './lamplight.js';
 import { noises, facadeTextures, surfaceTextures, propTextures, leafTexture, noiseTexture, SURF_SCALE, SHOP } from './textures.js';
 import { NEW } from '../look.js';
 import { layer } from './grounds.js';
 import { loadPhotos, photographed, streetSheet, leafPhotos, FACED, GROUND_SIZE, WALL_SIZE } from './photo.js';
-import { LEVEL, LEVELS, PLAIN, SMALL } from '../level.js';
+import { LEVEL, LEVELS, SMALL } from '../level.js';
 import { ambient, AMBIENT_GLSL } from './ambient.js';
 import { roads, ROAD_GLSL } from './roads.js';
 import { SHELTERS, STEP } from './posters.js';
@@ -43,7 +43,7 @@ export const U = {
   turn: { value: 0 }, // grain that changes with every picture, where pictures are put together; 0 elsewhere
 };
 
-export const lamplight = new LampLight(!PLAIN);
+export const lamplight = new LampLight();
 
 const GLSL_HASH = /* glsl */ `
 float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -81,7 +81,7 @@ const EDGE = 'uniform vec4 uEdge;\nfloat here() { return smoothstep(uEdge.w, uEd
 /** A dot after the other instead of see-through, in another order in every picture where pictures are put together. */
 const DOTS = (share) => `if (${share} < .996 && ${share} < fract(52.9829189 * fract(dot(gl_FragCoord.xy + uTurn, vec2(.06711056, .00583715))))) discard;`;
 /** What hangs on the houses of a piece comes in all together, but not from one picture to the next. */
-export const FRESH = PLAIN ? 'float shown() { return 1.; }' : 'uniform vec3 uFresh[3];\nfloat shown() { float s = 1.; for (int i = 0; i < 3; i++) if (distance(uFresh[i].xy, modelMatrix[3].xz) < 1.) s = uFresh[i].z; return s; }';
+export const FRESH = 'uniform vec3 uFresh[3];\nfloat shown() { float s = 1.; for (int i = 0; i < 3; i++) if (distance(uFresh[i].xy, modelMatrix[3].xz) < 1.) s = uFresh[i].z; return s; }';
 
 /** Where the picture is put together from several smaller ones, every texture and drawn edge may be as fine as the whole will be. */
 function finer(shader) {
@@ -138,7 +138,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
       shader.uniforms.uLampEye = lamplight.eye;
       shader.uniforms.uLampOn = U.night;
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\n' + (NEW ? '#define PHOTO\n' : '') + lamplight.glsl + (NEW ? AMBIENT_GLSL : '') + LAST + (contact && !moves ? CONTACT_GLSL : '') + (round ? ROUND_GLSL : ''))
+        .replace('#include <common>', '#include <common>\n' + (NEW ? '#define PHOTO\n' : '') + LAMP_GLSL + (NEW ? AMBIENT_GLSL : '') + LAST + (contact && !moves ? CONTACT_GLSL : '') + (round ? ROUND_GLSL : ''))
         // the grain in soft shadows changes from picture to picture, and is gone once they are put together
         .replace('#include <shadowmap_pars_fragment>', THREE.ShaderChunk.shadowmap_pars_fragment.replaceAll('interleavedGradientNoise( gl_FragCoord.xy )', 'interleavedGradientNoise( gl_FragCoord.xy + uTurn )') + RINGS)
         .replace('#include <opaque_fragment>', `
@@ -454,9 +454,16 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
           vec3 tint = vTint.rgb;
           // street level is often clad in stone or painted darker
           if (vB.y < 1. && flag == 1 && style != 1 && vInfo.w > 1.) tint *= mix(vec3(.62, .57, .52), vec3(.97), h21(vec2(seed, 21.)));
+          float rough = vTint.w - float(part) * 4. - 1.; // how little money there is: from -.8 in Κολωνάκι to 1.2 in Εξάρχεια
+          // a block is painted when all the owners pay. In this one only one did, and has a floor in the colour that he likes
+          float alone = h21(vec2(seed, 37.)) / clamp(.07 + .07 * rough, .001, .13);
+          if (style == 0 && flag > 0 && alone < 1. && vInfo.w > 2. && cell.y == 1. + floor(alone * (vInfo.w - 1.))) {
+            float h = h21(vec2(seed, 38.));
+            tint = h < .3 ? vec3(.72, .34, .19) : h < .5 ? vec3(.93, .91, .86) : h < .75 ? vec3(.36, .52, .47) : vec3(.83, .60, .26);
+          }
           vec3 col = t.rgb * mix(vec3(1.), tint, plaster);
           // most walls are only a little dirty; what is left to rot is mostly found where nobody has the money
-          float age = layer == 23 ? 1. : clamp(pow(h21(vec2(seed, 31.)), 1.4) * mix(.66, 1.18, vTint.w - float(part) * 4. - 1.), 0., 1.);
+          float age = layer == 23 ? 1. : clamp(pow(h21(vec2(seed, 31.)), 1.4) * mix(.66, 1.18, rough), 0., 1.);
           if (style == 1 && vBal.w > .5 && vBal.w < 1.5) age = 1.;
           if (style == 4) age *= .3; // the parish sees to it
           #ifdef PHOTO
@@ -502,6 +509,15 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
                   if (bad > .01) {
                     vec4 m2; vec3 w2 = style == 1 && age > .7 ? shot(5, q, qx, qy, m2) : tint * shot(4, q, qx, qy, m2) / .44;
                     col = mix(col, w2, bad * .85); wm = mix(wm, m2, bad);
+                  }
+                  // side walls that were never rendered, because the house next door was going to hide them: hollow bricks in a frame of concrete
+                  if (flag == 0 && (style == 0 || style == 2) && vB.y > 0. && h21(vec2(seed, 29.)) < .16 + .3 * clamp(rough, 0., 1.)) {
+                    float w = max(length(qx), length(qy)), frame = max(step(abs(mod(vB.x * 3.1 + .16, 4.6) - .16), .17), step(.86, f.y));
+                    vec2 br = q / vec2(.21, .115); br.x += .5 * mod(floor(br.y), 2.);
+                    vec2 id = floor(br), e = (.5 - abs(fract(br) - .5)) * vec2(.21, .115);
+                    float joint = (1. - smoothstep(.004, .012 + w, min(e.x, e.y))) * clamp(1.4 - w * 14., .25, 1.); // from afar the joints are only a paler wall
+                    vec4 m3; vec3 frm = shot(6, q, qx, qy, m3) * vec3(.60, .58, .54), clay = mix(vec3(.40, .145, .075), vec3(.52, .23, .12), h21(id + seed)) * (.8 + .4 * big.g);
+                    col = mix(mix(clay, vec3(.36, .34, .31), joint * .8), frm, frame); wm = mix(vec4(0., 0., .92, .5), m3, frame); own = 1.;
                   }
                 }
               } else if (fPane < .5) {
@@ -1027,7 +1043,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
             diffuseColor.rgb *= mix(vec3(1.), ph * mix(vec3(1.), dirt, .5 * run), mix(.35, .95, grey));
           }
         #endif`)
-      .replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\n' + (PLAIN ? '' : DOTS('vB.z')))
+      .replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\n' + DOTS('vB.z'))
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>\nif (vLayer == 7 || vLayer == ${layer(PIC.bits, !SMALL)}) normal *= faceDirection; // two sheets make a tree, and it is as light from behind as from the front`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vLayer == 5 || vLayer == 8 || vLayer == 10 || vLayer == 12 ? .12 : roughness;')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * step(8.5, float(vLayer)) * uNight * (vLayer == 14 ? (ceiling ? 1.6 * pow(max(0., 1. - length(vB.xy)), 1.7) : 4.) * vec3(1., .78, .5) : vec3(vLayer == 10 || vLayer == 12 ? .75 : vLayer == 9 ? .35 : 0.)); if (vLayer == 12) diffuseColor.rgb *= 1. - .85 * uNight;'); // the panels are lit from behind: lamps in front of them would wash them out
@@ -1043,7 +1059,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
       s.uniforms.uFresh = U.fresh;
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform float uNight; varying vec2 vGlow;')
-        .replace('#include <alphatest_fragment>', PLAIN ? '' : DOTS('vGlow.y'))
+        .replace('#include <alphatest_fragment>', DOTS('vGlow.y'))
         .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += diffuseColor.rgb * uNight * (.16 + max(vGlow.x, 0.) * 1.25);
           #if NUM_SPOT_LIGHTS > 0
             fThrown = 1. + max(-vGlow.x, 0.); // the sheet of a traffic sign throws the headlights back
