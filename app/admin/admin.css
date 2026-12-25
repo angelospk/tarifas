@@ -233,6 +233,7 @@ h2 + .list { margin-top: 10px; }
 /* somebody who drives: the sign of their cab, as on the map */
 .cab { grid-template-columns: auto 1fr auto; padding: 10px 0; align-items: center; }
 .cab .act { align-items: center; }
+.cab .small b { color: var(--ink); }
 .cab .q { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .marks { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
 .marks:empty { display: none; }
