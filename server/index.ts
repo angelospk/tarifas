@@ -167,6 +167,7 @@ const server = createServer(async (req, res) => {
   }
   await ready();
   if (req.url === '/city/drivers') return say(200, { ...city.counts, drivers: city.drivers, traffic: { cars: traffic.flow.cars.length, thin: traffic.flow.thin } });
+  if (req.url === '/city/streets') return say(200, Object.fromEntries(city.drivers.flatMap((d) => (d.at ? [[d.licence, traffic.street(...d.at)]] : []))));
   if (req.url === '/city/radio') return say(200, { radios: adverts.dials.size, air: adverts.air, next: adverts.next } satisfies OnAir);
   if (!['/city/out', '/city/till', '/city/ad'].includes(req.url || '') || req.method !== 'POST') return say(404);
   try {
