@@ -30,7 +30,7 @@ import { key } from './keys';
 import { live } from './live';
 import { GUIDE, counts, shifts, visits } from './log';
 import { DOUBT, KEEP, OFF, SPAN, STRIKES, type Talk, forgive as takeBack, transcript, wireless } from './moderate';
-import { COPIES, type Day, FEE, RATE, SERVER, money, total } from './money';
+import { COPIES, type Day, FEE, RATE, SERVER, money, spent, total } from './money';
 import { GONE, allowFriend, breaks, change, dropFriend, dropQuestion, eraseRide, everyQuestion, giveCodes, headlines, invent, license, newsroom, playNow, poster, radioAd, saveQuestion, shares, silence, stories, turnQuestion, type Told } from './panel';
 import { DEAR, PLAIN } from './passes';
 import { sales, sells, testing } from './pay';
@@ -39,7 +39,8 @@ import { aired, daily, drop as dropAd, radioAdverts, turnOn } from './radio';
 import { MOST, settled } from './settings';
 import { NAME } from './site';
 import { done, guesses, hourly, stats, type Asked } from './stats';
-import { services } from './talk/services';
+import { RHYTHMS } from './talk/ask';
+import { WRITERS, services, type Writer } from './talk/services';
 import { LONGEST as LETTERS, dropUpdate, everyUpdate, pinUpdate, saveUpdate } from './updates';
 import { why } from './why';
 
@@ -460,6 +461,37 @@ export const TOOLS: Record<string, Tool> = {
     async run({ recording, copy, expected, model }) {
       const S = services(key, (what, n) => void use({ ['used:' + what]: n }).catch(() => {}));
       return { heard: (await understood(lines(await file(recording, HEARD)), { copy, terms: expected, model }, S)).map((l) => ({ ...l, secs: n1(l.secs) })) };
+    },
+  }),
+  try_passenger: tool({
+    title: 'Try what a passenger would say', reads: true, world: true,
+    about: 'Lets Claude write the next line of a passenger in made-up conversations, with each of the models asked for, exactly as it is asked in the game. To compare what they say, how long they take and what they cost. Never with the words of a player. Nobody hears the lines and they are not kept; what they cost counts as the cost of the day. first_ms: until the first word. dollars: with what was read from the cache at its lower price, so ask more than once before comparing.',
+    takes: z.strictObject({
+      scenes: z.array(z.strictObject({
+        name: z.string().min(1).max(60), about: z.string().min(1).max(300).describe('Who they are, in English, as in src/game/tales.js'), woman: z.boolean().default(false), facts: z.array(z.string().min(1).max(200)).max(2).default([]),
+        english: z.boolean().default(false).describe('A tourist, who speaks only English'),
+        ride: z.string().min(1).max(500).describe('Like: 21:10, dry, minute 3 of the ride to Thissio, driving near Ermou'), news: z.string().max(1000).optional(), map: z.string().max(2000).optional(),
+        talk: z.array(z.string().min(1).max(500)).min(1).max(30).describe('What the two have said, in turns. The last one is what the driver has just said'),
+        rhythm: z.enum(RHYTHMS).default('give'),
+      })).min(1).max(12),
+      models: z.array(z.enum(Object.keys(WRITERS) as [Writer, ...Writer[]])).min(1).max(3).default(Object.keys(WRITERS) as Writer[]).describe('The first one is what players hear'),
+      effort: z.enum(['low', 'medium', 'high']).default('low').describe('How much it may think. In the game: low'),
+    }),
+    async run({ scenes, models, effort }) {
+      const line = async ({ name, about, woman, facts, talk, ...q }: (typeof scenes)[number], model: Writer) => {
+        const used: Record<string, number> = {}, S = services(key, (what, n) => void (used['used:' + what] = (used['used:' + what] || 0) + n)), from = Date.now();
+        let text = '', first = 0;
+        try {
+          const said = talk.map((t, i) => ({ who: (talk.length - i) % 2 ? ('d' as const) : ('p' as const), text: t }));
+          for await (const bit of S.think({ ...q, who: '', person: { name, about, woman, facts }, talk: said, asked: [] }, AbortSignal.timeout(30_000), undefined, { model, effort })) (first ||= Date.now() - from), (text += bit);
+          return { line: text.trim(), first_ms: first, ms: Date.now() - from, dollars: n1(spent(used).claude, 6) };
+        } catch (e) {
+          return { error: why(e) };
+        } finally {
+          await use(used).catch(() => {});
+        }
+      };
+      return { tried: await Promise.all(scenes.map(async (q) => ({ driver_said: q.talk.at(-1), ...Object.fromEntries(await Promise.all(models.map(async (m) => [m, await line(q, m)]))) }))) };
     },
   }),
   expel_driver: tool({

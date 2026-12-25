@@ -4,7 +4,7 @@ import { ABROAD } from '../src/game/tales.js';
 import { Again } from './talk/again';
 import { answer, enough } from './talk/answer';
 import { court, scene, type Question } from './talk/ask';
-import { services, type Quick, type Services } from './talk/services';
+import { services, type Quick, type Services, type Writer } from './talk/services';
 
 const said = (...lines: string[]) => lines.map((text, i) => ({ who: i % 2 ? ('p' as const) : ('d' as const), text }));
 const q = (more: Partial<Question> = {}): Question => ({
@@ -120,6 +120,18 @@ test('a reaction is certain or not, and a cold one is only ever certain', async 
   const S = services(() => 'key'), of = async (choice: string, confidence: number) => ((mood = { choice, confidence }), await S.quick(q()));
   assert.deepEqual([(await of('wow', 0.5)).mood, (await of('wow', 0.5)).firm, (await of('wow', 0.7)).firm, (await of('wow', 0.3)).mood], ['wow', false, true, null]);
   assert.deepEqual([(await of('cold', 0.5)).mood, (await of('cold', 0.7)).mood], [null, 'cold']);
+});
+test('what is the same for every passenger stays in the cache for an hour, and that is counted by itself', async (t) => {
+  const asked: { system: { cache_control: object }[]; model: string; fallbacks?: string; messages: { content: { cache_control?: object }[] }[] }[] = [], used: Record<string, number> = {};
+  const usage = { input_tokens: 100, output_tokens: 0, cache_creation_input_tokens: 2500, cache_read_input_tokens: 0, cache_creation: { ephemeral_1h_input_tokens: 2400, ephemeral_5m_input_tokens: 100 } };
+  const events = [{ type: 'message_start', message: { id: 'm', type: 'message', role: 'assistant', model: 'x', content: [], stop_reason: null, stop_sequence: null, usage } }, { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }, { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'Ναι.' } }, { type: 'content_block_stop', index: 0 }, { type: 'message_delta', delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: 9 } }, { type: 'message_stop' }];
+  t.mock.method(globalThis, 'fetch', async (_: unknown, init: RequestInit) => (asked.push(JSON.parse(String(init.body))), new Response(events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(''), { headers: { 'content-type': 'text/event-stream' } })));
+  const S = services(() => 'key', (what, n) => void (used[what] = n)), line = async (more?: { model: Writer }) => { let text = ''; for await (const p of S.think(q(), new AbortController().signal, undefined, more)) text += p; return text; };
+  assert.equal(await line(), 'Ναι.');
+  assert.deepEqual([asked[0].system[0].cache_control, asked[0].messages[0].content.map((c) => c.cache_control).filter(Boolean), asked[0].model], [{ type: 'ephemeral', ttl: '1h' }, [{ type: 'ephemeral' }], 'claude-opus-5-6']);
+  assert.deepEqual({ ...used }, { 'claude-in': 100, 'claude-write': 100, 'claude-keep': 2400, 'claude-read': 0, 'claude-out': 9 });
+  await line({ model: 'claude-haiku-5-5' });
+  assert.deepEqual([asked[1].model, 'fallbacks' in asked[1], used['haiku-out']], ['claude-haiku-5-5', false, 9]); // the small one has nobody to stand in for it
 });
 test('the latest lines are kept, up to a limit', () => {
   const a = new Again(10);
