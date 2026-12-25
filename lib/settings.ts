@@ -7,7 +7,7 @@ import { db, rows } from './db';
 import { handy } from './handy';
 
 export const FREE = 20; // who can play for nothing at the same time, until an admin says otherwise
-export const MOST = 50; // and the most that an admin can say
+export const MOST = 80; // and the most that an admin can say
 export const LAST = 119; // the highest number there is, because of the machine, and of the roofs: there is no sign for 120 (src/actors/vehicles.js)
 export const EXTRA = LAST - FREE; // with a code (lib/codes.ts), who do not count towards those. Fewer when there are more free ones: nobody should ever meet this limit
 export const Settings = z.object({
