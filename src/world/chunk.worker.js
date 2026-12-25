@@ -26,7 +26,7 @@ import { bin, free, own } from './bins.js';
 import * as lowly from './lowly.js';
 import { MAST, masts, pave } from './quay.js';
 import { aside } from '../street/late.js';
-import { PICTURES, within, beside, forsaken, homely, works, flats, lived, rooftop, sideWalls, scaffold, recess, church } from './houses.js';
+import { PICTURES, within, beside, kept, forsaken, homely, works, flats, lived, rooftop, sideWalls, scaffold, recess, church } from './houses.js';
 
 const KERB = 0.14;
 const PARISH = [0xf0ebe0, 0xf0ebe0, 0xf0e6cd, 0xe9d8b4, 0xe6cfae, 0xe4c9b4]; // what churches are painted
@@ -228,7 +228,7 @@ function* readBuildings(c) {
     const taught = [0, 2, 5].includes(b.style) && c.taught?.includes(b.seed);
     if (taught) (b.style = 5), (b.kept = true), (b.paint = yards.painted(b.seed)); // a school has classrooms, not shops
     b.homely = taught || homely(b, !central(c.ox + b.rings[0][0][0], c.oz + b.rings[0][0][1]));
-    if (b.own) lowly.settle(b);
+    if (b.own) lowly.settle(b, kept(b));
     b.paint ??= paint(b);
     // where only the height was mapped, nobody has rooms of five metres and more
     if ((b.style === 0 || b.style === 2) && b.levels > 1 && (b.height - 4.1) / (b.levels - 1) > 4.6) b.levels = Math.round((b.height - 4.1) / 3.2) + 1;

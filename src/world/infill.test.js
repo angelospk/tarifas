@@ -47,11 +47,13 @@ test('a front tells how deep its yard is, and the wall round it stops a cab', ()
     assert.deepEqual([wall(v), yard(v)], [[sort, busy], back]);
     assert.deepEqual([wall(sort + busy * 4), yard(sort + busy * 4) < 0], [[sort, busy], true]);
   }
-  const b = { levels: 2, style: 0, homely: true, seed: 5, own: { i: 0, back: 2.5 }, rings: [[[0, 0, 1, 0], [8, 0, 2, 0], [8, 9, 0, 0], [0, 9, 0, 0]]] };
+  const b = { levels: 2, style: 0, homely: false, seed: 5, own: { i: 0, back: 2.5 }, rings: [[[0, 0, 1, 0], [8, 0, 2, 0], [8, 9, 0, 0], [0, 9, 0, 0]]] };
   settle(b);
   assert.ok(b.low && b.height > 6 && b.height < 6.8 && b.paint);
   assert.deepEqual(walls(b).map((l) => l.flat()), [[0, -2.5, 8, -2.5], [0, 0, 0, -2.5], [8, -2.5, 8, 0]].map((l) => l.map((v) => v + 0)));
-  assert.equal(walls({ ...b, own: { i: 0, back: 0 } }).length, 0);
+  assert.ok(b.homely, 'no shop behind a gate');
+  settle(b, true);
+  assert.equal(walls(b).length, 0, 'the yard of a shop on the map is open');
 });
 
 test('a yard costs a phone less than half of the shapes, and has its wall, its gate and its stair there too', () => {

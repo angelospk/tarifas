@@ -13,8 +13,11 @@ const pick = (a, r) => a[Math.min(a.length - 1, Math.floor(r * a.length))];
 export const wall = (v) => [v & 3, (v >> 2) & 3];
 export const yard = (v) => ((v >> 4) - 1) / 10; // less than nothing: it is no such house
 
-/** What the map says of such a house, made fit to be drawn: b.own is its front, { i, back }. Without a shop the rooms are low, and so is the house. */
-export function settle(b) {
+/** What the map says of such a house, made fit to be drawn: b.own is its front, { i, back }. Without a shop the rooms are low, and so is the house.
+    Behind a wall and a gate nobody keeps a shop. Where the map has one (`shop`) the yard is an open forecourt instead. */
+export function settle(b, shop) {
+  if (shop) b.own.back = 0;
+  else if (b.own.back > 0 && b.style === 0 && b.levels > 1) b.homely = true;
   b.low = b.levels < 2 || b.style === 1 || !!b.homely;
   if (b.levels > 1) b.height = (b.low ? 3.4 : 4.1) + 3 * (b.levels - 1);
   b.paint = pick(LIME, rnd(b.seed, 47));
