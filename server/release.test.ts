@@ -36,6 +36,7 @@ case "$1 $2" in 'pull -q' | 'manifest inspect') grep -qsx success "${said}/\${3#
     byHand: () => spawnSync(join(srv, 'game/deploy/up.sh'), { env }).status,
     get online() { return /online: (\w+), city \w+\n$/.exec(read(join(srv, 'hello/index.html')))?.[1]; },
     get built() { return [...read(log).matchAll(/^build .*-f deploy\/Dockerfile.*BUILD_SHA=(\w+)/gm)].map((m) => m[1]); },
+    get docker() { return read(log).trim().split('\n'); },
     get asked() { return read(log).match(/^pull /gm)!.length; },
     [Symbol.dispose]: () => rmSync(at, { recursive: true, force: true }),
   };
@@ -48,6 +49,14 @@ test('a commit whose image is there goes online, and nothing is built', only, ()
   d.says(a, PASSED, 'success'), d.says(a, MADE, 'success');
   assert.equal(d.look(), 0);
   assert.deepEqual([d.online, d.built], [short(a), []]);
+});
+
+test('what building leaves behind goes with every release, and not after a day', only, () => {
+  using d = droplet();
+  const a = d.commit();
+  d.says(a, PASSED, 'success'), d.says(a, MADE, 'success'), d.look();
+  assert.ok(d.docker.some((l) => l.startsWith('build ')));
+  assert.equal(d.docker.at(-1), 'builder prune -af');
 });
 
 test('while an image hangs at GitHub, a newer commit that is ready goes online in its place', only, () => {
