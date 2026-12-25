@@ -12,7 +12,7 @@ import { settled } from '../lib/settings';
 import { services } from '../lib/talk/services';
 import { why } from '../lib/why';
 import { Adverts } from './adverts';
-import { type Bought, City, type Saved, type ToPlayer } from './city';
+import { type Bought, City, type Saved, type ToPlayer, telling } from './city';
 import { books, count, remember, returned, shifts, spread } from './past';
 import { Streets, streets } from './traffic';
 import { isFine } from '../src/game/adpcm.js';
@@ -284,9 +284,10 @@ setInterval(() => {
   for (const l of lines.values()) l.tokens = Math.min(BURST, l.tokens + RATE / 10);
   // first the cabs: they are never late because there are many cars
   const now = Date.now(), cabs = city.cabs(), trams = traffic.trams(now), text = JSON.stringify({ t: 'cabs', now, cabs, trams }), on = [...here].filter(([, l]) => l.ws.readyState === 1 && l.ws.bufferedAmount <= SLOW);
+  const few = beat % 10 ? telling({ t: 'cabs', now, near: true, trams }, cabs) : null;
   for (const [id, l] of on) {
-    if (beat % 10 === 0) post(l, text);
-    else if (city.people.get(id)?.state === 'drive') post(l, l.near ? JSON.stringify({ t: 'cabs', now, near: true, cabs: city.nearby(id, cabs), trams }) : text);
+    if (!few) post(l, text);
+    else if (city.people.get(id)?.state === 'drive') post(l, l.near ? few(city.nearby(id, cabs)) : text);
   }
   if (now < away && !city.together) return;
   traffic.tick(now, city.wheels());

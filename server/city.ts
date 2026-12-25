@@ -547,13 +547,18 @@ export class City {
   /** Those of them that this driver may see. All of them, as long as we do not know where that is. */
   nearby(id: string, cabs: Cab[]): Cab[] {
     const at = this.people.get(id)?.at;
-    return at ? cabs.filter(([, x, z]) => Math.hypot(x - at[0], z - at[1]) < NEARBY) : cabs;
+    return at ? cabs.filter((c) => (c[1] - at[0]) ** 2 + (c[2] - at[1]) ** 2 < NEARBY ** 2) : cabs;
   }
   /** Every cab in the city, for everybody. */
   cabs(): Cab[] {
     const now = this.io.now();
     return this.all('drive').flatMap((p): Cab[] => (this.gone(p, now) || !p.at ? [] : [[p.licence, p.at[0], p.at[1], p.at[2], p.at[3], p.at[4] | (this.asleep(p, now) ? FLAG.idle : 0) | ((p.paid?.fine || 0) > now ? FLAG.fine : 0), Math.min(9999, Math.round(now - p.atTime))]]));
   }
+}
+/** What is said about some of the cabs, to one driver after another. Each cab is written once, and not again for everybody who sees it. */
+export function telling(rest: object, cabs: Cab[]): (some: Cab[]) => string {
+  const head = JSON.stringify(rest).slice(0, -1), said = new Map(cabs.map((c) => [c, JSON.stringify(c)]));
+  return (some) => `${head},"cabs":[${some.map((c) => said.get(c)).join()}]}`;
 }
 const round = (n: number, by: number) => Math.round(n * by) / by;
 /** A place that a page names, to the metre. Null if it is none. */
