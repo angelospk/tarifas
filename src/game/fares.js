@@ -5,7 +5,7 @@ import { called } from './driver.js';
 import { walk } from '../actors/gait.js';
 import { look } from '../actors/people.js';
 import { atOnce } from '../breathe.js';
-import { ENOUGH, KEPT, LAST, LIGHT, STOP, feel, patience } from './bumps.js';
+import { ENOUGH, KEPT, LAST, LIGHT, STOP, feel } from './bumps.js';
 import { nextTalk, HERS } from './chat.js';
 import { voiceFor } from './audio.js';
 import { Detour } from './detour.js';
@@ -681,7 +681,7 @@ export class Fares {
   }
   /** The cab has run into something: it costs a part of the tip, and after too many they get out. Not on the first ride of all, and not when they are nearly there. */
   bump(R, dt) {
-    const { car, hud, record, touch } = this.g, b = feel(R, car.hits, dt, patience(touch), R.first || this.here);
+    const { car, hud, record } = this.g, b = feel(R, car.hits, dt, R.first || this.here);
     if (!b) return;
     if (b.says === 'enough') return this.quit(pick(ENOUGH), 'had enough', 'Ο πελάτης κατέβηκε χωρίς να πληρώσει', STOP);
     const { busy } = this.talk;
