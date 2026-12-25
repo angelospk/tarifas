@@ -6,15 +6,15 @@ import { test } from 'node:test';
 globalThis.location = new URL('http://localhost/?q=light');
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
 globalThis.localStorage = { getItem: () => null, setItem() {} };
-const { cut } = await import('../../tools/pieces.mjs'), { Fares, RANKS } = await import('./fares.js'), { Nav } = await import('./nav.js'), { Pieces, ROUND } = await import('./pieces.js'), { Way } = await import('./way.js');
+const { cut } = await import('../../tools/pieces.mjs'), { named } = await import('./doors.js'), { Fares, RANKS } = await import('./fares.js'), { Nav } = await import('./nav.js'), { Pieces, ROUND } = await import('./pieces.js'), { Way } = await import('./way.js');
 
 const read = (f) => JSON.parse(readFileSync(new URL(`../../public/map/${f}.json`, import.meta.url), 'utf8')), g = read('graph'), files = cut(g, read('places'), read('stops')), p = { tourist: false, voice: 'stavros' };
 const pieces = new Pieces(new Nav(), async (k) => JSON.parse(JSON.stringify(files.get(k)))), { nav } = pieces;
 await pieces.begin({ x: 73, z: 40, ...ROUND }), await pieces.rest(), await pieces.hold('cab', [{ x: 73, z: 40, ...ROUND }]);
 const known = nav.places.famous.map((f) => [f[0], f[1], f[2] / 10, f[3] / 10]);
 /** A cab at Syntagma. good: rides so far that went well. */
-const cab = (good) => Object.assign(Object.create(Fares.prototype), { good, done: good, t: 100, lately: [], bound: null, known, ways: new Way(nav, known), g: { car: { x: 73, z: 40, h: 0, v: 0 }, nav, pieces, sound: { recorded: () => true } } });
-const far = ({ x, z }, car) => Math.hypot(x - car.x, z - car.z);
+const cab = (good) => Object.assign(Object.create(Fares.prototype), { good, done: good, t: 100, lately: [], bound: null, known, ways: new Way(nav, known), g: { car: { x: 73, z: 40, h: 0, v: 0 }, nav, pieces, sound: { recorded: () => true, learn: (...clip) => learned.push(clip), preload() {} } } });
+const learned = [], far = ({ x, z }, car) => Math.hypot(x - car.x, z - car.z);
 
 test('a driver of the third rank is sent to numbers in through streets only, also where no streets are yet', async () => {
   const f = cab(RANKS[2].from);
@@ -48,4 +48,20 @@ test('nor to a street that has closed since they waved', async () => {
   nav.shut.off = (e, ...more) => e === to.e || off.call(nav.shut, e, ...more);
   await f.expect(p), (nav.shut.off = off);
   assert.ok(f.bound.to && f.bound.to.e !== to.e);
+});
+
+test('whoever drives hears where to: nobody asks for a place that is not recorded in their own voice', async () => {
+  const made = read('../../lib/asked-made'), counts = {};
+  for (const voice of ['anna', 'chrysa', 'miltiadis', 'stavros', 'sloane']) for (const { from } of RANKS) {
+    const f = cab(from), tourist = voice === 'sloane';
+    for (let k = 0; k < 25; k++) {
+      (f.bound = null), (learned.length = 0), await f.expect({ tourist, voice });
+      const { to } = f.bound;
+      if (to.forms) continue; // everybody knows it, and it has recordings of its own (doors.test.js)
+      const words = named(to.ask[0]), [who, text, clip] = learned[0];
+      assert.deepEqual([tourist, who, text, clip], [false, voice, words, { url: `spoken/${made[voice][words][0]}.mp3`, secs: made[voice][words][1] }]);
+      counts[voice] = (counts[voice] || 0) + 1;
+    }
+  }
+  assert.ok(Object.keys(counts).length === 4 && Object.values(counts).every((n) => n > 15), JSON.stringify(counts));
 });

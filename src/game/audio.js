@@ -387,9 +387,9 @@ export class Sound {
     const all = (this.cast[who] ??= new Map());
     if (all.get(key(text))?.url !== clip.url) all.set(key(text), clip);
   }
-  /** The recordings that make up a line. Only the streets that come up most are recorded, each together with what to do there. Without that «Εδώ δεξιά στη Σταδίου, και αμέσως αριστερά.» is spoken as «Εδώ δεξιά, και αμέσως αριστερά». */
+  /** The recordings that make up a line. Only the streets that come up most are recorded, each together with what to do there. Without that «Εδώ δεξιά στη Σταδίου, και αμέσως αριστερά.» is spoken as «Εδώ δεξιά, και αμέσως αριστερά». left: how many letters at the end nobody hears. */
   clips(text, who) {
-    const all = this.cast[who], out = [];
+    const all = this.cast[who], out = Object.assign([], { left: all ? 0 : text.length });
     for (let rest = key(text); all && rest; ) {
       const part = /^[^,]*/.exec(rest)[0], at = [0, ...[...part.matchAll(/ /g)].map((m) => m.index + 1)].find((i) => all.get(part.slice(i))?.street), before = at ? this.clips(part.slice(0, at), who) : [];
       let n = rest.length;
@@ -398,7 +398,7 @@ export class Sound {
         while (n > 0 && (!all.has(rest.slice(0, n)) || all.get(rest.slice(0, n)).street || /^[\p{L}\d]/u.test(rest.slice(n)))) n--;
         const name = !n && out.length && NAME.exec(rest)?.[0].length;
         if (name) { rest = rest.slice(name); continue; }
-        if (!n) break;
+        if (!n) { out.left = rest.length; break; }
         out.push(all.get(rest.slice(0, n)));
       }
       rest = rest.slice(n).replace(/^[\s,.;!]+/, '');
@@ -436,7 +436,7 @@ export class Sound {
     if (!this.ctx || this.mute) return 0;
     const list = this.clips(text, who), soft = outside === 'soft';
     if (!outside) this.hushNow();
-    if (!outside && !list.length) this.report('unspoken', text.length);
+    if (!outside && list.left) this.report('unspoken', list.left);
     if (!list.length) return 0;
     const A = this.ctx, secs = list.reduce((s, c) => s + c.secs + 0.1, 0), asked = performance.now();
     const turn = { on: [], secs, giveUp: asked + 5000 };

@@ -104,3 +104,11 @@ test('the cassette goes round, and on where it was stopped, however many station
 test('every station says where it comes from and what the display shows', () => {
   for (const st of STATIONS) assert.ok(st.name && st.url && !st.by === !!st.fm, st.name);
 });
+test('a line that is heard only in part says how many letters were left out', () => {
+  const s = new Sound(), clip = (url) => ({ url, secs: 1 });
+  s.learn('anna', 'Καλησπέρα.', clip('a'));
+  const line = 'Καλησπέρα. Σόλωνος 77, παρακαλώ.';
+  assert.deepEqual([s.clips(line, 'anna').map((c) => c.url), s.clips(line, 'anna').left > 10, s.clips(line, 'nobody').left], [['a'], true, line.length]);
+  s.learn('anna', 'Σόλωνος 77, παρακαλώ.', clip('b'));
+  assert.deepEqual([s.clips(line, 'anna').map((c) => c.url), s.clips(line, 'anna').left], [['a', 'b'], 0]);
+});

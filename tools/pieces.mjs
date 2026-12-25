@@ -11,9 +11,11 @@ Object.assign(globalThis, { localStorage: { getItem: () => null, setItem() {} },
 const { Flow } = await import('../src/game/flow.js'), { LONG, square, toSteps } = await import('../src/game/pieces.js'), { Nav } = await import('../src/game/nav.js');
 const { fromSteps, SOUTH } = await import('./geo.mjs'), { FAR, FAR_SOUTH } = await import('../src/world/gone.js'), { LOW } = await import('../src/world/known.js'), { pack: packed, large, upTo } = await import('../src/world/far.js');
 const { border } = await import('../src/game/south.js'), { both } = await import('../src/game/sheets.js');
+const { asksDoor, asksPlace, goes, named: words, town } = await import('../src/game/doors.js'), { called } = await import('../src/game/way.js');
 const { dressed } = await import('../src/street/xmas.js'), { closing } = await import('../src/game/shut.js'), { SPOTS } = await import('../src/game/check.js');
 
 const dm = (v) => Math.round(v * 10), mm = (v) => Math.round(v * 1000) / 1000;
+const MADE = JSON.parse(readFileSync(at('../lib/asked-made.json'), 'utf8')); // tools/street-voices.ts
 /** A list by whatever `key` says about each. */
 function by(list, key) {
   const out = new Map();
@@ -28,8 +30,8 @@ function put(files, name, v) {
   return mark;
 }
 
-/** The files, by name. nav: all of the map, as Nav reads it. g, p, halts: graph.json, places.json and stops.json. */
-export function cut(g, p, halts) {
+/** The files, by name. nav: all of the map, as Nav reads it. g, p, halts: graph.json, places.json and stops.json. made: what is recorded of the places in it, by voice and words, as [recording, seconds]. */
+export function cut(g, p, halts, made = MADE) {
   const nav = new Nav().read(g, p).serve(halts), flow = new Flow(nav, 0), files = new Map(), of = (n) => nav.names[n]?.[0];
   flow.leads(nav.edges[0], 1), flow.reach(nav.edges[0], 1); // works them out for all
   const numbers = (l) => [...new Set(l)].sort((a, b) => a - b), named = (l) => { const all = numbers(l); return [toSteps(all), all.map((n) => nav.names[n][0]), all.map((n) => nav.names[n][1])]; };
@@ -67,14 +69,17 @@ export function cut(g, p, halts) {
     const all = by(list, (e) => square(kind, ...mid(e)));
     index[kind] = [...all].map(([k, l]) => [k, put(files, `${kind}/${k}`, pack(l))]);
   }
-  // [name, number, x, z, street, x and z of the door], those in through streets first: beginners are not sent into the side streets
-  const doors = by(nav.places.addresses, (a) => square('doors', a[2] / 10, a[3] / 10));
-  index.doors = [...doors].map(([k, l]) => {
+  // [name, number, x, z, street, x and z of the door], those in through streets first: beginners are not sent into the side streets. Only what is recorded, by voice
+  const heard = Object.entries(made), said = new Map(nav.places.addresses.map((a) => [a, words(asksDoor(nav.names[a[0]][0], a[1], town(nav.towns?.[a[8]], a[2] / 10, a[3] / 10)?.[1]))]));
+  index.doors = Object.fromEntries(heard.flatMap(([who, clips]) => {
+    const l = nav.places.addresses.filter((a) => clips[said.get(a)]);
+    if (!l.length) return [];
     const [big, small] = [true, false].map((v) => l.filter((a) => nav.edges[a[4]].cls < 4 === v)), all = [...big, ...small], names = numbers(all.map((a) => a[0]));
-    const mark = put(files, `doors/${k}`, { names: named(names), big: big.length, name: all.map((a) => names.indexOf(a[0])), no: all.map((a) => a[1]), x: toSteps(all.map((a) => a[2])), z: toSteps(all.map((a) => a[3])), e: toSteps(all.map((a) => a[4])), px: all.map((a) => a[5] - a[2]), pz: all.map((a) => a[6] - a[3]), ...(all.some((a) => a.length > 8) && { town: all.map((a) => a[8] ?? -1) }) });
-    return [k, mark, big.length, all.length];
-  });
-  const sights = put(files, 'sights', { names: named(p.landmarks.map((l) => l[3])), landmarks: p.landmarks, churches: p.churches });
+    const clip = all.map((a) => clips[said.get(a)]), mark = put(files, `doors/${who}`, { names: named(names), big: big.length, name: all.map((a) => names.indexOf(a[0])), no: all.map((a) => a[1]), x: toSteps(all.map((a) => a[2])), z: toSteps(all.map((a) => a[3])), e: toSteps(all.map((a) => a[4])), px: all.map((a) => a[5] - a[2]), pz: all.map((a) => a[6] - a[3]), ...(all.some((a) => a.length > 8) && { town: all.map((a) => a[8] ?? -1) }), id: clip.map((c) => c[0]), secs: clip.map((c) => c[1]) });
+    return [[who, mark]];
+  }));
+  const landmarks = p.landmarks.map((l) => { const text = words(asksPlace(l[0], called(nav.names[l[3]])[0])); return goes(l) ? [...l.slice(0, 7), Object.fromEntries(heard.flatMap(([who, clips]) => (clips[text] ? [[who, clips[text]]] : [])))] : l; });
+  const sights = put(files, 'sights', { names: named(p.landmarks.map((l) => l[3])), landmarks, churches: p.churches });
   files.set('first', {
     edges: nav.edges.length, nodes: nav.nodes.length, named: new Set(nav.edges.filter((e) => e.main && e.name > 0 && e.cls < 5).map((e) => e.name)).size,
     index, sights, boundary: g.boundary, tram: nav.tram, famous: nav.places.famous, towns: nav.towns, streets: pack([...first].sort((a, b) => a.i - b.i)),
