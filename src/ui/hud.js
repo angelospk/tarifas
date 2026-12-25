@@ -443,6 +443,26 @@ export function chart(g, nav, { x, z, k }, [W, H], { sea, known = [], shut = [],
   }
   return { X, Z };
 }
+/** The cab, larger than life, the way it is standing. */
+function cab(g, a, b, h, size = 1) {
+  g.save();
+  g.translate(a, b);
+  g.scale(size, size);
+  g.fillStyle = 'rgba(218,46,28,.18)';
+  g.beginPath();
+  g.arc(0, 0, 46, 0, 7);
+  g.fill();
+  g.rotate(h);
+  g.fillStyle = '#da2e1c';
+  g.strokeStyle = '#fff';
+  g.lineWidth = 3;
+  g.beginPath();
+  g.moveTo(21, 0), g.lineTo(-13, 14), g.lineTo(-7, 0), g.lineTo(-13, -14);
+  g.closePath();
+  g.stroke();
+  g.fill();
+  g.restore();
+}
 /** Where it has been folded. */
 export function folds(g, W, H) {
   for (let i = 1; i < 6; i++) {
@@ -455,6 +475,7 @@ export function folds(g, W, H) {
   }
 }
 
+const PEN = '#1d3fae', TAP = 7, FINGER = 24; // what is written on it, and in pixels: how far a tap may slip, and how exact it is
 /** A fold-out paper map. It shows where the others are, and the two ends of a ride. Where you are it says only once, when a shift begins.
     from: { x, z, el }, mark: { x, z, el } where the passenger goes, here: { x, z, h } you, as long as the first page is open. */
 export class PaperMap {
@@ -476,14 +497,18 @@ export class PaperMap {
     root.append(this.c, this.spot, this.shut);
     this.view = null;
     this.cabsAt = 0;
+    this.guide = null; // the GPS, for whoever has bought one: see game/gps.js
+    let tap = null; // where a finger went down that has not moved since
     const down = (this.fingers = new Map()); // or the mouse
     const grip = () => {
       const [a, b = a] = [...down.values()];
       return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.hypot(a[0] - b[0], a[1] - b[1])];
     };
-    this.c.addEventListener('pointerdown', (e) => (down.set(e.pointerId, [e.clientX, e.clientY]), hold(this.c, e)));
+    this.c.addEventListener('pointerdown', (e) => (down.set(e.pointerId, [e.clientX, e.clientY]), (tap = down.size > 1 ? null : [e.clientX, e.clientY]), hold(this.c, e)));
+    this.c.addEventListener('pointerup', (e) => tap && down.has(e.pointerId) && this.pin(e.clientX, e.clientY));
     this.c.addEventListener('pointermove', (e) => {
       if (!down.has(e.pointerId)) return;
+      if (tap && Math.hypot(e.clientX - tap[0], e.clientY - tap[1]) > TAP) tap = null;
       const [x, y, far] = grip();
       down.set(e.pointerId, [e.clientX, e.clientY]);
       const [u, v, now] = grip(), { view } = this, box = this.c.getBoundingClientRect(), cx = box.x + box.width / 2, cy = box.y + box.height / 2;
@@ -535,6 +560,19 @@ export class PaperMap {
       if (this.cost < 10) return this.draw();
       this.over();
       this.later = setTimeout(() => this.draw(), 140);
+    });
+  }
+  /** A tap on the paper. With a GPS and nobody in the back that is where it leads to, and a tap on the pin takes it out again. */
+  pin(u, v) {
+    const { guide, view } = this, box = this.c.getBoundingClientRect(), x = view.x + (u - box.x - box.width / 2) / view.k, z = view.z + (v - box.y - box.height / 2) / view.k;
+    if (!guide?.free) return;
+    if (guide.goal && Math.hypot(guide.goal.px - x, guide.goal.pz - z) * view.k < FINGER) return guide.clear(), this.draw();
+    const mine = (this.pinned = { x, z, el: '' }); // at once: its streets may take a while
+    this.draw();
+    void guide.set(x, z, FINGER / view.k).then((ok) => {
+      if (this.pinned !== mine) return;
+      this.pinned = ok ? null : { x, z, el: 'Εκεί δεν πάει δρόμος' };
+      if (this.open) this.draw();
     });
   }
   about({ x, z }) {
@@ -596,7 +634,7 @@ export class PaperMap {
     if (!this.open || now - this.cabsAt < 300) return;
     this.cabsAt = now;
     this.cabs = cabs;
-    if (this.turned !== this.nav.shut.turn) this.draw(); // a street has closed or opened meanwhile
+    if (this.turned !== this.nav.shut.turn || this.led !== this.guide?.routes) this.draw(); // a street has closed or opened meanwhile, or the GPS has another way
     this.over();
   }
   over() {
@@ -618,6 +656,26 @@ export class PaperMap {
       g.fillStyle = '#16150f';
       g.fillText(c.licence, a, b + 1);
     }
+    if (this.guide && !this.here) cab(g, (this.car.x - x) * k + W / 2, (this.car.z - z) * k + H / 2, this.car.h, 0.7); // it knows where it is
+  }
+  /** What the GPS has in mind, in pen: the way, and the pin that the driver has put there. */
+  way(g, X, Z) {
+    const { guide } = this, line = guide.line(), pin = this.pinned || (guide.goal && { x: guide.goal.px, z: guide.goal.pz, el: guide.goal.street });
+    g.strokeStyle = PEN;
+    g.lineWidth = 4.5;
+    g.globalAlpha = 0.8;
+    g.beginPath();
+    for (let i = 0; i < line.length; i += 2) g.lineTo(X(line[i]), Z(line[i + 1]));
+    g.stroke();
+    g.globalAlpha = 1;
+    if (!pin || !guide.free) return;
+    const a = X(pin.x), b = Z(pin.z);
+    g.beginPath(), g.moveTo(a, b), g.lineTo(a, b - 24), g.stroke();
+    g.fillStyle = PEN;
+    g.beginPath(), g.arc(a, b - 28, 9, 0, 7), g.fill();
+    g.fillStyle = '#fff';
+    g.beginPath(), g.arc(a - 2.5, b - 31, 2.6, 0, 7), g.fill();
+    if (pin.el) this.label(g, pin.el, a, b - 54, PEN);
   }
   draw() {
     const began = performance.now(), pr = (this.pr = Math.min(devicePixelRatio, 2)), W = this.c.clientWidth || innerWidth * 0.86, H = this.c.clientHeight || innerHeight * 0.86;
@@ -629,10 +687,12 @@ export class PaperMap {
     this.turned = this.nav.shut.turn;
     const { X, Z } = chart(g, this.nav, this.view, [W, H], { sea: this.sea, known: [...this.known.on.values()], shut: this.nav.shut.on });
     for (const { mid, title } of this.nav.shut.on) this.label(g, title, X(mid.x), Z(mid.z) - 24, '#b3261e');
+    this.led = this.guide?.routes;
+    if (this.guide) this.way(g, X, Z);
     if (this.mark) {
       // the passenger circles the place in pen
       const a = X(this.mark.x), b = Z(this.mark.z);
-      g.strokeStyle = '#1d3fae';
+      g.strokeStyle = PEN;
       g.lineWidth = 3;
       g.beginPath();
       for (let i = 0; i <= 44; i++) {
@@ -640,9 +700,9 @@ export class PaperMap {
         g.lineTo(a + Math.cos(t) * q * 1.12, b + Math.sin(t) * q);
       }
       g.stroke();
-      this.label(g, this.mark.el, a, b - 42, '#1d3fae');
+      this.label(g, this.mark.el, a, b - 42, PEN);
     }
-    if (this.from && !this.here) {
+    if (this.from && !this.here && (this.mark || !this.guide)) {
       const a = X(this.from.x), b = Z(this.from.z), under = this.mark && Math.abs(X(this.mark.x) - a) < 130 && Math.abs(Z(this.mark.z) - b) < 80; // two ends close together
       g.fillStyle = '#fff';
       g.strokeStyle = '#16150f';
@@ -654,24 +714,8 @@ export class PaperMap {
       this.label(g, this.from.el, a, b + (under ? 30 : -28), '#16150f');
     }
     if (this.here) {
-      // the cab, larger than life, the way it is standing
       const a = X(this.here.x), b = Z(this.here.z);
-      g.save();
-      g.translate(a, b);
-      g.fillStyle = 'rgba(218,46,28,.18)';
-      g.beginPath();
-      g.arc(0, 0, 46, 0, 7);
-      g.fill();
-      g.rotate(this.here.h);
-      g.fillStyle = '#da2e1c';
-      g.strokeStyle = '#fff';
-      g.lineWidth = 3;
-      g.beginPath();
-      g.moveTo(21, 0), g.lineTo(-13, 14), g.lineTo(-7, 0), g.lineTo(-13, -14);
-      g.closePath();
-      g.stroke();
-      g.fill();
-      g.restore();
+      cab(g, a, b, this.here.h);
       this.label(g, 'Είστε εδώ', a, b + 38, '#da2e1c'); // below: the name of the place is above
     }
     folds(g, W, H);
@@ -679,19 +723,21 @@ export class PaperMap {
     g.textAlign = 'left';
     g.font = `500 12px ${FONT}`;
     g.fillText('© OpenStreetMap contributors', 16, H - 16);
-    if (this.known.on.size && this.known.ready) {
-      const { n, of } = this.known;
+    // on a touch screen the pedals stand over the lower edge, so it is said under the button that closes the map
+    const touch = document.body.classList.contains('touch'), say = (t, low, colour) => {
       g.font = `700 14px ${FONT}`;
-      // on a touch screen the pedals stand over the lower edge, so it is said under the button that closes the map
-      const touch = document.body.classList.contains('touch');
-      const many = n === 1 ? 'ένας δρόμος' : `${n} δρόμοι`;
-      const says = touch ? `Με κόκκινο, όσα ξέρετε: ${many}` : `Με κόκκινο, όπου έχετε οδηγήσει: ${many} από τους ${of.toLocaleString('el')}`;
-      const low = touch ? 84 : H - 37;
       g.lineWidth = 6;
       g.strokeStyle = '#f7f1e1';
-      g.strokeText(says, 16, low);
-      g.fillStyle = '#b3261e';
-      g.fillText(says, 16, low);
+      g.strokeText(t, 16, low);
+      g.fillStyle = colour;
+      g.fillText(t, 16, low);
+    };
+    if (this.guide?.free && !this.guide.goal && !this.pinned) say('Πατήστε όπου θέλετε να σας πάει το GPS', touch ? 108 : H - 59, PEN);
+    if (this.known.on.size && this.known.ready) {
+      const { n, of } = this.known;
+      const many = n === 1 ? 'ένας δρόμος' : `${n} δρόμοι`;
+      const says = touch ? `Με κόκκινο, όσα ξέρετε: ${many}` : `Με κόκκινο, όπου έχετε οδηγήσει: ${many} από τους ${of.toLocaleString('el')}`;
+      say(says, touch ? 84 : H - 37, '#b3261e');
     }
     // the map stays as it is until it is moved; the cabs on top of it do not
     const { paper } = (this.paper ??= document.createElement('canvas'), this);
