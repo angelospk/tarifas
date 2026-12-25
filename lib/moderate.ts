@@ -5,7 +5,7 @@ import { sql } from 'drizzle-orm';
 import { FINE, RATE, decode, isFine } from '../src/game/adpcm.js';
 import { rows } from './db';
 import { holds } from './find';
-import { settle, settled } from './settings';
+import { hold, settled } from './settings';
 import { type Heard, ROLE, type Ruling } from './talk/referee';
 import type { Services } from './talk/services';
 import { ENOUGH, type Outcome, due, tally } from './thanks';
@@ -92,12 +92,11 @@ export class Moderator {
 }
 
 /** When the strikes were that still count for somebody, the last one first. */
-const strikes = async (player: string) => (await rows<{ at: number }>(sql`select (extract(epoch from at) * 1000)::float8 as at from talks where player_id = ${player} and strike is not null and counts and at > now() - make_interval(days => ${SPAN}) order by at desc`)).map((r) => r.at);
+export const strikes = async (player: string) => (await rows<{ at: number }>(sql`select (extract(epoch from at) * 1000)::float8 as at from talks where player_id = ${player} and strike is not null and counts and at > now() - make_interval(days => ${SPAN}) order by at desc`)).map((r) => r.at);
 
 /** Off the air until then, or longer if they were already, or with 0 back on it. */
 export async function quieten(who: string, until: number) {
-  const now = Date.now(), { [who]: was = 0, ...others } = Object.fromEntries(Object.entries((await settled()).quiet).filter(([, t]) => t > now));
-  await settle({ quiet: until ? { ...others, [who]: Math.max(until, was) } : others });
+  await hold('quiet', who, until && Math.max(until, (await settled()).quiet[who] || 0));
 }
 /** An admin lets them speak again: they start anew. */
 export async function pardon(who: string) {

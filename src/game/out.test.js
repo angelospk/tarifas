@@ -5,7 +5,7 @@ import { test } from 'node:test';
 globalThis.location = new URL('http://localhost/?q=light');
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
 globalThis.localStorage = { kept: {}, getItem(k) { return this.kept[k] ?? null; }, setItem(k, v) { this.kept[k] = v; } };
-const { Fares } = await import('./fares.js'), { ENOUGH, STOP } = await import('./bumps.js'), { HALT, MAYBE, PUTOUT, sends } = await import('./out.js'), { PAYING } = await import('./tales.js'), { Tape } = await import('./tape.js'), { Refusal } = await import('./refuse.js'), { Answers } = await import('./answers.js');
+const { Fares } = await import('./fares.js'), { ENOUGH, STOP } = await import('./bumps.js'), { HALT, MAYBE, PUTOUT, sends } = await import('./out.js'), { PAYING } = await import('./tales.js'), { Tape } = await import('./tape.js'), { Refusal } = await import('./refuse.js'), { Answers } = await import('./answers.js'), { yesNo } = await import('./workshop.js');
 
 test('a plain order to get out is understood, a story with the same words is not', () => {
   for (const t of ['Κατέβα!', 'Κατέβα κάτω.', 'Κατεβείτε, παρακαλώ.', 'Άντε, κατέβα τώρα.', 'Εδώ κατεβαίνετε.', 'Βγες έξω!', 'Έξω!', 'Έξω από το ταξί μου.', 'Κατέβα σου λέω!', 'Θέλω να κατέβεις.', 'Get out!', 'Please get out of my cab.', 'Out!', 'This is your stop.']) assert.ok(sends(t) && MAYBE.test(t.replace('Out!', 'get out')), t);
@@ -99,6 +99,15 @@ test('told to get out far from it they leave without paying', async () => {
   assert.ok((await r.go(10, { until: r.left })) <= 0.3);
   assert.deepEqual([r.ends, r.f.money, r.f.stars, r.f.done, r.f.ride], [[['left', undefined]], 10, [], 5, null]);
   assert.ok(PUTOUT.some((l) => l[0] === r.said.at(-1)) && r.toasts.length === 1);
+});
+test('whoever wants to get out sells nothing any more, not even to a yes that comes late', async () => {
+  for (const shown of [true, false]) {
+    const r = ride({ x: 700 }), sold = [];
+    r.f.ride.ask = yesNo('dealer', [true, false].map((yes) => [['Ναι', 'Yes'], [['Ωραία', 'Good']], 0, () => sold.push(yes)]));
+    if (shown) r.f.asks();
+    r.f.quit(ENOUGH[0], 'had enough', 'x', STOP), await r.go(2, { v: 10 });
+    assert.deepEqual([r.f.ride.ask, r.f.asking, r.f.answers.now, r.f.answers.hears('Ναι'), sold], [null, null, undefined, false, []]);
+  }
 });
 test('told so on the way they wait until the cab stands, and forget it after a minute', async () => {
   const r = ride({ x: 700 });

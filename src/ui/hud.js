@@ -522,9 +522,13 @@ export class PaperMap {
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) this.c.addEventListener(n, (e) => down.delete(e.pointerId));
     this.c.addEventListener('wheel', (e) => {
       e.preventDefault();
-      this.view.k = Math.min(1.6, Math.max(this.least, this.view.k * Math.exp(-e.deltaY * 0.0014)));
+      this.zoom(Math.exp(-e.deltaY * 0.0014), e);
       this.moved();
     }, { passive: false });
+  }
+  /** So many times as large. */
+  zoom(by) {
+    this.view.k = Math.min(1.6, Math.max(this.least, this.view.k * by));
   }
   toggle(on = !this.open) {
     this.open = on;
@@ -535,6 +539,7 @@ export class PaperMap {
     if (this.pieces) this.pieces.ms = on ? 8 : 2; // who looks at the map waits for its streets, and does not drive
     if (!on && this.here) (this.here = null), this.spot.classList.remove('on');
     if (!on) return;
+    if (this.pinned?.el) this.pinned = null; // that no street goes there they have read
     if (this.car && !this.mark) this.turn();
     this.view ??= this.mark ? this.both() : { ...this.part, k: Math.min(innerWidth, innerHeight) / 6200 };
     this.draw();

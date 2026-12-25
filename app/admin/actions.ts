@@ -9,9 +9,10 @@ import { putOut } from '@/lib/city';
 import { allow as allowPass, drop as dropPass } from '@/lib/codes';
 import { disconnect } from '@/lib/connect';
 import { forgive as takeBack } from '@/lib/moderate';
-import { allowFriend, breaks as setBreaks, change as changeCity, dropFriend, dropQuestion, eraseRide, giveCodes as makeCodes, headlines as readNews, invent as write, license as setLicences, playNow, poster, radioAd as saveRadioAd, saveQuestion, shares, silence as setQuiet, turnQuestion, type Told } from '@/lib/panel';
+import { GONE, allowFriend, ban as keepOut, breaks as setBreaks, change as changeCity, dropFriend, dropQuestion, eraseRide, giveCodes as makeCodes, headlines as readNews, invent as write, license as setLicences, playNow, poster, radioAd as saveRadioAd, saveQuestion, shares, silence as setQuiet, turnQuestion, type Told } from '@/lib/panel';
 import { voiced } from '@/lib/prompts';
 import { drop as dropAd, turnOn } from '@/lib/radio';
+import { type Term, isTerm, until } from '@/lib/terms';
 import { correct } from '@/lib/thanks';
 import { dropUpdate as eraseUpdate, pinUpdate as holdUpdate, saveUpdate as keepUpdate } from '@/lib/updates';
 import { LIMIT as HEAVY } from '@/src/game/onair.js';
@@ -116,16 +117,27 @@ export async function unfriend(f: FormData) {
   revalidatePath('/admin/codes');
 }
 
+// What can be done to a player, from any page (app/admin/(in)/player.tsx), which asks for itself anew afterwards. term: for how long, or null to take it back.
+const player = (id: unknown) => typeof id === 'string' && /^[\w-]{1,60}$/.test(id);
+export async function silence(id: string, term: Term | null): Promise<Told> {
+  await requireAdmin();
+  if (!player(id) || !(term === null || isTerm(term))) return { error: GONE };
+  return await setQuiet(id, term ? until(term) : 0), null;
+}
+export async function ban(id: string, term: Term | null): Promise<Told> {
+  await requireAdmin();
+  if (!player(id) || !(term === null || isTerm(term))) return { error: GONE };
+  return await keepOut(id, term ? until(term) : 0), null;
+}
+export async function expel(id: string): Promise<Told> {
+  await requireAdmin();
+  return putOut(String(id)).then(() => null, (e) => (console.warn('[admin] out:', (e as Error).message), { error: 'Η πόλη δεν απαντάει. Δοκιμάστε ξανά σε λίγο.' }));
+}
 export async function license(_: Told, f: FormData): Promise<Told> {
   await requireAdmin();
   const told = await setLicences(Math.round(+text(f, 'licences')));
   revalidatePath('/admin/city');
   return told;
-}
-export async function expel(f: FormData) {
-  await requireAdmin();
-  await putOut(text(f, 'id')).catch((e) => console.warn('[admin] out:', (e as Error).message)); // gone already, or the city is down: the page shows which
-  revalidatePath('/admin/city');
 }
 export async function finer(f: FormData) {
   await requireAdmin();
@@ -141,11 +153,6 @@ export async function south(f: FormData) {
   await requireAdmin();
   await changeCity({ south: text(f, 'to') === 'on' });
   revalidatePath('/admin/city');
-}
-export async function silence(f: FormData) {
-  await requireAdmin();
-  await setQuiet(text(f, 'id'), text(f, 'to') === 'off');
-  for (const page of ['city', 'wireless']) revalidatePath(`/admin/${page}`);
 }
 export async function moderate(f: FormData) {
   await requireAdmin();

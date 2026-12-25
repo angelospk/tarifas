@@ -316,7 +316,7 @@ export default class Wireless {
   hear(m) {
     const { hud } = this.g;
     if (m.t === 'busy') return this.drop(), this.click(0.12), hud.toast('Μιλάει άλλος. Περιμένετε να τελειώσει.', 2.2);
-    if (m.t === 'quiet') return this.drop(), this.sign || hud.toast(`Σας έκλεισαν τον ασύρματο για ${m.secs > 129600 ? `${Math.round(m.secs / 86400)} μέρες` : m.secs > 5400 ? `${Math.round(m.secs / 3600)} ώρες` : m.secs > 90 ? `${Math.ceil(m.secs / 60)} λεπτά` : 'ένα λεπτό'}. Ακούτε, αλλά δεν μιλάτε.`, 7);
+    if (m.t === 'quiet') return this.drop(), this.sign || hud.toast(`Σας έκλεισαν τον ασύρματο${m.secs > 366 * 86400 ? '' : ` για ${m.secs > 129600 ? `${Math.round(m.secs / 86400)} μέρες` : m.secs > 5400 ? `${Math.round(m.secs / 3600)} ώρες` : m.secs > 90 ? `${Math.ceil(m.secs / 60)} λεπτά` : 'ένα λεπτό'}`}. Ακούτε, αλλά δεν μιλάτε.`, 7);
     if (m.t === 'strike') return this.scold(strike(m));
     if (m.licence === null) {
       if (this.mine) this.drop(true);

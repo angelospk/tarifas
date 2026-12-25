@@ -1,10 +1,8 @@
 // What the web asks of the city server (server/index.ts), for /admin. The city believes a request that is signed and a few seconds old at most.
 import { seal } from './guard';
 
-/** h, v: which way it drives, and how fast, in metres a second. ride: somebody is in the back. trip: from where to where, if the page has said it: one that was opened before 25 Dec 2026 does not. away: cut off for more than three seconds. A new version of the city cuts everybody off for less than one. */
-export type Driver = { id: string; licence: number; since: number; at: Place | null; h: number; v: number; ride: boolean; trip: Trip | null; idle: boolean; away: boolean; paid: boolean; radio: boolean; quiet: boolean };
-/** The same for the big map, which does not need to know whose cab it is. */
-export type Taxi = Omit<Driver, 'id'>;
+/** h, v: which way it drives, and how fast, in metres a second. ride: somebody is in the back. trip: from where to where, if the page has said it: one that was opened before 25 Dec 2026 does not. away: cut off for more than three seconds. A new version of the city cuts everybody off for less than one. quiet: until when an admin, or the third strike, has taken them off the radio, or 0. */
+export type Driver = { id: string; licence: number; since: number; at: Place | null; h: number; v: number; ride: boolean; trip: Trip | null; idle: boolean; away: boolean; paid: boolean; radio: boolean; quiet: number };
 export type Place = [x: number, z: number];
 /** street: where the passenger got in. name: where they want to go, in the words of our map, or empty if it is not on it. */
 export type Trip = { from: Place; to: Place; street: string; name: string };

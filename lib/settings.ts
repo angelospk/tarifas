@@ -19,6 +19,7 @@ export const Settings = z.object({
   thanks: z.enum(['off', 'watch', 'on']).catch('watch'), // whether drivers who talk like cabbies on it are thanked (lib/thanks.ts), which needs the check. watch: only /admin sees who would be
   breaks: z.number().int().min(EVERY[0]).max(EVERY[1]).catch(15), // minutes of music between two breaks on the cars' radios (server/adverts.ts)
   quiet: z.record(z.string(), z.number()).catch({}), // players that an admin, or the third strike, has taken off the air, and until when
+  banned: z.record(z.string(), z.number()).catch({}), // and those that an admin keeps out of the city
 });
 export type Settings = z.infer<typeof Settings>;
 export const DEFAULTS: Settings = Settings.parse({});
@@ -35,4 +36,9 @@ export async function settle(change: Partial<Settings>) {
   const d = await db();
   for (const [key, value] of Object.entries(change)) await d.insert(settings).values({ key, value }).onConflictDoUpdate({ target: settings.key, set: { value, updatedAt: sql`now()` } });
   await rows(sql`select pg_notify('city', '')`);
+}
+/** Puts a player on one of the two lists until then, or with 0 takes them off it. Whose time is over goes with them. */
+export async function hold(list: 'quiet' | 'banned', who: string, until: number) {
+  const now = Date.now(), { [who]: _, ...others } = Object.fromEntries(Object.entries((await settled())[list]).filter(([, t]) => t > now));
+  await settle({ [list]: until > now ? { ...others, [who]: until } : others });
 }

@@ -30,6 +30,7 @@ import * as lowly from './lowly.js';
 import { waiting, waits } from './unfinished.js';
 import { poles, polesIn, ready } from './poles.js';
 import { MAST, masts, pave } from './quay.js';
+import { leaning, RISE, up } from './halfup.js';
 import { aside } from '../street/late.js';
 import { PICTURES, within, beside, kept, forsaken, homely, works, flats, lived, rooftop, sideWalls, scaffold, recess, church } from './houses.js';
 
@@ -668,6 +669,7 @@ class Props {
   constructor() {
     this.k = 0; // quads so far
     this.doors = []; // [x, y, z, which way it looks in x and z, 1 for an old house]: only those that somebody asks for
+    this.seats = []; // [x, z, which way the wall looks in x and z]: beside the doors of low houses on a quiet pavement, for street/granny.js
     room ??= this.grow(24000);
   }
   grow(n) {
@@ -839,6 +841,10 @@ function facadeProps(P, b, ox, oz, c) {
       if (door && w.flag === 1 && len > 2.4 && b.levels > 1 && b.style < 2 && !b.kept && !empty && !hidden && !back) {
         const [x, , z] = at((door - 0.5) * bay, 0, 0);
         if (aside(ox + x, oz + z) !== null) P.doors.push(ox + x, b.y, oz + z, nx, nz, b.style);
+      }
+      if (door && b.own?.i === i && !b.own.back && A[3] < 2 && !b.kept && !empty && !hidden && !back) {
+        const u = (door - 0.5) * bay, side = [1.1, -1.1].find((v) => u + v > 0.4 && u + v < len - 0.4);
+        if (side) { const [x, , z] = at(u + side, 0.42, 0); P.seats.push(ox + x, oz + z, nx, nz); }
       }
       if (NEW && b.q && !empty && !hidden && b.style < 4 && w.flag === 1 && len > 2.4 && !back) {
         const ground = (u, o) => { const g = at(u, o, 0); return H(ox + g[0], oz + g[2]) + KERB; };
@@ -1448,6 +1454,12 @@ function signalsOf(c, ox, oz) {
   return signals;
 }
 
+/** How the k-th of the parked cars stands: which way is up for it, and how high. */
+function stance(S, k, ox, oz) {
+  const x = ox + S[k] * Q, z = oz + S[k + 1] * Q, n = groundNormal(x, z), half = up(S[k + 3]);
+  return [half ? leaning(S[k + 2] / 1000, n) : n, H(x, z) + (half ? RISE : 0)];
+}
+
 /** What stands along a street as one sees it from further away than its details reach (city.js): a box for every car at the kerb, every post and
     every arm. And where light comes from, which is seen from furthest of all.
     boxes: their matrices, in the order in which count says how many there are of each. ids: the cars, for their paint. */
@@ -1462,7 +1474,7 @@ function afar(c, ox, oz) {
   };
   const S = roomy(c.s.cars || NONE);
   for (let k = 0; k < S.length; k += 4) {
-    const x = S[k] * Q, z = S[k + 1] * Q, a = S[k + 2] / 1000, kind = S[k + 3] % 10, van = kind > 8, long = van ? 5 : kind < 6 ? 4.6 : 4, n = groundNormal(ox + x, oz + z), y = H(ox + x, oz + z), low = van ? 1.05 : 0.72;
+    const x = S[k] * Q, z = S[k + 1] * Q, a = S[k + 2] / 1000, kind = S[k + 3] % 10, van = kind > 8, long = van ? 5 : kind < 6 ? 4.6 : 4, [n, y] = stance(S, k, ox, oz), low = van ? 1.05 : 0.72;
     box('cars', x + n[0] * 0.25, y + 0.25, z + n[2] * 0.25, a, long, low, 1.78, n);
     box('cabins', x - Math.cos(a) * 0.25, y + 0.25 + low, z - Math.sin(a) * 0.25, a, long * (van ? 0.8 : 0.52), van ? 0.75 : 0.5, 1.5, n);
     ids.push(S[k + 3]);
@@ -1573,7 +1585,8 @@ function detail(c, i, j) {
     const m = new Float32Array(list.length * 16), v = new Uint16Array(list.length);
     list.forEach((k, n) => {
       const x = S[k] * Q, z = S[k + 1] * Q;
-      matrix(m, n * 16, x, H(ox + x, oz + z), z, S[k + 2] / 1000, 1, groundNormal(ox + x, oz + z));
+      const [lean, y] = stance(S, k, ox, oz);
+      matrix(m, n * 16, x, y, z, S[k + 2] / 1000, 1, lean);
       v[n] = S[k + 3];
     });
     return { m, v };
@@ -1593,7 +1606,7 @@ function detail(c, i, j) {
   return {
     litter,
     props: P.mesh(),
-    glows, spots: Float32Array.from(spots), scooters, wires, signs, stops, cars, lamps, brackets, signals: signalsOf(c, ox, oz), solid: Float32Array.from(solid), doors: Float32Array.from(P.doors),
+    glows, spots: Float32Array.from(spots), scooters, wires, signs, stops, cars, lamps, brackets, signals: signalsOf(c, ox, oz), solid: Float32Array.from(solid), doors: Float32Array.from(P.doors), seats: Float32Array.from(P.seats),
   };
 }
 

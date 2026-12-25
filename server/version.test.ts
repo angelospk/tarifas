@@ -26,3 +26,10 @@ test('all that the city server is made of decides whether it gets a new version'
   assert.ok(all.size > 20 && all.has('src/game/nav.js') && all.has('public/map/graph.json'), [...all].join(' '));
   assert.deepEqual([...all].filter((f) => !known.some((k) => f === k || f.startsWith(k + '/'))), []);
 });
+
+test('an open page still gets the files of its own version, whichever folder they are in', () => {
+  const [, folders] = /const FOLDERS = \[([^\]]+)\]/.exec(readFileSync('next.config.ts', 'utf8'))!; // the next version says 404 to whoever wants these as they were
+  const [, asked] = /@files path (.+)/.exec(readFileSync('deploy/caddy/Caddyfile', 'utf8'))!; // and for these Caddy then asks the one before
+  const paths = asked.split(' '), missing = [...folders.matchAll(/'(\w+)'/g)].map(([, folder]) => `/${folder}/*`).filter((path) => !paths.includes(path));
+  assert.deepEqual(missing, []);
+});
