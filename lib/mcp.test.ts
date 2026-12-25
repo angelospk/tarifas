@@ -59,7 +59,7 @@ before(async () => {
   const d = await db(), { migrate } = await import('drizzle-orm/pglite/migrator'), log = console.log;
   await migrate(d as never, { migrationsFolder: 'db/migrations' });
   await d.insert(s.prompts).values([{ id: 'lights', el: 'Γιατί δεν σβήνουν τα φώτα;', source: 'game' }, { id: 'n1', el: 'Τι λέτε για τα νέα;', source: 'news', news: { about: 'κάτι', from: [{ outlet: 'a.gr', title: 'Κάτι έγινε', link: 'https://a.gr/1' }] } }] as never);
-  await d.insert(s.players).values({ id: ME, country: 'GR' });
+  await d.insert(s.players).values({ id: ME });
   for (const n of [1, 2, 3]) {
     const visit = ride(100 + n);
     const [{ id }] = await d.insert(s.sessions).values({ playerId: ME, seconds: 600, visit, startedAt: new Date(Date.now() - (4 - n) * 1000) }).returning({ id: s.sessions.id });

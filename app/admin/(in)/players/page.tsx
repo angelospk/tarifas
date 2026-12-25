@@ -9,7 +9,6 @@ import { Columns, Steps } from '../charts';
 import { CLOCK, DAY, at, dayName, n1, pick } from '../say';
 
 export const metadata: Metadata = { title: 'Παίκτες' };
-const country = new Intl.DisplayNames('el', { type: 'region' });
 
 /** How many were driving and how many were waiting. */
 function Crowd({ list, since, back, days }: { list: Moment[]; since: number | null; back: Range; days: number }) {
@@ -129,8 +128,6 @@ export default async function Page({ searchParams }: PageProps<'/admin/players'>
             <thead><tr><th></th><th className="n">Βάρδιες</th><th className="n">Λεπτά</th><th className="n">Φόρτωση</th><th className="n">Καρέ/δευτ.</th></tr></thead>
             <tbody>{s.machines.map((m) => <tr key={String(m.touch)}><td>{m.touch ? 'Κινητό ή τάμπλετ' : 'Υπολογιστής'}</td><td className="n">{m.shifts.toLocaleString('el')}</td><td className="n">{n1(m.minutes)}</td><td className="n">{m.load ? n1(m.load) + '″' : '–'}</td><td className="n">{m.ms ? Math.round(1000 / m.ms) : '–'}</td></tr>)}</tbody>
           </table></div>
-          <h3 style={{ marginTop: 24 }}>Χώρες</h3>
-          <div className="table wide"><table><tbody>{s.countries.map((c) => <tr key={c.country || '-'}><td>{c.country ? country.of(c.country) : 'Άγνωστη'}</td><td className="n">{c.players.toLocaleString('el')}</td></tr>)}</tbody></table></div>
         </section>
       </div>
       <Quality {...s.quality} />

@@ -1,7 +1,7 @@
 // Notes on how the game goes for people, taken by src/game/record.js, and everything we keep in one file for whoever tunes it.
 import { and, asc, eq, gt, gte, inArray, notExists, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { answers, logs, players, prompts, rides, sessions, usage, type Note } from '../db/schema';
+import { answers, logs, prompts, rides, sessions, usage, type Note } from '../db/schema';
 import { db } from './db';
 import { note } from './events';
 import { count, crowded, today } from './guard';
@@ -85,7 +85,7 @@ export const counts = async (days: number) => (await db()).select().from(usage).
 export async function* shifts(days: number, after?: string, minutes?: number) {
   const d = await db(), at = sql<string>`${sessions.startedAt}::text`; // a Date would lose the microseconds and with them the place
   for (let last = after ? (await d.select({ at, id: sessions.id }).from(sessions).where(eq(sessions.id, after)))[0] : undefined; ; ) {
-    const page = await d.select({ s: sessions, country: players.country, at }).from(sessions).innerJoin(players, eq(players.id, sessions.playerId))
+    const page = await d.select({ s: sessions, at }).from(sessions)
       .where(and(gte(sessions.startedAt, minutes ? sql`now() - ${minutes} * interval '1 minute'` : since(days)), last && sql`(${sessions.startedAt}, ${sessions.id}) > (${last.at}::timestamptz, ${last.id}::uuid)`)).orderBy(asc(sessions.startedAt), asc(sessions.id)).limit(PAGE);
     if (!page.length) break;
     const ids = page.map(({ s }) => s.id), seen = page.flatMap(({ s }) => s.visit || []);
@@ -94,9 +94,9 @@ export async function* shifts(days: number, after?: string, minutes?: number) {
       d.select({ a: answers }).from(answers).innerJoin(rides, eq(rides.id, answers.rideId)).where(inArray(rides.sessionId, ids)).orderBy(asc(answers.createdAt)),
       seen.length ? d.select().from(logs).where(inArray(logs.visit, seen)).orderBy(asc(logs.createdAt)) : [],
     ]);
-    for (const { s: { playerId, visit, ...s }, country } of page)
+    for (const { s: { playerId, visit, ...s } } of page)
       yield {
-        ...s, player: short(playerId), country,
+        ...s, player: short(playerId),
         rides: trips.filter((r) => r.sessionId === s.id).map(({ playerId: _, sessionId: __, ...r }) => ({ ...r, answers: told.filter(({ a }) => a.rideId === r.id).map(({ a: { id: _, rideId: __, playerId: ___, ...a } }) => a) })),
         notes: notes.filter((l) => l.visit === visit).flatMap((l) => l.items),
       };

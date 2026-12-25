@@ -72,7 +72,7 @@ export function shares(list: Drawn[]) {
 
 export async function stats(days: number) {
   const recent = (col: string) => sql`${day(col)} > ${today} - ${days}::int`;
-  const [now, before, byDay, steps, hours, machines, countries, asked, talks, played, quality] = await Promise.all([
+  const [now, before, byDay, steps, hours, machines, asked, talks, played, quality] = await Promise.all([
     totals(days, 0), totals(days * 2, days),
     daily(days),
     rows<{ opened: number; started: number; boarded: number; spoke: number; paid: number }>(sql`
@@ -86,8 +86,6 @@ export async function stats(days: number) {
     rows<{ touch: boolean; shifts: number; minutes: number; ms: number | null; load: number | null }>(sql`
       select touch, count(*)::int as shifts, (percentile_cont(0.5) within group (order by seconds))::float / 60 as minutes, (percentile_cont(0.5) within group (order by frame_ms))::float as ms, (percentile_cont(0.5) within group (order by load_ms))::float / 1000 as load
       from sessions where ${recent('started_at')} group by touch order by touch`),
-    rows<{ country: string | null; players: number }>(sql`
-      select country, count(distinct p.id)::int as players from players p join sessions s on s.player_id = p.id where ${recent('s.started_at')} group by country order by 2 desc limit 6`),
     questions(days),
     answered(),
     rows<{ bin: number; n: number; median: number; long: number }>(sql`
@@ -99,7 +97,7 @@ export async function stats(days: number) {
   ]);
   const time = ['Κάτω από 1 λεπτό', '1–2 λεπτά', '2–5 λεπτά', '5–10 λεπτά', '10–20 λεπτά', '20–40 λεπτά', 'Πάνω από 40 λεπτά'].map((at, i) => ({ at, n: played.find((r) => r.bin === i)?.n || 0 }));
   return {
-    now, before, daily: byDay, steps: steps[0], hours, machines, countries, asked, time: { bins: time, median: played[0]?.median || 0, long: played[0]?.long || 0 },
+    now, before, daily: byDay, steps: steps[0], hours, machines, asked, time: { bins: time, median: played[0]?.median || 0, long: played[0]?.long || 0 },
     today: talks, quality,
   };
 }
