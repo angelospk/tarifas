@@ -2,7 +2,7 @@
 import { called, driver } from '../game/driver.js';
 import { INSTAGRAM, PAGE } from '../game/follow.js';
 import { lasts } from '../game/lasts.js';
-import { CALM, restarted } from '../level.js';
+import { CALM, fell, restarted } from '../level.js';
 import { CREST, bare, buttonList, cap, el, esc, euro, keyList } from './bits.js';
 import { put } from './cabs.js';
 import { codeForm } from './code.js';
@@ -205,7 +205,7 @@ export class Menu {
     this.at('[data-page=code]').hidden = !!paid || DEAF;
     if (DEAF) this.at('.chrome').href = chrome();
     this.at('[data-page=own]').hidden = !own; // whoever has none yet finds the way on the page for codes
-    if (!this.need.classList.contains('no')) this.need.textContent = [{ card: 'Τα γραφικά ζορίστηκαν και ξαναφόρτωσαν πιο ελαφριά.', map: 'Ο χάρτης ανανεώθηκε.', update: 'Έχετε τη νέα έκδοση.' }[restarted], think && beforehand(!!paid || own)].filter(Boolean).join(' ');
+    if (!this.need.classList.contains('no')) this.need.textContent = [fell && !paid && 'Το κινητό έκλεισε τη σελίδα πριν πληρώσετε. Αν ξαναδοκιμάσετε, ανοίγει κατευθείαν η σελίδα της Stripe.', { card: 'Τα γραφικά ζορίστηκαν και ξαναφόρτωσαν πιο ελαφριά.', map: 'Ο χάρτης ανανεώθηκε.', update: 'Έχετε τη νέα έκδοση.' }[restarted], think && beforehand(!!paid || own)].filter(Boolean).join(' ');
     this.label();
     this.letter(paid);
   }

@@ -41,11 +41,12 @@ const plain = (s) => s.toLocaleUpperCase('el').normalize('NFD').replace(/\u0301/
 //   call        seconds without a passenger before the dispatcher helps out
 //   quiet       seconds without anybody in sight, since the last passenger, before somebody stands a little further down the road
 //   reach       metres from which people come over to a cab that has stopped
+//   out         the part of them who go far out in any case, see FAR. The others may as well, once they go all over town
 export const RANKS = [
-  { from: 0, el: 'Πρωτάρης', her: 'Πρωτάρα', what: 'Μέρη που τα ξέρουν όλοι', free: 2, cost: 0.1, lead: 3, pace: 5.5, stray: 700, dent: 0.4, ear: 0.75, call: 36, quiet: 32, reach: 22 },
-  { from: 4, el: 'Του κέντρου', what: 'Μουσεία, νοσοκομεία, θέατρα', free: 1, cost: 0.15, lead: 2, pace: 6.3, stray: 600, dent: 0.5, ear: 0.9, call: 60, quiet: 180, reach: 17 },
-  { from: 9, el: 'Παλιός', her: 'Παλιά', what: 'Νούμερα στις μεγάλες λεωφόρους. Τέλος το κίτρινο «Ταξί!»', free: 0, cost: 0.15, lead: 2, pace: 7, stray: 500, dent: 0.6, ear: 1, call: 90, quiet: 190, reach: 13 },
-  { from: 15, el: 'Ταρίφας', her: 'Ταρίφισσα', what: 'Όποια διεύθυνση θέλετε στην Αθήνα', free: 0, cost: 0.2, lead: 1, pace: 7.6, stray: 450, dent: 0.7, ear: 1.15, call: 120, quiet: 200, reach: 11 },
+  { from: 0, el: 'Πρωτάρης', her: 'Πρωτάρα', what: 'Μέρη που τα ξέρουν όλοι', free: 2, cost: 0.1, lead: 3, pace: 5.5, stray: 700, dent: 0.4, ear: 0.75, call: 36, quiet: 32, reach: 22, out: 0.3 },
+  { from: 4, el: 'Του κέντρου', what: 'Μουσεία, νοσοκομεία, θέατρα', free: 1, cost: 0.15, lead: 2, pace: 6.3, stray: 600, dent: 0.5, ear: 0.9, call: 60, quiet: 180, reach: 17, out: 0 },
+  { from: 9, el: 'Παλιός', her: 'Παλιά', what: 'Νούμερα στις μεγάλες λεωφόρους. Τέλος το κίτρινο «Ταξί!»', free: 0, cost: 0.15, lead: 2, pace: 7, stray: 500, dent: 0.6, ear: 1, call: 90, quiet: 190, reach: 13, out: 0 },
+  { from: 15, el: 'Ταρίφας', her: 'Ταρίφισσα', what: 'Όποια διεύθυνση θέλετε στην Αθήνα', free: 0, cost: 0.2, lead: 1, pace: 7.6, stray: 450, dent: 0.7, ear: 1.15, call: 120, quiet: 200, reach: 11, out: 0 },
 ];
 /** What a rank is called. */
 export const title = (r) => called(r.el, r.her ?? r.el);
@@ -81,6 +82,7 @@ const CLOSER = 70; // ... and by how much closer it may get to that by then
 const SOUTHWARD = 1 / 12, HOMEWARD = 1 / 3; // one passenger in so many goes to the southern suburbs, a long ride; and one in so many down there back to the centre
 const NEXT = 1200; // metres: from so near the border they go across it like anywhere else
 const TRIES = 6; // destinations looked at for a beginner
+const FAR = [2450, 4500], CENTRE = 1800; // metres as the crow flies: such a ride is mostly over three kilometres by road, and it ends no nearer to Syntagma than that. Never the first ride of all
 // Which way things lie, the way Athenians say it.
 export const TOWARDS = [['προς Ζωγράφου', 'towards Zografou'], ['προς Παγκράτι και Βύρωνα', 'towards Pangrati and Vyronas'], ['προς τη θάλασσα', 'towards the sea'], ['προς Πειραιά', 'towards Piraeus'], ['προς Αιγάλεω', 'towards Egaleo'], ['προς Περιστέρι', 'towards Peristeri'], ['προς Πατήσια', 'towards Patisia'], ['προς Αμπελοκήπους', 'towards Ambelokipi']];
 // known to everyone, missing from the map's list of famous places
@@ -195,14 +197,21 @@ export class Fares {
   }
 
   /** Says something at once. who: 'me' is the driver, 'base' the dispatcher, otherwise the passenger. aside: not part of the conversation. */
-  say(el, en, who, aside, prompt) {
+  /** keep: a list that gets its sound. Returns how many seconds it takes. */
+  say(el, en, who, aside, prompt, keep) {
     const R = who ? null : this.ride;
     if (R?.p.woman) el = HERS[el] ?? el;
     if (who === 'me') this.g.sound.hushNow();
-    const secs = R ? this.g.sound.say(R.tourist ? en : el, R.p.voice, undefined, aside ? undefined : this.tape.says(el, prompt)) : 0;
+    const secs = R ? this.g.sound.say(R.tourist ? en : el, R.p.voice, undefined, (!aside && this.tape.says(el, prompt)) || keep) : 0;
     this.show(el, who, R?.tourist && en);
     this.hush = Math.max(this.hush, secs + 0.4);
     if (who !== 'base' && !aside) this.talk.note(who === 'me' ? 'd' : 'p', this.ride?.tourist ? en : el, prompt);
+    return secs;
+  }
+  /** The same for a film (tape.js): the line as it is written, with its sound. how: says it, into the list that it is given, and returns the seconds. */
+  kept([el, en], how) {
+    const { p, tourist } = this.ride, sound = [];
+    return { who: 'p', text: tourist ? en : (p.woman && HERS[el]) || el, sound, gap: 0.1, secs: how(sound) || 0 };
   }
   /** The words alone. */
   /** en: what is really said, by a tourist. The Greek goes under it. */
@@ -214,16 +223,15 @@ export class Fares {
   tell(lines, who, keep) {
     for (const [el, en, , , prompt] of lines) this.queue.push([el, en, who, keep, prompt]);
   }
-  /** Something that matters more than small talk. */
-  cut(el, en, cry) {
+  /** Something that matters more than small talk. keep: as in say. */
+  cut(el, en, cry, keep) {
     if (this.talk.on && (this.talk.busy || this.hush > 0.2)) {
       // never talk over a good story: a cry slips in between, directions go on the street sign
-      if (cry) this.g.sound.say(this.ride.tourist ? en : el, this.ride.p.voice, 'soft');
-      else this.sign(el);
-      return;
+      if (cry) return this.g.sound.say(this.ride.tourist ? en : el, this.ride.p.voice, 'soft', keep);
+      return void this.sign(el);
     }
     this.hold();
-    this.say(el, en, undefined, true);
+    return this.say(el, en, undefined, true, undefined, keep);
   }
   /** The blue sign over the road. */
   sign(el, secs = 6) {
@@ -360,9 +368,9 @@ export class Fares {
     const { nav, car } = this.g, P = nav.places, r = this.rank;
     const span = [this.least + (far ? CLOSER : 0), Math.min(6500, 900 + this.good * 380)]; // close by at first, all over town in the end
     const open = (i) => (nav.edges[i] ? !nav.shut.off(nav.edges[i], LATER) : far), here = !away(car), near = border(car) < NEXT; // here: in the south
-    const ok = (x, z, i, more = 1) => {
+    const ok = (x, z, i, more = 1, [from, to] = span) => {
       const d = Math.hypot(x / 10 - car.x, z / 10 - car.z);
-      return d > span[0] && d < span[1] * more && open(i) && !raised(nav.edges[i], x / 10, z / 10) && (near || !away({ x: x / 10, z: z / 10 }) === here);
+      return d > from && d < to * more && open(i) && !raised(nav.edges[i], x / 10, z / 10) && (near || !away({ x: x / 10, z: z / 10 }) === here);
     };
     const mk = (x, z, i, el, en, radius, ask, px, pz) => {
       const e = nav.edges[i], hit = nav.nearest(x / 10, z / 10, 25, (q) => q === e);
@@ -388,6 +396,11 @@ export class Fares {
       while (i < l.length - 1 && (n -= odds[i]) > 0) i++;
       return [l.slice(i, i + 1), known, 2];
     };
+    // to somewhere well known on the outskirts
+    const outer = () => {
+      const all = P.famous.filter((f) => Math.hypot(f[2], f[3]) / 10 > CENTRE && !SIGHTS.includes(f[1]) && ok(f[2], f[3], f[4], 1, FAR));
+      return [this.seldom(all, all, (f) => f[1]), known, 2];
+    };
     const landmark = () => {
       const all = P.landmarks.filter((f) => goes(f) && (!f[7] || f[7][voice]) && ok(f[4], f[5], f[6])), l = this.seldom(all, all, (f) => f[0]);
       return [l, ([name, en, kind, si, x, z, i, clips]) => {
@@ -410,7 +423,8 @@ export class Fares {
     const q = Math.random(), BIG = 3, ANY = 5; // an address in a through street, or in any
     const order = [[famous], q < 0.45 ? [famous, landmark] : [landmark, famous], q < 0.7 ? [BIG, landmark] : [landmark, famous], q < 0.8 ? [ANY] : [landmark]][r];
     const long = nav.towns && Math.random() < (here ? HOMEWARD : r && SOUTHWARD);
-    for (const f of [...(long ? [over] : []), ...(tourist ? [] : order), famous, ANY]) { // tourists go where everybody goes: their voice has nothing else recorded
+    const out = this.done > 0 && Math.random() < this.level.out;
+    for (const f of [...(long ? [over] : []), ...(out ? [outer] : []), ...(tourist ? [] : order), famous, ANY]) { // tourists go where everybody goes: their voice has nothing else recorded
       const [l, make, at] = (f > 0 ? address(far ? yield { doors: voice } : P.addresses, f) : f()) || [];
       if (!l?.length) continue;
       const some = f === famous && !r ? [...l].sort(() => Math.random() - 0.5).slice(0, TRIES) : [pick(l)];
@@ -704,11 +718,18 @@ export class Fares {
     if (!b) return;
     if (b.says === 'enough') return this.quit(pick(ENOUGH), 'had enough', 'Ο πελάτης κατέβηκε χωρίς να πληρώσει', STOP);
     const { busy } = this.talk;
+    let line = null;
     if (b.says === 'last') {
       record.note('last warning', { hits: R.hits, hurt: Math.round(R.hurt * 100) / 100 });
       this.hold();
-      busy ? this.sign('Άλλο ένα τέτοιο και ο πελάτης κατεβαίνει') : this.say(...pick(LAST), undefined, true); // this has to be read, whatever is being said
-    } else if (b.says === 'heavy' || (b.says && !busy)) this.cut(...pick(b.says === 'heavy' ? OUCH : LIGHT), true);
+      const says = pick(LAST);
+      if (busy) this.sign('Άλλο ένα τέτοιο και ο πελάτης κατεβαίνει'); // this has to be read, whatever is being said
+      else line = this.kept(says, (to) => this.say(...says, undefined, true, undefined, to));
+    } else if (b.says === 'heavy' || (b.says && !busy)) {
+      const says = pick(b.says === 'heavy' ? OUCH : LIGHT);
+      line = this.kept(says, (to) => this.cut(...says, true, to));
+    }
+    this.tape.moment(b.ago, { worth: (line ? 2 : 1) + b.v / 100, force: b.v, line, meter: [R.shown, R.tariff] });
     if (!R.first && R.hurt - b.cost < 0.99) hud.toast(R.hurt > 0.99 ? 'Το τιπ πάει, το χάσατε' : `Το τρακάρισμα κόβει ${Math.round(b.cost * 100)}% από το τιπ`);
   }
   /** The same on the first ride: sooner, with the way back, and no harm done. */
@@ -1028,7 +1049,7 @@ export class Fares {
     this.save();
     this.g.streets?.settle();
     const done = this.workshop.arrive(R);
-    this.say(...(done ? done : times >= 0.8 && R.hurt > 0.6 ? KEPT : times >= 2 ? pick(PARTING.great) : times >= 0.8 ? pick(PARTING.good) : stars >= 4.5 ? pick([['Ευχαριστώ πολύ, κρατήστε τα ρέστα!', 'Thank you, keep the change!'], ...(R.arrow || bought.has.has('gps') ? [] : [['Τέλεια, ούτε GPS δεν χρειαστήκατε!', "Perfect, you didn't even need GPS!"]])]) : stars >= 3 ? [['Ευχαριστώ, καλή συνέχεια.', 'Thanks, have a good one.']][0] : [['Επιτέλους. Αντίο.', 'Finally. Goodbye.']][0]));
+    const bye = done ? done : times >= 0.8 && R.hurt > 0.6 ? KEPT : times >= 2 ? pick(PARTING.great) : times >= 0.8 ? pick(PARTING.good) : stars >= 4.5 ? pick([['Ευχαριστώ πολύ, κρατήστε τα ρέστα!', 'Thank you, keep the change!'], ...(R.arrow || bought.has.has('gps') ? [] : [['Τέλεια, ούτε GPS δεν χρειαστήκατε!', "Perfect, you didn't even need GPS!"]])]) : stars >= 3 ? [['Ευχαριστώ, καλή συνέχεια.', 'Thanks, have a good one.']][0] : [['Επιτέλους. Αντίο.', 'Finally. Goodbye.']][0], last = this.kept(bye, (to) => this.say(...bye, undefined, undefined, undefined, to));
     // what the passenger writes on it when no story was told, and the ride by its name on the server, for whoever wants to send it to a friend
     const line = remark({ hits: R.hits, tour, late, lost: R.lost, arrow: R.arrow, asks: R.asks, wet: R.wet, tourist: R.tourist, stars, talked: !!R.turns }, this.wrote);
     this.wrote = [...(this.wrote || []), line].slice(-6);
@@ -1036,8 +1057,9 @@ export class Fares {
     const pass = this.shift === 1 && this.talk.price; // on the first one of a shift
     if (pass) this.g.record.note('pass', { at: 'receipt' });
     if (verdict?.mean) this.tape.mark(0, true);
-    const film = this.tape.cut(), paper = { remark: words(line), to: plain(R.dest.el.replace(/^(στ[ηο]ν?|στους|στις|στα) /, '')), fare, tour, tip, extra, cut, bumps, half, stars, story: R.turns ? { sum: story, times, el: verdict?.title, remark: verdict?.remark } : null };
-    this.slip = this.g.record.session ? { ride: R.key, line, clip: film && { ...film, paper, mark: { x: R.dest.px, z: R.dest.pz }, meter: [R.shown, R.tariff], who: R.p, mood: R.mood } } : null;
+    const film = this.tape.cut() ?? this.tape.quick(last), paper = { remark: words(line), to: plain(R.dest.el.replace(/^(στ[ηο]ν?|στους|στις|στα) /, '')), fare, tour, tip, extra, cut, bumps, half, stars, story: R.turns ? { sum: story, times, el: verdict?.title, remark: verdict?.remark } : null };
+    this.slip = this.g.record.session ? { ride: R.key, line, clip: film && { ...film, paper, mark: { x: R.dest.px, z: R.dest.pz }, meter: film.peak?.meter ?? [R.shown, R.tariff], who: R.p, mood: film.peak?.force ? Math.min(-1, R.mood) : R.mood } } : null;
+    if (this.slip?.clip) this.g.record.note('film', { of: film.lines ? 'talk' : film.flat ? 'map' : film.peak.force ? 'crash' : 'speed' });
     hud.receipt({ ...paper, pass, sends: this.slip && (film ? 'clip' : 'slip'), next: this.next, rank: this.rank > before ? { ...this.level, el: title(this.level) } : null });
     sound.cash();
     this.goodbye(R, R.dest.walk);

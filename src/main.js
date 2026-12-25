@@ -33,7 +33,7 @@ import { Others } from './actors/others.js';
 import { People } from './actors/people.js';
 import { Hud, PaperMap } from './ui/hud.js';
 import { Door } from './ui/door.js';
-import { APPLE, BELOW, FEW, LEAN, LEVEL, LEVELS, lower, restart, restarted, SMALL } from './level.js';
+import { APPLE, BELOW, FEW, FILM, LEAN, LEVEL, LEVELS, lower, restart, restarted, SMALL } from './level.js';
 import { lighter } from './world/lean.js';
 import { TOUCH, Touch, hold } from './ui/touch.js';
 import { fill, listen, resume, settle } from './ui/whole.js';
@@ -178,7 +178,7 @@ const camera = new THREE.PerspectiveCamera(56, innerWidth / innerHeight, 0.35, 4
 const mats = await got(makeMaterials(scene, camera, Q.shadow)), photos = got(mats.full ?? Promise.resolve());
 next('cabin');
 const view = new View(renderer, scene, camera, Q, mats.csm);
-if (view.eyes) view.eyes.onBlind = () => record.fault('picture', 'not a number'); // one such dot spreads, and the picture stays black
+if (view.eyes) view.eyes.onOdd = (all) => record.fault('picture', all ? 'not a number' : 'not a number, for a moment'); // one such dot spreads: the picture stays black, or a part of it flashes
 const sky = new Sky(renderer, scene, mats.csm);
 view.sky = sky;
 const headlights = new Headlights(scene);
@@ -429,11 +429,11 @@ hud.onVolume = (to) => volume(0, to);
 const radioButton = () => (!station?.st || hud.tuner ? nextStation() : tuner());
 const light = () => (tips.used('smoke'), smoke.ask() || hud.toast('Τσιγάρο, μόλις αδειάσει το χέρι σας'));
 const sip = () => freddo.ask() || hud.toast(freddo.day ? 'Φρέντο, μόλις αδειάσει το χέρι σας' : 'Καφέ τέτοια ώρα; Το πρωί πάλι');
-/** The receipt, for a friend, while it is there. After a good talk its film (src/clip) comes first. */
+/** The receipt, for a friend, while it is there. After a good talk its film (src/clip) comes first, and for half of the players after every ride. */
 async function send(paper) {
   const { slip } = fares, clip = paper !== true && slip?.clip;
   if (!slip || !playing || door.open || hud.card) return;
-  record.note('send', clip ? 'clip' : undefined);
+  record.note('send', clip ? (clip.lines ? 'clip' : 'ride') : undefined);
   if (gaze.free) setLook(false); // the mouse is needed here
   if (clip) {
     const kit = await import('./clip/page.js').catch((e) => console.warn('[clip]', e.message));
@@ -445,9 +445,16 @@ async function send(paper) {
   if (!hud.card) return kit.receipt(hud, slip, (what, more) => record.note(what, more));
 }
 hud.onSend = () => send();
+hud.onClip = () => void import('./clip/page.js').catch(() => {}); // there already when they press
 const shop = new Shop(game, root);
 /** With thumbs the page to pay takes all of the screen, and the bank's app what memory there is. And a phone's own list of apps, over a receipt that is being sent, gets what the picture would take. */
-const covered = () => TOUCH && (hud.card?.away || [shop.sheets, hud.mn?.sheets].some((s) => s?.e && s.kind === 'till'));
+const paying = () => TOUCH && [shop.sheets, hud.mn?.sheets, licence.sheets].some((s) => s?.e && s.kind === 'till'), covered = () => paying() || (TOUCH && hud.card?.away);
+/** On 25 Dec 2026 iPhones closed the page over that form for 7 of the 73 players who opened it there: all but one before their first ride, five in the first minute and a half,
+    when the rest of the city may still be on its way. So nothing more comes as long as it is open, and what the picture is made in goes, once the form has grown over it. */
+const GROWN = 900; // ms
+let formed = 0; // since when it is there
+const cramped = (now) => !!(formed = paying() ? formed || now : 0) && now - formed > GROWN;
+const settled = async () => { while (paying()) await new Promise((go) => setTimeout(go, 300)); };
 /** The page about the pass, over the street. */
 function browse(from) {
   if (!playing || door.open || hud.card) return;
@@ -685,8 +692,9 @@ const set = {
 };
 let film = false;
 // Where it cannot be made nobody hears of it. Whoever opens /?clip gets one of any talk, however dull
-if (params.get('clip') !== '0') able(...(DEBUG && params.get('clip') === 'test' ? [{ 360: ['vp09.00.31.08'] }] : [])).then((sizes) => Object.assign(fares.tape, { on: !!(set.sizes = sizes) }, params.has('clip') && { good: 0 }));
+if (params.get('clip') !== '0') able(...(DEBUG && params.get('clip') === 'test' ? [{ 360: ['vp09.00.31.08'] }] : [])).then((sizes) => Object.assign(fares.tape, { on: !!(set.sizes = sizes) && LEVEL !== 'least', flat: !!sizes && LEVEL === 'least', short: FILM }, params.has('clip') && { good: 0 }));
 function frame(now) {
+  if (gone) return; // the card may be back before the page has started over, but what we have let go of cannot be sent to it again
   if (film) return licence.update(), readInput(0); // the city still hears where we stand, and whoever steps on the gas wants to drive
   if (!view.due(now) || (!wasReady && (hushed() || now - then < 70))) return; // while it loads the menu comes first
   const dt = Math.min((now - then) / 1000, 0.06);
@@ -768,7 +776,8 @@ function tick(dt, now) {
   car.update(dt, input, weather.wet, [...traffic.cars, ...others.solid, ...trams.solid, ...street.closed.solid, ...street.police.solid]);
   if (playing) for (const h of car.hits) sound.crash(h.force), pad.shake(h.force / 9), record.hit(h, car, input), h.by && licence.ran(h);
   if (car.kerb) sound.kerb(car.kerb), pad.shake(car.kerb * 0.3, 70), (car.kerb = 0);
-  city.update(car.x, car.z, dt, playing ? 1 : 3);
+  view.rest(wasReady && cramped(now));
+  if (!view.rests) city.update(car.x, car.z, dt, playing ? 1 : 3);
   if (wasReady && playing) south.update(dt, car, fares);
   if (wasReady) pieces.update(car, !playing || fares.ride || fares.bound);
   else if (!going) {
@@ -786,7 +795,7 @@ function tick(dt, now) {
       next('drive');
       if (!door.open) hud.ready(), record.note('ready', { ...took, ...silent() });
       licence.ready();
-      void bringRest?.(worlds()).then(() => record.note('whole', { ms: Math.round(performance.now() - now) })), (bringRest = null);
+      void bringRest?.(worlds, settled).then(() => record.note('whole', { ms: Math.round(performance.now() - now) })), (bringRest = null);
       pieces.calm = landmarks.calm = city.far.calm = true;
       city.sx = NaN; // what else one sees from here can come now
       sees(true);
@@ -796,8 +805,8 @@ function tick(dt, now) {
     }
   }
   car.gaze = car.h - gaze.yaw;
-  if (fares.tape.on && fares.ride) fares.tape.trace(car);
-  if (fares.tape.on && fares.ride && fares.talk.on) fares.tape.drive(dt, car, [...traffic.cars, ...others.near], traffic.time);
+  if ((fares.tape.on || fares.tape.flat) && fares.ride) fares.tape.trace(car);
+  if (fares.ride) fares.tape.drive(dt, car, () => [...traffic.cars, ...others.near], traffic.time, fares.talk.on);
   others.update(dt, car, licence.away);
   traffic.update(dt, car, weather.wet, U.night.value, clock.hour, clock.frame / 1000, others.near);
   signals.update(traffic.time, car.x, car.z);

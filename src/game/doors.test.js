@@ -86,3 +86,14 @@ test('a beginner is not sent far, by road and not only on the map', async () => 
   far.sort((a, b) => a - b);
   assert.ok(far[0] > 300 && far[Math.floor(far.length * 0.8)] < 1100 && far.at(-1) < 2200, `${far[0]} ${far[Math.floor(far.length * 0.8)]} ${far.at(-1)}`);
 });
+test('the first ride of all is a short one from every place where a shift starts, and after it one in three or four goes far out', async () => {
+  const { Fares } = await import('./fares.js'), { SPAWNS } = await import('../../server/spawns');
+  const rides = (done, times) => SPAWNS.flatMap(([name, x, z]) => Array.from({ length: times }, () => {
+    const car = cab(x, z), to = Object.assign(Object.create(Fares.prototype), { g: { nav, car, sound: { recorded: () => false } }, ways, p: { voice: 'anna' }, done, good: done, lately: [], tourist: false }).destination();
+    return { name, to, dist: ways.plan(car, to).dist };
+  }));
+  const first = rides(0, 8), next = rides(1, 12), far = next.filter((r) => r.dist > 3000);
+  for (const [name] of SPAWNS) { const l = first.filter((r) => r.name === name).map((r) => r.dist).sort((a, b) => a - b); assert.ok(l[4] < 1150 && l.at(-1) < 2200, `${name}: ${l.map(Math.round)}`); }
+  assert.ok(far.length > next.length * 0.17 && far.length < next.length * 0.45, `${far.length} of ${next.length}`);
+  assert.ok(far.every(({ to }) => Math.hypot(to.x, to.z) > 1700), 'back to the centre');
+});

@@ -68,6 +68,8 @@ export const killed = (() => {
     return null;
   }
 })();
+/** And that over Stripe's form, before anybody had paid (ui/till.js). */
+export const fell = /^till (open|ready|slow)$/.test(killed?.last);
 /** What was too much a moment ago is too much again: a phone begins with less then, from now on. On a computer that was closed with the browser open, the mark says nothing. */
 export const after = (level, killed) => (killed?.ago < 120 && /phone|light/.test(level) && BELOW[level]) || level;
 function first() {
@@ -106,6 +108,9 @@ function half(name) {
 /** Half of the players see how far the loading is only once they have pressed the button (ui/menu.js). It works from the first second, but a number above it says «wait»: on the
     night of 25 Dec 2026, 89 of 90 iPhones on which somebody had pressed it early went on to drive, and of the other 128 only 52. The trial is to tell whether more of them press it like that. */
 export const CALM = half('calm');
+/** Half of the players get a film of every ride, of about ten seconds, and not only of a good talk (src/clip). 158 opened the receipt to send it and 26 did (25 Dec 2026): do more of them send a film? The owner
+    said yes to half of them first. */
+export const FILM = half('film');
 /** Whose card chokes on triangles before it does on pixels: the same shapes with fewer of them. */
 export const LEAN = SMALL || LEVEL === 'low';
 

@@ -6,7 +6,8 @@ import { APPLE } from '../level.js';
 import { UPLOAD, caption, signs } from './apps.js';
 import { join, shoot } from './film.js';
 import { mix } from './mix.js';
-import { Road, plan } from './plan.js';
+import { Road } from './plan.js';
+import { workOn } from './work.js';
 
 const LOOKS = `
 .send.clip { background: #0b0d12; }
@@ -36,19 +37,19 @@ let looks;
 /** set: the game's (main.js). clip: see arrive in fares.js. note(what, more) writes it down; what was said is never in it. paper: the page with the receipt. */
 export async function page(set, clip, { note, paper }) {
   looks ??= document.head.appendChild(Object.assign(document.createElement('style'), { textContent: LOOKS }));
-  const film = plan(clip), off = new AbortController(), { signal } = off, { hud, sizes, weather, car } = set;
+  const work = workOn(set, clip, note, shoot), { film } = work, { hud, weather, car } = set;
   const phone = sends(new File([], 'tarifas.mp4', { type: 'video/mp4' })), url = { now: '' };
-  let file = null, made = null, awake = null, turn = 0, busy = true;
+  let awake = null, turn = 0, shut = false;
   const text = caption(clip.paper.story?.el);
   const share = async () => {
     void copy(text);
-    await card.hand({ files: [file], ...(!APPLE && { text }) }); // iPhones forget the film when there are words with it (WebKit 251500)
+    await card.hand({ files: [work.file], ...(!APPLE && { text }) }); // iPhones forget the film when there are words with it (WebKit 251500)
   };
   let saved = null; // the film that they have on their disk already
   const save = async () => {
     await copy(text);
-    if (saved !== file) Object.assign(document.createElement('a'), { href: url.now, download: 'tarifas.mp4' }).click();
-    saved = file;
+    if (saved !== work.file) Object.assign(document.createElement('a'), { href: url.now, download: 'tarifas.mp4' }).click();
+    saved = work.file;
   };
   const take = (to) => async () => {
     await save();
@@ -57,7 +58,7 @@ export async function page(set, clip, { note, paper }) {
     there.opener = null;
   };
   const card = lay(hud, {
-    head: 'Η κουβέντα σας', says: `Φτιάχτηκε στ${TOUCH ? 'ο κινητό' : 'ον υπολογιστή'} σας, δεν το έχει κανείς άλλος. Η λεζάντα αντιγράφεται μόνη της: κάντε επικόλληση.`, alt: '', shape: '9 / 16',
+    head: clip.lines ? 'Η κουβέντα σας' : 'Η κούρσα σας', says: `Φτιάχτηκε στ${TOUCH ? 'ο κινητό' : 'ον υπολογιστή'} σας, δεν το έχει κανείς άλλος. Η λεζάντα αντιγράφεται μόνη της: κάντε επικόλληση.`, alt: '', shape: '9 / 16',
     todo: [
       ...(phone
         ? [['Στείλτε το', share, 'clip', { signs: signs('instagram', 'tiktok', 'whatsapp') }]]
@@ -68,50 +69,59 @@ export async function page(set, clip, { note, paper }) {
   card.e.classList.add('clip');
   card.ready('paper');
   const ways = [...card.box.querySelectorAll('button')].slice(0, -1), [send] = ways, name = send.firstChild, label = name.textContent, own = el('label', 'own', `<span>Να ακούγεται και η φωνή σας</span><small>${WRITTEN}</small><input type="checkbox" role="switch">`), mine = own.querySelector('input');
-  send.before(own);
+  if (clip.lines) send.before(own); // nobody's voice but the passenger's is in the others
   card.onClose = () => {
-    off.abort();
-    if (!busy) set.hold(false);
+    shut = true;
+    work.close();
     URL.revokeObjectURL(url.now);
     awake?.release().catch(() => {});
   };
   /** The sound may be another one, and the pictures stay. */
   const finish = async () => {
-    const mark = ++turn, sound = await mix(film, new Road(clip.road), { mine: mine.checked, rain: weather.rain, wet: weather.wet, tune: car.tune }), whole = await join(made.packets, sound, made.config.codec.startsWith('avc') ? 'avc' : 'vp9');
-    if (signal.aborted || mark !== turn) return;
-    file = whole;
+    const { made } = work, mark = ++turn;
+    if (!work.file || work.mine !== mine.checked) {
+      const own = mine.checked, sound = await mix(film, new Road(clip.road), { mine: own, rain: weather.rain, wet: weather.wet, tune: car.tune }), file = await join(made.packets, sound, made.config.codec.startsWith('avc') ? 'avc' : 'vp9');
+      if (shut || mark !== turn) return;
+      Object.assign(work, { file, mine: own });
+    }
     URL.revokeObjectURL(url.now);
-    const old = card.figure.querySelector('video'), at = old?.currentTime || 0, v = Object.assign(document.createElement('video'), { src: (url.now = URL.createObjectURL(file)), controls: true, loop: true, playsInline: true, currentTime: at });
+    const old = card.figure.querySelector('video'), at = old?.currentTime || 0, v = Object.assign(document.createElement('video'), { src: (url.now = URL.createObjectURL(work.file)), controls: true, loop: true, playsInline: true, currentTime: at });
     card.figure.replaceChildren(v);
     v.play().catch(() => {}); // without a fresh tap a phone may want one
     name.textContent = label;
     for (const b of ways) b.disabled = false;
   };
+  const says = () => (own.querySelector('small').textContent = mine.checked ? HEARD : WRITTEN);
+  mine.checked = work.mine; // as they had it
+  says();
   mine.onchange = () => {
-    own.querySelector('small').textContent = mine.checked ? HEARD : WRITTEN;
+    says();
     note('own voice', mine.checked);
-    if (!made) return;
+    if (!work.made) return void (work.mine = mine.checked);
     for (const b of ways) b.disabled = true; // nobody sends the other one by mistake
     finish().catch(broken);
   };
   const broken = (e) => {
-    if (signal.aborted) return;
+    if (shut) return;
     console.warn('[clip]', e);
-    note('clip', { why: `${e.name}: ${e.message}`.slice(0, 200), at: made ? 'sound' : 'pictures' });
+    note('clip', { why: `${e.name}: ${e.message}`.slice(0, 200), at: work.made ? 'sound' : 'pictures', of: clip.lines ? 'talk' : 'ride' });
     name.textContent = label;
     card.fail('Το φιλμ κάηκε. Σας μένει η απόδειξη.');
   };
-  set.hold(true);
+  const done = (share) => (name.textContent = `Φτιάχνεται, ${Math.floor(share * 99)}%`);
+  done(0);
+  card.figure.replaceChildren(el('span', '', 'Εμφανίζεται…'));
+  const ready = work.open({ done, show: (canvas) => card.figure.replaceChildren(canvas) });
+  void navigator.wakeLock?.request('screen').then((lock) => (shut ? lock.release() : (awake = lock)), () => {}); // nobody touches the phone meanwhile
   try {
-    awake = await navigator.wakeLock?.request('screen').catch(() => null); // nobody touches the phone meanwhile
-    made = await shoot(set, film, clip, { sizes, signal, show: (canvas) => card.figure.replaceChildren(canvas), done: (share) => (name.textContent = `Φτιάχνεται, ${Math.floor(share * 99)}%`) });
-    busy = false;
+    const made = await ready;
+    if (shut) return;
     const from = performance.now();
     await finish();
-    if (!signal.aborted) note('clip', { ms: made.ms, sound: Math.round(performance.now() - from), secs: +film.secs.toFixed(1), pictures: made.pictures, size: `${made.config.width}x${made.config.height}`, fine: made.fine, each: made.each, waited: made.waited, mb: +(file.size / 1e6).toFixed(1), codec: made.config.codec });
+    if (shut || work.told) return;
+    work.told = true;
+    note('clip', { of: clip.lines ? 'talk' : 'ride', ms: made.ms, sound: Math.round(performance.now() - from), secs: +film.secs.toFixed(1), pictures: made.pictures, size: `${made.config.width}x${made.config.height}`, fine: made.fine, each: made.each, waited: made.waited, rests: work.rests, mb: +(work.file.size / 1e6).toFixed(1), codec: made.config.codec });
   } catch (e) {
     broken(e);
   }
-  busy = false;
-  if (signal.aborted) set.hold(false); // closed while it was being made: now the game has its cab back
 }

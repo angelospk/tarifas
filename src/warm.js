@@ -156,7 +156,7 @@ export async function warmUp(renderer, worlds, draw, late, next = () => {}, phot
   next('handover');
   await handOver(renderer, worlds, here);
   more();
-  return few ? (worlds) => bring(renderer, worlds, hidden) : undefined;
+  return few ? (now, free) => bring(renderer, now, hidden, free) : undefined;
 }
 
 /** From nothing to what it is, in under half a second. */
@@ -164,20 +164,22 @@ async function softly(m, steps = 12) {
   const full = m.opacity;
   for (let i = 0; i <= steps; i++) (m.opacity = full * (i / steps)), await breath(33);
 }
-/** What was hidden comes into the picture, three at a time, each as soon as its shaders are made and its pictures are there. */
-async function bring(renderer, worlds, hidden) {
+/** What was hidden comes into the picture, three at a time, each as soon as its shaders are made and its pictures are there. worlds(): as they are now, because the size of the picture
+    changes meanwhile, and a target that has been let go of would come back for good. free(): when there is room for the next one. */
+async function bring(renderer, worlds, hidden, free) {
   const worn = new Map(), queue = hidden.values();
   // one of a kind is enough: a shader depends on the shape only by what its corners know
-  for (const [target, scene, camera] of worlds) scene.traverse((o) => DRAWN(o) && wears(o).forEach((m) => {
+  for (const [n, [, scene, camera]] of worlds().entries()) scene.traverse((o) => DRAWN(o) && wears(o).forEach((m) => {
     if (!hidden.has(m)) return;
-    if (!worn.has(m)) worn.set(m, { target, scene, camera, kinds: new Map() });
+    if (!worn.has(m)) worn.set(m, { n, scene, camera, kinds: new Map() });
     worn.get(m).kinds.set([o.type, !!o.isInstancedMesh, !!o.instanceColor, ...Object.keys(o.geometry.attributes)].join(), o);
   }));
   await Promise.all([1, 2, 3].map(async () => {
     for (const m of queue) {
-      const { target, scene, camera, kinds } = worn.get(m) || {}, some = [...(kinds?.values() || [])], was = renderer.getRenderTarget();
+      await free?.();
+      const { n, scene, camera, kinds } = worn.get(m) || {}, some = [...(kinds?.values() || [])], was = renderer.getRenderTarget();
       try {
-        renderer.setRenderTarget(target ?? null);
+        renderer.setRenderTarget(worlds()[n]?.[0] ?? null);
         const made = some.length && renderer.compileAsync({ traverse: (f) => some.forEach(f), traverseVisible() {} }, camera, scene);
         renderer.setRenderTarget(was);
         await Promise.race([made, breath(LONG / 3)]);
