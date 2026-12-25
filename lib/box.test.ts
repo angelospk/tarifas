@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { type Box, lent, look, meter, pulse, swapped, worries } from './box';
+import { type Box, lent, look, meter, pulse, stroll, swapped, worries } from './box';
 
 const fine: Box = { memory: 1500, memoryOf: 3900, swap: 100, swapOf: 4096, disk: 20_000, diskOf: 78_000, processors: 2, hours: 30 }, now = Date.now(), copy = { at: now - 20 * 3600e3, mb: 5, trouble: '' };
 const calm = { cpu: 0.2, busy: 0.2, late: 80 };
@@ -14,6 +14,10 @@ test('how long others had our processors', () => {
   assert.equal(lent(was), 0.2);
   assert.equal(lent('cpu  130 0 60 900 90 0 10 100 0 0\n', was), 0.6);
   assert.deepEqual([lent(was, was), lent('')], [null, null]);
+});
+test('the same small piece of work each time', () => {
+  const walk = stroll(2 ** 16, 1000), took = [walk(), walk(), walk()];
+  assert.ok(took.every((ms) => ms > 0 && ms < 50), `${took}`);
 });
 test('it only speaks up when something runs short', () => {
   assert.deepEqual(worries(fine, calm, copy), []);

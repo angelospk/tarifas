@@ -12,8 +12,8 @@ import { db, rows } from './db';
 const MB = 2 ** 20;
 /** Megabytes, and hours since it was switched on. */
 export type Box = { memory: number; memoryOf: number; swap: number; swapOf: number; disk: number; diskOf: number; processors: number; hours: number };
-/** city, busy, queue, late, stood: the city server alone, as in db/schema.ts. */
-export type Minute = { cpu: number; memory: number; swap: number; disk: number; city?: number; busy?: number; queue?: number | null; late?: number; stood?: Stood | null };
+/** From city on: what only the city server knows, as in db/schema.ts. */
+export type Minute = { cpu: number; memory: number; swap: number; disk: number; city?: number; busy?: number; queue?: number | null; late?: number; stood?: Stood | null; used?: number; cars?: number; step?: number; lent?: number | null; walk?: number };
 
 /** Used and in all, from /proc/meminfo. Where there is no such file, as on a Mac, none. */
 export function swapped(info: string): [used: number, of: number] {
@@ -47,6 +47,22 @@ export function lent(stat: string, was = ''): number | null {
 /** For lent(). */
 export const ticks = () => readFile('/proc/stat', 'utf8').catch(() => '');
 
+/** For used(): how long this process has been there, and what it has had of the processors, in milliseconds. */
+export const mark = () => { const { user, system } = process.cpuUsage(); return { at: process.uptime() * 1000, work: (user + system) / 1000 }; };
+/** How many processors this process kept busy since then, or since it opened: with the helpers that Node has for clearing up, and so more than 1 at times. */
+export const used = (was = { at: 0, work: 0 }) => { const is = mark(); return is.at > was.at ? (is.work - was.work) / (is.at - was.at) : 0; };
+
+/** The same small piece of work each time, a walk through 8 MB with no order to it: about what the traffic does all the time. If it takes longer than an hour ago, then the machine has become slower and not the game: other customers of the host share more with us than the processors. Gives milliseconds. */
+export function stroll(size = 2 ** 21, steps = 10_000) {
+  const next = new Uint32Array(size).map((_, i) => i);
+  for (let i = size - 1; i > 0; i--) { const j = Math.floor(Math.random() * i), was = next[i]; (next[i] = next[j]), (next[j] = was); } // one round through all of it (Sattolo)
+  let at = 0;
+  return () => {
+    const took = [0, 0, 0, 0, 0].map(() => { const from = performance.now(); for (let k = 0; k < steps; k++) at = next[at]; return performance.now() - from; });
+    return took.sort((a, b) => a - b)[2]; // whoever had to wait for a processor in between does not count
+  };
+}
+
 const LONG = 500; // milliseconds: from then on we want to know why
 /** For how long this thread has had a processor so far, and for how long it has waited for one, in milliseconds. Null: not on Linux. */
 function turns(): [number, number] | null {
@@ -59,7 +75,7 @@ function turns(): [number, number] | null {
 }
 /** For the city server itself: step() at each of its steps, which should come every `every` milliseconds, and since() once a minute, which tells how it was doing since the last time. */
 export function pulse(every: number, now = () => performance.now(), had = turns) {
-  let first = 0, last = 0, late = 0, loop = performance.eventLoopUtilization(), was = had(), then = [now(), was?.[1]] as const, stood: (Stood & { from: number }) | null = null, cleared: { startTime: number; duration: number }[] = [];
+  let first = 0, last = 0, late = 0, loop = performance.eventLoopUtilization(), was = had(), then = [now(), was?.[1]] as const, stood: (Stood & { from: number }) | null = null, began = mark(), cleared: { startTime: number; duration: number }[] = [];
   new PerformanceObserver((l) => void cleared.push(...l.getEntries().filter((e) => e.duration > 20))).observe({ entryTypes: ['gc'] }); // it only hears of them afterwards, so since() puts the two together
   return {
     step() {
@@ -75,8 +91,8 @@ export function pulse(every: number, now = () => performance.now(), had = turns)
       const all = performance.eventLoopUtilization(), { from = 0, ...s } = stood ?? {}, to = from + (stood?.ms ?? 0) + every;
       const clearing = Math.round(cleared.reduce((sum, { startTime: a, duration }) => sum + Math.max(0, Math.min(to, a + duration) - Math.max(from, a)), 0));
       const t = now(), waited = had()?.[1], queue = waited === undefined || then[1] === undefined || t <= then[0] ? null : Math.min(1, (waited - then[1]) / (t - then[0]));
-      const minute = { city: Math.round(process.memoryUsage.rss() / MB), busy: performance.eventLoopUtilization(all, loop).utilization, queue, late: Math.round(late), stood: stood && ({ ...s, clearing } as Stood) };
-      loop = all, then = [t, waited], late = 0, stood = null, cleared = [];
+      const minute = { city: Math.round(process.memoryUsage.rss() / MB), busy: performance.eventLoopUtilization(all, loop).utilization, queue, late: Math.round(late), used: used(began), stood: stood && ({ ...s, clearing } as Stood) };
+      loop = all, then = [t, waited], began = mark(), late = 0, stood = null, cleared = [];
       return minute;
     },
   };
@@ -86,13 +102,13 @@ export function pulse(every: number, now = () => performance.now(), had = turns)
 export async function note(m: Minute) {
   await (await db()).insert(box).values({ at: sql`date_trunc('minute', now())`, ...m }).onConflictDoUpdate({ target: box.at, set: m });
 }
-/** cpu, busy, queue: the mean, and peak the busiest minute. The others: the most. driving: the most at any one moment. */
-export type Stretch = { from: number; cpu: number; peak: number; memory: number; swap: number; disk: number; driving: number | null; city: number | null; busy: number | null; queue: number | null; late: number | null };
+/** cpu, busy, queue, used, cars, step, lent, walk: the mean, and peak the busiest minute. The others: the most. driving: the most at any one moment. */
+export type Stretch = { from: number; cpu: number; peak: number; memory: number; swap: number; disk: number; driving: number | null; city: number | null; busy: number | null; queue: number | null; late: number | null; used: number | null; cars: number | null; step: number | null; lent: number | null; walk: number | null };
 /** Only the stretches in which something was noted. */
 export async function past(days: Range): Promise<Stretch[]> {
   const { start, step } = stretch(days), from = new Date(start).toISOString();
   const list = await rows<Omit<Stretch, 'from'> & { i: number }>(sql`
-    select floor((extract(epoch from b.at) * 1000 - ${start}::float8) / ${step}::float8)::int as i, avg(cpu)::float8 as cpu, max(cpu)::float8 as peak, max(memory)::int as memory, max(swap)::int as swap, max(disk)::int as disk, max(free + paid)::int as driving, max(city)::int as city, avg(busy)::float8 as busy, avg(queue)::float8 as queue, max(late)::int as late
+    select floor((extract(epoch from b.at) * 1000 - ${start}::float8) / ${step}::float8)::int as i, avg(cpu)::float8 as cpu, max(cpu)::float8 as peak, max(memory)::int as memory, max(swap)::int as swap, max(disk)::int as disk, max(free + paid)::int as driving, max(city)::int as city, avg(busy)::float8 as busy, avg(queue)::float8 as queue, max(late)::int as late, avg(used)::float8 as used, avg(cars)::float8 as cars, avg(step)::float8 as step, avg(lent)::float8 as lent, avg(walk)::float8 as walk
     from box b left join crowd c on c.at = b.at where b.at >= ${from}::timestamptz group by 1 order by 1`);
   return list.map(({ i, ...m }) => ({ from: start + i * step, ...m }));
 }

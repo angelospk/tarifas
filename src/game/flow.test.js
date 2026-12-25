@@ -97,9 +97,10 @@ test('it flows at the busiest hour, where the queues are longest', { timeout: 24
 });
 
 test('the city works out less often whoever stands or is far away, and they drive as well as the others', { timeout: 240_000 }, () => {
+  // in four places: one queue more or less in one of them says nothing
   const run = (thrift) => {
     let way = 0, all = 0, done = 0, stuck = 0, longest = 0;
-    stand(66, 6, 18, 120, (flow, k) => {
+    for (const [x, z] of [[66, 6], [-114, -483], [1160, -1387], [-1838, -127]]) stand(x, z, 18, 120, (flow, k) => {
       flow.thrift = thrift;
       if (k > 300) for (const c of flow.cars) (way += c.v), all++, (done += c.beat === flow.beat), (stuck += c.stuck > 20), (longest = Math.max(longest, c.beat ? flow.beat - c.beat : 0));
     });

@@ -43,6 +43,7 @@ export class Streets {
   private squares = Object.assign(new Squares(SQUARE), { beat: -1, cars: 0 }); // which cars are where, for this beat
   private spent = 0;
   private cost = 0;
+  private minute = { steps: 0, spent: 0, cars: 0 };
   /** say: for the few things that do not go with the rest. */
   constructor(private nav: Nav, private say: (id: string, m: object) => void = () => {}) {
     this.flow = new Flow(nav, USUAL);
@@ -121,9 +122,17 @@ export class Streets {
   private spare() {
     const { flow } = this;
     this.cost += (this.spent - this.cost) * 0.03;
+    this.minute.steps++, (this.minute.spent += this.spent), (this.minute.cars += flow.cars.length);
     this.spent = 0;
     if (this.cost > FULL) flow.thin = Math.max(FEWEST, flow.thin - 0.001);
     else if (this.cost < EASY) flow.thin = Math.min(1, flow.thin + 0.001);
+  }
+
+  /** How many cars there were since it was last asked, and how many milliseconds a step took with everything that was told about it, both on average. */
+  since() {
+    const { steps, spent, cars } = this.minute;
+    this.minute = { steps: 0, spent: 0, cars: 0 };
+    return steps ? { cars: Math.round(cars / steps), step: spent / steps } : {};
   }
 
   /** A cab has just come into the street: whoever drove through that spot until now is not there. */
