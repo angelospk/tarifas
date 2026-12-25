@@ -21,4 +21,5 @@ test('a phone that has just closed the page over the form pays at Stripe', async
   void buy({ heard: Promise.resolve(), onTill: (is, more) => notes.push([is, more]) }, { hours: 4, cents: 180 }, null, sheets);
   await new Promise((ok) => setTimeout(ok, 50));
   assert.deepEqual([gone, notes], [['https://stripe.example/'], [['away', { why: 'killed' }]]]);
+  assert.ok((await import('../level.js')).fell, 'and the menu says so');
 });

@@ -473,9 +473,17 @@ test('two who are offered a cab at the same time do not start on top of each oth
   assert.equal(new Set(['a', 'b', 'd'].map((id) => c.last(id, 'offer')?.spawn[0])).size, 3); // a has not said yet where it is
 });
 test('a new driver starts near somebody, but not on top of anybody', () => {
-  assert.equal(spawn([[80, 45]])[0], 'Ζάππειο'); // Syntagma itself is taken
-  assert.equal(spawn([], () => 0.999)[0], 'Μουσείο Ακρόπολης');
+  const place = (name: string): [number, number] => { const [, x, z] = SPAWNS.find((s) => s[0] === name)!; return [x, z]; };
+  assert.equal(spawn([place('Ψυρρή')], () => 0)[0], 'Ομόνοια'); // Psyrri itself is taken
+  assert.notEqual(spawn([place('Ομόνοια'), place('Ομόνοια'), place('Ομόνοια'), place('Ομόνοια')], () => 0)[0], 'Ψυρρή'); // enough of them there
+  assert.equal(spawn([], () => 0.999)[0], SPAWNS.at(-1)![0]);
   assert.ok(spawn(SPAWNS.map(([, x, z]) => [x, z])));
+});
+test('starting places are round the centre, not in it, and fill up evenly', () => {
+  for (const [name, x, z] of SPAWNS) assert.ok(Math.hypot(x, z) > 700 && Math.hypot(x, z) < 2600, name);
+  const cabs: [number, number][] = [], seen = new Map<string, number>();
+  for (let k = 0; k < 48; k++) { const [name, x, z] = spawn(cabs, () => (k * 0.618) % 1); seen.set(name, (seen.get(name) || 0) + 1), cabs.push([x + 60 + k, z]); } // each has driven off a little when the next one comes
+  assert.ok(seen.size > SPAWNS.length - 3 && Math.max(...seen.values()) < 7, [...seen].join(' '));
 });
 test('a whole evening: never too many, never two with the same licence, first come first served', () => {
   const c = open(20);

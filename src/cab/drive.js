@@ -12,6 +12,9 @@ const LEVEL = 1.6; // metres: a road further above or below us is another one
 const LOST = 2; // there its asphalt has ended, however wide it is,
 const BETWEEN = 3.5; // but between two that run side by side it can go on so far,
 const FAR = 6; // and this is too far to have come from there
+const UNDER = 3.2; // metres: from there on a ramp stands on pillars, with room under it (tools/decks.mjs)
+const HELD = 0.85; // metres beside its lanes: its edge, and half of what a cab needs
+const OWN = 0.8; // metres from the edge of a street within which a cab is still all on it
 /** How far the front wheels turn at full lock, in radians: less and less with speed. */
 const lockAt = (v) => 0.6 / (1 + v * v * 0.011);
 const clamp = THREE.MathUtils.clamp;
@@ -211,8 +214,9 @@ export class Car {
   /** On a bridge and in an underpass there is nothing but the road. Its walls hold us there, but a few of them have gaps, and on a slow line they come late:
       whoever has got out is put back on the lanes, and does not drive on in the air, or in the earth with the city above. */
   stay() {
-    const near = Math.abs(this.deck) > LEVEL && this.nav?.decks?.near(this.x, this.z);
-    if (!near) return;
+    const near = this.nav?.decks?.near(this.x, this.z);
+    if (!near || this.deck === undefined) return;
+    if (Math.abs(this.deck) <= LEVEL) return this.edge(near);
     let road = null, beside = 0;
     for (const e of near) {
       const [d, s] = onStreet(e, this.x, this.z), over = d - e.hw;
@@ -224,6 +228,28 @@ export class Car {
     if (road.over < (beside > 1 ? BETWEEN : LOST)) return;
     const [x, z] = this.nav.at(road.e, road.s);
     this.hit((x - this.x) / road.d, (z - this.z) / road.d, road.over + 1, 'wall');
+  }
+
+  /** On the ground beside a ramp: where a street runs so close to it that a wall would stand on its lanes there is none (`inTheWay` in tools/decks.mjs), and on a slow line it is not there yet. There the edge
+      holds us, or we would drive on at the height of the street, in the air above the underpass or in the stone of the bridge. */
+  edge(near) {
+    const { x, z, nav, city } = this;
+    let far = 0, off = null; // how far we are over it, by the shortest way back
+    for (const e of near) {
+      const [d, s] = onStreet(e, x, z), by = liftAt(e, s) - this.deck, over = e.hw + HELD - d;
+      if (over <= 0 || by > UNDER) continue;
+      if (Math.abs(by) <= LEVEL) {
+        if (d < e.hw) return; // this one is our road
+      } else if (!off || over < far) (off = [e, d, s, 1]), (far = over);
+    }
+    if (!off || !city.around(x, z, 1).length || city.roofed?.(x, z)) return;
+    for (const { e } of nav.hash.query(x - 14, z - 14, x + 14, z + 14)) if (e.cls < 6 && !e.up) {
+      const [d, s] = onStreet(e, x, z), out = d - e.hw + OWN;
+      if (out <= 0) return;
+      if (out < far) (off = [e, d, s, -1]), (far = out); // back to the street that runs over the underpass
+    }
+    const [e, d, s, away] = off, [mx, mz] = nav.at(e, s), l = (d || 1) * away;
+    this.hit((x - mx) / l, (z - mz) / l, far, 'wall');
   }
 
   box(px, pz, R, bx, bz, bh, hl, hw, kind, push, mover) {

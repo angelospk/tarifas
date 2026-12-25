@@ -120,6 +120,7 @@ export class City {
   private opens: number; // when licences are handed out from
   private moved = 0; // when we took over from another city, or 0
   private came: { drove: number; ms: number[] } | null = null; // how many drove at that moment, and how long those who are back were cut off
+  took = 0; // milliseconds from asking the city before for everything until this one was open
   private back = new Set<string>(); // who has come back with a ticket since the restart: once is enough
   private tills = new Map<string, number>(); // who is about to pay, and since when
   private returned = new Set<string>(); // payments whose money went back
@@ -518,7 +519,11 @@ export class City {
   }
   /** How the last change from one city to the next went for those who drove. Null if there was none since this one was started. */
   get handover(): Handover | null {
-    return this.came && { at: this.moved, drove: this.came.drove, back: [...this.came.ms].sort((a, b) => a - b) };
+    return this.came && { at: this.moved, took: Math.round(this.took), drove: this.came.drove, back: [...this.came.ms].sort((a, b) => a - b) };
+  }
+  /** Whether most of those who drove are here from the city before. */
+  get together() {
+    return !this.came || this.came.ms.length >= this.came.drove * 0.8;
   }
   /** For whom there has to be traffic, and where each cab is by now. Who has a licence but no place yet is about to start. */
   wheels(): AtWheel[] {

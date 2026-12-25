@@ -4,7 +4,8 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { CENTRE, central, CHUNK, Hash, makeHeight, SOUTH, X0, Z0 } from '../../tools/geo.mjs';
 import { readHeights } from '../../tools/gentle.mjs';
-import { liftAt } from '../game/decks.js';
+import { Car } from '../cab/drive.js';
+import { liftAt, onStreet } from '../game/decks.js';
 import { LIFTS, PIECES, STREETS } from '../game/lifts.js';
 import { Nav } from '../game/nav.js';
 import { both } from '../game/sheets.js';
@@ -15,14 +16,14 @@ const nav = new Nav().read(graph, places), [inCentre, inSouth] = [['map', CENTRE
 const H = (x, z) => (central(x, z) ? inCentre : inSouth)(x, z), pieceOf = (x, z) => `${Math.floor((x - X0) / CHUNK)}_${Math.floor((z - Z0) / CHUNK)}`;
 
 /** Every triangle and every wall of the bridges, in metres. */
-const faces = new Hash(6), walls = new Hash(12), pieces = PIECES.split(' '), centre = existsSync(file('levels/c')), drawn = new Map(centre ? pieces.map((p) => [p, `levels/c/${p}.bin`]) : []);
+const faces = new Hash(6), walls = new Hash(12), rails = new Hash(12), roofs = new Set(), pieces = PIECES.split(' '), centre = existsSync(file('levels/c')), drawn = new Map(centre ? pieces.map((p) => [p, `levels/c/${p}.bin`]) : []);
 for (const e of nav.edges) if (e.up) for (let s = 0; s < e.len; s += 5) {
   const [x, z] = nav.at(e, s);
   for (const o of [-e.hw, e.hw]) for (const p of [-e.hw, e.hw]) { const name = pieceOf(x + o, z + p); if (existsSync(file(`south/c/${name}.bin`))) drawn.set(name, `south/c/${name}.bin`); }
 }
 for (const [name, from] of drawn) {
   const buf = readFileSync(file(from)), ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), n = new DataView(ab).getUint32(0, true), { s } = JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 4, n)));
-  const T = { i2: Int16Array, u2: Uint16Array, u4: Uint32Array }, get = (k) => (s[k] ? new T[s[k][0]](ab, 4 + n + s[k][1], s[k][2]) : []), P = get('deckP'), I = get('deckI'), R = get('rails');
+  const T = { i2: Int16Array, u2: Uint16Array, u4: Uint32Array }, get = (k) => (s[k] ? new T[s[k][0]](ab, 4 + n + s[k][1], s[k][2]) : []), P = get('deckP'), I = get('deckI'), R = get('rails'), D = get('dark');
   const [ox, oz] = name.split('_').map((v, k) => [X0, Z0][k] + v * CHUNK), corner = (v) => [ox + P[v * 4] * Q, P[v * 4 + 2] * Q, oz + P[v * 4 + 1] * Q];
   for (let k = 0; k < I.length; k += 3) {
     const t = [corner(I[k]), corner(I[k + 1]), corner(I[k + 2])], xs = t.map((p) => p[0]), zs = t.map((p) => p[2]);
@@ -30,9 +31,12 @@ for (const [name, from] of drawn) {
   }
   for (let k = 0; k < R.length; k += 6) {
     const [x0, z0, x1, z1, lo, hi] = [...R.slice(k, k + 6)].map((v) => v * Q), w = [ox + x0, oz + z0, ox + x1, oz + z1, lo, hi];
-    walls.insert(Math.min(w[0], w[2]), Math.min(w[1], w[3]), Math.max(w[0], w[2]), Math.max(w[1], w[3]), w);
+    for (const [all, one] of [[walls, w], [rails, [...w.slice(0, 4), w[5], w[4]]]]) all.insert(Math.min(w[0], w[2]), Math.min(w[1], w[3]), Math.max(w[0], w[2]), Math.max(w[1], w[3]), one); // the other one as in city.js
   }
+  for (let k = 0; k < D.length; k += 3) roofs.add(`${ox + D[k]} ${oz + D[k + 1]}`);
 }
+/** The city as a cab knows it, without its houses, trees and cars. */
+const city = { H, around: () => [{ rails }], roofed: (x, z) => roofs.has(`${Math.floor(x)} ${Math.floor(z)}`) };
 /** The heights at which something flat is drawn there. */
 function layers(x, z) {
   const out = [];
@@ -96,4 +100,27 @@ test('no wall stands across a lane', () => {
     }
   });
   assert.deepEqual([...shut].filter(([, v]) => v.length > 1).map(([k, v]) => `${k}: ${v.length} times, ${v[0]}`), []);
+});
+test('whoever drives beside a ramp does not get over its edge, to go on in the air above the underpass', () => {
+  const near = (x, z) => nav.decks.near(x, z) || [];
+  let tried = 0;
+  for (const e of driven) for (let s = 5; s < e.len - 5; s += 40) {
+    const [x, z, dx, dz] = nav.at(e, s), ramp = Math.abs(liftAt(e, s)) < 0.3 && near(x, z).map((o) => [o, ...onStreet(o, x, z)]).find(([o, d, t]) => o !== e && d > o.hw && d < 12 && Math.abs(liftAt(o, t)) > 1.6);
+    if (!ramp) continue;
+    const [mx, mz] = nav.at(ramp[0], ramp[2]), side = Math.sign((mx - x) * -dz + (mz - z) * dx);
+    for (const turn of [0.12, 0.5]) {
+      const car = new Car(city, nav);
+      car.place(x, z, Math.atan2(dz, dx)), car.settle(0.01);
+      if (Math.abs(car.deck) > 0.5) continue;
+      Object.assign(car, { h: car.h + turn * side, v: 8 }), tried++;
+      for (let t = 0, lost = 0; t < 3; t += 0.04) {
+        car.update(0.04, { gas: 0.5, brake: 0, steer: 0 }, 0, []);
+        const by = near(car.x, car.z).map((o) => [o, ...onStreet(o, car.x, car.z)]).filter(([o, d]) => d < o.hw).map(([o, , t]) => liftAt(o, t) - car.deck);
+        const fine = !by.length || by.some((v) => Math.abs(v) <= 1.6 || v > 3) || city.roofed(car.x, car.z) || nav.nearest(car.x, car.z, 12, (o) => !o.up && o.cls < 6 && onStreet(o, car.x, car.z)[0] < o.hw);
+        lost = fine ? 0 : lost + 0.04;
+        assert.ok(lost < 0.3, `${by.map((v) => v.toFixed(1))} m from the road, beside ${e.i}, ${at(car, car.deck)}`);
+      }
+    }
+  }
+  assert.ok(tried > 500, `${tried}`);
 });

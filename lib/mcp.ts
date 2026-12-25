@@ -1,6 +1,7 @@
 // The tools at /mcp: with them Claude does for the admin what the pages in /admin do. Who may use them is decided in lib/connect.ts, and what they do in lib/panel.ts and the files that the pages use as well.
 // Whatever is in the panel is here as well: a new page, number or button there gets its tool in the same pull request. lib/mcp.test.ts fails when something is missing.
 // `does` names the actions of app/admin/actions.ts that a tool stands for.
+import { cpus } from 'node:os';
 import { McpServer, createMcpHandler } from '@modelcontextprotocol/server';
 import { eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -13,7 +14,7 @@ import { EVERY, LIMIT as LOUD, LONGEST } from '../src/game/onair.js';
 import { agenda } from '../src/game/shut.js';
 import { ALL as SHELTERS, MOST as PANELS, spread } from '../src/world/posters.js';
 import { KEPT, adverts, light, picture, takeDown, words } from './ads';
-import { copied, full, lately, look, meter, past, stood, weight, worries } from './box';
+import { copied, full, lately, lent, look, meter, past, stood, ticks, weight, worries } from './box';
 import { count as heads, onAir, putOut, state, streets } from './city';
 import { SPANS, allow as allowPass, drop as dropPass, everyCode, holders, link, shown } from './codes';
 import { CLAUDE, HOME, connected, disconnect, holder, stranger, type Who } from './connect';
@@ -160,7 +161,7 @@ export const TOOLS: Record<string, Tool> = {
         ...(city ? {
           waiting: city.waiting, getting_in: city.offered, driving: city.drivers.length, of_them: { for_nothing: all!.free, with_a_code: all!.paid, not_at_the_wheel_or_cut_off: all!.left },
           ...(city.traffic && { other_cars: { now: city.traffic.cars, percent_of_the_usual_number: full(city.traffic.thin, 1) } }),
-          ...(moved && { last_new_version: { at: when(moved.at), were_driving: moved.drove, back_within_3_seconds: moved.back.filter((ms) => ms <= 3000).length, half_of_them_after_ms: moved.back[moved.back.length >> 1] ?? null, back_later: moved.back.filter((ms) => ms > 3000).length } }),
+          ...(moved && { last_new_version: { at: when(moved.at), taken_over_in_ms: moved.took, were_driving: moved.drove, back_within_3_seconds: moved.back.filter((ms) => ms <= 3000).length, half_of_them_after_ms: moved.back[moved.back.length >> 1] ?? null, back_later: moved.back.filter((ms) => ms > 3000).length } }),
           drivers: [...city.drivers].sort((a, b) => a.since - b.since).map((d) => ({ driver: d.id.slice(0, 8), taxi: d.licence, since: when(d.since), rides_completed_today: rode.get(d.id)?.today || 0, rides_completed: rode.get(d.id)?.all || 0, at_metres_east_and_south_of_syntagma: d.at, ...brief({ street: street?.[d.licence], with_a_passenger: d.ride, passenger_got_in: d.trip?.street, passenger_goes: d.trip?.name, km_per_hour: d.idle || d.away ? null : Math.round(Math.abs(d.v || 0) * 3.6), with_code: d.paid, ...pass(d.id), lost_connection: d.away, not_at_the_wheel: d.idle, radio_on: d.radio, silenced: d.quiet > 0, ...(d.quiet && { silenced_until: ends(d.quiet) }) }) })),
         } : { city: CITY }),
         ...(out.length && { kept_out: out.map((o) => ({ driver: o.player.slice(0, 8), until: ends(o.until) })) }),
@@ -192,15 +193,15 @@ export const TOOLS: Record<string, Tool> = {
   }),
   get_server: tool({
     title: 'The machine', reads: true,
-    about: 'How the server that the game runs on is doing: memory, swap, processors and disk now and over the last 1, 7 or 30 days, how the city server copes with traffic and drivers (it can only do one thing at a time: how much of the time it was at work, how much of that it only waited because others had the processors, and the longest moment in which the other cars stood still for everybody, with what it did in each that was longer than half a second: what neither had a processor nor waited for one was spent on something else, like the disk), how big the database is and when it was last copied to somewhere else, how many credits are left at ElevenLabs, without which no passenger answers, and under `look_at` what is running short. No `look_at`: all is well. New versions are built at GitHub. If the server ever has to build one itself, the processors are busy for a few minutes: the calm minutes show what the game alone takes.',
+    about: 'How the server that the game runs on is doing: memory, swap, processors and disk now and over the last 1, 7 or 30 days, how the city server copes with traffic and drivers (it can only do one thing at a time: how much of the time it was at work, how much of that it only waited because others had the processors, and the longest moment in which the other cars stood still for everybody, with what it did in each that was longer than half a second: what neither had a processor nor waited for one was spent on something else, like the disk), how big the database is and when it was last copied to somewhere else, how many credits are left at ElevenLabs, without which no passenger answers, and under `look_at` what is running short. No `look_at`: all is well. New versions are built at GitHub. If the server ever has to build one itself, the processors are busy for a few minutes: the calm minutes show what the game alone takes. with_other_machines_percent: how much of the time that it wanted its processors they worked for other customers of the same host, which no other number here shows.',
     takes: z.strictObject({ days: z.union([z.literal(1), z.literal(7), z.literal(30)]).default(1).describe('How far back the history goes') }),
     async run({ days }) {
-      const busy = meter(), [b, last, list, base, copy, voice, still] = await Promise.all([look(), lately(), past(days as Range), weight(), copied(), left(), stood(), new Promise((ok) => setTimeout(ok, 1000))]), wrong = [...worries(b, last, copy), ...short(voice)];
+      const busy = meter(), before = await ticks(), [b, last, list, base, copy, voice, still] = await Promise.all([look(), lately(), past(days as Range), weight(), copied(), left(), stood(), new Promise((ok) => setTimeout(ok, 1000))]), wrong = [...worries(b, last, copy), ...short(voice)], after = await ticks();
       const of = (used: number, all: number) => ({ used_mb: used, of_mb: all, percent: full(used, all) }), percent = (v: number | null) => v === null ? null : full(v, 1);
       return {
         ...(wrong.length && { look_at: wrong }),
         memory: of(b.memory, b.memoryOf), swap: of(b.swap, b.swapOf), disk: of(b.disk, b.diskOf),
-        processors: { count: b.processors, busy_percent_now: percent(busy()), busy_percent_last_15_minutes: percent(last.cpu), busy_percent_in_calm_minutes_of_the_last_hour: percent(last.calm) },
+        processors: { count: b.processors, ...brief({ kind: cpus()[0]?.model.trim() }), busy_percent_now: percent(busy()), busy_percent_last_15_minutes: percent(last.cpu), busy_percent_in_calm_minutes_of_the_last_hour: percent(last.calm), with_other_machines_percent: { now: percent(lent(after, before)), since_it_is_on: percent(lent(after)) } },
         ...(last.city !== null && { city_server_last_15_minutes: { most_mb: last.city, at_work_percent: percent(last.busy), waited_for_a_processor_percent: percent(last.queue), longest_standstill_ms: last.late } }),
         ...(still.length && { longest_standstills_of_the_last_24_hours: still.map((s) => ({ at: when(s.at, 19), ms: s.ms, seconds_after_this_city_server_opened: s.open, ...(s.work !== undefined && { had_a_processor_ms: s.work, waited_for_a_processor_ms: s.queue }), cleared_up_its_memory_ms: s.clearing })) }),
         on_for_days: n1(b.hours / 24), this_web_server_mb: Math.round(process.memoryUsage().rss / 2 ** 20),
