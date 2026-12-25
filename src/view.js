@@ -312,14 +312,29 @@ const SHARPEN = /* glsl */ `
 class Eyes {
   constructor(r) {
     const type = r.extensions.has('EXT_color_buffer_float') ? THREE.FloatType : THREE.HalfFloatType, near = { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter };
-    [this.out, this.old] = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type, depthBuffer: false, ...near }));
-    this.quad = pass({ t: { value: null }, tEyes: U.eyes, night: U.night, dt: { value: 0 } }, /* glsl */ `uniform sampler2D t; uniform float night, dt; ${EYES}
+    [this.out, this.old] = [0, 1].map(() => new THREE.WebGLRenderTarget(2, 1, { type, depthBuffer: false, ...near }));
+    this.quad = pass({ t: { value: null }, tEyes: U.eyes, night: U.night, dt: { value: 0 }, from: { value: new THREE.Vector3() } }, /* glsl */ `uniform sampler2D t; uniform float night, dt; uniform vec3 from; ${EYES} ${SANE}
+      // which dot of the picture is not a number: 1 + x + 4096 y, in 4096ths of the picture, less than nothing if it is one without end, .5 if it was not found. From the smallest size down, or it would mean asking half a million
+      float which(){
+        ivec2 p = ivec2(0), s = textureSize(t, 6);
+        for (int y = 0; y < s.y; y++) for (int x = 0; x < s.x; x++) if (wild(texelFetch(t, ivec2(x, y), 6).rgb)) p = ivec2(x, y);
+        for (int l = 5; l >= 0; l--) {
+          ivec2 a = p * 2, most = textureSize(t, l) - 1; p = min(a, most);
+          for (int k = 0; k < 9; k++) { ivec2 b = min(a + ivec2(k % 3, k / 3), most); if (wild(texelFetch(t, b, l).rgb)) p = b; }
+        }
+        vec3 c = texelFetch(t, p, 0).rgb; uvec3 bits = floatBitsToUint(c) & 0x7fffffffu; ivec2 q = ivec2((vec2(p) + .5) / vec2(textureSize(t, 0)) * 4096.); float n = float(q.x + q.y * 4096) + 1.;
+        return !wild(c) ? .5 : max(bits.r, max(bits.g, bits.b)) > 0x7f800000u ? n : -n;
+      }
       void main(){
         float s = 0., w = 0.; bool odd = false;
         for (int y = 0; y < 5; y++) for (int x = 0; x < 9; x++) {
           vec2 q = (vec2(x, y) + .5) / vec2(9., 5.); float k = 1.2 - length(q - vec2(.5, .45)), l = dot(textureLod(t, q, 6.).rgb, vec3(.2126, .7152, .0722));
           if ((floatBitsToUint(l) & 0x7f800000u) == 0x7f800000u) { odd = true; continue; } // not a number
           s += k * log(clamp(l, .002, 1.6)); w += k;
+        }
+        if (gl_FragCoord.x > 1.) { // the second dot of this picture: where the first such one was, and from where it was seen
+          vec4 first = texelFetch(tEyes, ivec2(1, 0), 0);
+          gl_FragColor = odd && first.w == 0. ? vec4(from, which()) : first; return;
         }
         vec2 old = eyes(); if (w == 0.) { gl_FragColor = vec4(old, 1., 1.); return; }
         // half: such a dot was there at some time since the page was opened, because nobody asks at every picture
@@ -330,12 +345,14 @@ class Eyes {
         // in a dark street the cabin is what stays readable
         gl_FragColor = vec4(street, mix(old.y, clamp(sqrt(dark / want), 1., mix(1.35, 1., night)), min(1., dt * 3.)), seen, 1.);
       }`);
-    Object.assign(this, { open: 1, sky: 1, n: 0, next: 0, buf: type === THREE.FloatType ? new Float32Array(4) : new Uint16Array(4) });
+    Object.assign(this, { open: 1, sky: 1, n: 0, next: 0, exact: type === THREE.FloatType, buf: type === THREE.FloatType ? new Float32Array(8) : new Uint16Array(8) });
   }
-  look(r, src, at, dt) {
+  look(r, src, camera, dt) {
+    const at = camera.position, e = camera.matrixWorld.elements;
     [this.out, this.old] = [this.old, this.out];
     this.quad.u.t.value = src.texture;
     this.quad.u.dt.value = dt;
+    this.quad.u.from.value.set(at.x, at.z, Math.atan2(-e[10], -e[8]));
     this.quad.draw(r, this.out); // reads the old one, which U.eyes still holds
     U.eyes.value = this.out.texture;
     // how much of the sky is over the car: for the light in the cabin
@@ -346,7 +363,13 @@ class Eyes {
   check(r, now) {
     if (now < this.next) return;
     this.next = now + 3e4;
-    r.readRenderTargetPixelsAsync(this.out, 0, 0, 1, 1, this.buf).then((b) => b?.[2] > 0 && this.onOdd?.(b[2] === 1 || b[2] === 0x3c00), () => {}); // nothing comes back if nothing was drawn yet
+    r.readRenderTargetPixelsAsync(this.out, 0, 0, 2, 1, this.buf).then((b) => {
+      const all = b?.[2] === 1 || b?.[2] === 0x3c00; // nothing comes back if nothing was drawn yet
+      if (!(b?.[2] > 0) || this.told === all) return;
+      this.told = all;
+      const n = Math.abs(b[7]) - 1;
+      this.onOdd?.(all, this.exact && n >= 0 ? { x: Math.round(b[4] * 10) / 10, z: Math.round(b[5] * 10) / 10, to: Math.round(b[6] * 1000) / 1000, dot: [n % 4096, Math.floor(n / 4096)].map((v) => Math.round(v / 4.096) / 1000), endless: b[7] < 0 } : null);
+    }, () => {});
   }
 }
 
@@ -577,7 +600,7 @@ export class View {
     if (this.rebuild) street = this.rebuild.render(r, street, this.motion.out);
     if (this.blur) street = this.blur.render(r, street, this.motion.out, dt, grain);
     U.prevVP.value.copy(still);
-    this.eyes?.look(r, this.current, this.camera.position, dt);
+    this.eyes?.look(r, this.current, this.camera, dt);
     this.send();
     this.compose.render(r, street, this.whole);
     this.glow.render(r, this.whole);
