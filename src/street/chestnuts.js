@@ -62,6 +62,7 @@ export class Chestnuts extends Seller {
   }
   /** He is another one, and nobody counts when he was last there: that depends on where the driver stops. */
   met() {}
+  refused() {}
   /** It is in the cab now. */
   sold() {
     this.st.things.drop(this.who[0].cones.pop());
