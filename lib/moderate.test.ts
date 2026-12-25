@@ -21,12 +21,12 @@ const coder = new Coder(), voice = (secs: number) => Array.from({ length: secs *
 
 /** Says things one after the other. The words come with them: 'bad' is a strike, 'odd' makes only Jev wonder. */
 function radio({ jev = true, now = Date.now } = {}) {
-  const told: [string, number, string][] = [], claude: { text: string; before: string[] }[] = [];
-  let next: string | Error = '';
+  const told: [string, number, string][] = [], was = new Map<object, string | Error>(), claude: { text: string; before: string[] }[] = [];
+  let next: string | Error = '', again: string | Error | null = null; // again: the second time, if not the same
   const m = new Moderator({
     now, told: (id, s) => void told.push([id, s.n, s.kind]),
     ears: {
-      async words() { const w = next; if (w instanceof Error) throw w; return w; },
+      async words(file, _, how) { const w = how ? (again ?? was.get(file)!) : next; if (!how) was.set(file, next); if (w instanceof Error) throw w; return w; },
       async doubt(text) { if (!jev) throw new Error('Jev 500'); const n = /bad|odd/.test(text) ? 0.6 : 0.02; return { attack: n, hate: 0, filth: 0 }; },
       async referee(said, before) {
         claude.push({ text: said.text, before: before.map((b) => `${b.licence} ${b.text}`) });
@@ -35,7 +35,7 @@ function radio({ jev = true, now = Date.now } = {}) {
       },
     },
   });
-  const say = (id: string, licence: number, at: number, words: string | Error, secs = 2) => ((next = words), m.heard({ id, licence, at, pieces: voice(secs) }));
+  const say = (id: string, licence: number, at: number, words: string | Error, secs = 2, twice: string | Error | null = null) => ((next = words), (again = twice), m.heard({ id, licence, at, pieces: voice(secs) }));
   return { say, told, claude };
 }
 const off = async (id: string) => { const till = (await settled()).quiet[id]; return till ? Math.round((till - Date.now()) / DAY) : 0; };
@@ -56,6 +56,21 @@ test('it is written down by ElevenLabs, with our key and without what is no word
   } finally {
     globalThis.fetch = real;
   }
+});
+test('the finer copy is a file of its own kind, and a quiet voice is made louder', () => {
+  const c = new Coder(true), said = Array.from({ length: 5 }, () => c.code(Int16Array.from({ length: 1600 }, (_, i) => 1500 * Math.sin(i / 6)))), { file, secs } = wav(said), v = new DataView(file.buffer);
+  assert.deepEqual([v.getUint32(24, true), v.getUint32(28, true), file.length, secs], [16000, 32000, 16044, 0.5]);
+  assert.ok(Math.abs(Math.max(...Array.from({ length: 4000 }, (_, i) => v.getInt16(44 + 2 * (4000 + i), true))) / 32767 - 0.7) < 0.05);
+});
+test('what sounds different the second time is no strike', async () => {
+  const { say, told } = radio(), now = Date.now(), last = async () => (await transcript()).talks[0];
+  await say(A, 7, now - 5000, 'bad words', 2, 'glad words');
+  assert.deepEqual([told, (await last()).strike, (await last()).text, /δεύτερη φορά/.test((await last()).trouble!)], [[], null, 'bad words', true]);
+  await say(A, 7, now - 4000, 'bad words', 2, '');
+  await say(A, 7, now - 3000, 'bad words', 2, new Error('ElevenLabs 500'));
+  assert.deepEqual([told, (await last()).trouble], [[], 'ElevenLabs 500']);
+  await say(A, 7, now - 2000, 'bad words', 2, 'also bad words');
+  assert.deepEqual([told, (await last()).trouble], [[[A, 1, 'attack']], null]);
 });
 test('three strikes in a week take somebody off the air for a week, and each time they hear how many there are', async () => {
   const r = radio(), t = Date.now();

@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Coder, Gate, Queue, RATE, Stretch, decode } from './adpcm.js';
+import { Coder, FINE, Gate, Queue, RATE, Stretch, decode, isFine } from './adpcm.js';
 
 const tone = (hz, loud = 0.4, secs = 1) => Int16Array.from({ length: 16000 * secs }, (_, i) => loud * 32767 * Math.sin((2 * Math.PI * hz * i) / 16000));
 /** There and back, in tenths of a second. */
-function send(pcm) {
-  const c = new Coder(), out = [];
+function send(pcm, fine) {
+  const c = new Coder(fine), out = [];
   let bytes = 0;
   for (let i = 0; i < pcm.length; i += 1600) { const b = c.code(pcm.subarray(i, i + 1600)); bytes = Math.max(bytes, b.length); out.push(...decode(b.buffer)); }
   return { out, bytes };
@@ -25,6 +25,16 @@ test('a voice gets through, in 4 KB a second', () => {
   }
 });
 test('what 8 kHz cannot hold does not come back as something else', () => assert.ok(heard(send(tone(6000)).out.slice(800), 2000).rms < 0.03));
+test('the finer copy has all of the voice, as loud as it came, and says what it is', () => {
+  for (const [hz, loud] of [[300, 0.4], [2500, 0.05], [5000, 0.4]]) {
+    const { out, bytes } = send(tone(hz, loud), true), { tone: t, rms } = heard(out.slice(1600), hz, FINE), noise = Math.sqrt(Math.max(0, rms ** 2 - t ** 2 / 2));
+    assert.equal(bytes, 804);
+    assert.ok(Math.abs(t / loud - 1) < 0.05, `${hz} Hz: ${t}`);
+    assert.ok(20 * Math.log10(t / Math.SQRT2 / noise) > 12, `${hz} Hz: ${(20 * Math.log10(t / Math.SQRT2 / noise)).toFixed(1)} dB above the noise`);
+  }
+  const odd = tone(700).subarray(0, 353), piece = new Coder(true).code(odd);
+  assert.deepEqual([isFine(piece), decode(piece.buffer).length, isFine(new Coder().code(odd)), isFine(new Coder().code(odd.subarray(0, 354)))], [true, 353, false, false]);
+});
 test('a quiet microphone is as loud as a good one, and silence stays silent', () => {
   const loud = heard(send(tone(800, 0.5)).out.slice(1600), 800).rms, quiet = heard(send(tone(800, 0.1)).out.slice(1600), 800).rms;
   assert.ok(quiet / loud > 0.6, `${quiet.toFixed(2)} and ${loud.toFixed(2)}`);

@@ -25,6 +25,7 @@ import { HEAVY, Refused, file, fit, loudness } from './files';
 import { bare } from './find';
 import { everyone, link as linkOf } from './friends';
 import { count as use } from './guard';
+import { HEARD, lines, understood } from './hearing';
 import { key } from './keys';
 import { live } from './live';
 import { GUIDE, counts, shifts, visits } from './log';
@@ -445,6 +446,20 @@ export const TOOLS: Record<string, Tool> = {
         const [doubt, claude] = await Promise.all([timed(S.doubt(text)), timed(S.referee({ licence: 7, text }, before.map((t) => ({ licence: 12, text: t }))))]);
         return { line: text, doubt: 'error' in doubt ? doubt : { attack: n1(doubt.attack, 2), hate: n1(doubt.hate, 2), filth: n1(doubt.filth, 2), ms: doubt.ms }, claude };
       })) };
+    },
+  }),
+  try_hearing: tool({
+    title: 'Try how well the radio is understood', reads: true, world: true,
+    about: 'Sends a recording of made-up lines the same way as what drivers say on the radio, from the microphone to the text, and says what came out. Never the voice of a player. To compare ways of doing it: count the wrong words of each. It costs as much as the same seconds on the radio.',
+    takes: z.strictObject({
+      recording: File.describe('WAV, 16 kHz, 16 bits, one channel. Between two lines at least half a second of complete silence'),
+      copy: z.enum(['heard', 'fine', 'microphone']).default('fine').describe('What is written down: the copy that the other drivers hear, the finer one that only the check gets, or the microphone itself'),
+      expected: z.array(z.string().min(1).max(50)).max(100).optional().describe('Words that they probably say, in place of the ones in use. An empty list: no hints'),
+      model: z.string().regex(/^[\w.-]{1,60}$/).optional().describe('Of ElevenLabs, in place of the one in use'),
+    }),
+    async run({ recording, copy, expected, model }) {
+      const S = services(key, (what, n) => void use({ ['used:' + what]: n }).catch(() => {}));
+      return { heard: (await understood(lines(await file(recording, HEARD)), { copy, terms: expected, model }, S)).map((l) => ({ ...l, secs: n1(l.secs) })) };
     },
   }),
   expel_driver: tool({

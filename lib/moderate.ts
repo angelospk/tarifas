@@ -2,7 +2,7 @@
 // Swear words are none: it is about attacks on others, hatred and extreme obscenity (lib/talk/referee.ts). The third strike in a week takes them off the air for a week. The city server runs this (server/index.ts), and /admin/wireless shows it.
 // No sound is ever kept. The words are deleted after 48 hours, whether this is on or not, and they are in no copy of the database (deploy/backup.sh).
 import { sql } from 'drizzle-orm';
-import { RATE, decode } from '../src/game/adpcm.js';
+import { FINE, RATE, decode, isFine } from '../src/game/adpcm.js';
 import { rows } from './db';
 import { holds } from './find';
 import { settle, settled } from './settings';
@@ -19,22 +19,28 @@ const SAME = 60_000; // milliseconds after a strike in which the next one is sti
 const TALK = 180_000, LINES = 6; // how far back Claude is told what others said, and how much of it
 const LATE = 120_000; // when something was wrong for a while: a warning that comes later than this is about nothing any more
 const LEAST = 0.4; // seconds: a slip of the finger
+const TWICE = 'Θα ήταν προειδοποίηση, αλλά τη δεύτερη φορά ακούστηκε αλλιώς.';
 
 export type Kind = Exclude<Ruling['verdict'], 'none'>;
-/** What somebody has just said, as it came from their page: a tenth of a second in each piece. */
+/** What somebody has just said, as it came from their page: a tenth of a second in each piece, all of them as the others heard it or all of them finer. */
 export type Spoken = { id: string; licence: number; at: number; pieces: Uint8Array[] };
 export type Strike = { n: number; of: number; days: number; kind: Kind };
 type Outside = { ears: Pick<Services, 'words' | 'doubt' | 'referee'>; told: (id: string, s: Strike) => void; now?: () => number };
 
+const FULL = 0.7, FAINT = 0.02; // how loud the loudest moment is made, and the faintest that is taken for a voice
 /** As a file that anybody can read. */
-export function wav(pieces: Uint8Array[]) {
-  const sound = pieces.filter((p) => p.length > 4).map((p) => decode(p) as Float32Array), n = sound.reduce((sum, s) => sum + s.length, 0), out = new Uint8Array(44 + n * 2), v = new DataView(out.buffer);
+export const wav = (pieces: Uint8Array[]) => sheet(pieces.filter((p) => p.length > 4).map((p) => decode(p) as Float32Array), pieces.some(isFine) ? FINE : RATE);
+/** The same from samples between -1 and 1. Some microphones are very quiet: all of it is made louder at once, so that nothing jumps in the middle of a word. */
+export function sheet(sound: Float32Array[], rate: number) {
+  let peak = FAINT;
+  for (const s of sound) for (const x of s) peak = Math.max(peak, Math.abs(x));
+  const gain = FULL / peak, n = sound.reduce((sum, s) => sum + s.length, 0), out = new Uint8Array(44 + n * 2), v = new DataView(out.buffer);
   const word = (at: number, text: string) => [...text].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
   word(0, 'RIFF'), v.setUint32(4, 36 + n * 2, true), word(8, 'WAVEfmt '), v.setUint32(16, 16, true), v.setUint16(20, 1, true), v.setUint16(22, 1, true);
-  v.setUint32(24, RATE, true), v.setUint32(28, RATE * 2, true), v.setUint16(32, 2, true), v.setUint16(34, 16, true), word(36, 'data'), v.setUint32(40, n * 2, true);
+  v.setUint32(24, rate, true), v.setUint32(28, rate * 2, true), v.setUint16(32, 2, true), v.setUint16(34, 16, true), word(36, 'data'), v.setUint32(40, n * 2, true);
   let at = 44;
-  for (const s of sound) for (const x of s) v.setInt16(at, Math.round(x * 32767), true), (at += 2);
-  return { file: out, secs: n / RATE };
+  for (const s of sound) for (const x of s) v.setInt16(at, Math.round(x * gain * 32767), true), (at += 2);
+  return { file: out, secs: n / rate };
 }
 
 /** Whether something is a strike. Without Jev Claude hears all of it. */
@@ -52,15 +58,23 @@ export class Moderator {
     const { file, secs } = wav(s.pieces);
     if (secs < LEAST) return this.turn;
     const words = this.o.ears.words(file, secs).then((text) => ({ text, trouble: null }), (e) => ({ text: '', trouble: why(e) })); // several at once, but judged in their order
-    return (this.turn = this.turn.then(async () => this.weigh(s, secs, await words)).catch((e) => console.warn('[wireless]', why(e))));
+    return (this.turn = this.turn.then(async () => this.weigh(s, file, secs, await words)).catch((e) => console.warn('[wireless]', why(e))));
   }
-  private async weigh({ id, licence, at }: Spoken, secs: number, { text, trouble }: { text: string; trouble: string | null }) {
+  /** Nobody gets a strike for a word that was misheard: it is written down once more, without a hint of what to expect, and that has to be one too. */
+  private async rule(said: Heard, before: Heard[], again: () => Promise<string>): Promise<Ruling> {
+    const { ears } = this.o, r = await judge(ears, said, before);
+    if (r.verdict === 'none') return r;
+    const text = await again();
+    if (text !== said.text && (!text || (await ears.referee({ ...said, text }, before)).verdict === 'none')) throw new Error(TWICE);
+    return r;
+  }
+  private async weigh({ id, licence, at }: Spoken, file: Uint8Array<ArrayBuffer>, secs: number, { text, trouble }: { text: string; trouble: string | null }) {
     if (!text && !trouble) return; // only noise
     const now = this.o.now?.() ?? Date.now(), before = this.before.filter((b) => at - b.at < TALK).slice(-LINES);
     let r: Ruling = { verdict: 'none', why: '' };
     if (text) this.before = [...before, { licence, text, at }];
     if (text && now - at > LATE) trouble = 'Άργησε, και δεν ελέγχθηκε.';
-    else if (text) r = await judge(this.o.ears, { licence, text }, before).catch((e) => ((trouble = why(e)), r));
+    else if (text) r = await this.rule({ licence, text }, before, () => this.o.ears.words(file, secs, { terms: [] })).catch((e) => ((trouble = why(e)), r));
     const kind = r.verdict === 'none' ? null : r.verdict, had = kind ? await strikes(id) : [], counts = !had.length || at - had[0] > SAME;
     const [kept] = await rows(sql`
       insert into talks (player_id, licence, at, secs, text, strike, why, counts, trouble) select id, ${licence}::int, ${new Date(at).toISOString()}::timestamptz, ${secs}::real, ${text}, ${kind}, ${kind ? r.why : ''}, ${counts}, ${trouble}

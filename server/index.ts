@@ -15,15 +15,16 @@ import { Adverts } from './adverts';
 import { type Bought, City, type Saved, type ToPlayer } from './city';
 import { books, count, remember, returned, shifts } from './past';
 import { Streets, streets } from './traffic';
+import { isFine } from '../src/game/adpcm.js';
 import { BASE, SOUND } from '../src/game/wire.js';
 
 const PORT = +(process.env.CITY_PORT || 5181), HOST = process.env.CITY_HOST || 'localhost';
 const CROWD = 3000, EACH = 6; // connections, and those of one player
 const EARS = 500; // of those connections, for people on the menu who only listen to the radio: the others are for players
 const SHY = 10_000; // milliseconds: who has not said what they want by then may go
-const RATE = 30, BURST = 60; // messages a second from one page: ten places, ten pieces of sound, and whatever is pressed
+const RATE = 45, BURST = 90; // messages a second from one page: ten places, ten pieces of sound, as many finer ones, and whatever is pressed
 const SLOW = 128 * 1024; // bytes nobody has fetched yet: this one gets no more places until they have
-const PIECE = 500; // bytes: a tenth of a second of the radio is 404
+const PIECE = 500, FINER = 900; // bytes: a tenth of a second of the radio is 404, and 804 in the copy that only we get
 const SILENCE = 20_000;
 const VOICE = Buffer.from([SOUND]);
 
@@ -219,7 +220,7 @@ function connected(ws: WebSocket, id: string) {
     if (closing) return;
     if (l.tokens-- < 1) return ws.close(1008, 'too much');
     const who = l === desk ? BASE : here.get(id) === l && id;
-    if (binary) return void (who && (data as Buffer).length <= PIECE && city.sound(who, data as Buffer));
+    if (binary) return void (who && (data as Buffer).length <= (isFine(data) ? FINER : PIECE) && city.sound(who, data as Buffer));
     let m: unknown;
     try {
       m = JSON.parse(String(data));

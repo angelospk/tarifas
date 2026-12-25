@@ -2,8 +2,11 @@
 const STEP = [7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767];
 const TURN = [-1, -1, -1, -1, 2, 4, 6, 8];
 export const RATE = 8000;
+export const FINE = 16000; // of the finer copy
 const QUIET = 0.03; // the loudest moment of the quietest microphone. Below that it is only the room
-const HEAD = 4; // bytes: where the voice was, how large the steps were, and whether the last byte is only half used
+const HEAD = 4; // bytes: where the voice was, how large the steps were, and whether the last byte is only half used, or 2 more if it is a finer one
+/** A piece of the finer copy. Nobody is to hear it. */
+export const isFine = (piece) => !!(piece[3] & 2);
 
 /** One step of either side: the value that four bits stand for. */
 function next(s, bits) {
@@ -16,26 +19,29 @@ function next(s, bits) {
 const TAPS = 31, MID = (TAPS - 1) / 2, CUT = 3400 / 16000;
 const FIR = Float32Array.from({ length: TAPS }, (_, i) => (i === MID ? 2 * CUT : Math.sin(2 * Math.PI * CUT * (i - MID)) / (Math.PI * (i - MID))) * (0.54 - 0.46 * Math.cos((2 * Math.PI * i) / (TAPS - 1))));
 
+/** fine: all that the microphone hears, up to 8 kHz, in 804 bytes. Only for whoever writes the words down (lib/moderate.ts): what is left of an «σ» in the other one is hardly told from an «φ». As loud as it comes: that is evened out there, all of it at once. */
 export class Coder {
-  constructor() {
+  constructor(fine = false) {
+    this.fine = fine;
     this.s = { v: 0, k: 0 };
     this.old = new Float32Array(TAPS - 1);
     this.peak = QUIET;
   }
   /** pcm: 16 kHz, 16 bits. Quiet microphones are made as loud as the others. */
   code(pcm) {
-    const { s } = this, x = new Float32Array(this.old.length + pcm.length), n = pcm.length >> 1, out = new Uint8Array(HEAD + ((n + 1) >> 1));
+    const { s, fine } = this, x = new Float32Array(this.old.length + pcm.length), n = fine ? pcm.length : pcm.length >> 1, out = new Uint8Array(HEAD + ((n + 1) >> 1));
     x.set(this.old), x.set(pcm, this.old.length);
     this.old = x.slice(-(TAPS - 1));
     for (const v of pcm) this.peak = Math.max(this.peak, Math.abs(v) / 32768);
     const gain = 0.7 / this.peak;
     this.peak = Math.max(QUIET, this.peak * 0.97);
     const head = new DataView(out.buffer);
-    head.setInt16(0, s.v), (out[2] = s.k), (out[3] = n & 1);
+    head.setInt16(0, s.v), (out[2] = s.k), (out[3] = (n & 1) | (fine ? 2 : 0));
     for (let i = 0; i < n; i++) {
       let v = 0;
-      for (let j = 0; j < TAPS; j++) v += x[i * 2 + j] * FIR[j];
-      const d = Math.max(-32768, Math.min(32767, v * gain)) - s.v, step = STEP[s.k], a = Math.abs(d);
+      if (fine) v = pcm[i];
+      else for (let j = 0; j < TAPS; j++) v += x[i * 2 + j] * FIR[j] * gain;
+      const d = Math.max(-32768, Math.min(32767, v)) - s.v, step = STEP[s.k], a = Math.abs(d);
       const bits = (d < 0 ? 8 : 0) | Math.min(7, Math.floor((a * 4) / step));
       next(s, bits);
       out[HEAD + (i >> 1)] |= i & 1 ? bits << 4 : bits;
