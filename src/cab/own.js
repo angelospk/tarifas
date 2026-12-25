@@ -1,7 +1,7 @@
 // What the driver has bought (game/bought.js) stays with the cab. The brakes and the tyres are felt; what one sees is fetched by those who have any of it.
 import { bought } from '../game/bought.js';
 
-const SEEN = ['tree', 'magnet', 'dog'];
+const SEEN = ['tree', 'magnet', 'dog', 'nuts'];
 const AGAIN = 20e3; // milliseconds until it asks once more for what did not arrive
 
 export class Own {
