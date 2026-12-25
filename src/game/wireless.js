@@ -161,7 +161,7 @@ class Speaker {
 export class Listener {
   constructor() {
     Object.assign(this, { on: false, up: false, theirs: null });
-    this.line = new Line((m) => this.hear(m), (b) => this.on && this.theirs && this.speaker.play(b.slice(1)), 'listen');
+    this.line = new Line((m) => this.hear(m), (b) => this.on && this.theirs && this.A.state === 'running' && this.speaker.play(b.slice(1)), 'listen'); // while it has to be silent nothing piles up
   }
   /** Something has changed. */
   show() {}

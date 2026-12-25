@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Form from 'next/form';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Fragment, type ReactNode } from 'react';
@@ -114,13 +115,13 @@ export default async function Page({ searchParams }: PageProps<'/admin/wireless'
       </section>
       <section id="log">
         <h2>Τι ειπώθηκε <span className="soft">τις τελευταίες {KEEP} ώρες</span></h2>
-        <form className="look" action="/admin/wireless" key={JSON.stringify([look, then])}>
+        <Form className="look" action="/admin/wireless" scroll={false} key={JSON.stringify([look, then])}>
           <input type="search" name="q" defaultValue={q} placeholder="Λέξεις" aria-label="Λέξεις" />
           <select name="only" defaultValue={only || ''} aria-label="Ποιες γραμμές"><option value="">Όλα</option>{ONLY.map((o) => <option key={o} value={o}>{WHICH[o]}</option>)}</select>
           <label>Στις <input type="datetime-local" name="time" defaultValue={then ? local(then) : ''} /></label>
           {player && <input type="hidden" name="player" value={player} />}
           <button className="plain">Βρες</button>
-        </form>
+        </Form>
         <p className="soft small" role="status">
           {then ? `Γύρω από ${when(then)}, με τη σειρά που ειπώθηκαν` : log.of === 1 ? 'Μία γραμμή' : `${log.of} γραμμές, οι τελευταίες πρώτες`}{player && `, μόνο ${taxi ? `το ταξί ${taxi}` : 'ένας παίκτης'}`}.
           {(looking || then || page > 0) && <> <Link href="/admin/wireless#log">Δείξτε όλα</Link></>}

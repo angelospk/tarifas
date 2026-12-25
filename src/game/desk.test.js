@@ -9,7 +9,7 @@ const soon = () => new Promise((ok) => setImmediate(ok)), PCM = new Int16Array(1
 /** An admin who listens, with a microphone. said: what goes to the city, a piece of sound as «~». */
 function desk({ voice = async () => 'signed', up = true, node = {} } = {}) {
   const said = [], d = Object.create(Desk.prototype);
-  Object.assign(d, { on: true, up, theirs: null, voice, held: false, asking: false, mine: false, ears: 0, note: '', A: {}, kept: [], show() {}, speaker: { cut: () => said.push('cut'), fresh() {}, hiss() {} } });
+  Object.assign(d, { on: true, up, theirs: null, voice, held: false, asking: false, mine: false, ears: 0, note: '', A: { state: 'running' }, kept: [], show() {}, speaker: { cut: () => said.push('cut'), fresh() {}, hiss() {} } });
   d.mic = { node, air: null, open() {}, drop() {}, flush: async () => {}, allow: async () => void (d.mic.node = {}) };
   d.line = { say: (m) => said.push(m.t), send: () => said.push('~'), stop() {} };
   return { d, said, speak: (n = 1) => { for (let i = 0; i < n; i++) d.mic.air?.({ pcm: PCM }); } };
@@ -56,4 +56,27 @@ test('whoever cannot speak reads why', async () => {
   const { d } = desk({ node: null });
   void d.press(), (d.held = false), await soon();
   assert.match(d.note, /^Έτοιμο/); // the browser has asked, and that took the finger off the button
+});
+test('a page that is loaded anew goes on listening, if the one before did and a moment ago', () => {
+  const kept = {};
+  globalThis.sessionStorage = { getItem: (k) => kept[k] ?? null, setItem: (k, v) => void (kept[k] = String(v)) };
+  const next = () => { const { d } = desk(); let on = false; d.turn = (to) => (on = to), d.back(); return on; };
+  const { d } = desk();
+  assert.equal(next(), false); // the first of all
+  d.leave();
+  assert.equal(next(), true);
+  for (const k in kept) kept[k] = String(kept[k] - 120_000); // a tab that comes back the next day
+  assert.equal(next(), false);
+  d.leave(), (d.on = false), d.leave();
+  assert.equal(next(), false); // it had been switched off
+});
+test('where the browser wants a press first, any will do', () => {
+  const { d } = desk();
+  let asked = 0;
+  d.A = { state: 'suspended', resume: async () => void (asked++, (d.A.state = 'running')) };
+  assert.equal(d.silent, true);
+  d.wake(), d.wake();
+  assert.deepEqual([asked, d.silent], [1, false]);
+  (d.A.state = 'closed'), (d.on = false), d.wake();
+  assert.equal(asked, 1);
 });
