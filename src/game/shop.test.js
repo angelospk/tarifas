@@ -30,7 +30,7 @@ test('a tap on a key to drive does not close it, staying on the gas does', (t) =
   }
 });
 test('a code from a friend can be typed in there, and with a good one the page is gone and the passenger hears them', async () => {
-  const done = [], field = { value: 'ABCD-EFGH', select() {} }, form = { addEventListener() {}, querySelector: (s) => (s === 'input' ? field : {}) }, page = { append() {} };
+  const done = [], field = { value: 'ABCD-EFGH', select() {} }, form = { addEventListener() {}, querySelector: (s) => (s === 'input' ? field : {}) }, page = { append() {}, focus() {} };
   globalThis.document.createElement = () => ({ querySelector: () => form });
   const hud = { onCode: async (text, renew) => (done.push([text, renew]), text === 'ABCD-EFGH' ? 'Δεν βρέθηκε' : undefined) }, shop = new Shop({ hud, record: { use: (what) => done.push(what) } }, { children: [] });
   Object.assign(shop, { hears: () => done.push('hears') }), Object.assign(shop.sheets, { show: (kind) => (done.push(kind), { querySelector: () => page }), back: () => done.push('back') });
