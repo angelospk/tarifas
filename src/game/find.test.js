@@ -41,3 +41,16 @@ test('those left over from the first search do not make the second one easy', ()
   f.update(0.05);
   assert.deepEqual(f.hail.map((p) => p.x), [100, 200, 500], 'only as many as there should be, or near enough to be seen');
 });
+test('the yellow «Ταξί!» stands over whoever waves, at every rank', () => {
+  const camera = { position: { x: 0, y: 1.4, z: 0 }, matrixWorld: { elements: [0, 0, 1, 0, 0, 1, 0, 0, -1, 0, 0, 0] }, projectionMatrix: { elements: [1, 0, 0, 0, 0, 1] } }; // it looks along x, as the cab does
+  for (const { from, el } of RANKS) {
+    const f = cab(from), at = [];
+    Object.assign(f.g, { city: { H: () => 0 }, map: { open: false } });
+    Object.assign(f.g.hud, { arrow() {}, flag: (x) => at.push(x !== null) });
+    f.sees = { x: 40, z: 3 };
+    f.point(camera);
+    f.g.map.open = true, f.point(camera);
+    f.g.map.open = false, f.state = 'ride', f.ride = {}, f.point(camera);
+    assert.deepEqual(at, [true, false, false], el);
+  }
+});
