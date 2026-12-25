@@ -53,21 +53,23 @@ export const SAY = {
 };
 export const COIN = 1;
 const APART = 7 * 60, SOON = 100; // seconds between two visits, and from the start of a shift to the first
+const ALONE = 2 * 60; // seconds between any two who come to the window by themselves, whoever they are
 
 /** Whether children may come now, or why not. Everything is told to it, so that it can be tried without a city.
  *  carol: what is sung today, hour: in the city, still: seconds without moving, since: seconds since the last ones, shift: since the page started */
-export function may({ carol, hour, rain, still, since, shift, done, learning, busy, state, ride, left, hailer }) {
+export function may({ carol, hour, rain, since, shift, ...now }) {
   if (!carol) return 'no carol';
   if (hour < 8.2 || hour > 18.4) return 'dark';
   if (rain > 0.3) return 'rain';
   if (since < APART || shift < SOON) return 'too soon';
-  return quiet({ still, done, learning, busy, state, ride, left, hailer });
+  return quiet(now);
 }
-/** Whether anybody at all may come to the window now, or why not. */
-export function quiet({ still, done, learning, busy, state, ride, left, hailer }) {
+/** Whether anybody at all may come to the window now, or why not. alone: seconds since the last one went. */
+export function quiet({ still, done, learning, busy, alone = Infinity, state, ride, left, hailer }) {
   if (done < 1 || learning) return 'first ride';
   if (still < 2.2) return 'moving';
   if (busy) return 'busy';
+  if (alone < ALONE) return 'somebody was just there';
   if (state === 'free') return hailer < 60 ? 'somebody waits' : '';
   if (state !== 'ride') return state;
   return ride < 25 ? 'just got in' : left < 260 ? 'nearly there' : '';

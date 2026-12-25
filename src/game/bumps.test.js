@@ -1,15 +1,15 @@
 // What crashes cost, and when a passenger has had enough of them.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cost, feel, patience } from './bumps.js';
+import { cost, feel } from './bumps.js';
 
 const wall = (own) => ({ own, force: own, kind: 'wall' });
 /** A ride with crashes at the given seconds: [when, how fast]. What was said to each of them, and the ride. */
-function drive(crashes, { limit = 1, stays = false, secs = 120 } = {}) {
+function drive(crashes, { stays = false, secs = 120 } = {}) {
   const R = { t: 0, hits: 0 }, said = [];
   for (let i = 0; i < secs * 20 && said.at(-1) !== 'enough'; i++) {
     R.t = i / 20;
-    const b = feel(R, crashes.filter(([at]) => Math.round(at * 20) === i).map(([, v]) => (typeof v === 'number' ? wall(v) : v)), 1 / 20, limit, stays);
+    const b = feel(R, crashes.filter(([at]) => Math.round(at * 20) === i).map(([, v]) => (typeof v === 'number' ? wall(v) : v)), 1 / 20, stays);
     if (b) said.push(b.says);
   }
   return { R, said };
@@ -31,7 +31,7 @@ test('a scrape and the wall behind it are one crash, by the harder of the two', 
   assert.deepEqual([late.said, late.R.hits], [['light', 'heavy'], 1]), near(late.R.hurt, 0.4);
 });
 test('they warn once before they get out, however hard it was', () => {
-  assert.deepEqual(drive([[1, 30], [10, 30], [20, 30], [30, 30]]).said, ['heavy', 'last', 'enough']);
+  assert.deepEqual(drive([[1, 30], [10, 30], [20, 30], [30, 30]]).said, ['heavy', 'heavy', 'last', 'enough']);
 });
 test('small ones, or a long way between two, make nobody get out', () => {
   assert.ok(!drive(Array.from({ length: 8 }, (_, i) => [5 + i * 14, 2])).said.includes('enough'));
@@ -41,8 +41,9 @@ test('on the first ride and close to the destination they stay, but it costs the
   const { R, said } = drive([[1, 30], [10, 30], [20, 30], [30, 30]], { stays: true });
   assert.deepEqual(said, ['heavy', 'heavy', 'heavy', 'heavy']), near(R.hurt, 1.6);
 });
-test('on a phone it takes more', () => {
-  const crashes = [[1, 14], [10, 14], [20, 11]];
-  assert.ok(drive(crashes, { limit: patience(false) }).said.includes('enough'));
-  assert.ok(!drive(crashes, { limit: patience(true) }).said.includes('enough'));
+test('after the warning a scratch is forgiven, the next hard one is not, and good driving makes them forget', () => {
+  const warned = [[1, 14], [10, 14], [20, 14]];
+  assert.deepEqual(drive([...warned, [30, 2]]).said, ['heavy', 'heavy', 'last', 'light']);
+  assert.deepEqual(drive([...warned, [30, 2], [36, 12]]).said, ['heavy', 'heavy', 'last', 'light', 'enough']);
+  assert.deepEqual(drive([...warned, [200, 14]], { secs: 220 }).said, ['heavy', 'heavy', 'last', 'heavy']);
 });
