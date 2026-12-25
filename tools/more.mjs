@@ -729,15 +729,16 @@ function gennadius(S, [b, linkW, linkE, west, east, stoaW, stoaE, wingW, wingE, 
   S.prism(F.quad(0, L, -D, -deep), y0, y1, naxos, { pat: [SLABS, 1.5, 0.66], from: y0 });
   for (const u of [0, L - pier]) F.box(u, u + pier, -deep - 0.1, 0, y0, y1, naxos, { pat: [SLABS, 1.35, 0.66], from: y0 }), F.box(u - 0.08, u + pier + 0.08, -deep, 0.08, y1 - 0.4, y1, MARBLE), F.box(u - 0.08, u + pier + 0.08, -deep, 0.08, y0, y0 + 0.35, MARBLE);
   const gap = (L - 2 * pier) / 9, us = range(pier + gap, L - pier - gap, 8), r = 0.42, at = -0.78;
-  F.columns(us, at, r, y0, y1, MARBLE, 14);
-  for (const u of us) for (const s of [-1, 1]) F.box(u + s * 0.5 - 0.15, u + s * 0.5 + 0.15, at - 0.44, at + 0.44, y1 - 0.68, y1 - 0.24, MARBLE); // the scrolls
+  F.box(pier, L - pier, -deep, -deep + 0.06, y0, y1, shade, { pat: [SLABS, 1.5, 0.66], from: y0, flood: 0.06 }); // at night the light is on the columns, not on the wall behind them
+  S.flood = 0.85, F.columns(us, at, r, y0, y1, MARBLE, 14), S.flood = 0.5;
+  for (const u of us) for (const s of [-1, 1]) F.box(u + s * 0.5 - 0.15, u + s * 0.5 + 0.15, at - 0.44, at + 0.44, y1 - 0.68, y1 - 0.24, MARBLE, { flood: 0.85 }); // the scrolls
   S.prism(F.quad(0, L, -D, 0), y1, y1 + 1.15, MARBLE, { flood: 0.8 }), S.prism(grow(R, 0.1), y1 + 1.15, y1 + 1.3, MARBLE), S.prism(R, y1 + 1.3, y1 + 1.95, naxos, { flood: 0.8 });
   F.box(-0.3, L + 0.3, 0, 0.35, y1 + 1.8, y1 + 1.95, shade), S.prism(grow(R, 0.62), y1 + 1.95, y1 + 2.4, MARBLE, { roof: 0xc9c2b4 }), S.prism(grow(R, -0.25), y1 + 2.4, y1 + 3.45, naxos, { roof: 0xb4aca0 }), S.prism(grow(R, -0.15), y1 + 3.45, y1 + 3.62, MARBLE, { roof: 0xb4aca0 });
   S.prism(F.quad(5, L - 5, -13.4, -5.8), y1 + 3.6, y1 + 5, 0x9fb0b4, { shape: 2, rh: 1.1, roof: 0x8fa4aa });
   // Isocrates: "Greeks we call those who share in our education"
   F.sign('ΕΛΛΗΝΕΣ ΚΑΛΟΥΝΤΑΙ ΟΙ ΤΗΣ ΠΑΙΔΕΥΣΕΩΣ ΤΗΣ ΗΜΕΤΕΡΑΣ ΜΕΤΕΧΟΝΤΕΣ', L / 2, 0, y1 + 0.58, 0.58, 0x4a4032, { serif: 1 });
-  light(F, L / 2, 2.5, y0 + 0.05, y0 + 5.4, { v: -deep, frame: MARBLE, glass: bronze, flat: true, door: true, rim: 0.42 }), F.box(L / 2 - 2, L / 2 + 2, -deep, -deep + 0.45, y0 + 5.85, y0 + 6.15, MARBLE);
-  for (const s of [-1, 1]) for (const k of [1, 2]) light(F, L / 2 + s * (k * 3.6 + 0.2), 1.35, y0 + 1.5, y0 + 5.2, { v: -deep, frame: MARBLE, glass: 0x2f3a40, flat: true, rim: 0.24, bars: [0.68, 1.25], lit: 0.9 });
+  light(F, L / 2, 2.5, y0 + 0.05, y0 + 5.4, { v: -deep + 0.06, frame: MARBLE, glass: bronze, flat: true, door: true, rim: 0.42 }), F.box(L / 2 - 2, L / 2 + 2, -deep, -deep + 0.45, y0 + 5.85, y0 + 6.15, MARBLE);
+  for (const s of [-1, 1]) for (const k of [1, 2]) light(F, L / 2 + s * (k * 3.6 + 0.2), 1.35, y0 + 1.5, y0 + 5.2, { v: -deep + 0.06, frame: MARBLE, glass: 0x2f3a40, flat: true, rim: 0.24, bars: [0.68, 1.25], lit: 0.9 });
   for (let k = 0; k < 6; k++) F.box(pier - 0.4 - k * 0.02, L - pier + 0.4 + k * 0.02, 0, 0.4 * (6 - k), 0, (k + 1) * 0.25, k % 2 ? MARBLE : 0xe6e0d2);
   for (const u of [pier - 1.5, L - pier + 0.4]) F.box(u, u + 1.1, 0, 2.5, 0, y0, naxos);
   S.block(F.quad(pier - 1.5, L - pier + 1.5, 0, 2.5));
