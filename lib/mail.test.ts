@@ -74,12 +74,14 @@ test('the log says what went wrong, and not to whom', async () => {
   assert.match(said.join(), /Resend 403 validation_error: You can only/);
   assert.doesNotMatch(said.join(), /@|driver|AEHK/);
 });
-test('without the key nothing leaves', async () => {
-  const was = process.env.RESEND_API_KEY, n = await count('none');
+test('without the key nothing leaves, and whoever pays has the pass all the same', async () => {
+  const was = process.env.RESEND_API_KEY, n = await count('none'), had = (await held(A))!.until;
   delete process.env.RESEND_API_KEY;
   await post(TO, PASS), await post(null, PASS);
+  assert.equal(await grant(paid(6)), true);
+  await new Promise((is) => setTimeout(is, 30));
   process.env.RESEND_API_KEY = was;
-  assert.deepEqual([asked.length, await count('none')], [0, n]);
+  assert.deepEqual([asked.length, await count('none'), Math.round(((await held(A))!.until - had) / 3600e3)], [0, n, 4]);
 });
 test('it says until when, by the clock of Athens, and its link does not take the pass by itself', () => {
   const { subject, text, html } = letter(PASS), fine = letter({ ...PASS, fine: true, hours: 168 });
