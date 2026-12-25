@@ -90,8 +90,10 @@ body:not(.touch) .playing:has(> .air:not([hidden])) > .toast { bottom: 84px; } /
 @media (prefers-reduced-motion: reduce) { .menu .ear-to button::before { animation: none !important; } }
 `;
 const READ = 1200; // milliseconds before the sign can be put away: a key or a thumb was perhaps already on its way down
+/** So many seconds, in words. */
+const long = (secs) => (secs > 129600 ? `${Math.round(secs / 86400)} μέρες` : secs > 5400 ? `${Math.round(secs / 3600)} ώρες` : secs > 3540 ? 'μία ώρα' : secs > 90 ? `${Math.ceil(secs / 60)} λεπτά` : 'ένα λεπτό');
 /** The small line on the sign. */
-export const strike = ({ n, of, days, kind }) => (n < of ? `Προειδοποίηση ${n} από ${of} για όσα είπατε στον ασύρματο: ${WRONG[kind]}. Στην ${of}η δεν μιλάτε για ${days} μέρες.` : `${of}η προειδοποίηση για όσα είπατε στον ασύρματο: ${WRONG[kind]}. Για ${days} μέρες ακούτε, αλλά δεν μιλάτε.`);
+export const strike = ({ kind, secs, next }) => `Για ${long(secs)} ακούτε τον ασύρματο, αλλά δεν μιλάτε. Λόγος: ${WRONG[kind]}.${next > secs ? ` Την επόμενη φορά: ${long(next)}.` : ''}`;
 const saved = () => {
   try {
     return JSON.parse(localStorage.getItem(STORE)) || {};
@@ -330,8 +332,7 @@ export default class Wireless {
   hear(m) {
     const { hud } = this.g;
     if (m.t === 'busy') return this.drop(), this.click(0.12), hud.toast('Μιλάει άλλος. Περιμένετε να τελειώσει.', 2.2);
-    if (m.t === 'quiet') return this.drop(), this.sign || hud.toast(`${m.mutes ? 'Δέκα συνάδελφοι σας έβαλαν σε σίγαση' : 'Σας έκλεισαν τον ασύρματο'}${m.secs > 366 * 86400 ? '' : ` για ${m.secs > 129600 ? `${Math.round(m.secs / 86400)} μέρες` : m.secs > 5400 ? `${Math.round(m.secs / 3600)} ώρες` : m.secs > 90 ? `${Math.ceil(m.secs / 60)} λεπτά` : 'ένα λεπτό'}`}. Ακούτε, αλλά δεν μιλάτε.`, 7);
-    if (m.t === 'strike') return this.scold(strike(m));
+    if (m.t === 'quiet') return this.drop(), m.kind ? this.scold(strike(m)) : this.sign || hud.toast(`${m.mutes ? 'Δέκα συνάδελφοι σας έβαλαν σε σίγαση' : 'Σας έκλεισαν τον ασύρματο'}${m.secs > 366 * 86400 ? '' : ` για ${long(m.secs)}`}. Ακούτε, αλλά δεν μιλάτε.`, 7);
     if (m.licence === null) {
       if (this.mine) this.drop(true);
       else if (this.theirs) this.click(0.18, this.left), this.heard();

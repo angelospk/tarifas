@@ -6,7 +6,7 @@ import { Fragment, type ReactNode } from 'react';
 import { requireAdmin } from '@/lib/admin';
 import { moment } from '@/lib/crowd';
 import { found } from '@/lib/find';
-import { KEEP, OFF, ONLY, SPAN, STRIKES, type Kind, type Look, type Talk, transcript, wireless } from '@/lib/moderate';
+import { CUTS, KEEP, ONLY, SPAN, type Kind, type Look, type Talk, transcript, wireless } from '@/lib/moderate';
 import { EVER } from '@/lib/terms';
 import { APART, DAILY, ENOUGH, type Outcome, thanked } from '@/lib/thanks';
 import { forgive, mark as correct, moderate, thank } from '../../actions';
@@ -54,11 +54,11 @@ function Line({ t, q = '', here, apart, all, children }: { t: Talk; q?: string; 
   );
 }
 
-const Strikes = ({ list }: { list: (Talk & { nth: number })[] }) => (
+const Strikes = ({ list }: { list: (Talk & { nth: number; off: string })[] }) => (
   <ul className="log strikes">{list.map((t) => (
     <Line key={t.id} t={t}>
       <span className="act">
-        {t.nth > 0 && <span className="soft">{t.nth}η από {STRIKES}</span>}
+        {t.nth > 0 && <span className="soft">{t.nth}η, {t.off}</span>}
         {t.text && <Link href={around(t)}>Η κουβέντα</Link>}
         {t.counts && <form action={forgive}><input type="hidden" name="id" value={t.id} /><button>Πάρτε την πίσω</button></form>}
       </span>
@@ -89,7 +89,7 @@ export default async function Page({ searchParams }: PageProps<'/admin/wireless'
               <h2>Δεν μιλάνε τώρα <span className="soft">{w.off.length}</span></h2>
               <ul className="list">{w.off.map((o) => (
                 <li key={o.player} className="item">
-                  <p>{o.licence ? <Who id={o.player} licence={o.licence} look="" /> : <Who id={o.player}>Παίκτης {o.player.slice(0, 8)}</Who>} {o.until >= EVER ? 'Για πάντα' : `Ως ${when(o.until)}`}<span className="soft small"> {o.strikes >= STRIKES ? `για ${o.strikes} προειδοποιήσεις` : 'από διαχειριστή'}</span></p>
+                  <p>{o.licence ? <Who id={o.player} licence={o.licence} look="" /> : <Who id={o.player}>Παίκτης {o.player.slice(0, 8)}</Who>} {o.until >= EVER ? 'Για πάντα' : `Ως ${when(o.until)}`}<span className="soft small"> {o.ai ? `για την ${o.strikes}η προειδοποίηση` : 'από διαχειριστή'}</span></p>
                   <Acts id={o.player} quiet={o.until} only="quiet" />
                 </li>
               ))}</ul>
@@ -136,7 +136,7 @@ export default async function Page({ searchParams }: PageProps<'/admin/wireless'
         <div className="forms">
           <form className="form" action={moderate}>
             <h2>Έλεγχος με AI <span className="soft">{w.moderate ? 'ενεργός' : 'ανενεργός'}</span></h2>
-            <p className="soft">{w.moderate ? '' : 'Αν τον ενεργοποιήσετε: '}Ό,τι λένε οι οδηγοί γράφεται σε κείμενο και το ελέγχει AI. Οι βρισιές περνάνε. Προειδοποίηση φέρνουν μόνο η επίθεση σε παίκτη, το μίσος και οι ακραίες χυδαιότητες. Στην {STRIKES}η μέσα σε {SPAN} μέρες ο οδηγός δεν μιλάει για {OFF} μέρες, αλλά ακούει. Το κείμενο σβήνεται σε {KEEP} ώρες. Ήχος δεν κρατιέται.</p>
+            <p className="soft">{w.moderate ? '' : 'Αν τον ενεργοποιήσετε: '}Ό,τι λένε οι οδηγοί γράφεται σε κείμενο και το ελέγχει AI. Οι βρισιές περνάνε. Προειδοποίηση φέρνουν μόνο η επίθεση σε παίκτη, το μίσος και οι ακραίες χυδαιότητες. Τότε ο οδηγός ακούει αλλά δεν μιλάει: {CUTS[0].is} την πρώτη φορά, {CUTS[1].is} τη δεύτερη μέσα σε {SPAN} μέρες, {CUTS[2].is} κάθε επόμενη. Το κείμενο σβήνεται σε {KEEP} ώρες. Ήχος δεν κρατιέται.</p>
             <input type="hidden" name="to" value={w.moderate ? 'off' : 'on'} />
             <button className={w.moderate ? 'plain' : 'go'}>{w.moderate ? 'Απενεργοποίηση ελέγχου' : 'Ενεργοποίηση ελέγχου'}</button>
           </form>

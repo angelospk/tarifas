@@ -31,7 +31,7 @@ import { HEARD, lines, understood } from './hearing';
 import { key } from './keys';
 import { live } from './live';
 import { GUIDE, counts, shifts, visits } from './log';
-import { DOUBT, KEEP, OFF, ONLY, SPAN, STRIKES, type Talk, forgive as takeBack, transcript, wireless } from './moderate';
+import { CUTS, DOUBT, KEEP, ONLY, SPAN, type Talk, forgive as takeBack, transcript, wireless } from './moderate';
 import { COPIES, type Day, FEE, RATE, SERVER, money, spent, total } from './money';
 import { GONE, ban, breaks, change, dropQuestion, eraseRide, everyQuestion, giveCodes, headlines, invent, license, newsroom, playNow, poster, radioAd, saveQuestion, shares, silence, stories, turnQuestion, type Told } from './panel';
 import { DEAR, PLAIN } from './passes';
@@ -93,6 +93,7 @@ async function anybody(name: string) {
 const For = z.enum(['day', 'week', 'ever']).default('day').describe('For how long, from now'), LONG_IS: Record<Term, string> = { day: 'για μία μέρα', week: 'για μία εβδομάδα', ever: 'για πάντα' };
 const ends = (t: number) => (t >= EVER ? 'for good' : when(t));
 const Driver = z.string().regex(/^[\da-f]{8}$/), cab = (t: { player: string; licence: number | null }) => ({ driver: t.player.slice(0, 8), taxi: t.licence });
+const CUT = `${CUTS[0].mins} minutes, for the second one in ${SPAN} days ${CUTS[1].mins} minutes, for every later one ${CUTS[2].mins / 60} hours`;
 const wrong = (t: Talk) => (t.strike ? brief({ strike: t.strike, reason: t.why, does_not_count: !t.counts }) : {});
 const line = (t: Talk) => ({ at: when(t.at, 19), ...cab(t), seconds: n1(t.secs), ...brief({ said: t.text, trouble: t.trouble }), ...wrong(t), ...(t.role !== null && brief({ id: t.id.slice(0, 8), in_role: n1(t.role, 2), thanks: t.thanks, marked_wrong: t.amiss })) });
 const File = z.strictObject({ url: z.url().max(2000).optional().describe('A public https address that leads straight to the file'), base64: z.string().max(3_000_000).optional().describe('Or the file itself. Only for small ones') });
@@ -190,7 +191,7 @@ export const TOOLS: Record<string, Tool> = {
         first_seen: when(p.first), last_seen: when(p.last), shifts: p.shifts, hours: n1(p.seconds / 3600), km: n1(p.km), rides_completed: p.rides, rides_completed_today: p.today, paid_euros: euro(p.bought),
         ...(p.pass && { pass: brief({ kind: p.pass.kind === 'paid' ? 'bought' : p.pass.kind, name: p.pass.name, finer: p.pass.fine, until: when(p.pass.until) }) }),
         ...(p.known.of && { same_address: { players: p.known.of, last: p.known.near.map((o) => ({ driver: o.id.slice(0, 8), last_seen: when(o.last), ...brief({ kept_out: o.banned }) })) } }),
-        strikes: p.strikes, off_the_air_at: p.of, said_in_48_hours: p.lines, from_players: p.said.map((t) => ({ at: when(t.at, 19), ...brief({ said: t.text, trouble: t.trouble, strike: t.strike }) })),
+        strikes: p.strikes, said_in_48_hours: p.lines, from_players: p.said.map((t) => ({ at: when(t.at, 19), ...brief({ said: t.text, trouble: t.trouble, strike: t.strike }) })),
       };
     },
   }),
@@ -415,7 +416,7 @@ export const TOOLS: Record<string, Tool> = {
       free_licences: z.number().int().min(1).max(MOST).optional().describe('How many play for nothing at the same time. Whoever is driving already goes on'),
       finer_pass_for_sale: z.boolean().optional().describe(`Whether players can buy ${FINER}. Those who have it keep it`),
       driver_radio: z.boolean().optional().describe('Whether drivers can talk to each other. Off cuts it for all at once'),
-      wireless_moderation: z.boolean().optional().describe(`Whether what drivers say to each other is written down and checked by AI: attacks on others, hatred and extreme obscenity bring a warning, ${STRIKES} of them in ${SPAN} days take the driver off the radio for ${OFF} days. read_wireless shows what was said and what came of it`),
+      wireless_moderation: z.boolean().optional().describe(`Whether what drivers say to each other is written down and checked by AI: attacks on others, hatred and extreme obscenity are a strike, which takes the driver off the radio at once for ${CUT}. read_wireless shows what was said and what came of it`),
       wireless_thanks: z.enum(['off', 'on']).optional().describe(`Whether drivers who talk to each other like real cabbies are thanked with a message and half a star, at most once in ${APART} minutes and ${DAILY} times a day. It only works while wireless_moderation is on`),
       minutes_between_radio_breaks: z.number().int().min(EVERY[0]).max(EVERY[1]).optional().describe('Minutes of music between two breaks with adverts'),
     }),
@@ -454,8 +455,8 @@ export const TOOLS: Record<string, Tool> = {
     async run({ driver: name, page }) {
       const player = name && (await speaker(name)), [w, t, days] = await Promise.all([wireless(), transcript({ page, player }), thanked()]);
       return {
-        radio: w.radio, moderation: w.moderate, rules: `${STRIKES} strikes in ${SPAN} days: off the radio for ${OFF} days`, warning: PLAYERS,
-        may_not_speak: w.off.map((o) => ({ ...cab(o), until: ends(o.until), ...brief({ strikes: o.strikes }) })),
+        radio: w.radio, moderation: w.moderate, rules: `a strike takes them off the radio for ${CUT}`, warning: PLAYERS,
+        may_not_speak: w.off.map((o) => ({ ...cab(o), until: ends(o.until), by: o.ai ? 'AI' : 'admin', ...brief({ strikes: o.strikes }) })),
         strikes: w.strikes.map((t) => ({ id: t.id, at: when(t.at), ...cab(t), ...wrong(t), ...brief({ from_players: t.text }) })),
         strikes_by_driver: { drivers: w.drivers.length, got_another_one: w.drivers.filter((d) => d.at.length > 1).length, list: w.drivers.map((d) => ({ ...cab(d), strikes: d.at.map((at, i) => `${when(at)} ${d.kinds[i]}`), fine_lines_since_the_first: d.since })) },
         thanks: {
@@ -485,7 +486,7 @@ export const TOOLS: Record<string, Tool> = {
   }),
   forgive_strike: tool({
     title: 'Take a strike back', does: ['forgive'], ends: true, again: true,
-    about: 'Takes back one strike that AI gave a driver on the radio between drivers. If it was one of those that took them off it, they may speak again at once.',
+    about: 'Takes back one strike that AI gave a driver on the radio between drivers. If they are off it for that one, they may speak again at once.',
     takes: z.strictObject({ id: z.uuid().describe('Of the strike, from read_wireless') }),
     run: async ({ id }) => ((await takeBack(id)) ? { ok: 'Η προειδοποίηση δεν μετράει πια.' } : { error: 'Δεν υπάρχει, ή δεν μετράει ήδη.' }),
   }),
