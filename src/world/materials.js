@@ -454,9 +454,16 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
           vec3 tint = vTint.rgb;
           // street level is often clad in stone or painted darker
           if (vB.y < 1. && flag == 1 && style != 1 && vInfo.w > 1.) tint *= mix(vec3(.62, .57, .52), vec3(.97), h21(vec2(seed, 21.)));
+          float rough = vTint.w - float(part) * 4. - 1.; // how little money there is: from -.8 in Κολωνάκι to 1.2 in Εξάρχεια
+          // a block is painted when all the owners pay. In this one only one did, and has a floor in the colour that he likes
+          float alone = h21(vec2(seed, 37.)) / clamp(.07 + .07 * rough, .001, .13);
+          if (style == 0 && flag > 0 && alone < 1. && vInfo.w > 2. && cell.y == 1. + floor(alone * (vInfo.w - 1.))) {
+            float h = h21(vec2(seed, 38.));
+            tint = h < .3 ? vec3(.72, .34, .19) : h < .5 ? vec3(.93, .91, .86) : h < .75 ? vec3(.36, .52, .47) : vec3(.83, .60, .26);
+          }
           vec3 col = t.rgb * mix(vec3(1.), tint, plaster);
           // most walls are only a little dirty; what is left to rot is mostly found where nobody has the money
-          float age = layer == 23 ? 1. : clamp(pow(h21(vec2(seed, 31.)), 1.4) * mix(.66, 1.18, vTint.w - float(part) * 4. - 1.), 0., 1.);
+          float age = layer == 23 ? 1. : clamp(pow(h21(vec2(seed, 31.)), 1.4) * mix(.66, 1.18, rough), 0., 1.);
           if (style == 1 && vBal.w > .5 && vBal.w < 1.5) age = 1.;
           if (style == 4) age *= .3; // the parish sees to it
           #ifdef PHOTO
@@ -502,6 +509,15 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
                   if (bad > .01) {
                     vec4 m2; vec3 w2 = style == 1 && age > .7 ? shot(5, q, qx, qy, m2) : tint * shot(4, q, qx, qy, m2) / .44;
                     col = mix(col, w2, bad * .85); wm = mix(wm, m2, bad);
+                  }
+                  // side walls that were never rendered, because the house next door was going to hide them: hollow bricks in a frame of concrete
+                  if (flag == 0 && (style == 0 || style == 2) && vB.y > 0. && h21(vec2(seed, 29.)) < .16 + .3 * clamp(rough, 0., 1.)) {
+                    float w = max(length(qx), length(qy)), frame = max(step(abs(mod(vB.x * 3.1 + .16, 4.6) - .16), .17), step(.86, f.y));
+                    vec2 br = q / vec2(.21, .115); br.x += .5 * mod(floor(br.y), 2.);
+                    vec2 id = floor(br), e = (.5 - abs(fract(br) - .5)) * vec2(.21, .115);
+                    float joint = (1. - smoothstep(.004, .012 + w, min(e.x, e.y))) * clamp(1.4 - w * 14., .25, 1.); // from afar the joints are only a paler wall
+                    vec4 m3; vec3 frm = shot(6, q, qx, qy, m3) * vec3(.60, .58, .54), clay = mix(vec3(.40, .145, .075), vec3(.52, .23, .12), h21(id + seed)) * (.8 + .4 * big.g);
+                    col = mix(mix(clay, vec3(.36, .34, .31), joint * .8), frm, frame); wm = mix(vec4(0., 0., .92, .5), m3, frame); own = 1.;
                   }
                 }
               } else if (fPane < .5) {
