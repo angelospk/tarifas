@@ -632,7 +632,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
           vec3 V = normalize(vWP - cameraPosition), n = normalize(vWN + (vec3(h21(vec2(fId, 1.)), h21(vec2(fId, 2.)), h21(vec2(fId, 3.))) - .5) * .05);
           vec3 R = reflect(V, n);
           float az = atan(R.x, R.z) * 4., roofs = .22 + .3 * h21(vec2(floor(az), 3.));
-          float up = smoothstep(roofs - .02, roofs + .02, R.y), F = .11 + .89 * pow(1. - max(dot(-V, n), 0.), 5.);
+          float up = smoothstep(roofs - .02, roofs + .02, R.y), F = .11 + .89 * pow(clamp(1. - dot(-V, n), 0., 1.), 5.);
           vec2 w = abs(vec2(fract(az * 3.), fract(R.y * 8.)) - .5);
           vec3 house = mix(vec3(.34, .31, .27), vec3(.50, .46, .39), h21(vec2(floor(az), 9.))) * (.72 - .3 * smoothstep(.3, .2, w.x) * smoothstep(.36, .24, w.y)) * uDay;
           #ifdef PHOTO
@@ -960,7 +960,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
           R.y += (even(0.) - .35) * (1. - mirror) * .30;
           R.y = max(R.y, .02);
           vec4 hit = streetMirror(vWP, normalize(R), fRough);
-          float F = .03 + .97 * pow(1. - max(dot(-V, vWN), 0.), 5.);
+          float F = .03 + .97 * pow(clamp(1. - dot(-V, vWN), 0., 1.), 5.);
           #ifdef ROUND
             float lost = mix(.4, .9, mirror); // what the picture cannot show comes from the one taken all round
           #else

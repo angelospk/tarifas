@@ -36,7 +36,7 @@ const PARTS = `#include <common>
       vec3 dye(float f){ vec3 c = mod(floor(f / vec3(65536., 256., 1.)), 256.) / 255.; return c * c; }`;
 const POSED = `
       float isWoman = step(iKind.x, .94), carry = mod(iKind.w, 4.), bond = slot > .5 && slot < 1.5 && limb < 2.5 && iKind.z > .5 ? 0. : woman.w; // a jacket goes along with the legs, unless there is a skirt under it
-      vec3 objectNormal = normal, stood = position + woman.xyz * isWoman + fat.xyz * (pow(mix((iKind.x - .98) / .12, (iKind.x - .86) / .05, isWoman), 2.) * .8 - .1), q = stood;
+      vec3 objectNormal = normal, stood = position + woman.xyz * isWoman + fat.xyz * (pow(abs(mix((iKind.x - .98) / .12, (iKind.x - .86) / .05, isWoman)), 2.) * .8 - .1), q = stood;
       bool gone = (slot > 6.5 && slot < 7.5 && iKind.y < .5) || (slot > 7.5 && slot < 8.5 && iKind.z < .5) || (slot > 8.5 && slot < 9.5 && abs(carry - 1.) > .5) || (slot > 10.5 && slot < 11.5 && abs(carry - 2.) > .5);
       if (slot > 1.5 && slot < 2.5 && iKind.z > .5) q.xz = mix(q.xz, vec2(0., .09 * sign(q.z)), (iKind.z > 1.5 ? .36 * smoothstep(.4, .55, q.y) : .26) * smoothstep(1., .85, q.y)); // tights under a skirt, and nothing thick under a coat
       // iStep: thigh and knee, left and right. iFeet: both ankles, and how much lower than standing the body is. See gait.js

@@ -14,6 +14,7 @@ import { DEAR, PLAIN, wanted } from '@/lib/passes';
 import { seat, sells, testing } from '@/lib/pay';
 import { Turn, heard, judged, line, replied, said } from '@/lib/play';
 import { settled } from '@/lib/settings';
+import { decode } from '@/src/game/adpcm.js';
 import * as FINE from '@/src/game/fine.js';
 import { scribe } from '@/src/game/scribe.js';
 import { Again } from '@/lib/talk/again';
@@ -118,14 +119,15 @@ async function join(req: Request, jar: Awaited<ReturnType<typeof cookies>>) {
   return json({ ...(paid && { paid: seat(id, paid) }) });
 }
 const LONGEST = 2e6; // bytes, which is a minute. The page stops after 45 seconds
-/** What was said, from a browser that something keeps from ElevenLabs. It brings the one-time pass that it was given for this story (`ear`), so it has been counted, and we only pass it on. Nothing of it is kept. */
+/** What was said, from a browser that something keeps from ElevenLabs, or whose line is too slow for the size in which they take it: then it comes in a quarter of that (`fine`). It brings the one-time pass that it was given for this story (`ear`), so it has been counted, and we only pass it on. Nothing of it is kept. */
 async function hear(req: Request) {
-  const token = req.headers.get('x-pass'), long = Number(req.headers.get('content-length'));
+  const token = req.headers.get('x-pass'), long = Number(req.headers.get('content-length')), how = new URL(req.url).searchParams, fine = how.has('fine');
   if (!token) return json({ error: 'no pass' }, 400);
-  if (!(long > 0 && long <= LONGEST)) return json({ error: 'too long' }, 413);
+  if (!(long > 4 && long * (fine ? 4 : 1) <= LONGEST)) return json({ error: 'too long' }, 413);
   try {
     if (await crowded(req.headers, 'hear')) return json({ error: 'enough' }, 429);
-    return json({ text: await scribe(new Blob([await req.arrayBuffer()]), { token, english: new URL(req.url).searchParams.has('english'), signal: AbortSignal.timeout(8000) }) });
+    const came = await req.arrayBuffer(), pcm = fine ? Int16Array.from(decode(came), (v) => v * 32768) : came;
+    return json({ text: await scribe(new Blob([pcm]), { token, english: how.has('english'), signal: AbortSignal.timeout(8000) }) });
   } catch (e) {
     console.warn('[talk] hear:', why(e));
     return json({ error: 'failed' }, 502);
