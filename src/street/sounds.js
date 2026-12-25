@@ -1,4 +1,8 @@
-// Small noises from the pavement, all synthesised: near ones louder, on their own side, and none while the driver talks.
+// Small noises from the pavement, all synthesised but the scrap collector: near ones louder, on their own side, and none while the driver talks.
+import { load } from '../files.js';
+
+const CALLS = 10, LOUD = 12; // recordings of a real scrap collector, and how much louder than his hum they are
+
 export class Sounds {
   constructor(sound) {
     this.s = sound;
@@ -87,21 +91,20 @@ export class Sounds {
       };
     }
     if (name === 'scrap') {
-      // the loudspeaker: hum, crackle, and a drawn-out call with the words worn off
-      noise(3100, 2, 0.05);
-      const o = A.createOscillator(), v = A.createGain(), mouth = [700, 1150].map((f) => {
-        const b = A.createBiquadFilter();
-        b.type = 'bandpass', b.frequency.value = f, b.Q.value = 7;
-        o.connect(b).connect(v);
-        return b;
-      });
-      o.type = 'sawtooth', v.gain.value = 0;
-      v.connect(g), o.start();
+      noise(3100, 2, 0.05); // the loudspeaker hums between the calls as well
+      // only the next one is here: unpacked, all of them together would take a phone 12 MB
+      let next, last, n = 0;
+      const bring = () => load(`voices/street/scrap${n++ % CALLS}.mp3`, 'arrayBuffer', (b) => A.decodeAudioData(b)).then((b) => (next = b)).catch(() => setTimeout(bring, 2e4));
       this.call = () => {
-        const t = A.currentTime + 0.05;
-        for (const [k, f, a, b] of [[0, 196, 620, 1100], [0.35, 220, 480, 1700], [0.7, 247, 700, 1200], [1.5, 220, 420, 800], [2.0, 196, 640, 1150], [2.9, 165, 420, 900]]) o.frequency.setTargetAtTime(f, t + k, 0.05), mouth[0].frequency.setTargetAtTime(a, t + k, 0.05), mouth[1].frequency.setTargetAtTime(b, t + k, 0.05);
-        v.gain.setTargetAtTime(1.5, t, 0.05), v.gain.setTargetAtTime(0.4, t + 1.35, 0.03), v.gain.setTargetAtTime(1.5, t + 1.5, 0.04), v.gain.setTargetAtTime(0, t + 3.6, 0.12);
+        if (!next || this.s.mute) return 0;
+        const s = A.createBufferSource(), v = A.createGain();
+        s.buffer = next, v.gain.value = LOUD;
+        last?.stop(); // two collectors share this one loudspeaker
+        (last = s).connect(v).connect(g), s.start();
+        next = null, bring();
+        return s.buffer.duration;
       };
+      bring();
     }
     return (this.loops[name] = { g, p });
   }
