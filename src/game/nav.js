@@ -6,12 +6,14 @@ import { atOnce, inSteps } from '../breathe.js';
 import { Checks } from './check.js';
 import { Decks, liftAt, onLevel } from './decks.js';
 import { LIFTS, STREETS } from './lifts.js';
+import { NARROW } from './narrow.js';
 import { ROUND, Shut } from './shut.js';
 import { alone, closed, lay } from './tram.js';
 
 export const ZEBRA = 26; // metres: shorter streets have none painted at the lights
 // metres from the edge of the junction, or from the middle of a crossing, to the front of the first car that waits
 const BACK = { zebra: 6.4, plain: 2.9, cross: 5.2 };
+const RAILED = new Map(NARROW), BESIDE = 1.35, LANE = 2.7; // streets with a guard rail on the left that takes room from them, and metres from it to the middle of a bus, and from one lane to the next at least
 const EVEN = 0.05, LEAST = 10; // metres: a street so little above the ground is on it, and how long a pavement has to be
 
 /** The box round a stretch between two points of a street. */
@@ -147,6 +149,13 @@ export class Nav {
       const free = wide - pr - pl, n = Math.max(1, e.cls > 3 ? 1 : e.lanes || Math.floor(free / 3.1)), lw = Math.min(free / n, 3.6);
       e.fwd = Array.from({ length: n }, (_, k) => (pl - pr) / 2 + (k - (n - 1) / 2) * lw);
       e.bwd = [];
+      const cut = e.cls <= 2 && RAILED.get(e.i) / 100;
+      if (cut) {
+        // the lanes next to the rail move over, as far as they have to
+        const least = cut + BESIDE - e.hw, most = (k) => e.hw - 1.2 - (n - 1 - k) * LANE;
+        e.fwd = e.fwd.map((o, k) => Math.max(o, Math.min(least + k * LANE, most(k))));
+        e.free[0] = Math.max(e.free[0], cut + 1 - e.hw);
+      }
     } else {
       const mid = (pl - pr) / 2;
       const room = (wide - pr - pl) / 2;
