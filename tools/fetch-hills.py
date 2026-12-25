@@ -1,4 +1,4 @@
-# What the mountains round Athens look like, from Parnitha to Aegina: their heights in data/raw/hills.f32 for tools/hills.mjs, and the two pictures that src/world/hills.js lays over them.
+# What the mountains round Athens look like, from Parnitha to Aegina: their heights in data/raw/hills.f32 for tools/hills.mjs, what grows in the city in data/raw/cover.png for tools/greens.mjs, and the two pictures that src/world/hills.js lays over them.
 #   pip install numpy scipy pillow rasterio && python tools/fetch-hills.py       a minute, and it needs no key
 # Heights: Terrarium tiles (Mapzen, AWS Open Data), as in fetch-dem.mjs. What grows or stands there: ESA WorldCover 2021, made from the pictures of Sentinel-1 and Sentinel-2
 # (CC BY 4.0, https://esa-worldcover.org). The page names it under the map.
@@ -37,20 +37,25 @@ def heights(at, zoom=11):
     sheet[sheet > HIGHEST] = 0
     return map_coordinates(np.maximum(sheet, -5), np.meshgrid(py - y0 * 256 - .5, px - x0 * 256 - .5, indexing='ij'), order=1, mode='nearest')
 
-def cover(n, each=8):
-    """How much of every square is trees, scrub and so on: each * each looks at the satellite's map in it."""
-    m = n * each
-    at = -HALF + (np.arange(m) + .5) * (2 * HALF / m)
-    lon, lat = at / M_LON + LON0, -at / M_LAT + LAT0
-    kind = np.zeros((m, m), np.uint8)
+def kinds(x, z):
+    """What the satellite saw at every x and z, by the numbers of WorldCover: 10 trees, 20 scrub, 30 grass, 40 fields, 50 built or paved, 60 bare, 80 water, 90 wet."""
+    lon, lat = x / M_LON + LON0, -z / M_LAT + LAT0
+    kind = np.zeros((len(z), len(x)), np.uint8)
     for east in 21, 24:
         there = (lon >= east) & (lon < east + 3)
+        if not there.any(): continue
         with rasterio.open(f'/vsicurl/https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N36E0{east}_Map.tif') as f:
             w = from_bounds(lon[there].min(), lat.min(), lon[there].max() + 1e-4, lat.max() + 1e-4, f.transform).round_offsets().round_lengths()
             a, t = f.read(1, window=w), f.window_transform(w)
         i = np.clip(((lon[there] - t.c) / t.a).astype(int), 0, a.shape[1] - 1)
         j = np.clip(((lat - t.f) / t.e).astype(int), 0, a.shape[0] - 1)
         kind[:, there] = a[np.ix_(j, i)]
+    return kind
+
+def cover(n, each=8):
+    """How much of every square is trees, scrub and so on: each * each looks at the satellite's map in it."""
+    at = -HALF + (np.arange(n * each) + .5) * (2 * HALF / (n * each))
+    kind = kinds(at, at)
     share = lambda *of: np.isin(kind, of).reshape(n, each, n, each).mean((1, 3))
     return dict(tree=share(10), scrub=share(20), grass=share(30, 90, 100), field=share(40), built=share(50), bare=share(60, 70), water=share(0, 80))
 
@@ -78,6 +83,8 @@ def pictures(n=1024):
 if __name__ == '__main__':
     OUT.mkdir(parents=True, exist_ok=True)
     heights(np.linspace(-HALF, HALF, 513)).astype('<f4').tofile(RAW / 'hills.f32')
+    # and square by square of ten metres on the map itself, from its north-western corner, for tools/greens.mjs
+    Image.fromarray(kinds(-10750 + 10 * np.arange(1600) + 5, -6750 + 10 * np.arange(2100) + 5)).save(RAW / 'cover.png')
     for name, picture in zip(('colour', 'relief'), pictures()):
         for size in 1024, 512:  # the small ones are for phones
             f = OUT / f'{name}{"" if size == 1024 else "-512"}.avif'

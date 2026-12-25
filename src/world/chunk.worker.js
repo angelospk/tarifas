@@ -20,6 +20,7 @@ import { boards, build as seafront, walls as fenced } from './seafront.js';
 import * as yards from './yards.js';
 import * as airfield from './airfield.js';
 import * as metro from './works.js';
+import * as greens from './greens.js';
 import { arrows, gantry, hangs, POINT } from './avenues.js';
 import { roofNames } from './roofnames.js';
 import { cinemasIn, marquee, stretch } from './cinema.js';
@@ -54,6 +55,7 @@ async function load(i, j, from = 'map') {
     pave(c, c.ox, c.oz, FINE);
     airfield.tend(c, i, j, FINE);
     metro.tend(c, i, j);
+    greens.tend(c, i, j, FINE);
     arrows(c, c.ox, c.oz);
   files.set(name, c);
   if (files.size > 120) files.delete(files.keys().next().value);
