@@ -1,6 +1,6 @@
 // Turns chunk files into GPU-ready geometry off the main thread.
 import earcut from 'earcut';
-import { X0, Z0, CHUNK, CELL, SOUTH, central, makeHeight, rnd, TINTS, tintIndex, YARDS } from '../../tools/geo.mjs';
+import { X0, Z0, CHUNK, CELL, SOUTH, central, makeHeight, rnd, TINTS, tintIndex, yard } from '../../tools/geo.mjs';
 import { arriving, load as fetched } from '../files.js';
 import { FACES, openLetters, type } from './letters.js';
 import { bayOf, trade, lookOf, pick, paintBoard, paintBlade, paintCross, paintPlate, paintWay, PLATES, shine } from './signs.js';
@@ -104,7 +104,7 @@ function surfaces(c, ox, oz, road) {
     const base = v;
     if (NEW && (li === 1 || li === 2 || li === 8)) turn.set(turns(P, I), v);
     if (li === SAND) turn.fill(255, v, v + P.length / 2), (li = NEW ? 4 : 8);
-    else if (li === 8 && NEW && ox < YARDS) li = YARD; // between the houses round the port nobody has laid slabs
+    else if (li === 8 && NEW && yard(ox, oz)) li = YARD; // between the houses round the port nobody has laid slabs
     for (let k = 0; k < P.length; k += 2, v++) {
       const x = P[k] * Q, z = P[k + 1] * Q;
       pos[v * 3] = x;
