@@ -833,7 +833,7 @@ export class Fares {
     const R = this.ride;
     if (this.state !== 'ride') return;
     R.ask = null;
-    const which = kind !== 'far' && kind !== 'again', plain = which && R.t - R.askedAt < AGAIN; // they did not follow, or did not know the streets
+    const which = kind !== 'far' && kind !== 'again', plain = which && kind !== 'place' && R.t - R.askedAt < AGAIN; // they did not follow, or did not know the streets
     if (which) R.askedAt = R.t;
     this.g.record.note('way', { kind, cost: which ? this.price(R) : 0, ...(plain && { plain }) });
     if (kind === 'again') return this.repeat();
@@ -862,7 +862,7 @@ export class Fares {
     const w = this.way(R);
     if (!w) return [["Ούτε κι εγώ ξέρω από εδώ...", "I don't know from here either..."]];
     if (kind === 'far') return [[`Έχουμε ακόμα ${metres(w.dist)[0]}.`, `We still have ${metres(w.dist)[1]}.`]];
-    const now = plain && kind !== 'place' ? this.ways.plain(w) : this.ways.now(w);
+    const now = plain ? this.ways.plain(w) : this.ways.now(w);
     this.follow(R, w);
     if (kind === 'place') return [...this.where(R, w), ...(this.rank < 2 ? now.slice(0, w.back ? 2 : 1) : [])];
     if (kind === 'right') return [w.back || w.dist > R.best + 250 ? WRONG : FINE, ...now];
