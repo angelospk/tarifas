@@ -5,7 +5,7 @@ import { before, beforeEach, test } from 'node:test';
 import { Coder } from '../src/game/adpcm.js';
 
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '', SESSION_SECRET: 'x'.repeat(40) });
-const { db, rows } = await import('./db'), { Moderator, forgive, pardon, prune, quieten, transcript, wav, wireless } = await import('./moderate'), { settle, settled } = await import('./settings'), { services } = await import('./talk/services'), { asked } = await import('./talk/referee'), { sql } = await import('drizzle-orm'), { moment } = await import('./crowd'), { found } = await import('./find');
+const { db, rows } = await import('./db'), { Moderator, forgive, pardon, prune, quieten, transcript, wav, wireless } = await import('./moderate'), { settle, settled } = await import('./settings'), { APART, correct, thanked } = await import('./thanks'), { services } = await import('./talk/services'), { asked } = await import('./talk/referee'), { sql } = await import('drizzle-orm'), { moment } = await import('./crowd'), { found } = await import('./find');
 
 const [A, B, GONE] = 'abc'.split('').map((c) => `00000000-0000-4000-8000-00000000000${c}`), DAY = 86400e3, MIN = 60e3;
 before(async () => {
@@ -14,20 +14,20 @@ before(async () => {
   await rows(sql`insert into players (id) values (${A}), (${B}) returning id`);
 });
 beforeEach(async () => {
-  await rows(sql`delete from talks returning id`);
-  await settle({ quiet: {}, radio: 5, moderate: true });
+  await rows(sql`delete from talks returning id`), await rows(sql`delete from usage returning n`);
+  await settle({ quiet: {}, radio: 5, moderate: true, thanks: 'watch' });
 });
 const coder = new Coder(), voice = (secs: number) => Array.from({ length: secs * 10 }, () => coder.code(Int16Array.from({ length: 1600 }, (_, i) => 9000 * Math.sin(i / 6))) as Uint8Array);
 
-/** Says things one after the other. The words come with them: 'bad' is a strike, 'odd' makes only Jev wonder. */
+/** Says things one after the other. The words come with them: 'bad' is a strike, 'odd' makes only Jev wonder, 'rain' is what a cabbie would say. */
 function radio({ jev = true, now = Date.now } = {}) {
-  const told: [string, number, string][] = [], was = new Map<object, string | Error>(), claude: { text: string; before: string[] }[] = [];
+  const told: [string, number, string][] = [], was = new Map<object, string | Error>(), claude: { text: string; before: string[] }[] = [], thanks: string[] = [];
   let next: string | Error = '', again: string | Error | null = null; // again: the second time, if not the same
   const m = new Moderator({
-    now, told: (id, s) => void told.push([id, s.n, s.kind]),
+    now, told: (id, s) => void told.push([id, s.n, s.kind]), thank: (id) => void thanks.push(id),
     ears: {
       async words(file, _, how) { const w = how ? (again ?? was.get(file)!) : next; if (!how) was.set(file, next); if (w instanceof Error) throw w; return w; },
-      async doubt(text) { if (!jev) throw new Error('Jev 500'); const n = /bad|odd/.test(text) ? 0.6 : 0.02; return { attack: n, hate: 0, filth: 0 }; },
+      async doubt(text, ask) { if (!jev) throw new Error('Jev 500'); const n = /bad|odd/.test(text) ? 0.6 : 0.02; return { doubt: { attack: n, hate: 0, filth: 0 }, role: ask ? (text.includes('rain') ? 0.9 : 0.2) : null }; },
       async referee(said, before) {
         claude.push({ text: said.text, before: before.map((b) => `${b.licence} ${b.text}`) });
         if (said.text.includes('broken')) throw new Error('no ruling: max_tokens');
@@ -36,7 +36,7 @@ function radio({ jev = true, now = Date.now } = {}) {
     },
   });
   const say = (id: string, licence: number, at: number, words: string | Error, secs = 2, twice: string | Error | null = null) => ((next = words), (again = twice), m.heard({ id, licence, at, pieces: voice(secs) }));
-  return { say, told, claude };
+  return { say, told, claude, thanks };
 }
 const off = async (id: string) => { const till = (await settled()).quiet[id]; return till ? Math.round((till - Date.now()) / DAY) : 0; };
 
@@ -97,6 +97,44 @@ test('Claude is only asked when Jev wonders, or does not answer, and hears what 
   const without = radio({ jev: false });
   await without.say(A, 7, t, 'καλησπέρα');
   assert.equal(without.claude.length, 1);
+});
+test('who talks like a cabbie is thanked: at once, then not for a while, and three times a day', async () => {
+  await settle({ thanks: 'on' });
+  const noon = Date.parse('2026-12-25T10:00Z'); // of Athens
+  let t = noon;
+  const r = radio({ now: () => t }), say = async (min: number, words: string, id = A) => ((t = noon + min * MIN), await r.say(id, 7, t, words), (await rows<{ thanks: string | null; role: number | null }>(sql`select thanks, role from talks order by at desc limit 1`))[0]);
+  assert.deepEqual(await say(0, 'hello'), { thanks: null, role: 0.2 });
+  assert.deepEqual([(await say(1, 'rain')).thanks, (await say(2, 'rain', B)).thanks, (await say(APART, 'rain')).thanks, (await say(APART + 1, 'rain')).thanks], ['sent', 'sent', 'soon', 'sent']);
+  assert.deepEqual([(await say(40, 'odd rain')).thanks, (await say(60, 'rain')).thanks, (await say(12 * 60 + 5, 'rain')).thanks], ['sent', 'most', 'sent'], 'Jev may have wondered about it, and after midnight they begin anew');
+  assert.deepEqual([r.thanks, r.told], [[A, B, A, A, A], []]);
+  const [bad] = [await say(12 * 60 + 40, 'bad rain')];
+  assert.deepEqual([bad, r.thanks.length, r.told.length], [{ thanks: null, role: null }, 5, 1], 'but not with a strike');
+});
+test('while it is only being tried nobody hears of it, and switched off nobody asks', async () => {
+  const r = radio(), t = Date.now() - 20e3, came = async () => (await transcript()).talks.map((l) => [l.text, l.role, l.thanks]);
+  await r.say(A, 7, t, 'rain 1'), await r.say(A, 7, t + 1e3, 'rain 2'), await r.say(B, 9, t + 2e3, 'hello');
+  assert.deepEqual([await came(), r.thanks], [[['hello', 0.2, null], ['rain 2', 0.9, 'soon'], ['rain 1', 0.9, 'watch']], []]);
+  await settle({ thanks: 'on' });
+  await r.say(A, 7, t + 3e3, 'rain 3');
+  assert.deepEqual([(await came())[0][2], r.thanks], ['sent', [A]], 'what nobody saw does not make them wait');
+  await settle({ thanks: 'off' });
+  await r.say(B, 9, t + 4e3, 'rain 4');
+  assert.deepEqual([(await came())[0], r.thanks], [['rain 4', null, null], [A]]);
+  const without = radio({ jev: false });
+  await settle({ thanks: 'on' }), await without.say(B, 9, t + 5e3, 'rain 5');
+  assert.deepEqual([(await came())[0], without.thanks], [['rain 5', null, null], []], 'nor does anybody guess when Jev is silent');
+});
+test('an admin sees what came of every line, says what was wrong, and the counts stay when the lines are gone', async () => {
+  const r = radio(), t = Date.now() - 20e3, texts = async (only: Parameters<typeof transcript>[0]) => (await transcript(only)).talks.map((l) => l.text);
+  await r.say(A, 7, t, 'rain 1'), await r.say(A, 7, t + 1e3, 'rain 2'), await r.say(B, 9, t + 2e3, 'hello'), await r.say(B, 9, t + 3e3, 'bad');
+  assert.deepEqual([await texts({ only: 'thanked' }), await texts({ only: 'in_role' }), await texts({ only: 'not_in_role' }), await texts({ only: 'marked_wrong' })], [['rain 1'], ['rain 2', 'rain 1'], ['hello'], []]);
+  const [bad, hello, , one] = (await transcript()).talks.map((l) => l.id);
+  assert.deepEqual([await correct(one.slice(0, 8), true), await correct(one, true), await correct(hello, true), await correct(bad, true), await correct('%', true)], [true, false, true, false, false], 'once each, and only what was judged');
+  assert.deepEqual(await texts({ only: 'marked_wrong' }), ['hello', 'rain 1']);
+  const [{ day, ...today }, ...more] = await thanked();
+  assert.deepEqual([today, more], [{ lines: 3, role: 2, sent: 0, watch: 1, soon: 1, most: 0, drivers: 1, wrong: 1, missed: 1 }, []]);
+  await correct(hello, false), await rows(sql`delete from talks returning id`);
+  assert.deepEqual((await thanked()).map((d) => [d.day, d.wrong, d.missed]), [[day, 1, 0]]);
 });
 test('a slip of the finger and mere noise leave nothing, and what went wrong says so', async () => {
   const r = radio(), t = Date.now() - 10e3;

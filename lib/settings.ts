@@ -16,6 +16,7 @@ export const Settings = z.object({
   south: z.boolean().catch(false), // whether everybody has the southern suburbs, from the next time that they open the game. Without it only who has the link with ?notia
   radio: z.number().catch(0), // when it was switched on, or 0: everybody is asked again after each time
   moderate: z.boolean().catch(false), // whether what is said on it is written down and checked (lib/moderate.ts)
+  thanks: z.enum(['off', 'watch', 'on']).catch('watch'), // whether drivers who talk like cabbies on it are thanked (lib/thanks.ts), which needs the check. watch: only /admin sees who would be
   breaks: z.number().int().min(EVERY[0]).max(EVERY[1]).catch(15), // minutes of music between two breaks on the cars' radios (server/adverts.ts)
   quiet: z.record(z.string(), z.number()).catch({}), // players that an admin, or the third strike, has taken off the air, and until when
 });
