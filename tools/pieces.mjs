@@ -1,7 +1,6 @@
 // Cuts the map of public/map into the pieces that a page loads while somebody drives: src/game/pieces.js says which there are. Before the site is built, and before `npm run dev`.
 // The whole map stays where it is: this, the city server, the tests and the big map in /admin read it from there, and whoever makes it need not know of any pieces.
-// There are two sets: everybody's, and in notia/ the first files of the one with the southern suburbs (public/south) as well, for whoever has the link (src/main.js). The pieces themselves
-// lie together, and those that are the same in both are there once.
+// The centre and the southern suburbs (public/south) are one map here. Only the houses far away are apart, those of the south in notia/: they come when a cab gets near (src/south.js).
 //   usage: node tools/pieces.mjs
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -115,10 +114,10 @@ export function houses(all, groups, sheet) {
 if (process.argv[1] === import.meta.filename) {
   const began = performance.now(), to = at('../public/pieces/'), [more, moreSouth] = ['more', 'more-south'].map((n) => JSON.parse(readFileSync(at(`../src/world/${n}.json`), 'utf8')));
   for (const l of [...more, ...moreSouth]) for (const p of l.parts) p[8].forEach(fromSteps);
-  const sheet = (name) => ({ graph: read('graph', name), places: read('places', name), stops: read('stops', name) }), centre = sheet('map'), south = sheet('south'), whole = both(centre, south), old = read('landmarks');
+  const sheet = (name) => ({ graph: read('graph', name), places: read('places', name), stops: read('stops', name) }), whole = both(sheet('map'), sheet('south')), old = read('landmarks');
   const far = (name, sheet) => { const b = raw('far.bin', name); return houses(new Int16Array(b.buffer, b.byteOffset, b.length / 2), read('far', name), sheet); };
-  const files = new Map([...cut(centre.graph, centre.places, centre.stops), ...famous(old, more), ...far('map')]), all = files.size;
-  for (const [k, v] of [...cut(whole.graph, whole.places, whole.stops), ...famous(old, more, [...read('landmarks', 'south'), ...moreSouth]), ...far('south', SOUTH)]) files.set(/^(first|landmarks|far|far\.bin)$/.test(k) ? `notia/${k}` : k, v);
+  const files = new Map([...cut(whole.graph, whole.places, whole.stops), ...famous(old, more, [...read('landmarks', 'south'), ...moreSouth]), ...far('map')]);
+  for (const [k, v] of far('south', SOUTH)) files.set(/^far(\.bin)?$/.test(k) ? `notia/${k}` : k, v); // the folder keeps its name: pages that are open ask for it
   rmSync(to, { recursive: true, force: true });
   let sum = 0;
   for (const [name, v] of files) {
@@ -127,5 +126,5 @@ if (process.argv[1] === import.meta.filename) {
     writeFileSync(path, what);
     sum += what.length;
   }
-  console.log(`${all} pieces, and ${files.size - all} more with the south, ${Math.round(sum / 1024)} KB, in ${((performance.now() - began) / 1000).toFixed(1)} s`);
+  console.log(`${files.size} pieces, ${Math.round(sum / 1024)} KB, in ${((performance.now() - began) / 1000).toFixed(1)} s`);
 }

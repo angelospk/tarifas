@@ -670,15 +670,13 @@ button.chrome { width: 100%; border: 0; text-align: left; cursor: pointer; } /* 
 .others figcaption { font-size: 16px; line-height: 1.15; font-weight: 800; letter-spacing: -.01em; }
 @media (max-width: 1079px), (max-height: 520px) { .others figcaption { white-space: nowrap; } }
 .others .athens { display: none; position: relative; aspect-ratio: 1; }
-.athens::before { content: ''; position: absolute; inset: 0; background: #a9c6ff; -webkit-mask: url(/icons/athens.svg) center / contain; mask: url(/icons/athens.svg) center / contain; }
-[data-south] .athens::before { -webkit-mask-image: url(/icons/south.svg); mask-image: url(/icons/south.svg); }
+.athens::before { content: ''; position: absolute; inset: 0; background: #a9c6ff; -webkit-mask: url(/icons/south.svg) center / contain; mask: url(/icons/south.svg) center / contain; }
 .athens i { position: absolute; translate: -50% -50%; min-width: 13px; height: 13px; border-radius: 11px; background: var(--cab); color: var(--ink); font: 900 13px/22px var(--text); text-align: center; }
 .athens i:not(:empty) { min-width: 22px; height: 22px; padding: 0 5px; }
 @media (min-width: 1080px) and (min-height: 521px) {
   .city { right: clamp(20px, 3vw, 48px); bottom: clamp(34px, 5vh, 56px); flex-direction: column-reverse; align-items: center; }
   .others { display: grid; justify-items: center; align-content: center; width: min(290px, 36vh); aspect-ratio: 1; border-radius: 50%; animation: pop .5s cubic-bezier(.2,1.4,.4,1) backwards; }
-  .others .athens { display: block; order: -1; width: 66%; }
-  [data-south] .others .athens { width: 74%; } /* there is only sea at its corners */
+  .others .athens { display: block; order: -1; width: 74%; } /* there is only sea at its corners */
   .others figcaption { max-width: 9em; margin-top: 2px; text-align: center; text-wrap: balance; }
 }
 @keyframes pop { from { transform: scale(0); } }

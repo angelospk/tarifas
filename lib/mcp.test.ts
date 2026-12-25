@@ -147,7 +147,7 @@ test('the pages that only show something', async () => {
   assert.match(news.news[0].recorded_voices, /^0 of [1-9]/);
   assert.deepEqual([news.news[0].recordings, (await good('get_news', { listen: true })).news[0].recordings, (await good('get_news', { page: 1 })).news], [undefined, [], []]);
   const posters = await good('list_posters'), own = posters.posters[0];
-  assert.deepEqual([posters.on, own.drawn_by_the_game, posters.shelters, posters.posters.reduce((n: number, p: Got) => n + (p.shelters || 0), 0) > 900], [12, true, 913, true]);
+  assert.deepEqual([posters.on, own.drawn_by_the_game, posters.shelters, posters.posters.reduce((n: number, p: Got) => n + (p.shelters || 0), 0) > 1690], [12, true, 1701, true]);
   for (const p of posters.posters) assert.ok((await good('see_poster', { id: p.id })).says.length > 1, p.id);
   assert.ok((await good('see_poster', { id: 'metro' })).says.includes('ΜΕΤΡΟ'));
   await bad('see_poster', { id: 'nothing' }, /Δεν υπάρχει/);
@@ -224,9 +224,8 @@ test('codes and friends', async () => {
   for (const wrong of [{ kind: 'paid' }, { hours: 25 }, { count: 51 }, { for: '' }]) await bad('give_codes', { for: 'x', ...wrong }, /nvalid/);
 });
 test('the city', async () => {
-  const { now } = await good('change_settings', { free_licences: 9, driver_radio: true, wireless_moderation: true, wireless_thanks: 'on', finer_pass_for_sale: false, southern_suburbs: true, minutes_between_radio_breaks: 12 });
-  assert.deepEqual(now, { free_licences: 9, finer_pass_for_sale: false, driver_radio: true, wireless_moderation: true, wireless_thanks: 'on', southern_suburbs: true, minutes_between_radio_breaks: 12 });
-  assert.equal((await good('list_posters')).shelters, 1701); // now with those of the south
+  const { now } = await good('change_settings', { free_licences: 9, driver_radio: true, wireless_moderation: true, wireless_thanks: 'on', finer_pass_for_sale: false, minutes_between_radio_breaks: 12 });
+  assert.deepEqual(now, { free_licences: 9, finer_pass_for_sale: false, driver_radio: true, wireless_moderation: true, wireless_thanks: 'on', minutes_between_radio_breaks: 12 });
   assert.equal((await settled()).licences, 9);
   await bad('change_settings', {}, /καμία αλλαγή/);
   await bad('change_settings', { free_licences: 0 }, /nvalid|mall/);

@@ -48,8 +48,8 @@ const lasts = (pass: Cabbie['pass'], paid: boolean) => (pass ? [!pass.paid && `$
 const Rest = ({ children }: { children: (string | false | null | undefined)[] }) => { const all = children.filter(Boolean).join(' · '); return all && <p className="soft small">{all[0].toUpperCase() + all.slice(1)}</p>; };
 const Said = ({ id }: { id: string }) => <Link href={`/admin/wireless?player=${id}#log`}>Τι έχει πει στον ασύρματο</Link>;
 
-/** Everything that goes on in the city right now, on the map of the game, and beside it everybody who drives. What is picked, on either of them, is blue on both, and its line in the list opens: there is what one can do about it. drivers: who they are, as the server last said; the map asks more often where they are. south: with the streets of the southern suburbs, while they are open. */
-export function City({ drivers, radio, south }: { drivers: Cabbie[]; radio: boolean; south: boolean }) {
+/** Everything that goes on in the city right now, on the map of the game, and beside it everybody who drives. What is picked, on either of them, is blue on both, and its line in the list opens: there is what one can do about it. drivers: who they are, as the server last said; the map asks more often where they are. */
+export function City({ drivers, radio }: { drivers: Cabbie[]; radio: boolean }) {
   const router = useRouter(), paper = useRef<HTMLDivElement>(null), box = useRef<HTMLDivElement>(null), card = useRef<HTMLElement>(null), list = useRef<HTMLUListElement>(null), map = useRef<Overview | null>(null), stood = useRef<number | null>(null);
   const [state, setState] = useState<'' | 'ready' | 'broken'>(''), [said, setSaid] = useState<Driver[] | null | undefined>(), [picked, setPicked] = useState<Picked>(null), [mouse, setMouse] = useState<string | null>(null), [held, setHeld] = useState(true);
   const known = useRef(new Set<string>()), taxis = said === undefined ? drivers : said || [], now = useRef(taxis);
@@ -71,7 +71,7 @@ export function City({ drivers, radio, south }: { drivers: Cabbie[]; radio: bool
       if (fresh.length) router.refresh(); // what they have paid and driven so far only the server knows
     }
     (async () => {
-      const { Overview, streets } = await import('@/src/ui/overview.js'), nav = await streets(south);
+      const { Overview, streets } = await import('@/src/ui/overview.js'), nav = await streets();
       if (gone) return;
       map.current = new Overview(box.current!, nav, { pick: choose, point: setMouse, hold: setHeld });
       setState('ready');
@@ -88,7 +88,7 @@ export function City({ drivers, radio, south }: { drivers: Cabbie[]; radio: bool
       box.current?.replaceChildren();
       setState('');
     };
-  }, [south, router]);
+  }, [router]);
 
   /** Somebody has picked something on the map. */
   function choose(what: Picked) {

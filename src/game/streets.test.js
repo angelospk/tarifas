@@ -40,14 +40,6 @@ test('also those that a new map has in the next square', async () => {
   }
   delete kept['tarifas-streets'];
 });
-test('those of the southern suburbs stay written down on a page that is without them', async () => {
-  const [e] = some(1);
-  kept['tarifas-streets'] = JSON.stringify({ on: write([-7600, 3700]) + write(nav.at(e, e.len / 2)) + write([1500, -5000]) });
-  const st = new Streets(game());
-  await st.recall(), st.save();
-  assert.deepEqual([st.n, JSON.parse(kept['tarifas-streets']).on.length], [1, 2 * 5]); // and the third is no longer anywhere
-  delete kept['tarifas-streets'];
-});
 test('they are still known on another day, with a map whose numbers have changed', async () => {
   const st = new Streets(game()), all = some(60);
   await st.recall();

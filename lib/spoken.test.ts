@@ -112,11 +112,11 @@ test('the streets that come up most are recorded by name, and read the way peopl
   const some = STREETS.filter((l) => /^Δεξιά στην 3ης Σεπτ|^Turn right onto 3rd of S/.test(l.el || l.en)), heardAloud: (string | undefined)[] = [];
   await voiced({ by: async (w: Asked & { aloud?: string }) => (heardAloud.push(w.aloud), by(w)), now }, some);
   assert.deepEqual([asked.splice(0).filter((w) => w.text.includes('Σεπτ')).length, heardAloud.filter((t) => t === 'Δεξιά στην Τρίτης Σεπτεμβρίου.').length], [4, 4]);
-  const [[text, plain, id, secs], ...more] = await streets('anna');
-  assert.deepEqual([text, plain, secs, more.length, (await sound(id))?.length], ['Δεξιά στην 3ης Σεπτεμβρίου.', 'δεξιά', 2, 0, 16000]);
-  assert.deepEqual([(await streets('sloane')).map((l) => l.slice(0, 2)), await streets('nobody')], [[['Turn right onto 3rd of September.', 'turn right']], []]);
+  const [[text, plain, id, secs]] = await streets('anna');
+  assert.deepEqual([text, plain, secs, (await sound(id))?.length], ['Δεξιά στην 3ης Σεπτεμβρίου.', 'δεξιά', 2, 16000]);
+  assert.deepEqual([(await streets('sloane'))[0].slice(0, 2), await streets('nobody')], [['Turn right onto 3rd of September.', 'turn right'], []]);
 });
-test('the streets of the southern suburbs came with the game, in every voice, and only those who go there get them', async () => {
+test('the streets of the southern suburbs came with the game, in every voice', async () => {
   const { SOUTHERN, STREETS, streets } = await import('./streets'), { ways } = await import('./spoken'), { readdirSync, statSync } = await import('node:fs'), made: Record<string, number> = (await import('./turns-made.json')).default;
   const wanted = SOUTHERN.flatMap(ways), folder = new URL('../public/spoken/', import.meta.url), many = (who: string) => wanted.filter((w) => w.who === who).length;
   assert.deepEqual(SOUTHERN.map((l) => l.aloud ?? (l.el || l.en)).filter((t) => /[&΄'\d]|(^| )\p{Lu}\p{L}{0,2}\. |[α-ω][a-z]|[a-z][α-ω]/u.test(t)), []);
@@ -127,11 +127,10 @@ test('the streets of the southern suburbs came with the game, in every voice, an
   assert.deepEqual(readdirSync(folder).sort(), [...names, ...places].sort());
   assert.deepEqual(wanted.filter((w) => !(made[w.id] > 0.9 && made[w.id] < 1 + w.text.length * 0.09 && Math.abs(statSync(new URL(w.id + '.mp3', folder)).size / 5000 - made[w.id]) < 0.3)).map((w) => `${w.who}: ${w.text} ${made[w.id]}`), []); // 40 kbit/s
   for (const who of ['anna', 'sloane']) {
-    const [centre, all] = [await streets(who), await streets(who, true)], more = all.slice(centre.length);
-    assert.deepEqual([all.slice(0, centre.length), more.length], [centre, many(who)]);
+    const [first, ...more] = await streets(who); // the one that the test before this has recorded, and those of the south
+    assert.deepEqual([made[first[2].slice(0, -4)], more.length], [undefined, many(who)]);
     assert.ok(more.every(([text, plain, file, secs]) => (plain || /^Συνεχίζει|^Staying/.test(text)) && made[file.slice(0, -4)] === secs));
   }
-  assert.deepEqual(await streets('nobody', true), []);
 });
 test('where passengers want to go is recorded: every landmark in two voices, and enough addresses in each', async () => {
   const { asked: list } = await import('../tools/asked'), { ways } = await import('./spoken'), { statSync } = await import('node:fs'), wanted = (await list()).flatMap(ways), folder = new URL('../public/spoken/', import.meta.url);
