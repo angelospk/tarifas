@@ -4,10 +4,11 @@ import { bought, PRICES } from './bought.js';
 import { quiet } from './carols.js';
 import { open, yesNo } from './workshop.js';
 
-export const NEAR = 12.5; // metres from the middle of the cab to the spit: across the pavement and whoever has parked there
+export const NEAR = 16; // metres from the middle of the cab to the spit: across the pavement and whoever has parked there, and a little further along
 const CALLED = 36, AGAIN = 3 * 60; // metres from which somebody who hails walks up to a cab that stands, and seconds that whoever has just refused one is left alone, by all of them
 const FROM = 11, TILL = 4; // hours
 const OFTEN = [0, 0.6, 0.8, 1], SOONEST = 13, END = 180; // how many say something, by how many rides it still smells; seconds into the ride, and metres before its end where nobody begins
+const SLOW = 14, APART = 15 * 60; // m/s, for otherwise it is past before they have said it, and seconds from one tip to the next
 
 /** Whether the spit turns at this hour. */
 export const turning = (hour) => hour >= FROM || hour < TILL;
@@ -51,9 +52,16 @@ export const REMARKS = [
     [['Σουβλάκι.', 'Souvlaki.'], ['Ενδιαφέρον. Ο προηγούμενος οδηγός θύμωσε όταν το είπα.', 'Interesting. The last driver got angry when I said that.'], 0],
     [['Γύρος.', 'Gyros.'], ['Ενδιαφέρον. Ο προηγούμενος οδηγός θύμωσε όταν το είπα.', 'Interesting. The last driver got angry when I said that.'], 0]] },
 ];
+/** A passenger who sees a grill ahead, to a driver who has never had to do with one. In this order, and each only once. */
+export const TIPS = [
+  ['Αυτός φέρνει το σουβλάκι ως το παράθυρο. Τον γιατρό, όχι.', 'He brings the souvlaki to your window. Not the doctor, though.'],
+  ['Στον γυρισμό, εδώ για γύρο. Το κρεμμύδι κρατάει ως αύριο.', 'On the way back, stop here for a gyros. The onion lasts a day.'],
+  ['Από εδώ παίρνω πάντα σουβλάκι. Και πάντα το μετανιώνω.', 'I always get my souvlaki here. And I always regret it.'],
+];
+
 /** All that is said aloud from the back seat, for whoever records it, each line once.
  *  @type {{ line: string[], tourist: boolean, old: boolean, her: boolean }[]} */
-export const LINES = REMARKS.flatMap(({ say, answers = [], tourist = false, old = false, her = false }) => [...new Map([say, ...answers.map(([, reply]) => reply)].map((line) => [line[0], { line, tourist, old, her }])).values()]);
+export const LINES = [...REMARKS, ...TIPS.map((say) => ({ say }))].flatMap(({ say, answers = [], tourist = false, old = false, her = false }) => [...new Map([say, ...answers.map(([, reply]) => reply)].map((line) => [line[0], { line, tourist, old, her }])).values()]);
 
 const AGREE = /(^| )(παρτε|παρε|δαγκωστε|δοκιμαστε|φατε|ανοιξτε|αμε|yes|sure|take|go ahead)( |$)/; // that is a yes as well
 
@@ -87,6 +95,7 @@ export class Smell {
   /** d: metres to the destination. */
   update(R, d) {
     const { f } = this;
+    if (!R.smells) return this.tip(R, d);
     if (R.smelled || !R.smells || R.t < SOONEST || d < END || (bought.nuts && !R.nut) || f.workshop.waits(R, d) || !open(f, R)) return;
     if (R.nut > 0 || R.admired || Math.random() > OFTEN[Math.min(R.smells, OFTEN.length - 1)]) return void (R.smelled = -1); // one thing in the cab is enough for a ride
     const r = remark({ tourist: R.tourist, old: R.p.old, woman: R.p.woman, left: bought.bites, tree: bought.has.has('tree'), luck: Math.random() }, bought.said);
@@ -96,6 +105,16 @@ export class Smell {
     f.say(...r.say);
     if (!r.answers) return (R.mood += r.mood || 0), this.note(r);
     R.ask = yesNo('souvlaki', r.answers.map(([mine, reply, mood, bites], i) => [mine, [reply], mood, () => (bites && bought.bite(bites), this.note(r, !i))]), AGREE);
+  }
+  /** Nobody stops at a grill who does not know that one can. */
+  tip(R, d) {
+    const { f } = this, { car, clock, street } = f.g, k = TIPS.findIndex((_, i) => !bought.said.includes('tip' + i));
+    if (R.smelled || k < 0 || R.tourist || R.t < SOONEST || d < END || f.money < PRICES.souvlaki || car.v > SLOW || bought.called.souvlaki !== undefined || bought.called.grill !== undefined || bought.since('tip', clock.now) < APART) return;
+    if ((bought.nuts && !R.nut) || f.workshop.waits(R, d) || !open(f, R) || !street?.grills.ahead) return;
+    R.smelled = R.t;
+    bought.call('tip', clock.now), bought.heard('tip' + k);
+    f.say(...TIPS[k]);
+    this.note({ id: 'tip' + k });
   }
   note(r, yes) {
     this.f.g.record.note('smell', { of: r.id, ...(yes !== undefined && { yes }), left: bought.bites });
