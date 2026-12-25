@@ -21,7 +21,7 @@ function visit({ start = { id: 'cs_1', secret: 's', key: 'pk_test_x' }, back = '
     return Response.json(JSON.parse(body).here ? start : { url: 'https://stripe.example/' });
   };
   form = (key) => ({ createEmbeddedCheckoutPage: async (o) => (broken && assert.fail('no such session'), assert.equal(await o.fetchClientSecret(), 's'), (v.key = key), (v.complete = o.onComplete), { mount: () => (v.up = true), destroy: () => v.dropped++ }) });
-  v.over = till(4, null, v.sheets, { on: 'Πίσω στο ταξί', then: () => v.then++, note: (is) => void notes.push(is), paid: async () => (v.got++ < deaf ? null : { paid: { until: Date.now() + 4 * 3600e3, code: 'AEHK-3479' } }), late: () => v.late++ });
+  v.over = till({ hours: 4, cents: 180 }, null, v.sheets, { on: 'Πίσω στο ταξί', then: () => v.then++, note: (is) => void notes.push(is), paid: async () => (v.got++ < deaf ? null : { paid: { until: Date.now() + 4 * 3600e3, code: 'AEHK-3479' } }), late: () => v.late++ });
   return v;
 }
 const soon = () => new Promise((ok) => setTimeout(ok, 5)), page = (v) => v.e.children['.page'];
@@ -42,7 +42,7 @@ test('where Stripe is neither let through nor refused, they go to its page after
 test('whoever pays gets the pass on the same page, and the button leads back', async () => {
   const v = visit({ back: 'ok' });
   await soon();
-  assert.deepEqual([v.up, v.key, v.asked[0][1]], [true, 'pk_test_x', { hours: 4, here: true }]);
+  assert.deepEqual([v.up, v.key, v.asked[0][1]], [true, 'pk_test_x', { hours: 4, cents: 180, here: true }]);
   stands(v), loads(v);
   v.complete(), v.complete();
   await soon();
@@ -111,7 +111,7 @@ test('the menu can sell before the game is there', async () => {
   const hud = { heard: new Promise((ok) => (hears = ok)) }, v = visit({ back: 'ok' }), told = [], e = [];
   v.sheets.left();
   const sheets = { show: () => (e.push(part()), e[0]), left() {} };
-  void buy(hud, 4, null, sheets);
+  void buy(hud, { hours: 4, cents: 180 }, null, sheets);
   await soon(), await soon();
   v.complete();
   await soon();
