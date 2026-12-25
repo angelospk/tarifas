@@ -1,0 +1,115 @@
+// A GPS for whoever has bought one from a passenger (dealer.js). With a passenger in the cab it leads to where they want to go, and with an empty one to where the driver has put a pin
+// on the paper map. It goes by the same streets as the passengers' own directions (way.js) and knows one thing more: every turn that a sign forbids. Fetched by own.js together with the
+// device (cab/gps.js), for those who have one.
+import { BANS } from './bans.js';
+import { called } from './way.js';
+
+const EVERY = 0.4; // seconds from one look at the street to the next
+const SKY = 6, CALC = 1.2; // seconds until it has found its satellites, and for a way
+const THERE = 24, NEAR = 60; // metres to the pin where one has arrived, and to the end of a ride where it says so
+const REACH = 160, MOST = 500; // metres from where somebody taps to the street that is meant, and on a map of the whole city
+const BACK = { kind: 'back', side: -1 };
+const PACE = 6.5; // metres a second, lights included
+
+export class Gps {
+  constructor(game) {
+    Object.assign(this, { g: game, ways: game.fares.ways, goal: null, plan: null, to: null, next: 0, travel: 0, strays: 0, routes: 0, asked: null, again: false, there: 0 });
+    this.busy = SKY; // seconds
+    this.sky = true;
+    this.ways.heed(BANS); // the passengers go by it too: two ways for one ride would only be a quarrel
+  }
+  /** Where it leads to, or null. */
+  get dest() {
+    return this.g.fares.ride?.dest ?? this.goal;
+  }
+  /** Whether the driver may choose. */
+  get free() {
+    return !this.g.fares.ride;
+  }
+  /** What it shows: 'sky', 'calc', 'way', 'there' or 'idle'. */
+  get shows() {
+    if (this.busy > 0) return this.sky ? 'sky' : 'calc';
+    return this.there > 0 ? 'there' : this.plan ? 'way' : 'idle';
+  }
+  /** The next turn, and how far it is by now. Null: straight on to the end. Without `at`: back, wherever one can. */
+  get turn() {
+    const t = this.plan?.turns[0];
+    if (this.plan?.back) return BACK;
+    return t ? { ...t, at: Math.max(0, t.at - this.since) } : null;
+  }
+  /** Metres and seconds to the end. */
+  get left() {
+    return Math.max(0, (this.plan?.dist ?? 0) - this.since);
+  }
+  get time() {
+    return this.left / PACE + 20;
+  }
+  /** Metres since it last looked where it is. */
+  get since() {
+    return Math.abs(this.g.car.travel - this.travel);
+  }
+  update(dt) {
+    const { fares } = this.g;
+    if (fares.ride && this.goal) this.clear(); // whoever gets in decides
+    if (this.busy > 0 && (this.busy -= dt) <= 0) (this.sky = this.again = false), (this.next = 0);
+    if (this.there > 0) this.there -= dt;
+    const { dest } = this;
+    if (dest !== this.to) {
+      Object.assign(this, { to: dest, plan: null, strays: 0 }), this.routes++;
+      if (dest) (this.there = 0), this.sky || (this.busy = CALC);
+    }
+    if ((this.next -= dt) < 0) (this.next = EVERY), this.look();
+  }
+  look() {
+    const { dest, plan: old, g: { car, fares } } = this;
+    if (!dest || this.sky) return;
+    const w = this.ways.plan(car, dest, old);
+    if (!w) return;
+    this.plan = w;
+    if (!w.kept) this.routes++;
+    this.travel = car.travel;
+    if (old && !w.kept && !old.back && this.busy <= 0) this.strays++, (this.again = true), (this.busy = CALC);
+    const far = Math.hypot(dest.x - car.x, dest.z - car.z);
+    if (fares.ride) this.there = far < NEAR && w.dist < NEAR * 2 ? 1 : 0;
+    else if (far < THERE) this.clear(), (this.there = 8);
+  }
+  /** The driver taps a place on the map: a promise of whether there is a street to go to. */
+  async set(x, z, reach = 0) {
+    const { nav, pieces, fares, car, record } = this.g, mine = (this.asked = {}), at = () => nav.nearest(x, z, Math.min(Math.max(reach, REACH), MOST), (e) => e.main && e.cls < 6 && !nav.shut.has(e));
+    await pieces?.hold('gps', pieces.along({ x, z })).catch(() => {}); // the streets there have to come first
+    if (mine !== this.asked) return true;
+    const hit = !fares.ride && at();
+    if (!hit) return this.clear(), false;
+    const name = nav.names[hit.e.name], goal = { x: hit.x, z: hit.z, px: x, pz: z, e: hit.e, s: hit.s, en: '', street: name?.[0] ? called(name)[0] : '' };
+    void pieces?.hold('gps', pieces.along(goal, this.ways.plan(car, goal)?.legs)).catch(() => {});
+    this.goal = goal;
+    record.note('gps', { pin: Math.round(Math.hypot(hit.x - car.x, hit.z - car.z)) });
+    return true;
+  }
+  /** What the street is called that the cab is in. */
+  here() {
+    const { nav, car } = this.g, e = this.ways.here(car)?.e, name = e && nav.names[e.name];
+    return name?.[0] ? called(name)[0] : '';
+  }
+  clear() {
+    this.goal = this.asked = null;
+    this.g.pieces?.hold('gps', null);
+  }
+  /** The way from the cab on, as [x, z, ...], no further than so many metres. */
+  line(far = Infinity) {
+    const { plan } = this, out = [];
+    if (!plan) return out;
+    const { legs, from, dest } = plan, end = legs.length - 1;
+    let gone = 0;
+    for (const [k, { e, dir }] of legs.entries()) {
+      const a = k ? (dir > 0 ? 0 : e.len) : from.s, b = k === end ? dest.s : dir > 0 ? e.len : 0, to = this.g.nav.at(e, a);
+      out.push(to[0], to[1]);
+      const mid = e.pts.map((p, i) => [p, e.cum[i]]).filter(([, s]) => (s - a) * dir > 0.01 && (b - s) * dir > 0.01);
+      for (const [p] of dir > 0 ? mid : mid.reverse()) out.push(p[0], p[1]);
+      gone += Math.abs(b - a);
+      if (k === end) { const p = this.g.nav.at(e, b); out.push(p[0], p[1]); }
+      if (gone > far) break;
+    }
+    return out;
+  }
+}
