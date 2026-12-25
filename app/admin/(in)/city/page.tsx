@@ -3,7 +3,7 @@ import { requireAdmin } from '@/lib/admin';
 import { state } from '@/lib/city';
 import { KINDS, holders } from '@/lib/codes';
 import { MOST, settled } from '@/lib/settings';
-import { guesses } from '@/lib/stats';
+import { done, guesses } from '@/lib/stats';
 import { south as southward, wireless } from '../../actions';
 import { Fresh, Licences } from './forms';
 import { type Cabbie, City } from './map';
@@ -13,9 +13,9 @@ export const metadata: Metadata = { title: 'Πόλη' };
 export default async function Page() {
   await requireAdmin();
   const [{ licences, radio, south }, city, eta] = await Promise.all([settled(), state(), guesses()]), usual = city?.drivers.filter((d) => !d.paid).length || 0, extra = (city?.drivers.length || 0) - usual;
-  const has = await holders(city?.drivers.map((d) => d.id) || []), cabs = (city?.drivers || []).map((d): Cabbie => {
+  const ids = city?.drivers.map((d) => d.id) || [], [has, rode] = await Promise.all([holders(ids), done(ids)]), cabs = (city?.drivers || []).map((d): Cabbie => {
     const h = has.get(d.id), now = h?.now;
-    return { ...d, bought: h?.bought || 0, pass: now ? { paid: now.kind === 'paid', kind: KINDS[now.kind], name: now.name, fine: now.fine, until: now.until } : null };
+    return { ...d, rides: rode.get(d.id) || { all: 0, today: 0 }, bought: h?.bought || 0, pass: now ? { paid: now.kind === 'paid', kind: KINDS[now.kind], name: now.name, fine: now.fine, until: now.until } : null };
   });
   return (
     <>
