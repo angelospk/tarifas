@@ -399,6 +399,15 @@ test('whoever pays on our own page is not offered anything behind it, and is fir
   c.city.take('b'), c.city.join('e'), c.city.pay('e', true), c.wait(601), c.city.leave('b'); // has fallen asleep over it
   assert.equal(c.state('e'), 'offer');
 });
+test('whoever fell asleep at the till and drives after all has a free licence like any other, and keeps it for a minute', () => {
+  const c = open(1);
+  c.drive('a');
+  c.city.join('b'), c.city.pay('b', true), c.wait(601), c.city.leave('a');
+  c.city.take('b'), c.city.pay('b', false), c.city.join('d'); // the page tells of it too late
+  assert.equal(c.state('b'), 'drive');
+  c.city.lost('b'), c.wait(62);
+  assert.deepEqual([c.state('b'), c.state('d')], [undefined, 'offer']);
+});
 test('those who never pay do not close the till for the others, and whoever has a pass needs no other place', () => {
   const c = open(1);
   for (let i = 0; i < 2000; i++) c.city.reserve(`x${i}`);
@@ -492,7 +501,7 @@ test('an admin sees who drives and can take a licence away, which goes to the ne
   c.wait(60), c.city.alive('b'), c.city.at('b', [812.345, -90.6, 1, 8.3, FLAG.ride, c.t]), c.wait(121), c.city.lost('b');
   assert.equal(c.city.drivers[1].away, false); // everybody is, for a moment, when a new version of the city takes over
   c.wait(4);
-  assert.deepEqual(c.city.drivers, [{ id: 'a', licence: 1, since, at: null, h: 0, v: 0, ride: false, trip: null, idle: true, away: false, paid: false, radio: false, quiet: false }, { id: 'b', licence: 2, since, at: [812, -91], h: 1, v: 8.3, ride: true, trip: null, idle: false, away: true, paid: false, radio: false, quiet: false }]);
+  assert.deepEqual(c.city.drivers, [{ id: 'a', licence: 1, since, at: null, h: 0, v: 0, ride: false, trip: null, idle: true, away: false, paid: false, radio: false, quiet: 0 }, { id: 'b', licence: 2, since, at: [812, -91], h: 1, v: 8.3, ride: true, trip: null, idle: false, away: true, paid: false, radio: false, quiet: 0 }]);
   c.city.out('a', 'admin');
   assert.deepEqual([c.last('a', 'out')?.why, c.last('d', 'offer')?.licence, c.city.drivers.length], ['admin', 1, 1]);
   c.city.out('nobody', 'admin'); // gone already
@@ -645,6 +654,36 @@ test('whoever is muted by one is not heard by that one, and by three is off the 
   assert.equal(c.last('a', 'quiet')?.secs, 300);
   drive(350), c.city.mute('b', 1, false), c.city.talk('a');
   assert.deepEqual([c.air('a'), c.air('b')], [1, 1]);
+});
+test('whoever has muted somebody and left does not count any more, and nothing of it is handed on for ever', () => {
+  const c = radio(), kept = () => { const { enough, quiet } = c.city.save(); return [enough.map(([whom, who]) => [whom, who.join('')]), quiet.length]; };
+  c.city.radio('c', true);
+  c.city.mute('b', 1, true), c.city.mute('c', 1, true);
+  c.city.lost('b'), c.wait(30);
+  assert.deepEqual(kept(), [[['a', 'bc']], 0]); // may be back in a moment
+  c.wait(31), c.city.mute('d', 1, true); // two who are here, and one who was
+  assert.deepEqual([kept(), c.last('a', 'quiet')], [[[['a', 'cd']], 0], undefined]);
+  c.city.mute('c', 1, false), c.city.mute('d', 1, false), c.city.mute('d', 3, false), c.wait(1);
+  assert.deepEqual(kept(), [[], 0]);
+  c.city.join('b'), c.city.radio('b', true);
+  for (const id of ['b', 'c', 'd']) c.city.mute(id, 1, true);
+  assert.deepEqual([kept(), c.last('a', 'quiet')?.secs], [[[], 1], 600]);
+  c.wait(601);
+  assert.deepEqual(kept(), [[], 0]);
+});
+test('an admin keeps somebody out of the city: at once, whatever they have paid, and until the time is over', () => {
+  const c = radio(), set = { licences: 3, radio: 5, moderate: false, quiet: {} }, until = c.t + 3600_000, why = { t: 'out', why: 'admin', until };
+  c.city.talk('a');
+  c.city.change({ ...set, banned: { a: until, z: until } });
+  assert.deepEqual([c.last('a', 'out'), c.air('b'), c.city.drivers.map((d) => d.id)], [why, null, ['b', 'c']]);
+  c.city.join('a'), c.city.join('z', undefined, { until: c.t + 86400e3, which: 'p1' });
+  assert.deepEqual([c.last('a', 'out'), c.last('z', 'out'), c.city.counts.waiting, c.city.reserve('z'), c.city.reserve('y')], [why, why, 0, false, true]);
+  c.wait(3601), c.city.join('a'); // nobody has to let them in again
+  assert.equal(c.last('a', 'offer')?.t, 'offer');
+  c.city.change({ ...set, banned: { a: c.t + 3600_000 } }), c.city.change(set), c.city.join('a');
+  assert.equal(c.last('a', 'offer')?.t, 'offer');
+  c.city.out('b', 'admin');
+  assert.deepEqual(c.last('b', 'out'), { t: 'out', why: 'admin' }); // only their licence is gone
 });
 test('an admin takes one driver off the air, or all of them, at once', () => {
   const c = radio();

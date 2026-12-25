@@ -91,6 +91,14 @@ test('what is said to somebody at the window is not said to the passenger, and t
   R.ask = small(), c.go(2), assert.ok(c.last());
   talk.press(), assert.equal(c.last(), null, 'small talk goes on in words');
 });
+test('what a passenger asks while somebody is at the window comes after that, and a yes is not one to both', async () => {
+  const c = cab(passenger()), { talk, ride: R } = c.f;
+  c.mic.live = true, c.window(), R.ask = Object.assign(small(), { hears: means(), to: 'mechanic' });
+  talk.press(), assert.equal(c.last()[0], 'Το παίρνω, 3 €', 'the talk key brings up what the passenger has asked, but not on top');
+  await talk.turn('Ναι', 0, []);
+  assert.deepEqual([c.went, R.mood, c.last()[0]], [['seller 0 voice'], 0, 'Ήταν πέναλτι.']);
+  c.f.answers.give(0, 'key'), assert.deepEqual([R.mood, c.last()], [1, null]);
+});
 test('whoever reads out a button means that button', () => {
   const pairs = [['Το παίρνω, 3 €', 'Όχι, ευχαριστώ'], ['Ένα χωνάκι, 2 €', 'Όχι, ευχαριστώ'], ['Πείτε τα!', 'Όχι τώρα'], ['Πάμε, +5 €', 'Δεν πάω'], ...[ANSWERS, CHESTNUT].flatMap((a) => [0, 1].map((i) => [a.yes[i], a.no[i]]))];
   for (const says of pairs) for (const [i, s] of says.entries()) for (const words of [s, s.split(',')[0], s.toUpperCase()]) assert.equal(means()(words, says), !i, `${words} of ${says}`);

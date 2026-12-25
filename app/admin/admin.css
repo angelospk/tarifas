@@ -39,14 +39,26 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .page { padding: 26px clamp(16px, 4vw, 44px) 90px; max-width: 1330px; display: grid; gap: 16px; }
 .page > * { min-width: 0; }
 /* everything on a page lies on a sheet of its own */
-.page > :is(section, figure, form), .page > :is(.two, .forms, .now) > :is(section, figure, form), .tile { padding: 20px 22px 22px; background: #fff; border: 1px solid var(--rule); border-radius: 10px; }
-@media (max-width: 480px) { .page > :is(section, figure, form), .page > :is(.two, .forms, .now) > :is(section, figure, form) { padding: 16px 16px 18px; } }
+.page > :is(section, figure, form), :is(.page, .fold) > :is(.two, .forms, .now) > :is(section, figure, form), .air section, .tile { padding: 20px 22px 22px; background: #fff; border: 1px solid var(--rule); border-radius: 10px; }
+@media (max-width: 480px) { .page > :is(section, figure, form), :is(.page, .fold) > :is(.two, .forms, .now) > :is(section, figure, form), .air section { padding: 16px 16px 18px; } }
 .page > .head { padding-bottom: 4px; }
 .head { display: flex; flex-wrap: wrap; gap: 10px 24px; align-items: baseline; justify-content: space-between; }
 .pick { display: flex; gap: 4px; }
 .pick a { padding: 5px 12px; border-radius: 3px; text-decoration: none; font-weight: 600; font-size: 14px; }
 .pick a:hover { background: #e6e2d8; }
 .pick a[aria-current] { background: var(--ink); color: #fff; }
+
+/* a press has arrived. Only seen where it takes longer than a moment */
+.going { position: fixed; z-index: 5; inset: 0 0 auto; height: 3px; background: var(--ink); transform: scaleX(0); transform-origin: 0 0; opacity: 0; }
+.going[data-on] { opacity: 1; transform: scaleX(.92); transition: transform 6s cubic-bezier(.08, .7, .2, 1) .12s; }
+/* where a page is about to be (loading.tsx) */
+.blank { display: grid; gap: 16px; }
+.blank i { height: 150px; border: 1px solid var(--rule); border-radius: 10px; background: linear-gradient(100deg, #fff 30%, #f1eee6 50%, #fff 70%) 0 0 / 300% 100%; animation: blank 1.4s linear infinite; }
+.blank .title { width: 190px; height: 33px; border: 0; background: #e6e2d8; animation: none; }
+.blank .tall { height: 52vh; }
+@keyframes blank { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+@media (prefers-reduced-motion: reduce) { .blank i { animation: none; } .going[data-on] { transition: none; } }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* the drivers' wireless, on every page */
 .listen { position: fixed; z-index: 3; right: clamp(12px, 3vw, 32px); bottom: 16px; max-width: calc(100vw - 24px); display: flex; align-items: center; gap: 14px; padding: 9px 9px 9px 16px; border-radius: 4px; background: var(--ink); color: #fff; font-size: 14px; font-weight: 600; box-shadow: 0 0 0 1px #fff; }
@@ -58,6 +70,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .listen[data-now=mine]::before { background: #fff; }
 .listen p { font-variant-numeric: tabular-nums; }
 .listen button { padding: 5px 11px; border: 1px solid currentColor; border-radius: 3px; background: none; cursor: pointer; }
+.listen .whom, .listen .whom:hover { padding: 0; border: 0; background: none; }
 .listen button:hover { background: rgb(128 128 128 / .3); }
 .listen .hold { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .listen[data-now=mine] .hold { background: #fff; color: var(--bad); }
@@ -69,6 +82,24 @@ button, input, textarea, select { font: inherit; color: inherit; }
   .listen p { flex: 1 0 calc(100% - 20px); }
   .listen button { flex: 1 1 0; min-height: 48px; line-height: 1.2; }
 }
+/* a player: whatever stands for them opens the panel at the side, which stays there from one page to the next (app/admin/(in)/player.tsx) */
+.whom { border: 0; padding: 0; background: none; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.acts { display: grid; gap: 8px; }
+.acts .act { display: flex; flex-wrap: wrap; gap: 8px; border: 0; min-width: 0; }
+.acts legend { padding: 0 0 6px; font-size: 14px; font-weight: 600; }
+.acts .mute { font-weight: 600; color: var(--bad); }
+.acts .note:empty { display: none; }
+.player { position: fixed; z-index: 4; top: 16px; right: clamp(12px, 3vw, 32px); width: 350px; max-height: calc(100dvh - 104px); overflow-y: auto; overscroll-behavior: contain; display: grid; gap: 12px; padding: 14px 18px 18px; background: #fff; border: 1px solid var(--rule); border-radius: 10px; box-shadow: 0 8px 32px rgb(27 26 23 / .22); }
+.player:focus-visible { outline: 0; }
+.player .top { display: flex; align-items: center; gap: 10px; }
+.player .top button { margin: -4px -8px -4px auto; width: 40px; height: 40px; border: 0; background: none; font-size: 26px; line-height: 1; cursor: pointer; }
+.player .top .plate { display: grid; place-content: center; cursor: default; }
+.player dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; font-size: 14px; line-height: 1.4; }
+.player dt { color: var(--soft); }
+.player ul { margin-top: 4px; list-style: none; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+.player li.bad { color: var(--bad); }
+.player .links { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 14px; }
+@media (max-width: 620px) { .player { inset: auto 0 0; width: auto; max-height: 78dvh; border-width: 1px 0 0; border-radius: 14px 14px 0 0; } } /* over the wireless as well, for as long as it is open */
 .item[id] { scroll-margin: 20px 0 80px; }
 .item[id]:target { background: #fff6d9; box-shadow: -12px 0 #fff6d9, 12px 0 #fff6d9; }
 
@@ -295,6 +326,14 @@ a.plate { text-decoration: none; }
 .said .d::before { content: "Ταρίφας"; font-weight: 600; color: var(--ink); }
 .facts { display: flex; flex-wrap: wrap; gap: 4px 22px; font-size: 14px; }
 .facts b { font-variant-numeric: tabular-nums; }
+/* what was said, and beside it who may not speak and why: on a phone those come first */
+.air { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 400px); gap: 16px; align-items: start; }
+.air > .side { order: 1; display: grid; gap: 16px; }
+.air .rest > summary { padding-top: 8px; font-size: 14px; color: var(--soft); cursor: pointer; width: max-content; }
+@media (max-width: 1080px) { .air { grid-template-columns: minmax(0, 1fr); } .air > .side { order: 0; } }
+/* what is seldom touched */
+.fold > summary { padding: 6px 0; font-weight: 600; cursor: pointer; }
+.fold[open] > summary { margin-bottom: 10px; }
 /* what drivers said on the radio, a line each */
 .log { list-style: none; margin-top: 8px; font-size: 14px; line-height: 1.4; }
 .line { display: grid; grid-template-columns: auto auto 1fr auto; gap: 0 10px; align-items: baseline; padding: 3px 8px; margin-inline: -8px; border-radius: 4px; }
@@ -319,13 +358,16 @@ a.plate { text-decoration: none; }
 #here { scroll-margin: 30vh 0; }
 #log { scroll-margin: 16px; }
 .strikes .line + .line { margin-top: 4px; }
+.strikes .line { grid-template-columns: auto 1fr; padding-block: 6px; }
+.strikes .line > div { grid-column: 1 / -1; }
+.strikes .secs { display: none; }
 .strikes .act { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 13px; }
 .strikes .act button { border: 0; padding: 0; background: none; text-decoration: underline; cursor: pointer; }
 .look { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0 8px; font-size: 14px; }
 .look input, .look select { width: auto; border: 1px solid #a5a29a; border-radius: 3px; padding: 6px 9px; background: #fff; }
 .look input[type=search] { flex: 1 1 180px; max-width: 320px; min-width: 0; }
 #log .more { margin-top: 8px; font-size: 14px; }
-@media (max-width: 480px) { .line { gap: 0 8px; } .line .long, .line .time span { display: none; } .line .score { margin: 0; } .strikes .line { grid-template-columns: auto 1fr; } .strikes .line > div { grid-column: 1 / -1; } }
+@media (max-width: 480px) { .line { gap: 0 8px; } .line .long, .line .time span { display: none; } .line .score { margin: 0; } }
 
 .search { display: flex; gap: 8px; }
 .search input { border: 1px solid #a5a29a; border-radius: 3px; padding: 6px 11px; width: min(260px, 52vw); }

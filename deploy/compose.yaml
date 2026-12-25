@@ -13,14 +13,15 @@ x-web: &web
   image: tarifas:${WEB:-none}
   environment: { <<: *env, CITY_URL: "http://caddy:5181" } # Caddy knows which city is online
   command: node_modules/.bin/next start -H 0.0.0.0 -p 5180
-  healthcheck: { test: ["CMD", "node", "-e", "Promise.all(['', 'live', 'map/places.json'].map((f) => fetch('http://localhost:5180/' + f))).then((l) => process.exit(l.every((r) => r.ok) ? 0 : 1), () => process.exit(1))"], interval: 5s, timeout: 5s, retries: 24 }
+  # Each look starts a whole Node, and only up.sh waits for the answer. So every 5 seconds (what Docker does during start_period) until it is healthy, and hardly ever from then on
+  healthcheck: { test: ["CMD", "node", "-e", "Promise.all(['', 'live', 'map/places.json'].map((f) => fetch('http://localhost:5180/' + f))).then((l) => process.exit(l.every((r) => r.ok) ? 0 : 1), () => process.exit(1))"], start_period: 120s, interval: 60s, timeout: 5s, retries: 3 }
 x-city: &city
   <<: *app
   image: tarifas-city:${CITY:-none} # has a name of its own, which changes only with its files: a new page touches nothing in the city
   command: node --import tsx server/index.ts # not through tsx itself, so that it hears at once when it has to stop
   cpu_shares: 10240 # ten times what the others have. When there is more to do than two processors can, like at every new version, all cabs and cars wait for this one
   environment: { <<: *env, CITY_HOST: 0.0.0.0, CITY_FROM: "${CITY_FROM:-}" } # from whom it takes over: http://city-blue:5181
-  healthcheck: { test: ["CMD", "node", "-e", "fetch('http://localhost:5181/city').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"], interval: 5s, timeout: 5s, retries: 24 }
+  healthcheck: { test: ["CMD", "node", "-e", "fetch('http://localhost:5181/city').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"], start_period: 120s, interval: 60s, timeout: 5s, retries: 3 }
 services:
   caddy:
     image: caddy:2

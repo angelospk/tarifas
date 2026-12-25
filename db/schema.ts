@@ -7,7 +7,7 @@ const now = (name: string) => timestamp(name, { withTimezone: true }).notNull().
 export const players = pgTable('players', {
   id: uuid().primaryKey(),
   nickname: text(), // for a leaderboard, once there is one
-  country: text(),
+  country: text(), // nothing is written here any more: the server does not know it
   createdAt: now('created_at'),
   seenAt: now('seen_at'),
 });
