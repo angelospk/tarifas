@@ -111,7 +111,7 @@ export function Card() {
           {p.first && <><dt>Πρώτη φορά</dt><dd>{when(p.first)}</dd></>}
           <dt>Έχει πληρώσει</dt><dd>{p.bought ? euro(p.bought / 100) : 'Τίποτα'}</dd>
           {p.pass && <><dt>Πάσο</dt><dd>{p.pass.fine ? NAME : p.pass.kind === 'paid' ? 'Απλό' : `Δωρεάν${p.pass.name ? `, ${p.pass.name}` : ''}`}, ως {when(p.pass.until)}</dd></>}
-          {p.strikes > 0 && <><dt>Προειδοποιήσεις</dt><dd>{p.strikes} από {p.of}</dd></>}
+          {p.strikes > 0 && <><dt>Προειδοποιήσεις</dt><dd>{p.strikes}</dd></>}
           <dt>Κωδικός παίκτη</dt><dd>{p.id.slice(0, 8)}</dd>
         </dl>
         {p.said.length > 0 && <section>

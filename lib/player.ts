@@ -4,7 +4,7 @@ import { sql } from 'drizzle-orm';
 import { state, streets } from './city';
 import { holders, type Holder } from './codes';
 import { rows } from './db';
-import { STRIKES, strikes, transcript, type Talk } from './moderate';
+import { strikes, transcript, type Talk } from './moderate';
 import { settled } from './settings';
 import { done } from './stats';
 
@@ -15,7 +15,7 @@ export type Player = {
   quiet: number; banned: number; // until when they may not speak on the radio, and not come in, or 0
   first: number | null; last: number | null; shifts: number; seconds: number; km: number; rides: number; today: number;
   pass: Holder['now']; bought: number; // cents
-  strikes: number; of: number; said: Pick<Talk, 'id' | 'at' | 'text' | 'strike' | 'trouble'>[]; lines: number; // the last things they said on it, and how many there are
+  strikes: number; said: Pick<Talk, 'id' | 'at' | 'text' | 'strike' | 'trouble'>[]; lines: number; // the last things they said on it, and how many there are
 };
 const WHOLE = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/, SHORT = /^[\da-f]{8}$/, LAST = 5;
 
@@ -40,7 +40,7 @@ export async function player(who: string | number): Promise<Player | null> {
     id, taxi: here?.licence ?? talks.talks[0]?.licence ?? null, here: here ? { since: here.since, street: street?.[here.licence] || '', ride: here.ride, away: here.away } : null,
     quiet: still(quiet[id]), banned: still(banned[id]),
     first: p?.first ?? null, last: p?.last ?? null, ...s, rides: mine?.all || 0, today: mine?.today || 0, pass: pass?.now || null, bought: pass?.bought || 0,
-    strikes: bad.length, of: STRIKES, said: talks.talks.slice(0, LAST).map(({ id, at, text, strike, trouble }) => ({ id, at, text, strike, trouble })), lines: talks.of || 0,
+    strikes: bad.length, said: talks.talks.slice(0, LAST).map(({ id, at, text, strike, trouble }) => ({ id, at, text, strike, trouble })), lines: talks.of || 0,
   };
 }
 /** Who is kept out of the city now, whoever comes back last at the end. */
