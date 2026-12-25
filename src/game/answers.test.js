@@ -48,6 +48,11 @@ test('who says nothing has given the answer with the line under it, and the line
   for (let i = 0; i < 22; i++) (p.f.hush = 2), p.go(1);
   assert.equal(p.went.length, 1), p.go(2), assert.equal(p.went.length, 2, 'however long the others talk');
 });
+test('the time stands still while the map lies over the buttons', () => {
+  const c = cab();
+  c.window(), c.go(5), (c.f.g.map = { open: true }), c.go(60);
+  assert.ok(c.last()), (c.f.g.map.open = false), c.go(5), assert.ok(c.last()), c.go(2), assert.equal(c.last(), null);
+});
 test('somebody at the window comes first, and the passenger waits for as long as that takes', () => {
   const c = cab(passenger());
   c.f.ride.ask = small(), c.go(5), c.window();

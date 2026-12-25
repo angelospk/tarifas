@@ -84,7 +84,7 @@ export class Answers {
   update(dt) {
     const { now: q, gone, f } = this;
     if (gone && (gone.late -= dt) <= 0) this.gone = null;
-    if (!q || f.talk.busy) return; // the driver may be saying it
+    if (!q || f.talk.busy || f.g.map?.open) return; // the driver may be saying it, or is looking up where that is: the map lies over the buttons
     q.age += dt;
     if (q.window || (f.hush <= 0 && !f.queue.length) || q.age > q.most) q.left -= dt;
     if (q.left <= 0) return this.lapse(q);
