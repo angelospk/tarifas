@@ -627,7 +627,39 @@ function fotini(S, [b]) {
   S.prism(facing(c, 2, 8, F), y1 + 3.4, y1 + 3.75, trim), S.prism(circle(...c, 1.72, 20), y1 + 3.7, y1 + 5, 0xdcdcd6, { shape: 5, rh: 1.3 });
   S.prism(circle(...c, 0.12, 6), y1 + 4.9, y1 + 5.8, trim), S.prism(F.quad(F.L / 2 - 0.36, F.L / 2 + 0.36, -F.L / 2 - 0.04, -F.L / 2 + 0.04), y1 + 5.35, y1 + 5.45, 0xd8c68a);
 }
-
+/** The passenger terminal of Agios Dionysios at gate E3 of the port. The map knows its outline and its name; how it looks, and how high it is, is a guess. */
+function terminal(S, [b]) {
+  const R = b.rings[0], blue = 0x1d4f8f, A = 4.7, T = 11.2, c = mid(R);
+  S.flood = 0.75;
+  S.prism(grow(R, 0.25), -4, 0.25, 0xbdb8ac), S.prism(grow(R, -1.1), 0.2, A, 0x2a363e, { pat: [GLASS, 1.9, 4.4], from: 0.3, lit: 0.95 });
+  S.prism(grow(R, 0.3), A - 0.35, A + 0.55, 0xf4f3ee), S.prism(R, A + 0.5, T, 0xeeece4), S.prism(grow(R, 0.45), T, T + 0.7, 0xf7f6f1, { roof: 0xb9b6ab }), S.prism(grow(R, 0.5), T + 0.12, T + 0.42, blue);
+  for (const E of S.around(R)) {
+    if (E.L < 4) continue;
+    const n = Math.max(1, Math.round(E.L / 5));
+    for (let k = 0; k <= n; k++) { const u = Math.min(E.L - 0.35, Math.max(0.35, (E.L * k) / n)); E.box(u - 0.28, u + 0.28, -0.6, 0.02, 0.2, A - 0.3, 0xe4e1d8); }
+    E.box(0.5, E.L - 0.5, -0.3, 0.05, A + 2, A + 4.9, 0x26343f, { pat: [GLASS, 1.6, 2.9], from: A + 2, lit: 0.75 });
+    for (let u = 0.5; u < E.L; u += 1.6) E.box(u - 0.05, u + 0.05, 0, 0.32, A + 1.7, A + 5.2, 0xf4f3ee);
+    E.box(0.2, E.L - 0.2, 0, 0.5, A + 5, A + 5.25, 0xf4f3ee);
+  }
+  // the hall in the middle rises above the rest and carries the name
+  const hall = [[-8662.6, 3027.6], [-8651.4, 3026.9], [-8650, 3056], [-8661, 3056.7]];
+  S.prism(hall, T, T + 4.6, 0xf4f3ee, { roof: 0xb9b6ab }), S.prism(grow(hall, 0.35), T + 4.6, T + 5.1, 0xf7f6f1);
+  const E = S.face(hall[1], hall[2], mid(hall)), W = S.face([-8674.3, 3069.4], [-8659.1, 3068.4], c), N = S.face(hall[2], hall[3], mid(hall));
+  E.box(0.6, E.L - 0.6, 0.05, 0.2, T + 0.9, T + 4.1, blue), E.sign('ΠΕΙΡΑΙΑΣ', E.L / 2, 0.24, T + 2.95, 1.5, 0xffffff, { glow: 1 }), E.sign('ΕΠΙΒΑΤΙΚΟΣ ΣΤΑΘΜΟΣ ΑΓΙΟΥ ΔΙΟΝΥΣΙΟΥ', E.L / 2, 0.24, T + 1.5, 0.72, 0xffffff, { glow: 1 });
+  N.box(0.4, N.L - 0.4, 0.05, 0.2, T + 0.9, T + 4.1, blue), N.sign('ΠΕΙΡΑΙΑΣ', N.L / 2, 0.24, T + 2.5, 1.2, 0xffffff, { glow: 1 });
+  W.box(1, W.L - 1, 0.02, 0.32, A - 0.32, A + 0.52, blue), W.sign('ΑΝΑΧΩΡΗΣΕΙΣ · DEPARTURES', W.L / 2, 0.34, A + 0.1, 0.5, 0xffffff, { glow: 1 });
+  // a roof over the pavement on the side of the ships
+  const P = S.face([-8650.7, 3027], [-8649.2, 3056], [-8662, 3041]);
+  P.box(0, P.L, 0, 3.4, A - 0.25, A + 0.1, 0xf7f6f1), P.box(0, P.L, 3.3, 3.5, A - 0.4, A + 0.3, blue), P.columns(range(1, P.L - 1, 5), 2.9, 0.16, 0, A - 0.2, 0xd4d6d5, 8), P.sign('ΕΙΣΙΤΗΡΙΑ   ·   ΑΙΘΟΥΣΑ ΑΝΑΜΟΝΗΣ   ·   ΚΑΦΕ', P.L / 2, 3.52, A - 0.05, 0.42, 0xffffff, { glow: 1 });
+  S.block([P.at(0.8, 0), P.at(0.8, 3.1), P.at(P.L - 0.8, 3.1), P.at(P.L - 0.8, 0)], false);
+}
+/** What is written on the blue ferry opposite, and the light in her two doors: `ferry` in seaside.mjs builds the ship itself. Heights from the sea. */
+function nameplate(S) {
+  const y = (v) => v - S.y, ship = [-8562, 3055], white = 0xf4f3ee, side = S.face([-8575.12, 2976], [-8574.2, 3102], ship), stern = S.face([-8574.9, 2972.55], [-8549.1, 2972.75], ship);
+  side.sign('ΑΓΟΝΗ ΓΡΑΜΜΗ', 58, 0.1, y(5.1), 4.3, white, { glow: 0.5 });
+  stern.sign('ΑΡΓΩ', 12.9, 0.15, y(8.4), 1.15, white, { glow: 0.6 }), stern.sign('ΠΕΙΡΑΙΑΣ', 12.9, 0.15, y(1.5), 0.5, white, { glow: 0.4 });
+  for (const u of [6.9, 18.9]) stern.box(u - 4.4, u + 4.4, 0.13, 0.2, y(2.3), y(7), 0x565b5c, { flood: 0.9, pat: [GLASS, 2.2, 2.3], from: y(2.3), lit: 1 });
+}
 /** Name, a place on the map near it, the outlines it replaces (the first is the main one), recipe, from how far a road has it in sight between the houses. */
 export const MORE = [
   ['Τζαμί Τζισταράκη', [-770, -52], ['w729674900'], mosque, 1000],
@@ -664,7 +696,11 @@ export const MORE = [
 export const TWICE = [['r11199493', [-683, 145], 12]];
 
 /** The same for the sheet of the southern suburbs, public/south. */
-export const SOUTHERN = [['Κωδωνοστάσιο Αγίας Φωτεινής', [-1509, 3109], ['w8939'], fotini, 2000]];
+export const SOUTHERN = [
+  ['Κωδωνοστάσιο Αγίας Φωτεινής', [-1509, 3109], ['w8939'], fotini, 2000],
+  ['Επιβατικός Σταθμός Αγίου Διονυσίου', [-8659, 3042], ['w4416'], terminal, 1500],
+  ['Άγονη Γραμμή', [-8562, 3040], [], nameplate, 1500], // it stands on the water and takes nobody's place
+];
 
 export const number = (id) => Number(id.slice(1)) % 32749; // as the pieces keep it
 /** The houses in a piece of the map as [style, levels, height, number, area, ...rings], in world metres. */
@@ -697,7 +733,7 @@ export function build(map, more = MORE, twice = TWICE, sheet = G.CENTRE) {
   const far = fs.readFileSync(path.join(map, 'far.bin')), boxes = new Int16Array(far.buffer.slice(far.byteOffset, far.byteOffset + far.length)), list = [], gone = {}, skyline = [];
   const box = (k) => (sheet.at ? [0, 1].map((n) => boxes[k + n] / sheet.at[2] + sheet.at[n]) : [boxes[k] / 5, boxes[k + 1] / 5]); // each sheet counts in its own way
   for (const [name, at, ids, recipe, seen] of more) {
-    const own = outlines(map, at, ids), pts = own.flatMap((b) => b.rings[0]), span = (k) => { const v = pts.map((p) => p[k]); return Math.round((Math.min(...v) + Math.max(...v)) / 2); };
+    const own = outlines(map, at, ids), pts = own.length ? own.flatMap((b) => b.rings[0]) : [at], span = (k) => { const v = pts.map((p) => p[k]); return Math.round((Math.min(...v) + Math.max(...v)) / 2); };
     const S = new Site(span(0), span(1)), hs = pts.map((p) => H(p[0], p[1])).sort((a, b) => a - b);
     // level with the higher part of its ground, so that no doorstep sinks into the slope
     Object.assign(S, { H, low: hs[0] + 0.14, y: hs[Math.floor(hs.length * 0.6)] + 0.14 });

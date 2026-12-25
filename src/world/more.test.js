@@ -43,6 +43,7 @@ test('no famous building is there twice, and none has a part that floats, is hol
     }
     // whatever is low enough for a car to hit stands inside the walls that stop it, or close to them
     const own = outlines(sheet, ...more.find((m) => m[0] === l.name).slice(1, 3)).map((h) => h.rings[0]), blocks = l.solid || [];
+    if (!own.length) continue; // the name on the ship: she lies in the water, behind the edge of the quay
     const near = (p) => Math.min(...own.flatMap((r) => r.map((a, i) => { const b = r[(i + 1) % r.length], dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(a[0] + dx * t - p[0], a[1] + dz * t - p[1]); })));
     const inside = (p, r) => r.reduce((odd, a, i) => { const b = r[(i + 1) % r.length]; return a[1] > p[1] !== b[1] > p[1] && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0] ? !odd : odd; }, false);
     for (const [y0, y1, , , , , , , rings] of l.parts) if (y0 < 200 && y1 > 60) for (let k = 0; k < rings[0].length; k += 2) {

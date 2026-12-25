@@ -1,12 +1,14 @@
 // Who is on duty in Irodou Attikou: the police at the two mansions, a soldier at the gate, and the crews with their cameras outside Maximos. And who
-// is about the Unknown Soldier, on duty or to look, and who comes to see the palms of the National Garden.
+// is about the Unknown Soldier, on duty or to look, who comes to see the palms of the National Garden, and who waits in the port for the ship to Crete.
 // All by the city's clock, so that everybody sees the same.
+import { Color } from 'three';
 import { sink } from '../actors/gait.js';
 import { look } from '../actors/people.js';
 import { Kit } from './kit.js';
 import { cap } from './march.js';
 import { NEWS, PALMS, STAFF, STEPS, TOMB, VISIT, WATCH } from './drill.js';
 import { dice } from './paper.js';
+import { LANES, QUEUE, SAILS } from '../world/port.js';
 
 const REACH = 150; // metres: further away nobody is there
 const FORCE = { top: 0x9db7d6, legs: 0x151c2e }, CAMO = { top: 0x5d6247, legs: 0x4d533c }, PRESS = [{ top: 0x22252b, legs: 0x35476a }, { top: 0x8e2f2a, legs: 0x1c1e22 }, { top: 0x37503f, legs: 0x44423e }];
@@ -32,22 +34,38 @@ function steps() {
 }
 const beret = () => new Kit().at(-0.012, 1.715, 0.01, 0, 0.16, 0.14).ball(0, 0, 0, 0.128, 0.05, 0.118, 0x5f9ccb, { rough: 0.9 }, 14).tube([0, -0.035, 0], [0, -0.01, 0], 0.103, 0.107, 0x1f3550, {}, 14).at().done();
 const copcap = () => cap(0x1b2744);
+/** A suitcase on wheels with its handle pulled out, in a colour of its own. */
+function trolley() {
+  const k = new Kit().slab(0.25, 0.62, 0.44, 0, 0.06, 0, 0.05, 0xffffff, { rough: 0.45, paint: 1 });
+  for (const z of [-0.12, 0, 0.12]) k.box(0.012, 0.5, 0.02, 0.128, 0.12, z, 0xd8d8d8, { rough: 0.5, paint: 1 });
+  for (const z of [-0.13, 0.13]) k.box(0.014, 0.36, 0.014, -0.09, 0.66, z, 0x9a9fa3, { rough: -0.4 });
+  k.box(0.024, 0.03, 0.3, -0.09, 1.01, 0, BLACK);
+  for (const x of [-0.08, 0.08]) for (const z of [-0.17, 0.17]) k.box(0.05, 0.06, 0.03, x, 0, z, BLACK);
+  return k.done();
+}
+const BAGS = [0xa8322a, 0x27406f, 0x2b2d30, 0x3f7f8c, 0xd8a13a, 0x6d3f73, 0x8d9296].map((c) => new Color(c));
 
 export function* guardModels() {
   const all = {};
-  for (const [name, make] of Object.entries({ lens, mike, phone, zoom, steps, beret, copcap })) (all[name] = make()), yield;
+  for (const [name, make] of Object.entries({ lens, mike, phone, zoom, steps, beret, copcap, trolley })) (all[name] = make()), yield;
   return all;
 }
 
 // ---------------------------------------------------------------- they are there
 /** One place. from: from which z to which it reaches along its x; hours: when those are there who are not on duty; many: how many of them, on a strong and on a weak machine. */
-const PLACES = [{ list: STAFF, x: 474, from: [200, 335], hours: NEWS, many: [9, 3], steps: STEPS }, { list: WATCH, x: TOMB.x, from: [TOMB.z, TOMB.z], hours: VISIT, many: [9, 2], steps: [] }, { list: PALMS, x: 68, from: [170, 170], hours: [7.5, 19.7], many: [6, 2], steps: [] }];
+const PLACES = [
+  { list: STAFF, x: 474, from: [200, 335], hours: NEWS, many: [9, 3], steps: STEPS },
+  { list: WATCH, x: TOMB.x, from: [TOMB.z, TOMB.z], hours: VISIT, many: [9, 2], steps: [] },
+  { list: PALMS, x: 68, from: [170, 170], hours: [7.5, 19.7], many: [6, 2], steps: [] },
+  { list: QUEUE, x: LANES.x[0], from: [2950, 3080], hours: SAILS, many: [19, 6], steps: [] },
+];
 export class Guards {
   constructor(street) { this.posts = PLACES.map((at, n) => new Post(street, at, n * 100)); }
   update() { for (const p of this.posts) p.update(); }
 }
 class Post {
   constructor(street, at, seed) { Object.assign(this, { st: street, g: street.g, at, seed, staff: [], frame: seed / 10 }); }
+  ground(x, z) { return this.g.city.H(x, z) + (this.g.nav.offRoad(x, z) ? 0.14 : 0); }
   open() { const { hour } = this.g.clock, [a, b] = this.at.hours; return hour > a && hour < b; }
   dress(who, n) {
     const l = look(dice((n + this.seed) * 37 + 11));
@@ -61,19 +79,20 @@ class Post {
     const { st, g, at } = this, press = this.open(), many = at.many[st.k < 0.45 ? 1 : 0], spare = (who) => who === 'press' || who === 'guest';
     let crew = 0;
     this.staff = at.list.filter(([who]) => !spare(who) || (press && crew++ < many)).map(([who, x, z, h, thing, pose], n) => {
-      const y = g.city.H(x, z) + 0.14, l = this.dress(who, n);
+      const y = this.ground(x, z), l = this.dress(who, n);
       if (pose) return { w: st.folk.add(pose, x, y, z, h, { look: l, phase: n }), it: thing && st.things.put(thing, x, y, z, h, { far: REACH, s: l.size }), h };
       const w = { x, y, z, h, look: l, phase: n, stride: 0, wave: 0, umbrella: false };
       g.people.actors.push(w);
+      if (thing === 'trolley') return { w, single: true, h, bag: st.things.put(thing, x + 0.62 * Math.cos(h + 2.3), y, z + 0.62 * Math.sin(h + 2.3), h + 1.2 + (n % 3) * 0.4, { far: 90, tint: BAGS[n % BAGS.length] }) };
       return { w, single: true, h, it: thing && st.things.put(thing, x, y, z, h, { far: REACH, s: l.size }) };
     });
-    if (press) for (const [x, z, h] of at.steps) this.staff.push({ it: st.things.put('steps', x, g.city.H(x, z) + 0.14, z, h, { far: 90 }) });
+    if (press) for (const [x, z, h] of at.steps) this.staff.push({ it: st.things.put('steps', x, this.ground(x, z), z, h, { far: 90 }) });
     this.press = press;
   }
   go() {
     const { st, g } = this;
     for (const s of this.staff) {
-      st.things.drop(s.it);
+      st.things.drop(s.it), st.things.drop(s.bag);
       if (s.single) g.people.actors = g.people.actors.filter((q) => q !== s.w);
       else st.folk.drop(s.w);
     }
