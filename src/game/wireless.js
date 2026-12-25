@@ -293,7 +293,8 @@ export default class Wireless {
   }
   /** In the queue: only to hear, and only if they ask for it. */
   get waiting() {
-    return { says: this.on ? (this.theirs ? `Στον ασύρματο μιλάει ${whom(this.theirs)}.` : 'Ακούτε τον ασύρματο. Τώρα δεν μιλάει κανείς.') : 'Οι οδηγοί μιλούν μεταξύ τους στον ασύρματο.', button: this.on ? 'Κλείστε τον ασύρματο' : 'Ακούστε τον' };
+    const { on, theirs } = this;
+    return { button: on ? 'Κλείστε τον ασύρματο' : 'Ακούστε τον ασύρματο', live: !on ? 'Οι οδηγοί μεταξύ τους' : theirs ? `Μιλάει ${whom(theirs)}` : 'Δεν μιλάει κανείς', on: !!(on && theirs) };
   }
 
   // ---- what the city says
@@ -455,7 +456,7 @@ export default class Wireless {
     else sound.wireless(false);
   }
 
-  /** What the button says. In the queue the black screen says it. */
+  /** What the button says. In the queue a button of the black screen says it. */
   show() {
     this.hush();
     const shut = !this.on && !this.asked, { ears } = this.seat, now = shut ? 'shut' : this.mine ? 'mine' : this.theirs ? 'theirs' : 'free', { e } = this, mute = e.querySelector('.mute');
@@ -468,7 +469,7 @@ export default class Wireless {
     e.querySelector('.off').hidden = this.asked || shut || now === 'mine';
     mute.hidden = now !== 'theirs' || this.theirs === BASE;
     mute.textContent = 'Σίγαση';
-    this.seat.queued();
+    this.seat.air();
   }
   update() {
     if (this.rides !== this.g.fares.done) (this.rides = this.g.fares.done), this.show();
