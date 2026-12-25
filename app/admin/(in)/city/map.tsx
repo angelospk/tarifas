@@ -7,9 +7,8 @@ import type { Done } from '@/lib/stats';
 import { NAME } from '@/src/game/fine.js';
 import { send, stand } from '@/src/game/sent.js';
 import type { Overview } from '@/src/ui/overview.js';
-import { expel, silence } from '../../actions';
+import { Acts } from '../player';
 import { at, euro, n1 } from '../say';
-import { Sure } from '../stories/sure';
 
 const EVERY = 2000, UNDER = 76; // milliseconds, and the pixels at the foot of the list that the radio lies on
 type Spot = { x: number; z: number; h: number; street: string };
@@ -48,14 +47,6 @@ const lasts = (pass: Cabbie['pass'], paid: boolean) => (pass ? [!pass.paid && `$
 
 const Rest = ({ children }: { children: (string | false | null | undefined)[] }) => { const all = children.filter(Boolean).join(' · '); return all && <p className="soft small">{all[0].toUpperCase() + all.slice(1)}</p>; };
 const Said = ({ id }: { id: string }) => <Link href={`/admin/wireless?player=${id}#log`}>Τι έχει πει στον ασύρματο</Link>;
-
-/** What an admin can do about somebody. */
-const Acts = ({ t, radio }: { t: Driver; radio: boolean }) => (
-  <>
-    {radio && <form action={silence}><input type="hidden" name="id" value={t.id} /><input type="hidden" name="to" value={t.quiet ? 'on' : 'off'} /><button className="plain">{t.quiet ? 'Να ξαναμιλάει στον ασύρματο' : 'Εκτός ασυρμάτου για μία μέρα'}</button></form>}
-    <form action={expel}><input type="hidden" name="id" value={t.id} /><Sure ask={`Να χάσει την άδειά του το ταξί ${t.licence}; Μπορεί να ξαναμπεί στην ουρά.`}>Πάρτε την άδεια</Sure></form>
-  </>
-);
 
 /** Everything that goes on in the city right now, on the map of the game, and beside it everybody who drives. What is picked, on either of them, is blue on both, and its line in the list opens: there is what one can do about it. drivers: who they are, as the server last said; the map asks more often where they are. south: with the streets of the southern suburbs, while they are open. */
 export function City({ drivers, radio, south }: { drivers: Cabbie[]; radio: boolean; south: boolean }) {
@@ -206,7 +197,7 @@ export function City({ drivers, radio, south }: { drivers: Cabbie[]; radio: bool
                       </dl>
                     )}
                     <Rest>{[...lasts(d?.pass || null, t.paid), radio && !t.quiet && (t.radio ? 'ακούει τον ασύρματο' : 'έχει κλειστό τον ασύρματο')]}</Rest>
-                    <div className="act"><Acts t={t} radio={radio} /></div>
+                    <Acts id={t.id} licence={t.licence} quiet={t.quiet} />
                     <div className="also">{radio && <Said id={t.id} />}{t.at && m && <Go plain spot={stand(m.nav, ...t.at)}>Οδηγήστε δίπλα του</Go>}</div>
                   </div>
                 )}

@@ -14,9 +14,9 @@ import { generate } from './generate';
 import { count } from './guard';
 import { key } from './keys';
 import { EVERY as FRESH, latest, refresh, state, wanted } from './news';
-import { pardon, quieten } from './moderate';
+import { pardon } from './moderate';
 import { keep, type Change } from './radio';
-import { MOST, settle, settled, type Settings } from './settings';
+import { MOST, hold, settle, settled, type Settings } from './settings';
 import { heard, trouble } from './spoken';
 import { questions } from './stats';
 
@@ -77,11 +77,11 @@ export async function newsroom() {
 
 // ---- what drivers have told them
 const PAGE = 30;
-/** Rides with something said in them, the last ones or the best ones first. q: words in them, prompt: a question they answered, id: only that ride. about: the question in words. */
-export async function stories({ best = false, q = '', prompt = '', page = 0, id = '', most = PAGE }: { best?: boolean; q?: string; prompt?: string; page?: number; id?: string; most?: number }) {
+/** Rides with something said in them, the last ones or the best ones first. q: words in them, prompt: a question they answered, player: only theirs, id: only that ride. about: the question in words. */
+export async function stories({ best = false, q = '', prompt = '', player = '', page = 0, id = '', most = PAGE }: { best?: boolean; q?: string; prompt?: string; player?: string; page?: number; id?: string; most?: number }) {
   const d = await db(), like = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
   const said = d.select({ one: sql`1` }).from(answers).where(and(eq(answers.rideId, rides.id), prompt ? eq(answers.promptId, prompt) : undefined, q ? or(ilike(answers.text, like), ilike(rides.title, like)) : undefined));
-  const list = await d.select().from(rides).where(and(exists(said), id ? eq(rides.id, id) : undefined)).orderBy(...(best ? [sql`${rides.score} desc nulls last`] : []), desc(rides.startedAt)).limit(most + 1).offset(page * most);
+  const list = await d.select().from(rides).where(and(exists(said), id ? eq(rides.id, id) : undefined, player ? eq(rides.playerId, player) : undefined)).orderBy(...(best ? [sql`${rides.score} desc nulls last`] : []), desc(rides.startedAt)).limit(most + 1).offset(page * most);
   const seen = list.slice(0, most), told = seen.length ? await d.select().from(answers).where(inArray(answers.rideId, seen.map((r) => r.id))).orderBy(asc(answers.createdAt)) : [];
   return {
     about: prompt ? (await d.select({ el: prompts.el }).from(prompts).where(eq(prompts.id, prompt)))[0]?.el : undefined, further: list.length > most,
@@ -122,8 +122,10 @@ export async function change({ radio, ...rest }: { fine?: boolean; radio?: boole
   if (radio !== undefined && radio !== !!(await settled()).radio) set.radio = radio ? Date.now() : 0; // the time says since when: another one, and everybody is asked again
   if (Object.keys(set).length) await settle(set);
 }
-/** Takes one driver off the air for a day, or lets them speak again, with no strikes left. */
-export const silence = (who: string, quiet: boolean) => (quiet ? quieten(who, Date.now() + 86400e3) : pardon(who));
+/** Takes one player off the air until then, or with 0 lets them speak again, with no strikes left. */
+export const silence = (who: string, until: number) => (until ? hold('quiet', who, until) : pardon(who));
+/** Keeps one player out of the city until then, whatever they have paid, or with 0 lets them in again. Who is driving is out at once. A player is a browser: with another one, or without the cookie, they are somebody else. */
+export const ban = (who: string, until: number) => hold('banned', who, until);
 
 // ---- adverts
 /** One for the bus shelters, new or changed. */

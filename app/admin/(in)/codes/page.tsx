@@ -6,6 +6,7 @@ import { everyone, link as linkOf, type Friend } from '@/lib/friends';
 import { sells, testing } from '@/lib/pay';
 import { NAME } from '@/src/game/fine.js';
 import { allow, allowCode, dropCode, unfriend } from '../../actions';
+import { Who } from '../player';
 import { Sure } from '../stories/sure';
 import { Copy, Give } from './forms';
 
@@ -28,7 +29,7 @@ function Row({ c }: { c: Code }) {
     <tr className={c.is === 'gone' || c.is === 'over' ? 'off' : undefined}>
       <td><b className="key">{c.code ? shown(c.code) : 'Χωρίς κωδικό'}</b></td>
       <td><span className={`kind ${c.kind}`}>{KINDS[c.kind] || c.kind}</span>{c.fine && <span className="kind fine">{NAME}</span>}</td>
-      <td>{name}<span className="soft small">{time(c.at)}</span></td>
+      <td>{name}<span className="soft small">{time(c.at)}</span>{c.player && <span className="small"><Who id={c.player}>Ο παίκτης</Who></span>}</td>
       <td>{state(c)}</td>
       <td className="n">{c.said}</td>
       <td><div className="act">

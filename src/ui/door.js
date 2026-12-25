@@ -13,6 +13,7 @@ const OUT = {
   admin: ['Σας πήραν την άδεια.', 'Το αποφάσισε ο διαχειριστής του παιχνιδιού.'],
   refund: ['Τα χρήματά σας επιστράφηκαν.', 'Οι ώρες που είχατε πληρώσει σταμάτησαν. Μπορείτε να ξαναμπείτε από την ουρά.'],
   code: ['Ο κωδικός σας δεν ισχύει πια.', 'Τον πήρε πίσω όποιος σας τον έδωσε. Μπορείτε να ξαναμπείτε από την ουρά.'],
+  banned: ['Σας έχουμε αποκλείσει από την πόλη.', 'Αν πιστεύετε ότι έγινε λάθος, γράψτε μας στο <a href="mailto:hello@tarifas.cab">hello@tarifas.cab</a>.'],
   crowd: ['Μπήκαν πάρα πολλοί από το δίκτυό σας.', 'Δεν δεχόμαστε άλλους καινούργιους παίκτες από εκεί για σήμερα. Δοκιμάστε από άλλο δίκτυο, ή αύριο.'],
   lost: ['Χάθηκε η σύνδεση.', 'Λείψατε πάνω από ένα λεπτό και η άδειά σας δόθηκε αλλού.'],
 };
@@ -142,9 +143,10 @@ export class Door {
     const e = this.text.querySelector('.hurry') || this.text.appendChild(Object.assign(document.createElement('p'), { className: 'hurry' }));
     e.textContent = secs === null ? '' : `Περιμένει κόσμος. Η άδεια μένει δική σας για ${secs}″ ακόμη.`;
   }
-  out(why) {
-    const [head, says] = OUT[why];
-    this.show('out', { head, says: [says], go: why === 'elsewhere' ? 'Να συνεχίσω εδώ' : 'Ξανά στην πόλη', back: 'Πίσω στο μενού' });
+  /** until: an admin does not let them in before that. A time that is years away is for good. */
+  out(why, until) {
+    const [head, says] = OUT[until ? 'banned' : why], ends = until && until - Date.now() < 366 * 86400e3 && `Μπορείτε να ξαναμπείτε ${till(until)}.`;
+    this.show('out', { head, says: [ends, says], go: until ? '' : why === 'elsewhere' ? 'Να συνεχίσω εδώ' : 'Ξανά στην πόλη', back: 'Πίσω στο μενού' });
   }
   /** The other cabs, while somebody waits. */
   cabs(list) {

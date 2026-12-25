@@ -47,3 +47,12 @@ test('what is on the wireless stands in its button, and nothing else on the page
   door.e.dataset.look = 'choice', door.also.hidden = false, door.air(extra);
   assert.deepEqual(look(), [false, '', '', false]);
 });
+test('whom an admin keeps out reads until when and where to write, and finds no button that leads nowhere', () => {
+  const door = new Door(part()), at = Date.now() + 3 * 86400e3;
+  door.out('admin');
+  assert.deepEqual([door.head.textContent, door.go.hidden], ['Σας πήραν την άδεια.', false]);
+  door.out('admin', at);
+  assert.match(door.head.textContent, /αποκλείσει/), assert.match(door.text.innerHTML, /ξαναμπείτε τις .* στ(η|ις) \d+:\d\d\..*hello@/), assert.deepEqual([door.go.hidden, door.back.hidden], [true, false]);
+  door.out('admin', Date.UTC(2100, 0));
+  assert.doesNotMatch(door.text.innerHTML, /ξαναμπείτε/), assert.match(door.text.innerHTML, /hello@/);
+});
