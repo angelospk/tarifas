@@ -18,7 +18,7 @@ export class Sea {
     this.lamps = Array.from({ length: LAMPS }, () => ({ at: new THREE.Vector4(0, 1, 0, 0), tone: new THREE.Vector3(), key: null }));
     const { many } = this, small = !many || q.sea < 8, picture = (data, w, h, format, wrap) => Object.assign(new THREE.DataTexture(data, w, h, format), { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: wrap, wrapT: wrap, needsUpdate: true, onUpdate: (t) => ((t.image.data = null), (t.onUpdate = null)) }); // the card has it then
     this.waves = Object.assign(picture(waves, N, N, THREE.RGBAFormat, THREE.RepeatWrapping), { minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: small ? 4 : 8 });
-    this.shelter = picture(shelter, SOUTH.nx, SOUTH.nz, THREE.RGBAFormat, THREE.ClampToEdgeWrapping);
+    this.shelter = picture(shelter, SOUTH.nx, SOUTH.nz, THREE.RGFormat, THREE.ClampToEdgeWrapping);
     this.light = { value: new THREE.Vector3() };
     this.material = new THREE.ShaderMaterial({
       name: 'sea', fog: true,
@@ -49,9 +49,8 @@ export class Sea {
         }
         void main(){
           vec3 E = cameraPosition, d = vP - E; float D = length(d); vec3 V = -d / D; vec2 p = vP.xz, f = normalize(V.xz + 1e-6); float c = V.y / max(length(V.xz), .02);
-          vec2 at = (p - vec2(${SOUTH.x0}., ${SOUTH.z0}.)) / ${CELL}. + .5, in_ = at / vec2(${SOUTH.nx}., ${SOUTH.nz}.), e = abs(in_ - .5); vec3 shore = mix(texture2D(tShelter, in_).rgb, vec3(1., 0., .5), step(.5, max(e.x, e.y)));
-          float open = shore.r, near = smoothstep(420., 330., D); near *= texture2D(tGround, mod((p - vec2(${X0}., ${Z0}.)) / ${CHUNK * 4}., 1.)).g; // the last metres before a quay
-          float bed = shore.b * 3. - 1.5; near = max(near, step(bed, -.004) * smoothstep(-.95, -.05, bed) * smoothstep(.18, .4, shore.g)); // or the sand
+          vec2 at = (p - vec2(${SOUTH.x0}., ${SOUTH.z0}.)) / ${CELL}. + .5, in_ = at / vec2(${SOUTH.nx}., ${SOUTH.nz}.), e = abs(in_ - .5); vec2 shore = mix(texture2D(tShelter, in_).rg, vec2(1., 0.), step(.5, max(e.x, e.y)));
+          float open = shore.r, near = smoothstep(420., 330., D) * texture2D(tGround, mod((p - vec2(${X0}., ${Z0}.)) / ${CHUNK * 4}., 1.)).g; // the last metres before the land
           // gusts: patches and long streaks where small waves stand closer
           vec3 g1 = texture2D(tNoise, p * vec2(.00061, .0011) + time * .00023).rgb, g2 = texture2D(tNoise, p.yx * vec2(.0071, .0032) - time * .0011).rgb;
           float gust = .62 + .75 * smoothstep(.3, .7, g1.r * .6 + g2.r * .4), wind = .115 * (1. + .55 * cover) , calm = mix(.34, 1., open), small = wind * gust * calm;
@@ -102,9 +101,9 @@ export class Sea {
           vec3 col = mix(water * sum, sky, F) + uLight * min(glint, 6.) + lamps;
           // foam: a seam along the land, small breakers that run up to it, and out there a few white horses when it blows
           float grit = texture2D(tNoise, p * .31 + time * .013).b * .6 + texture2D(tNoise, p.yx * .083 - time * .009).g * .4, run = fract(near * 1.8 - time * .11 + g2.g * 1.3 + grit * .4);
-          float foam = smoothstep(.72, .98, near + (grit - .5) * .5) * mix(.35, .8, open);
+          float foam = smoothstep(.72, .98, near + (grit - .5) * .5) * mix(.06, .8, open);
           foam += smoothstep(.45, .92, run) * smoothstep(1., .95, run) * smoothstep(.15, .6, near) * smoothstep(.4, .7, g2.r * .6 + grit * .4 + (run - .8) * .5) * .75 * open;
-          foam += smoothstep(1.5, 2.6, high / wind + 2. * (gust - 1.) + 1.2 * cover + (grit - .5) * 2.) * .5 * open * smoothstep(500., 60., D);
+          foam += smoothstep(2.6, 3.8, high / wind + 2. * (gust - 1.) + 1.2 * cover + (grit - .5) * 1.4) * .5 * open * smoothstep(500., 60., D);
           col = mix(col, .72 * sum, clamp(foam, 0., .9));
           gl_FragColor = vec4(col, 1.);
           #include <fog_fragment>

@@ -364,9 +364,10 @@ function raster(c, ox, oz) {
     }
   }
   // and where the land ends: the sea has foam there (sea.js)
-  const W = c.s.quay || NONE, FOAM = 12;
+  const W = c.s.quay || NONE, FOAM = 16;
   for (let k = 0; k < W.length; k += 4) {
     const [ax, az, bx, bz] = [W[k], W[k + 1], W[k + 2], W[k + 3]].map((v) => v * Q), dx = bx - ax, dz = bz - az, ll = dx * dx + dz * dz || 1;
+    if (Math.max(H(ox + ax, oz + az), H(ox + bx, oz + bz)) < 0.05 - KERB) continue; // that land is under the water
     for (let j = Math.max(0, Math.floor(Math.min(az, bz) - FOAM)); j < Math.min(CHUNK, Math.max(az, bz) + FOAM); j++)
       for (let i = Math.max(0, Math.floor(Math.min(ax, bx) - FOAM)); i < Math.min(CHUNK, Math.max(ax, bx) + FOAM); i++) {
         const x = i + 0.5 - ax, z = j + 0.5 - az, t = Math.min(1, Math.max(0, (x * dx + z * dz) / ll)), o = ((j + 25) * S + i + 25) * 4;
