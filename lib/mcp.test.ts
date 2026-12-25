@@ -29,7 +29,7 @@ globalThis.fetch = async (to, init) => {
   const u = new URL(to instanceof Request ? to.url : to);
   if (u.hostname === '127.0.0.1') return real(to, init);
   if (u.hostname === 'api.elevenlabs.io') return Response.json({ text: `ένα ${(init!.body as FormData).getAll('keyterms').join()}` });
-  if (u.hostname === 'api.typesafe.ai') return Response.json({ answers: { ...('role' in JSON.parse(init!.body as string).questions && { role: { noul: JSON.parse(init!.body as string).questions.role.instructions.startsWith('Another') ? 0.1 : 0.7 } }), attack: { noul: 0.8 }, hate: { noul: 0.01 }, filth: { noul: 0.3 } } });
+  if (u.hostname === 'api.typesafe.ai') return Response.json({ answers: { ...('role' in JSON.parse(init!.body as string).questions && (JSON.parse(init!.body as string).questions.role.instructions.startsWith('Another') ? { role: { noul: 0.1 }, game: { noul: 0.9 } } : { role: { noul: 0.8 }, game: { noul: 0.4 } })), attack: { noul: 0.8 }, hate: { noul: 0.01 }, filth: { noul: 0.3 } } });
   if (u.hostname !== 'api.anthropic.com') throw new Error('nobody there');
   if (!JSON.parse(String(init!.body)).stream) return Response.json({ id: 'm', type: 'message', role: 'assistant', model: 'x', content: [{ type: 'text', text: '{"verdict":"attack","why":"Απείλησε τον 12"}' }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 900, output_tokens: 90 } });
   const events = [{ type: 'message_start', message: { id: 'm', type: 'message', role: 'assistant', model: 'x', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1000, output_tokens: 0 } } }, { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }, { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: JSON.stringify(written) } }, { type: 'content_block_stop', index: 0 }, { type: 'message_delta', delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: 200 } }, { type: 'message_stop' }];
@@ -301,7 +301,7 @@ test('a passenger answers in a made-up conversation, once for each model, and it
   const scene = { name: 'Νίκος', about: 'works in an office', ride: '21:10, dry, minute 3 of the ride to Thissio', talk: ['Τι γίνεται εκεί έξω;', 'Τίποτα, κίνηση.'] }, { tried } = await good('try_passenger', { scenes: [scene, scene] });
   assert.deepEqual([tried.length, tried[0].driver_said, Object.keys(tried[0]).slice(1)], [2, 'Τίποτα, κίνηση.', ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5']]);
   assert.deepEqual(Object.values(tried[1]).slice(1).map((l) => (l as Got).dollars), [0.008, 0.004, 0.0002]); // 1000 tokens in and 200 out
-  assert.equal((await good('try_passenger', { scenes: [scene], models: ['claude-haiku-5-5'], thinks: false, add: 'Σύντομα.' })).tried[0]['claude-haiku-5-5'].dollars, 0.0002);
+  assert.equal((await good('try_passenger', { scenes: [scene], models: ['claude-haiku-5-5'], thinks: false, add: 'Σύντομα.', mark: 'SAY:' })).tried[0]['claude-haiku-5-5'].dollars, 0.0002);
   await bad('try_passenger', { scenes: [] }, /mall/), await bad('try_passenger', { scenes: [scene], models: ['gpt'] }, /nvalid/);
 });
 test('news of the game wait as a draft, go out, are corrected and taken back', async () => {

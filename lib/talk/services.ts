@@ -20,8 +20,9 @@ const SMALL = 'claude-haiku-5-5';
 /** Who can write a passenger's line, and under which name what they use is counted: each has its own price in lib/money.ts. Players hear MODEL. The others can be tried with try_passenger (lib/mcp.ts). */
 export const WRITERS = { [MODEL]: 'claude', 'claude-sonnet-5-6': 'sonnet', [SMALL]: 'haiku' } as const;
 export type Writer = keyof typeof WRITERS;
-/** What can be tried with a writer. rules: in place of PASSENGER. add: said once more at the very end. thinks: whether it may think first, which only the small one can leave out. */
-export type Trial = { model?: Writer; effort?: 'low' | 'medium' | 'high'; rules?: string; add?: string; thinks?: boolean };
+/** What can be tried with a writer. rules: in place of PASSENGER. add: said once more at the very end. thinks: whether it may think first, which only the small one can leave out.
+ *  mark: they write a few notes first, and what they say comes after this. Nobody hears the notes, aside gets them. */
+export type Trial = { model?: Writer; effort?: 'low' | 'medium' | 'high'; rules?: string; add?: string; thinks?: boolean; mark?: string; aside?: (notes: string) => void };
 const SURE = 0.6; // of Jev, from 0 to 1
 const ONCE = { model: MODEL, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } satisfies Partial<Anthropic.Beta.MessageCreateParams>;
 
@@ -106,7 +107,7 @@ export function services(key: (name: string) => string, spent: (what: string, n:
       };
     },
     /** The passenger's own words, piece by piece. begun: called when Claude has read it all and begins. It may think for a moment before the first word. The last one is only for trying something else than what players hear. */
-    async *think(q: Question, signal: AbortSignal, begun = () => {}, { model = MODEL, effort = 'low', rules = PASSENGER, add = '', thinks = true }: Trial = {}) {
+    async *think(q: Question, signal: AbortSignal, begun = () => {}, { model = MODEL, effort = 'low', rules = PASSENGER, add = '', thinks = true, mark, aside }: Trial = {}) {
       const { kept, now: last } = scene(q), now = last + (add && '\n' + add), text = (t: string) => ({ type: 'text' as const, text: t }), cache_control = { type: 'ephemeral' as const };
       const s = (await client()).beta.messages.stream({
         // nobody stands in for the small one
@@ -116,7 +117,7 @@ export function services(key: (name: string) => string, spent: (what: string, n:
         messages: [{ role: 'user', content: [...kept.map((t, i) => ({ ...text(t), ...(i === kept.length - 1 && { cache_control }) })), text(now)] }],
       }, { signal });
       // dropped half way it costs what was read and written until then; before the first word of it arrives, that is a guess
-      let said = '', u: Used = { input_tokens: Math.round((now.length + kept.at(-1)!.length) / 3), cache_creation_input_tokens: 0, cache_read_input_tokens: Math.round((rules.length + kept.join('').length) / 3), output_tokens: 0 };
+      let said = '', notes = '', u: Used = { input_tokens: Math.round((now.length + kept.at(-1)!.length) / 3), cache_creation_input_tokens: 0, cache_read_input_tokens: Math.round((rules.length + kept.join('').length) / 3), output_tokens: 0 };
       try {
         for await (const e of s) {
           if (e.type === 'message_start') (u = { ...e.message.usage, output_tokens: 0 }), begun();
@@ -126,17 +127,24 @@ export function services(key: (name: string) => string, spent: (what: string, n:
           }
           if (e.type === 'content_block_delta' && e.delta.type === 'text_delta') {
             u.output_tokens += Math.ceil(e.delta.text.length / 2);
+            let bit = e.delta.text;
+            if (mark && !said) {
+              const at = (notes += bit).indexOf(mark);
+              if (at < 0 || !(bit = notes.slice(at + mark.length).trimStart())) continue;
+              notes = notes.slice(0, at);
+            }
             // below its line the small one sometimes writes what it thinks of it. Only a tourist's line has a second part
-            const line = model === SMALL && !q.english && /^\s*\S.*(?=\n)/.exec(said + e.delta.text)?.[0];
+            const line = model === SMALL && !q.english && /^\s*\S.*(?=\n)/.exec(said + bit)?.[0];
             if (line) {
               yield line.slice(said.length);
               return;
             }
-            said += e.delta.text;
-            yield e.delta.text;
+            said += bit;
+            yield bit;
           }
         }
       } finally {
+        if (mark) aside?.(notes.trim());
         bill(u, WRITERS[model]);
       }
     },
@@ -159,7 +167,7 @@ export function services(key: (name: string) => string, spent: (what: string, n:
     /** How likely each of the things that are not allowed there is, from 0 to 1. ask: and, if somebody wants to know, how much it sounds like a real cabbie, and not like somebody who talks about the game. */
     async doubt(said: string, ask?: Role | null): Promise<{ doubt: Record<keyof typeof DOUBTS, number>; role: number | null }> {
       const a = await jev({ said }, { ...DOUBTS, ...(ask && { role: ask, game: GAME }) }, 3000);
-      return { doubt: { attack: a.attack.noul, hate: a.hate.noul, filth: a.filth.noul }, role: a.role ? Math.min(a.role.noul, 1 - (a.game?.noul ?? 0)) : null };
+      return { doubt: { attack: a.attack.noul, hate: a.hate.noul, filth: a.filth.noul }, role: a.role && a.game ? (a.role.noul + 1 - a.game.noul) / 2 : null };
     },
     /** Whether it is a strike. before: what was said just before it. */
     referee: (said: Heard, before: Heard[]) => small<Ruling>(REFEREE, asked(said, before), RULING, 'ruling'),

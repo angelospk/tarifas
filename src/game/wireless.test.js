@@ -87,7 +87,7 @@ test('an admin is «Κέντρο» wherever the number of a cab would be, and ca
 });
 test('the button says how many would hear it, and nothing as long as nobody knows', () => {
   const look = (ears, more = {}) => {
-    const parts = {}, part = (q) => (parts[q] ??= {}), w = { e: { dataset: {}, querySelector: part }, on: true, key: { querySelector: part }, hush() {}, seat: { ears, air() {} }, g: { fares: { done: 1 } }, ...more };
+    const parts = {}, part = (q) => (parts[q] ??= {}), w = { e: { dataset: {}, querySelector: part }, on: true, key: { querySelector: part }, hush() {}, seat: { ears, number: 23, air() {} }, g: { fares: { done: 1 } }, ...more };
     Object.setPrototypeOf(w, Wireless.prototype);
     w.show();
     return [parts.span.textContent, parts.small.textContent].join('|');
@@ -95,7 +95,15 @@ test('the button says how many would hear it, and nothing as long as nobody know
   assert.deepEqual([null, 0, 1, 12].map((n) => look(n)), ['Ασύρματος|', 'Ασύρματος|κανείς άλλος', 'Ασύρματος|1 ακούει', 'Ασύρματος|12 ακούν']);
   assert.equal(look(12, { on: false, asked: true }), 'Ασύρματος|12 ακούν'); // also to whoever has never opened it
   assert.deepEqual([look(12, { theirs: 7 }), look(12, { on: false, g: { touch: {}, fares: { done: 1 } } })], ['Ταξί 7|', 'Ασύρματος|']); // but not beside the number of a cab, nor when it is closed
-  assert.deepEqual([null, 0, 1, 12].map((n) => look(n, { mine: 1 })), ['Είστε στον αέρα|', 'Είστε στον αέρα|', 'Σας ακούει 1|', 'Σας ακούν 12|']);
+  assert.deepEqual([null, 0, 1, 12].map((n) => look(n, { mine: 1 })), ['στον αέρα', 'στον αέρα', 'σας ακούει 1', 'σας ακούν 12'].map((s) => `Είστε το ταξί 23|${s}`)); // and which cab they are, for whoever wants to find them
+});
+test('the button stays as wide as it was when somebody comes on: a finger on its way there finds neither ✕ nor «Σίγαση»', () => {
+  const wide = [], part = () => ({}), e = { dataset: {}, style: { setProperty: (name, v) => wide.push(name + ' ' + v) }, querySelector: part };
+  const w = Object.setPrototypeOf({ e, on: true, key: { offsetWidth: 123, querySelector: part }, hush() {}, seat: { ears: 12, air() {} }, g: { fares: { done: 1 } } }, Wireless.prototype);
+  w.show(), w.show();
+  assert.deepEqual(wide, []);
+  w.theirs = 7, w.show(), (w.key.offsetWidth = 94), w.show();
+  assert.deepEqual(wide, ['--wide 123px']);
 });
 test('whoever has closed it can open it again, with thumbs too', () => {
   const look = (touch, on, asked, done) => {
@@ -128,6 +136,8 @@ test('a strike says what it was for and what the last one brings', () => {
   assert.match(signs[0], /^Προειδοποίηση 1 από 3 .*: επίθεση σε άλλον παίκτη\. Στην 3η .* 7 μέρες/), assert.match(signs[1], /^3η προειδοποίηση .* Για 7 μέρες ακούτε/);
   w.hear({ t: 'quiet', secs: 7 * 86400 }), w.hear({ t: 'quiet', secs: 86400 }), w.hear({ t: 'quiet', secs: 600 });
   assert.deepEqual(said.map((s) => s.match(/για ([^.]+)\./)[1]), ['7 μέρες', '24 ώρες', '10 λεπτά']);
+  w.hear({ t: 'quiet', secs: 600, mutes: true });
+  assert.match(said.pop(), /^Δέκα συνάδελφοι .* για 10 λεπτά\. Ακούτε/); // or they look for what they have said wrong
   w.hear({ t: 'quiet', secs: 70 * 365 * 86400 });
   assert.match(said.pop(), /ασύρματο\. Ακούτε/); // for good: nobody counts the days
   w.sign = {}, w.hear({ t: 'quiet', secs: 7 * 86400 });

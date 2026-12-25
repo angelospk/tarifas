@@ -475,6 +475,7 @@ export class View {
   /** The machine cannot follow: whatever is only nice to have goes, and main.js sees to what stands in the street. */
   thin() {
     this.spare = true;
+    this.blur?.dispose(); // its pictures are for nobody now
     this.blur = null;
     this.q.contact = 0;
     this.onThin?.();

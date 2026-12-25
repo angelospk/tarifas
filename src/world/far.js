@@ -4,6 +4,7 @@ import { LEAN } from '../level.js';
 import { breathe } from '../breathe.js';
 import { load } from '../files.js';
 
+const CLOSE = 1.4; // times as far as one sees all houses: from there on those round the map are asked for
 const AT_ONCE = 6; // files on their way, the nearest first
 const SHARES = [0.18, 0.5, 1]; // of the houses of a square: in the first file, in the first two, in all three
 /** How many of n houses the files have, up to that one. */
@@ -37,17 +38,19 @@ export class Far {
     this.onMore = () => {};
     this.onGone = () => {}; // (square)
   }
-  /** index: [west, north, east, south, how many houses, and the marks in the names of its two files] of each square, in fifths of a metre. all: the first file.
+  /** index: [west, north, east, south, how many houses, and the marks in the names of its two files] of each square, in fifths of a metre. all: the first file of every square but those with three marks:
+      they lie round the map, and have nothing until somebody is near.
       Returns these squares, for `leave`. */
   async begin(index, all) {
     const mine = [];
     let at = 0;
     for (const [k, [x0, z0, x1, z1, n, ...marks]] of index.entries()) {
-      const s = { k, n, marks, x0, z0, x: (x0 + x1) / 10, z: (z0 + z1) / 10, r: Math.hypot(x1 - x0, z1 - z0) / 10, files: [], coming: false }, size = upTo(n, 0) * 16;
+      const s = { k, n, marks, x0, z0, x: (x0 + x1) / 10, z: (z0 + z1) / 10, r: Math.hypot(x1 - x0, z1 - z0) / 10, files: [], have: 0, late: marks.length > SHARES.length - 1, coming: false }, size = upTo(n, 0) * 16;
+      this.squares.push(s), mine.push(s);
+      if (s.late) continue;
       s.files.push(rows(new Uint8Array(all, at, size)));
       at += size;
       this.make(s);
-      this.squares.push(s), mine.push(s);
       await breathe();
     }
     this.onMore();
@@ -75,9 +78,10 @@ export class Far {
     for (const s of this.squares) s.d = Math.hypot(s.x - x, s.z - z) - s.r;
     for (const s of this.squares.sort((a, b) => a.d - b.d)) {
       const share = Math.min(1, full / Math.max(1, s.d)), n = Math.ceil(s.n * (LEAN ? Math.max(0.03, share ** 2) : Math.max(SHARES[0], share))), last = s.files.length - 1;
+      if (s.late && s.d > full * CLOSE) { if (s.g) s.g.instanceCount = 0; continue; }
       if (n > s.have) void this.more(s);
-      else if (last && left && n < 0.8 * upTo(s.n, last - 1)) s.files.pop(), this.make(s), left--;
-      s.g.instanceCount = Math.min(n, s.have);
+      else if (last > 0 && left && n < 0.8 * upTo(s.n, last - 1)) s.files.pop(), this.make(s), left--;
+      if (s.g) s.g.instanceCount = Math.min(n, s.have);
     }
   }
   async more(s) {
@@ -85,7 +89,7 @@ export class Far {
     s.coming = true;
     this.busy++;
     try {
-      const l = s.files.length, file = await this.get(`${s.k}_${l}.${s.marks[l - 1]}`);
+      const l = s.files.length, file = await this.get(`${s.k}_${l}.${s.marks[s.late ? l : l - 1]}`);
       if (s.files.length === l && !s.none) s.files.push(rows(new Uint8Array(file))), this.make(s); // or the one before it has gone again meanwhile
       setTimeout(this.onMore); // whoever is next
     } catch (e) {

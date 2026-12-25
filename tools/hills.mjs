@@ -3,14 +3,18 @@
 // A point is worth a triangle more if one would see that it is missing: the further away it is from where one can drive the more may be wrong with it, and what no street sees at all may be
 // wrong altogether. The pictures that lie over it have all the small folds.
 import fs from 'node:fs';
-import { CELL, CENTRE, SOUTH } from './geo.mjs';
-import { fold, HALF, NET, place, settle, unfold, walk } from '../src/world/hills-shape.js';
+import { CELL, CENTRE, central, makeHeight, SOUTH } from './geo.mjs';
+import { brimmed, ENDS, fold, HALF, NET, place, settle, unfold, walk } from '../src/world/hills-shape.js';
 
-const FINE = 0.003, LEAST = 8, UNSEEN = 0.06; // so many metres wrong for each metre away, but always so many; and how much of a mistake counts where nobody looks
+const FINE = 0.003, LEAST = 10.5, UNSEEN = 0.06; // so many metres wrong for each metre away, but always so many; and how much of a mistake counts where nobody looks
 const at = (f) => new URL('../' + f, import.meta.url), N = NET + 1, raw = fs.readFileSync(at('data/raw/hills.f32')), h = new Float32Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + N * N * 4));
 const box = ({ x0, z0, nx, nz }) => [x0, z0, x0 + (nx - 1) * CELL, z0 + (nz - 1) * CELL], SHEETS = [box(CENTRE), box(SOUTH)];
 const outside = (sheets, x, z) => Math.min(...sheets.map(([x0, z0, x1, z1]) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1))));
 const has = (sheets) => (x, z) => sheets.some(([x0, z0, x1, z1]) => x >= x0 && x <= x1 && z >= z0 && z <= z1);
+
+/** How high the city's own ground is, and beyond its edge as high as at the edge: as in the game. */
+const own = (name) => { const b = fs.readFileSync(at(`public/${name}/height.bin`)); return Float32Array.from(new Int16Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), (v) => v / 10); };
+const centre = makeHeight(own('map')), suburbs = makeHeight(own('south'), SOUTH), ground = (x, z) => (central(x, z) ? centre : suburbs)(x, z);
 
 /** Which points some street of the city sees: from the roofs of a net of places, along rays all round. */
 function seen() {
@@ -36,8 +40,7 @@ function seen() {
 
 /** The worst mistake inside every triangle that could be left whole, in what is allowed there; kept at the middle of its long side. */
 function mistakes(view, sheets) {
-  const E = new Float32Array(N * N), there = has(sheets), H = (x, z) => h[Math.round((z + HALF) / (place(1) - place(0))) * N + Math.round((x + HALF) / (place(1) - place(0)))];
-  const y = h.map((v, k) => settle(place(k % N), v, place(Math.floor(k / N)), there, H)), all = [];
+  const E = new Float32Array(N * N), there = has(sheets), brim = brimmed(ENDS[sheets.length - 1]), y = h.map((v, k) => settle(place(k % N), v, place(Math.floor(k / N)), there, ground, brim)), all = [];
   const go = (a, b, c) => {
     const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
     if (Math.abs(a[0] - c[0]) + Math.abs(a[1] - c[1]) < 2) return;
@@ -50,6 +53,9 @@ function mistakes(view, sheets) {
     const k = m[1] * N + m[0], x = place(m[0]), z = place(m[1]), line = (y[a[1] * N + a[0]] + y[b[1] * N + b[0]]) / 2;
     const off = there(x, z) ? Math.max(0, line - (h[k] - 2)) : Math.abs(line - y[k]); // under the city it only has to stay there
     E[k] = Math.max(E[k], (off / Math.max(FINE * (outside(sheets, x, z) + 1500), LEAST)) * (view[k] ? 1 : UNSEEN));
+    // one corner that lies low because of the brim, and one behind it that lies high: it would come through the brim
+    const high = (p) => y[p[1] * N + p[0]] > ground(place(p[0]), place(p[1])) - 0.5;
+    if ([a, b, c, m].some((p) => !there(place(p[0]), place(p[1])) && brim(place(p[0]), place(p[1]))) && [a, b, c].some(high)) E[k] = 2;
     const [deep, out] = [(p) => y[p[1] * N + p[0]] < -50, (p) => !there(place(p[0]), place(p[1]))].map((is) => [a, b, c].some(is));
     if (deep && out) E[k] = 2; // from under the city to outside in one go: that would be a ditch, and one would see the sea in it
     // and those of its halves, or there would be cracks
