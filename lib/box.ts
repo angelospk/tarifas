@@ -1,18 +1,19 @@
 // How the machine that all of this runs on is doing: memory, processors, disk. The city server notes it every minute (server/index.ts), and get_server tells Claude (lib/mcp.ts).
 // From inside a container these are the numbers of the whole machine, and `/` is on the disk that also holds the images, the logs and the database.
+import { readFileSync } from 'node:fs';
 import { readFile, statfs } from 'node:fs/promises';
 import { availableParallelism, cpus, freemem, totalmem, uptime } from 'node:os';
-import { performance } from 'node:perf_hooks';
+import { performance, PerformanceObserver } from 'node:perf_hooks';
 import { sql } from 'drizzle-orm';
-import { box } from '../db/schema';
+import { box, type Stood } from '../db/schema';
 import { type Range, stretch } from './crowd';
 import { db, rows } from './db';
 
 const MB = 2 ** 20;
 /** Megabytes, and hours since it was switched on. */
 export type Box = { memory: number; memoryOf: number; swap: number; swapOf: number; disk: number; diskOf: number; processors: number; hours: number };
-/** city, busy, late: the city server alone, as in db/schema.ts. */
-export type Minute = { cpu: number; memory: number; swap: number; disk: number; city?: number; busy?: number; late?: number };
+/** city, busy, late, stood: the city server alone, as in db/schema.ts. */
+export type Minute = { cpu: number; memory: number; swap: number; disk: number; city?: number; busy?: number; late?: number; stood?: Stood | null };
 
 /** Used and in all, from /proc/meminfo. Where there is no such file, as on a Mac, none. */
 export function swapped(info: string): [used: number, of: number] {
@@ -38,19 +39,36 @@ export function meter() {
   };
 }
 
+const LONG = 500; // milliseconds: from then on we want to know why
+/** For how long this thread has had a processor so far, and for how long it has waited for one, in milliseconds. Null: not on Linux. */
+function turns(): [number, number] | null {
+  try {
+    const [had, waited] = readFileSync('/proc/self/schedstat', 'utf8').split(' ');
+    return [+had / 1e6, +waited / 1e6];
+  } catch {
+    return null;
+  }
+}
 /** For the city server itself: step() at each of its steps, which should come every `every` milliseconds, and since() once a minute, which tells how it was doing since the last time. */
-export function pulse(every: number, now = () => performance.now()) {
-  let last = 0, late = 0, loop = performance.eventLoopUtilization();
+export function pulse(every: number, now = () => performance.now(), had = turns) {
+  let first = 0, last = 0, late = 0, loop = performance.eventLoopUtilization(), was = had(), stood: (Stood & { from: number }) | null = null, cleared: { startTime: number; duration: number }[] = [];
+  new PerformanceObserver((l) => void cleared.push(...l.getEntries().filter((e) => e.duration > 20))).observe({ entryTypes: ['gc'] }); // it only hears of them afterwards, so since() puts the two together
   return {
     step() {
-      const t = now();
-      if (last) late = Math.max(late, t - last - every);
-      last = t;
+      const t = now(), is = had(), ms = t - last - every;
+      first ||= t;
+      if (last && ms > late) {
+        late = ms;
+        stood = ms < LONG ? null : { at: Date.now(), ms: Math.round(ms), open: Math.round((t - first) / 1000), ...(is && was && { work: Math.round(is[0] - was[0]), queue: Math.round(is[1] - was[1]) }), clearing: 0, from: last };
+      }
+      last = t, was = is;
     },
     since() {
-      const all = performance.eventLoopUtilization(), was = { city: Math.round(process.memoryUsage.rss() / MB), busy: performance.eventLoopUtilization(all, loop).utilization, late: Math.round(late) };
-      loop = all, late = 0;
-      return was;
+      const all = performance.eventLoopUtilization(), { from = 0, ...s } = stood ?? {}, to = from + (stood?.ms ?? 0) + every;
+      const clearing = Math.round(cleared.reduce((sum, { startTime: a, duration }) => sum + Math.max(0, Math.min(to, a + duration) - Math.max(from, a)), 0));
+      const minute = { city: Math.round(process.memoryUsage.rss() / MB), busy: performance.eventLoopUtilization(all, loop).utilization, late: Math.round(late), stood: stood && ({ ...s, clearing } as Stood) };
+      loop = all, late = 0, stood = null, cleared = [];
+      return minute;
     },
   };
 }
@@ -77,6 +95,9 @@ export async function weight() {
   ]);
   return { mb: all.mb, tables };
 }
+
+/** The longest of those moments in the last 24 hours. */
+export const stood = async () => (await rows<{ stood: Stood }>(sql`select stood from box where at > now() - interval '1 day' and stood is not null order by (stood ->> 'ms')::int desc limit 12`)).map((r) => r.stood);
 
 /** Of the last quarter of an hour: cpu and busy the mean, late and city the most. calm: what a quarter of the minutes of the last hour stayed under, which is about what the game takes while nothing is being built. Null: nothing was noted. */
 export async function lately() {
