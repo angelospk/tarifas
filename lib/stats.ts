@@ -1,6 +1,7 @@
 // The numbers about players in /admin. Days are Athens days.
-import { sql } from 'drizzle-orm';
-import { rows } from './db';
+import { and, eq, inArray, sql } from 'drizzle-orm';
+import { rides } from '../db/schema';
+import { db, rows } from './db';
 import { today } from './guard';
 import { heard, spent } from './money';
 
@@ -25,10 +26,20 @@ async function totals(from: number, to: number): Promise<Totals> {
   return r;
 }
 
-/** How many played on each of the last days, and for how long. */
-export const daily = (days: number) => rows<{ day: string; players: number; minutes: number }>(sql`
-  select to_char(d, 'YYYY-MM-DD') as day, count(distinct s.player_id)::int as players, round(coalesce(sum(s.seconds), 0) / 60.0)::int as minutes
-  from generate_series(${today} - ${days - 1}::int, ${today}, interval '1 day') d left join sessions s on ${day('s.started_at')} = d::date group by d order by d`);
+/** How many played on each of the last days, for how long, and how many rides they brought to their end. */
+export const daily = (days: number) => rows<{ day: string; players: number; minutes: number; rides: number }>(sql`
+  with r as (select ${day('started_at')} as on_day, count(*)::int as n from rides where outcome = 'paid' and ${day('started_at')} > ${today} - ${days}::int group by 1)
+  select to_char(d, 'YYYY-MM-DD') as day, count(distinct s.player_id)::int as players, round(coalesce(sum(s.seconds), 0) / 60.0)::int as minutes, coalesce(max(r.n), 0)::int as rides
+  from generate_series(${today} - ${days - 1}::int, ${today}, interval '1 day') d left join sessions s on ${day('s.started_at')} = d::date left join r on r.on_day = d::date group by d order by d`);
+
+export type Done = { all: number; today: number };
+/** How many rides each of these players has brought to their end: ever, and today. Whoever has none is not in it. */
+export async function done(players: string[]): Promise<Map<string, Done>> {
+  if (!players.length) return new Map();
+  const list = await (await db()).select({ id: rides.playerId, all: sql<number>`count(*)::int`, today: sql<number>`(count(*) filter (where ${day('started_at')} = ${today}))::int` })
+    .from(rides).where(and(inArray(rides.playerId, players), eq(rides.outcome, 'paid'))).groupBy(rides.playerId);
+  return new Map(list.map(({ id, ...n }) => [id, n]));
+}
 
 /** What today's conversations took. claude, voice, each: in dollars. */
 export async function answered() {

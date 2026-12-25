@@ -106,6 +106,7 @@ test('the pages that only show something', async () => {
   await (await db()).insert(s.events).values([1, 2].map((t) => ({ visit: ride(101), what: 'air', how: 'spoke', t: 10 + t })));
   const later = await good('get_stats', { days: 7 }), { wireless } = later, [carols] = later.on_the_road.list.filter((e: Got) => e.what === 'carols');
   assert.deepEqual([st.wireless.spoke, st.wireless.counted_since, st.wireless.by_day.rows, wireless.spoke, wireless.again, wireless.by_day.rows.map((r: unknown[]) => r.slice(1)), wireless.last_24_hours.rows.map((r: unknown[]) => r.slice(1))], [0, null, [], 1, 0, [[1, 2, 0]], [[1, 2]]]);
+  assert.deepEqual([st.these_days.paid_rides, st.by_day.rows.reduce((n: number, r: unknown[]) => n + (r[3] as number), 0), st.by_day.rows.length, st.by_day.columns[3]], [3, 3, 7, 'paid_rides']);
   const [, payments, paid, ...rest] = st.money.rows.at(-1) as number[], profit = rest.pop()!;
   assert.deepEqual([rest.length + 4, payments, paid, Math.abs(rest.reduce((left, n) => left - n, paid) - profit) < 0.05], [st.money.columns.length, 1, 3, true]);
   assert.deepEqual([st.money.all_days_together.length, st.money.all_days_together[1], st.on_the_road.nobody_yet.includes('carols'), later.on_the_road.nobody_yet.includes('carols')], [st.money.columns.length - 1, 3, true, false]);
@@ -114,6 +115,7 @@ test('the pages that only show something', async () => {
   assert.deepEqual(now.other_cars, { now: 900, percent_of_the_usual_number: 80 });
   assert.deepEqual(now.last_new_version, { at: '2026-12-25 12:00', were_driving: 4, back_within_3_seconds: 2, half_of_them_after_ms: 500, back_later: 1 });
   assert.deepEqual([now.waiting, now.drivers[0].driver, now.drivers[0].taxi, now.payments.euros], [2, '00000000', 7, 3]);
+  assert.deepEqual([now.drivers[0].rides_completed_today, now.drivers[0].rides_completed], [3, 3]);
   assert.deepEqual([now.drivers[0].pass, now.drivers[0].paid_euros, now.drivers[0].finer], ['bought', 3, undefined]);
   assert.deepEqual([now.drivers[0].street, now.drivers[0].with_a_passenger, now.drivers[0].km_per_hour, now.of_them, now.getting_in], ['Σταδίου', true, 36, { for_nothing: 1, with_a_code: 0, not_at_the_wheel_or_cut_off: 0 }, 0]);
   assert.deepEqual([now.drivers[0].passenger_got_in, now.drivers[0].passenger_goes], ['Ερμού', 'στο Θησείο']);

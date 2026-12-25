@@ -1,21 +1,24 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import type { Driver, Taxi } from '@/lib/city';
+import type { Done } from '@/lib/stats';
 import { NAME } from '@/src/game/fine.js';
 import { send, stand } from '@/src/game/sent.js';
 import type { Overview } from '@/src/ui/overview.js';
 import { expel, silence } from '../../actions';
-import { at, euro } from '../say';
+import { at, euro, n1 } from '../say';
 import { Sure } from '../stories/sure';
 
 const EVERY = 2000;
 type Spot = { x: number; z: number; h: number; street: string };
-/** bought: the cents they have paid so far. pass: the one they drive with now, bought or given. */
-export type Cabbie = Driver & { bought: number; pass: { paid: boolean; kind: string; name: string | null; fine: boolean; until: number } | null };
+/** rides: those they have brought to their end. bought: the cents they have paid so far. pass: the one they drive with now, bought or given. */
+export type Cabbie = Driver & { rides: Done; bought: number; pass: { paid: boolean; kind: string; name: string | null; fine: boolean; until: number } | null };
 type Picked = { taxi?: number; event?: number; x?: number; z?: number; spot?: Spot | null } | null;
 type Event = { id: number; kind: 'market' | 'march'; title: string; where: string; shut: number; open: number; mid: { x: number; z: number } };
 
 const mins = (ms: number) => { const m = Math.max(1, Math.round(ms / 60_000)); return m === 1 ? '1 λεπτό' : `${m} λεπτά`; };
+/** How many rides, and how many of them today. */
+const rode = ({ all, today }: Done) => [!all ? 'Καμία κούρσα ακόμα' : all === 1 ? '1 κούρσα' : `${n1(all)} κούρσες`, !all ? '' : today < all ? `, ${today ? n1(today) : 'καμία'} σήμερα` : all === 1 ? ' σήμερα' : ', όλες σήμερα'];
 const clock = (h: number) => `${Math.floor(h)}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`;
 const when = (e: Event, now: number) => (now < e.shut ? `Ο δρόμος κλείνει σε ${mins(e.shut - now)}` : `Τώρα, για ${mins(e.open - now)} ακόμα`);
 const does = (t: Taxi) => (t.away ? 'Έχασε τη σύνδεση' : t.idle ? 'Λείπει από το τιμόνι' : t.ride ? 'Με πελάτη' : 'Ελεύθερο');
@@ -44,12 +47,13 @@ const lasts = ({ pass, paid }: Cabbie) => (pass ? [!pass.paid && `${pass.kind}${
 
 /** Somebody who drives: where and what they do, and what an admin can do about it. */
 function Cab({ d, now, street, radio, show }: { d: Cabbie; now: Taxi; street: string; radio: boolean; show?: () => void }) {
+  const [rides, ofToday] = rode(d.rides);
   return (
     <li className="item cab" id={`taxi-${d.licence}`}>
       <button className={'plate' + (now.idle || now.away ? '' : now.ride ? ' ride' : ' free')} disabled={!show} onClick={show} title="Στον χάρτη">{d.licence}</button>
       <div>
         <p className="q">{street || 'Μόλις ξεκινάει'}<Signs d={d} /></p>
-        <p className="soft small" suppressHydrationWarning>{[does(now), `οδηγεί ${mins(Date.now() - d.since)}`, ...lasts(d), radio && (d.quiet ? 'χωρίς δικαίωμα να μιλάει στον ασύρματο' : d.radio ? 'ασύρματος ανοιχτός' : 'ασύρματος κλειστός')].filter(Boolean).join(' · ')}</p>
+        <p className="soft small" suppressHydrationWarning><b>{rides}</b>{ofToday} · {[does(now).replace(/^./, (c) => c.toLowerCase()), `οδηγεί ${mins(Date.now() - d.since)}`, ...lasts(d), radio && (d.quiet ? 'χωρίς δικαίωμα να μιλάει στον ασύρματο' : d.radio ? 'ασύρματος ανοιχτός' : 'ασύρματος κλειστός')].filter(Boolean).join(' · ')}</p>
       </div>
       <div className="act">
         {radio && <form action={silence}><input type="hidden" name="id" value={d.id} /><input type="hidden" name="to" value={d.quiet ? 'on' : 'off'} /><button className="plain">{d.quiet ? 'Να ξαναμιλάει στον ασύρματο' : 'Εκτός ασυρμάτου για μία μέρα'}</button></form>}
@@ -118,7 +122,7 @@ export function City({ drivers, radio, south }: { drivers: Cabbie[]; radio: bool
                       <dt>Προορισμός</dt><dd>{taxi.trip.name || m.street(...taxi.trip.to)}</dd>
                     </dl>
                   )}
-                  <p className="soft small">Οδηγεί {mins(now - taxi.since)}{!cabbie && taxi.paid && ', με κωδικό'}. <a href={`#taxi-${taxi.licence}`}>Στη λίστα</a></p>
+                  <p className="soft small">Οδηγεί {mins(now - taxi.since)}{!cabbie && taxi.paid && ', με κωδικό'}. {cabbie && `${rode(cabbie.rides).join('')}. `}<a href={`#taxi-${taxi.licence}`}>Στη λίστα</a></p>
                   {taxi.at && <Go spot={stand(m.nav, ...taxi.at)}>Οδηγήστε δίπλα του</Go>}
                 </>
               ) : event ? (
