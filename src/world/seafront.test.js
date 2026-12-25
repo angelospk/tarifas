@@ -8,6 +8,9 @@ import { both } from '../game/sheets.js';
 import { Nav } from '../game/nav.js';
 import { along } from './grounds.js';
 import { boards, build, FENCES, footprints, GATES, TABLES, walls } from './seafront.js';
+import { ENDS, LANES, LORRIES, MASTS, onQuay, PAVED, QUEUE } from './port.js';
+import { MAST, masts, pave } from './quay.js';
+import { height } from './lights.js';
 
 const at = (f) => new URL(`../../public/${f}`, import.meta.url), read = (f) => JSON.parse(fs.readFileSync(at(f), 'utf8'));
 const sheet = (n) => ({ graph: read(`${n}/graph.json`), places: read(`${n}/places.json`), stops: read(`${n}/stops.json`) }), { graph, places } = both(sheet('map'), sheet('south')), nav = new Nav().read(graph, places);
@@ -40,5 +43,86 @@ test('each piece builds its own part, once, and a cab stops at every gate', () =
   }
   assert.ok(quads.length > 1500 && quads.every((q) => q.slice(0, 1).flat(2).every(Number.isFinite)));
   assert.deepEqual(signs.filter((k) => k.startsWith('gate')).sort(), GATES.map((g) => `gate${g[0]}`).sort());
+  assert.deepEqual(signs.filter((k) => k.startsWith('lane')), ['lane1', 'lane2', 'lane3']);
   assert.deepEqual(build(P, 0, 0, H, true), { glows: [], spots: [] }); // and nothing in the centre
+});
+
+// ---------------------------------------------------------------- the quays
+const QUAYS = [[-17, 38], [-17, 39], [-17, 40], [-16, 38], [-15, 38], [-15, 39], [-16, 39]].filter(([i, j]) => fs.existsSync(at(`south/c/${i}_${j}.bin`)));
+/** A piece of the map as the worker has it. */
+function piece(i, j) {
+  const buf = fs.readFileSync(at(`south/c/${i}_${j}.bin`)), ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), n = new DataView(ab).getUint32(0, true);
+  const head = JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 4, n))), T = { i2: Int16Array, u2: Uint16Array, u4: Uint32Array }, s = {};
+  for (const [name, [t, off, len]] of Object.entries(head.s)) s[name] = new T[t](ab, 4 + n + off, len);
+  return { ...head, s, ox: X0 + i * CHUNK, oz: Z0 + j * CHUNK };
+}
+const paved = (i, j, fine = true) => { const c = piece(i, j); pave(c, c.ox, c.oz, fine); return c; };
+/** Every triangle of one sort of ground: its three corners, in metres of the world. */
+function* triangles(c, l) { const P = c.s[l + 'P'], I = c.s[l + 'I']; if (P) for (let k = 0; k < I.length; k += 3) yield [0, 1, 2].map((e) => [c.ox + P[I[k + e] * 2] / 50, c.oz + P[I[k + e] * 2 + 1] / 50]); }
+const size = ([a, b, d]) => Math.abs((b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0])) / 2, middle = (t) => [0, 1].map((k) => (t[0][k] + t[1][k] + t[2][k]) / 3);
+const RAISED = ['walk', 'ped', 'ground', 'grass', 'forest'];
+
+test('the quays are asphalt from the street to the water, without a hole', () => {
+  const area = (c, ls) => ls.reduce((s, l) => { for (const t of triangles(c, l)) s += size(t); return s; }, 0);
+  let more = 0;
+  for (const [i, j] of QUAYS) {
+    const was = piece(i, j), now = paved(i, j), all = ['asphalt', ...RAISED, 'pitch', 'water', 'rock'];
+    assert.ok(Math.abs(area(was, all) - area(now, all)) < 3, `${i}_${j}: ${area(was, all)} m2 were ${area(now, all)}`);
+    more += area(now, ['asphalt']) - area(was, ['asphalt']);
+    for (const l of RAISED) for (const t of triangles(now, l)) if (size(t) > 0.5) assert.ok(!onQuay(...middle(t)), `${l} at ${middle(t).map((v) => v.toFixed(1))}`);
+    for (const t of triangles(now, 'ground')) if (size(t) > 0.5) for (const [x, z] of [middle(t)]) assert.ok(!PAVED.some(([ax, az, bx, , , bz]) => x > ax && x < bx && z > az && z < bz), `no slabs at ${x.toFixed(1)} ${z.toFixed(1)}`);
+    for (let k = 0, S = now.s.stuff || []; k < S.length; k += 4) assert.ok(!onQuay(now.ox + S[k] / 50, now.oz + S[k + 1] / 50));
+  }
+  assert.ok(more > 15000, `${more} m2`);
+});
+test('there is a kerb wherever paving meets the asphalt of the quays, and none on them', () => {
+  const kerbs = [], ends = [], onEnd = (p) => ENDS.some(([ax, az, bx, bz]) => away(...p, [ax, az], [bx, bz]) < 0.05);
+  for (const [i, j] of QUAYS) {
+    const c = paved(i, j), K = c.s.kerb || [];
+    for (let k = 0; k < K.length; k += 4) kerbs.push([[c.ox + K[k] / 50, c.oz + K[k + 1] / 50], [c.ox + K[k + 2] / 50, c.oz + K[k + 3] / 50]]);
+    for (const l of RAISED) for (const t of triangles(c, l)) for (let e = 0; e < 3; e++) if (onEnd(t[e]) && onEnd(t[(e + 1) % 3])) ends.push([t[e], t[(e + 1) % 3]]);
+  }
+  const quay = kerbs.filter(([a, b]) => Math.hypot(b[0] - a[0], b[1] - a[1]) > 0.1 && [0.1, 0.5, 0.9].every((t) => onQuay(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)) && !(onEnd(a) && onEnd(b)));
+  assert.deepEqual(quay, []);
+  // the ends: every metre of paving there has its kerb
+  for (const [ax, az, bx, bz] of ENDS) {
+    let raised = 0, kerbed = 0;
+    for (const [x, z] of metres([ax, az, bx, bz])) {
+      const on = (list) => list.some(([a, b]) => away(...a, [ax, az], [bx, bz]) < 0.05 && away(...b, [ax, az], [bx, bz]) < 0.05 && away(x, z, a, b) < 0.05);
+      if (on(ends)) raised++, on(kerbs) && kerbed++;
+    }
+    assert.ok(raised > 5 && kerbed === raised, `${kerbed} of ${raised} m at ${ax} ${az}`);
+  }
+});
+test('masts, lorries, cars and passengers on the quays stand on them, clear of the streets and of one another', () => {
+  const round = [...MASTS.map(([x, z]) => [x, z, 0.8]), ...[LANES.x[0] - 2, LANES.x[2] + 2].map((x) => [x, LANES.gantry, 0.3]), ...QUEUE.map(([, x, z]) => [x, z, 0.3])], long = footprints().filter((r) => onQuay(...r[0]));
+  const within = ([x, z], r) => r.reduce((odd, a, i) => { const b = r[(i + 1) % r.length]; return a[1] > z !== b[1] > z && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0] ? !odd : odd; }, false);
+  let waiting = 0;
+  for (const [i, j] of QUAYS) {
+    const c = paved(i, j), S = c.s.cars || [], had = (piece(i, j).s.cars || []).length;
+    for (let k = had; k < S.length; k += 4) {
+      const x = c.ox + S[k] / 50, z = c.oz + S[k + 1] / 50, u = [Math.cos(S[k + 2] / 1000), Math.sin(S[k + 2] / 1000)];
+      waiting++, long.push([[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([a, b]) => [x + u[0] * a * 2.3 - u[1] * b * 0.9, z + u[1] * a * 2.3 + u[0] * b * 0.9]));
+    }
+    assert.ok((paved(i, j, false).s.cars || []).length <= S.length);
+  }
+  assert.ok(waiting > 15 && LORRIES.length === 4);
+  round.forEach(([x, z, r], k) => {
+    assert.ok(onQuay(x, z), `${x} ${z}`), assert.ok(street(x, z) > r + 0.6, `${x} ${z}: ${street(x, z).toFixed(2)} m from the street`);
+    for (const o of round.slice(k + 1)) assert.ok(Math.hypot(o[0] - x, o[1] - z) > r + o[2], `${x} ${z} and ${o}`);
+    for (const q of long) assert.ok(!within([x, z], q) && Math.min(...q.map((a, e) => away(x, z, a, q[(e + 1) % 4]))) > r, `${x} ${z} in ${q[0]}`);
+  });
+  long.forEach((q, k) => { for (const o of long.slice(k + 1)) for (const p of metres([...q, q[0]].flat())) assert.ok(!within(p, o), `${p} in ${o[0]}`); });
+  for (const q of long) for (const [x, z] of metres([...q, q[0]].flat())) assert.ok(onQuay(x, z) && street(x, z) > 0.8);
+});
+test('nobody stands higher than the asphalt there, and behind the street the pavement is as high as before', () => {
+  for (const [, x, z] of QUEUE) assert.equal(nav.offRoad(x, z), false);
+  assert.equal(nav.offRoad(-8649, 3040), true); // before the terminal
+  assert.equal(nav.offRoad(-8155, 3060), true); // the promenade of Ακτή Καλλιμασιώτη
+  assert.equal(onQuay(0, 0), false);
+});
+test('the light of a mast hangs where its lamps are', () => {
+  const all = QUAYS.flatMap(([i, j]) => masts(X0 + i * CHUNK, Z0 + j * CHUNK, () => 2));
+  assert.equal(all.length, MASTS.length);
+  for (const m of all) assert.ok(m.length === 7 && Math.abs(height(m[3]) - MAST) < 1);
 });

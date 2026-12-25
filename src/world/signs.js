@@ -13,6 +13,7 @@ export function bayOf(b, w, k, photo) {
   if (b.levels > 1 && b.style === 1 && OLD.in.includes(b.q) && !forsaken(b)) return k === Math.floor(w.n * 0.5) ? 'd' : (seed * 13) % 10 < OLD.houses ? (cell < OLD.timber ? 't' : cell < OLD.window ? 'w' : '') : '';
   if (b.levels < 2 || (b.style !== 0 && b.style !== 2 && b.style !== 5)) return '';
   if (b.style === 0 && (photo ? k + 1 === w.door : k === Math.floor(h * w.n))) return 'd';
+  if (b.homely) return '';
   if (b.style) return bld < 0.5 || cell < 0.4 ? 'b' : 'w';
   if (bld >= 0.76) return '';
   const F = FRONTS[b.q || 0];

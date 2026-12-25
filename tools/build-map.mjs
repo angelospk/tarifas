@@ -11,7 +11,7 @@ import os from 'node:os';
 import { Worker } from 'node:worker_threads';
 import pngjs from 'pngjs';
 import { Decks, liftAt, onLevel } from '../src/game/decks.js';
-import { lift } from './bridges.mjs';
+import { crossings, floorOf, lift } from './bridges.mjs';
 import { lampsOf } from './decks.mjs';
 import { gentle, streetsOf } from './gentle.mjs';
 import * as G from './geo.mjs';
@@ -23,6 +23,7 @@ import { busLanes, treeKind, treeOf } from './streets.mjs';
 import { corrected, sort } from './known.mjs';
 import { floors, old as ancient, tall } from './floors.mjs';
 import { lights } from './lights.mjs';
+import { middle, spared } from './middle.mjs';
 import { unmapped } from './unmapped.mjs';
 import { churches } from './churches.mjs';
 import { signs } from './signs.mjs';
@@ -34,6 +35,7 @@ import { Nav, ZEBRA } from '../src/game/nav.js';
 import { beside, number, places, stops } from './stops.mjs';
 import * as S from './south.mjs';
 import { segments, wild, within } from './wild.mjs';
+import { PORT, quarter } from '../src/world/quarters.js';
 
 const SOUTH = process.argv.includes('--south'), RAW = path.resolve('data/raw'), RAWS = SOUTH ? [RAW, path.join(RAW, 'south')] : [RAW];
 const OUT = path.resolve(process.env.MAP_OUT || (SOUTH ? 'public/south' : 'public/map'));
@@ -355,6 +357,7 @@ for (const w of ways) {
 log('graph nodes', gNodes.length, 'edges', edges.length, 'km', (edges.reduce((s, e) => s + e.len, 0) / 1000).toFixed(0));
 
 // Fit each road to the real gap between the buildings on both sides.
+const KERB = 3.1, PLANTED = 1.7; // metres: half of a small street that has a row of parked cars, and a pavement with a tree on it
 function along(pts, d) {
   for (let k = 1; k < pts.length; k++) {
     const dx = pts[k][0] - pts[k - 1][0], dz = pts[k][1] - pts[k - 1][1];
@@ -366,8 +369,9 @@ function along(pts, d) {
     d -= l;
   }
 }
-for (const e of edges) {
-  const gaps = [];
+/** trees: does a small street with room for it leave a pavement where a tree fits, and still cars along the kerb? */
+function fit(e, trees = false) {
+  const gaps = [], full = (e.full ??= e.hw); // as wide as such a street is where nothing is in the way
   const n = Math.max(2, Math.min(8, Math.round(e.len / 12)));
   for (let k = 0; k < n; k++) {
     const [x, z, dx, dz] = along(e.pts, (e.len * (k + 0.5)) / n);
@@ -383,14 +387,16 @@ for (const e of edges) {
   gaps.sort((a, b) => a - b);
   e.gap = gaps[Math.floor(gaps.length * 0.3)];
   const walk = e.cls >= 5 ? 0.3 : 1.3;
-  let hw = Math.min(e.hw, e.gap - walk);
+  let hw = Math.min(full, e.gap - walk);
   // A quiet street with room gets kerbside parking on both sides.
   if (!e.lanes && e.cls === 4 && e.gap > 7) hw = Math.min(4.3, e.gap - 2.2);
+  else if (trees && e.cls === 4 && e.gap >= KERB + 1.2) hw = Math.max(KERB, e.lanes > 1 ? hw : Math.min(hw, e.gap - PLANTED));
   e.hw = Math.max(Math.round(hw * 10) / 10, e.cls >= 5 ? 1.8 : 2.4);
   e.walk = Math.min(Math.max(e.gap - e.hw, 1.2), e.cls <= 2 ? 3.6 : 2.4);
   // Narrow one-way streets have cars left along the right-hand side, nearly everywhere: metres they take.
   e.park = e.one && !(e.lanes > 1) && !e.priv && e.cls >= 3 && e.cls <= 5 && e.hw >= 2.5 && e.hw < 3.1 && e.len > 18 && G.rnd(e.name || e.i, 71) < 0.8 ? 1.9 : 0;
 }
+for (const e of edges) fit(e);
 
 // Largest strongly connected component: everywhere in it is reachable while obeying one-ways. Without the streets that leave the map (out): nobody is sent to where nothing is drawn.
 function reachable() {
@@ -465,6 +471,14 @@ let nav = lights({ els, nodes: gNodes, edges, P, nearestEdge, graph, log });
 const base = SOUTH && was('graph.json');
 if (SOUTH) {
   ({ names, nodes: gNodes, edges } = S.join({ base, names, nodes: gNodes, edges, log }));
+  // the small streets that only this sheet has: into the middle between their houses, and then as wide as there is room now
+  // Those round bridges, underpasses and tracks stay. So do the quays of the port: src/world/port.js knows where they are
+  for (const e of edges) e.floor = floorOf(e.tags);
+  const old = base.edges.length, lines = asked('rail.json').filter((r) => r.geometry && /^(rail|tram|light_rail|subway)$/.test(r.tags?.railway) && !r.tags.tunnel && !r.tags.covered).map((r) => r.geometry.map(P)), near = spared(edges, crossings(edges), lines);
+  const tied = new Set(edges.filter((e) => e.i < old || e.cls <= 2 || near.has(e) || e.bus || e.wire || /^(?!no$)./.test(e.tags.bridge || e.tags.tunnel || '') || +e.tags.layer || !e.pts.every((p) => S.isOurs(...p)) || (e.cls === 6 && e.pts.every((p) => quarter(...p) === PORT))));
+  const moved = middle({ nodes: gNodes, edges, houses: buildings, inside: insideBuilding, lines, still: (e) => tied.has(e), held: (i) => i < base.nodes.length });
+  for (const e of edges) if (!tied.has(e)) fit(e, true);
+  log('streets moved to the middle', moved.size, 'of', edges.length - old);
   for (const e of edges) e.out = !e.wasMain && !e.pts.every((p) => S.drawn(...p));
   reachable();
   nav = new Nav().read(graph());
