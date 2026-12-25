@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { VAN } from '../game/flow.js';
 
-const MOST = 8; // cars at once: they are 250 metres apart from each other
+const MOST = 24; // cars at once. Those of the traffic are 250 metres apart from each other, but drivers put theirs on where they like
 const BLUE = [[0, 0.1], [0.15, 0.25], [0.5, 0.6], [0.65, 0.75]]; // when they flash, in parts of a turn: the left one twice, then the right one
 const _p = new THREE.Vector3();
 
@@ -15,7 +15,8 @@ export class Hazards {
     this.points = new THREE.Points(g, new THREE.ShaderMaterial({
       // adds light and leaves the picture's cover alone, as in cab/fumes.js
       transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
-      vertexShader: 'attribute vec4 at; varying float vK; void main(){ vec4 v = viewMatrix * vec4(at.xyz, 1.); vK = at.w; gl_Position = projectionMatrix * v; gl_PointSize = at.w == 0. ? 0. : clamp(projectionMatrix[1][1] * 280. / -v.z, 9., 110.) * (at.w < 0. ? 2.4 : 1.); }',
+      // each stands where its lamp is, and is drawn a little nearer to the eye, or the bodywork would cover it
+      vertexShader: 'attribute vec4 at; varying float vK; void main(){ vec4 v = viewMatrix * vec4(at.xyz, 1.); v.xyz *= 1. - .3 / max(length(v.xyz), 1.); vK = at.w; gl_Position = projectionMatrix * v; gl_PointSize = at.w == 0. ? 0. : clamp(projectionMatrix[1][1] * 280. / -v.z, 9., 110.) * (at.w < 0. ? 2.4 : 1.); }',
       fragmentShader: 'varying float vK; void main(){ float r = max(1. - length(gl_PointCoord - .5) * 2., 0.); gl_FragColor = vec4((vK < 0. ? vec3(.05, .22, 1.3) : vec3(1., .3, .01)) * abs(vK) * (.4 * r * r + 4. * pow(r, 9.)), 1.); }',
     }));
     this.points.frustumCulled = this.points.visible = false;
@@ -25,8 +26,9 @@ export class Hazards {
   /** One car whose lamps are lit just now, and where it stands. */
   add(c, matrix) {
     if (this.n + 4 > MOST * 4) return;
+    const low = c.kind < 2; // a saloon or a small car: round at the corners, with the front lamps under the bonnet
     for (const end of [-1, 1]) for (const side of [-1, 1]) {
-      _p.set(end * (c.len / 2 + 0.06), c.kind === VAN && end < 0 ? 1.55 : 0.78, side * c.hw * 0.86).applyMatrix4(matrix);
+      _p.set(end * (c.len / 2 - (low ? 0.16 : 0)), end > 0 ? (low ? 0.65 : 0.8) : c.kind === VAN ? 1.55 : low ? 0.81 : 0.9, side * c.hw * 0.87).applyMatrix4(matrix);
       this.at.setXYZW(this.n++, _p.x, _p.y, _p.z, 1);
     }
   }
