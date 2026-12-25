@@ -54,7 +54,6 @@ export const REMARKS = [
 ];
 /** A passenger who sees a grill ahead, to a driver who has never had to do with one. In this order, and each only once. */
 export const TIPS = [
-  ['Αυτός φέρνει το σουβλάκι ως το παράθυρο. Τον γιατρό, όχι.', 'He brings the souvlaki to your window. Not the doctor, though.'],
   ['Στον γυρισμό, εδώ για γύρο. Το κρεμμύδι κρατάει ως αύριο.', 'On the way back, stop here for a gyros. The onion lasts a day.'],
   ['Από εδώ παίρνω πάντα σουβλάκι. Και πάντα το μετανιώνω.', 'I always get my souvlaki here. And I always regret it.'],
 ];

@@ -96,7 +96,7 @@ test('who has never been to a grill hears of them when one comes in sight, each 
   for (const more of [{ f: { money: 3 } }, { g: { street: { grills: {} } } }, { g: { car: { v: 20 } } }, { ride: { tourist: true } }]) assert.deepEqual(told(more).said, [], JSON.stringify(more));
   const first = told();
   assert.deepEqual([first.said, first.notes, first.R.ask], [[TIPS[0][0]], [['smell', { of: 'tip0', left: 0 }]], undefined]);
-  assert.deepEqual([told({}, 5).said, told({}, 16).said, told({}, 32).said, told({}, 64).said], [[], [TIPS[1][0]], [TIPS[2][0]], []]);
+  assert.deepEqual([told({}, 5).said, told({}, 16).said, told({}, 32).said], [[], [TIPS[1][0]], []]);
   bought.clear(), bought.call('grill', 1e12 - 1e9);
   assert.deepEqual(told().said, [], 'they have said no there');
 });
