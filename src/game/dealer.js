@@ -1,4 +1,4 @@
-// Once in a while a passenger has a GPS to sell, new and in its box, and nobody asks from where. It is the dearest thing in the game: 150 €, an evening's work and more. Whoever cannot pay it yet
+// Once in a while a passenger has a GPS to sell, new and in its box, and nobody asks from where. It is the dearest thing in the game: 90 €, an evening's work. Whoever cannot pay it yet
 // hears of it once, so that there is something to save for. Paid on the spot, and it is on the windscreen before they have finished talking (gps.js). How they bring it up: workshop.js.
 import { bought, PRICES } from './bought.js';
 
@@ -8,9 +8,9 @@ const HEARD = 0.3, FROM = 40, DAY = 20 * 3600; // how many only mention it to wh
 
 /** [Greek, English] as everywhere, though no tourist sells one. again: to whoever has refused it before, soon: who has not enough. */
 export const OFFER = {
-  gps: ['Έχω ένα GPS στο κουτί του. Από πού, μη με ρωτήσετε. Εκατόν πενήντα ευρώ.', "I have a GPS, still in its box. Don't ask me where from. A hundred and fifty euros."],
-  again: ['Το GPS το έχω ακόμα. Εκατόν πενήντα ευρώ, όσα και πριν.', 'I still have the GPS. A hundred and fifty euros, the same as before.'],
-  soon: ['Πουλάω ένα GPS, εκατόν πενήντα ευρώ. Μαζέψτε τα και θα σας βρω εγώ.', 'I sell a GPS, a hundred and fifty euros. Save up, and I will find you.'],
+  gps: ['Έχω ένα GPS στο κουτί του. Από πού, μη με ρωτήσετε. Ενενήντα ευρώ.', "I have a GPS, still in its box. Don't ask me where from. Ninety euros."],
+  again: ['Το GPS το έχω ακόμα. Ενενήντα ευρώ, όσα και πριν.', 'I still have the GPS. Ninety euros, the same as before.'],
+  soon: ['Πουλάω ένα GPS, ενενήντα ευρώ. Μαζέψτε τα και θα σας βρω εγώ.', 'I sell a GPS, ninety euros. Save up, and I will find you.'],
 };
 export const ANSWERS = {
   yes: [`Το παίρνω, ${PRICES.gps} €`, `I'll take it, ${PRICES.gps} €`],
