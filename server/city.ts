@@ -57,7 +57,7 @@ export type ToPlayer =
   | { t: 'warn'; secs: number | null } // null: never mind
   | { t: 'out'; why: Out }
   | { t: 'ticket'; ticket: string }
-  | { t: 'set'; licences: number; radio?: number; checked?: true } // since when. While the radio is off, not even its name goes out. checked: what is said on it is written down (lib/moderate.ts)
+  | { t: 'set'; licences: number; radio?: number } // since when. While the radio is off, not even its name goes out
   | { t: 'bump'; licence: number; way: [number, number]; force: number } // that cab has run into yours: which way you are pushed, and how fast it came, in metres a second
   | { t: 'air'; licence: Voice | null; late?: number } // who speaks on it, or nobody any more. late: the longest pause between two pieces of what they said, in milliseconds. A piece is 100 long
   | { t: 'busy' } // somebody else does
@@ -304,7 +304,7 @@ export class City {
     this.settle();
   }
   set(): ToPlayer {
-    return { t: 'set', licences: this.settings.licences, ...(this.settings.radio && { radio: this.settings.radio, ...(this.settings.moderate && { checked: true as const }) }) };
+    return { t: 'set', licences: this.settings.licences, ...(this.settings.radio && { radio: this.settings.radio }) };
   }
 
   /** Hands out what is free, and tells those who wait where they stand. That the queue has grown behind them they hear once a second: when hundreds come at a time, each of them would be news for all the others. */

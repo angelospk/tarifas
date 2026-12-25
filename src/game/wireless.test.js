@@ -72,15 +72,9 @@ test('no key does two things: the wireless listens for its own, beside those of 
   const said = [...KEYS.flatMap(([k]) => k.split(' ')), ...[...read('./wireless.js').matchAll(/<span><kbd>(\w)<\/kbd>/g)].map((m) => m[1])];
   assert.deepEqual(said.filter((k, i) => said.indexOf(k) !== i), [], 'nor is it twice in the list');
 });
-test('whoever chose the wireless before it was checked reads so once, before a word of theirs is heard, and whoever is asked now reads it there', () => {
-  const said = [], w = { asked: false, on: true, told: false, seat: { checked: false }, g: { touch: null, hud: { toast: (text) => said.push(text) } } };
-  Object.setPrototypeOf(w, Wireless.prototype);
-  assert.ok(w.warned() && !/AI/.test(w.page.says[1]) && !said.length);
-  w.seat.checked = true;
-  assert.deepEqual([w.warned(), w.warned(), said.length], [false, true, 1]);
-  assert.match(said[0], /48 ώρες/), assert.match(w.page.says[1], /48 ώρες/);
-  Object.assign(w, { asked: true, told: false }), w.choose(true);
-  assert.deepEqual([w.warned(), said.length], [true, 1]);
+test('the page before the first word promises nothing about recording: an admin may have what is said written down', () => {
+  const page = (touch) => Object.setPrototypeOf({ g: { touch } }, Wireless.prototype).page.says.join(' ');
+  for (const touch of [null, {}]) assert.match(page(touch), /ζωντανά/), assert.doesNotMatch(page(touch), /ηχογραφ|κείμενο|AI/);
 });
 test('a strike says what it was for and what the last one brings', () => {
   const said = [], signs = [], w = { drop() {}, scold: (text) => signs.push(text), g: { record: { use() {} }, hud: { toast: (text) => said.push(text) } } };
