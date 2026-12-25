@@ -1,4 +1,4 @@
-// Engine, rain, wipers and horn are synthesised. The radio plays Athens stations live.
+// Engine, rain, wipers and horn are synthesised. The radio plays Athens stations live, and a cassette.
 import { file } from '../files.js';
 import { key, levelled } from './cast.js';
 import { Relay } from './flash.js';
@@ -16,7 +16,8 @@ export const STATIONS = [
   { name: 'ΣΠΟΡ FM', fm: '94.6', url: 'https://sportfm.live24.gr/sportfm7712' },
   { name: 'ΕΡΑ ΣΠΟΡ', fm: '101.8', url: ERT + 'erasport' },
   { name: 'ΣΚΑΪ', fm: '100.3', url: 'https://skai.live24.gr/skai1003' },
-  { name: 'ΚΑΣΕΤΑ', fm: 'ρεμπέτικα' }, // played by the game itself, works without internet
+  // «Τουμπελέκι», recorded in Athens on 22 May 1931. Kostas Bezos, who called himself A. Kostis, wrote it, sang it and played the guitar. He died in 1943
+  { name: 'ΚΑΣΕΤΑ', by: 'Α. Κωστής, 1931', url: '/cab/cassette.mp3' },
 ];
 /** Decibels, as tools/voice-pack.py measures them: what the recordings are at, and what live voices arrive at. */
 const LEVEL = -17, LIVE = { anna: -37 }, USUAL = -20;
@@ -250,24 +251,24 @@ export class Sound {
   dial(tell, to = (this.dialAt ?? -1) + 1) {
     if (!this.ctx) return;
     this.live?.pause();
+    if (this.live?.loop) this.wound = this.live.currentTime; // a cassette goes on where it was stopped
     this.live?.removeAttribute('src');
     this.live?.load();
     this.live = null;
     clearTimeout(this.lateT);
-    this.radio(false);
     this.burst(2400, 0.7, 0.22, 0.05, 'bandpass', 900); // static between stations
     const st = STATIONS[to];
     this.dialAt = st ? to : -1;
     if (!st) return tell(null);
-    if (!st.url) return this.radio(true), tell(st, 'on');
     tell(st, 'tuning');
     const a = (this.live = new Audio());
     a.preload = 'none';
     a.src = st.url;
+    if (st.by) (a.loop = true), (a.currentTime = this.wound || 0);
     a.volume = this.level();
     a.muted = this.silent;
     const fail = () => a === this.live && this.dial(tell);
-    a.onplaying = () => a === this.live && (clearTimeout(this.lateT), tell(st, 'on'));
+    a.onplaying = () => a === this.live && (clearTimeout(this.lateT), a.loop && (a.onplaying = null), tell(st, 'on')); // a cassette says so again whenever it starts over
     a.onerror = fail;
     this.lateT = setTimeout(fail, 12000);
     a.play().catch((e) => e.name !== 'AbortError' && fail());
@@ -367,77 +368,7 @@ export class Sound {
     this.street.gain.setTargetAtTime(listening ? 0.2 : aired ? 0.4 : speaking ? 0.5 : 1, t, 0.06);
     this.said.gain.setTargetAtTime(aired ? SAID * 0.25 : SAID, t, 0.08);
     if (this.live) (this.live.volume = this.level()), (this.live.muted = this.silent);
-    this.radioIn?.gain.setTargetAtTime((listening ? 0 : speaking || aired ? 0.12 * Math.min(1, this.knob) : 0.3 * this.knob) * (1 - this.low), t, 0.05);
     for (const s of this.spots) s.gain.setTargetAtTime(this.fixedVolume ? (this.listening ? 0 : this.loud / 0.38) : this.loud, t, 0.05); // where stations are always at full volume, so is this
-  }
-
-  // ---- the cassette: plucked strings improvising in Hijaz over a 9/8 zeibekiko
-  pluck(freq, when, vol, dur = 1.6) {
-    const A = this.ctx;
-    const key = Math.round(freq * 10);
-    this.strings ??= new Map();
-    let buf = this.strings.get(key);
-    if (!buf) {
-      const n = Math.floor(A.sampleRate * dur), p = Math.round(A.sampleRate / freq);
-      buf = A.createBuffer(1, n, A.sampleRate);
-      const d = buf.getChannelData(0);
-      for (let i = 0; i < p; i++) d[i] = Math.random() * 2 - 1;
-      for (let i = p; i < n; i++) d[i] = (d[i - p] * 0.52 + d[Math.max(0, i - p - 1)] * 0.476) * 0.9985;
-      this.strings.set(key, buf);
-    }
-    const s = A.createBufferSource(), g = A.createGain();
-    s.buffer = buf;
-    g.gain.value = vol;
-    s.connect(g).connect(this.radioIn);
-    s.start(when);
-  }
-  radio(on) {
-    if (!this.ctx) return;
-    const A = this.ctx;
-    if (on && !this.playing) {
-      if (!this.radioIn) {
-        this.radioIn = A.createGain();
-        const hp = A.createBiquadFilter(), lp = A.createBiquadFilter();
-        hp.type = 'highpass';
-        hp.frequency.value = 170;
-        lp.type = 'lowpass';
-        lp.frequency.value = 3600;
-        this.radioIn.connect(hp).connect(lp).connect(this.out);
-      }
-      this.radioIn.gain.value = 0;
-      this.mix();
-      this.playing = true;
-      this.beat = 0;
-      this.nextAt = A.currentTime + 0.1;
-      this.note = 7;
-      this.timer = setInterval(() => this.compose(), 120);
-    } else if (!on && this.playing) {
-      this.playing = false;
-      clearInterval(this.timer);
-    }
-  }
-  compose() {
-    const A = this.ctx, q = 0.36; // seconds per eighth
-    const scale = [0, 1, 4, 5, 7, 8, 10, 12, 13, 16, 17, 19], root = 146.83;
-    const hz = (s) => root * 2 ** (s / 12);
-    while (this.nextAt < A.currentTime + 0.6) {
-      const b = this.beat % 9, bar = Math.floor(this.beat / 9), t = this.nextAt;
-      const chord = [[0, 4, 7], [0, 4, 7], [1, 5, 8], [0, 4, 7], [-2, 1, 5], [0, 4, 7]][bar % 6];
-      if ([0, 4, 6].includes(b)) this.pluck(hz(chord[0] - 12), t, 0.55);
-      if ([2, 3, 5, 7, 8].includes(b)) chord.forEach((c, i) => this.pluck(hz(c), t + i * 0.012, 0.14));
-      if (bar % 4 !== 3 || b > 4) {
-        const phrase = Math.random();
-        if (phrase < 0.78) {
-          this.note = Math.min(scale.length - 1, Math.max(1, this.note + [-2, -1, -1, 1, 1, 2][Math.floor(Math.random() * 6)]));
-          const f = hz(scale[this.note] + 12);
-          this.pluck(f, t, 0.4);
-          if (phrase < 0.3) this.pluck(f, t + q / 2, 0.3);
-          else if (phrase < 0.42) for (let k = 1; k < 4; k++) this.pluck(f, t + (q * k) / 4, 0.24);
-        }
-      }
-      this.beat++;
-      this.nextAt += q;
-    }
   }
 
   // ---- voices: recorded lines, see tools/voice-lines.mjs and tools/voice-pack.py
