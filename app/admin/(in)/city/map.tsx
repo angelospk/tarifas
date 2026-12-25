@@ -105,13 +105,19 @@ export function City({ drivers, radio, south }: { drivers: Cabbie[]; radio: bool
           <div ref={box} />
           {state !== 'ready' && <p className={state ? 'note bad' : 'soft'} role="status">{state ? 'Ο χάρτης δεν φόρτωσε. Ανανεώστε τη σελίδα.' : 'Φορτώνει ο χάρτης…'}</p>}
           {m && picked && (taxi || event || picked.x !== undefined) && (
-            <section className="card" aria-live="polite">
+            <section className="card" aria-live="polite" ref={(e) => void (map.current && (map.current.card = e))}>
               <button className="plain" aria-label="Κλείσιμο" onClick={() => setPicked(null)}>✕</button>
               {taxi ? (
                 <>
                   <h2>Ταξί {taxi.licence}</h2>
                   {cabbie && <p className="marks"><Signs d={cabbie} /></p>}
                   <p>{does(taxi)}{!taxi.idle && !taxi.away && (Math.abs(taxi.v) < 0.5 ? ', σταματημένο' : `, ${Math.round(Math.abs(taxi.v) * 3.6)} χλμ./ώρα`)}<br />{taxi.at && m.street(...taxi.at)}</p>
+                  {taxi.trip && (
+                    <dl>
+                      <dt>Αφετηρία</dt><dd>{taxi.trip.street || m.street(...taxi.trip.from)}</dd>
+                      <dt>Προορισμός</dt><dd>{taxi.trip.name || m.street(...taxi.trip.to)}</dd>
+                    </dl>
+                  )}
                   <p className="soft small">Οδηγεί {mins(now - taxi.since)}{!cabbie && taxi.paid && ', με κωδικό'}. <a href={`#taxi-${taxi.licence}`}>Στη λίστα</a></p>
                   {taxi.at && <Go spot={stand(m.nav, ...taxi.at)}>Οδηγήστε δίπλα του</Go>}
                 </>

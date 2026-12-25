@@ -61,6 +61,7 @@ const city = new City({
   spoke: (what) => void moderator.heard(what),
   waited: (place, eta, minutes) => void (key('DATABASE_URL') && remember(place, eta, minutes).catch((e) => console.warn('[city] waited:', why(e)))),
   closed: (x, z) => traffic.closed(x, z),
+  street: (x, z) => traffic.street(x, z),
 });
 
 const moderator = new Moderator({
@@ -225,7 +226,7 @@ function connected(ws: WebSocket, id: string) {
       m = JSON.parse(String(data));
     } catch {}
     if (Array.isArray(m)) return void (here.get(id) === l && city.at(id, m)); // where the cab is: the only thing that comes often
-    const { t, ticket, paid, voice, on, licence, car, n, back, at, way, force } = (m || {}) as Record<'ticket' | 'paid' | 'voice' | 'on' | 'licence' | 'car' | 'n' | 'back' | 'at' | 'way' | 'force', unknown> & { t?: string };
+    const { t, ticket, paid, voice, on, licence, car, n, back, at, way, force, from, to, name } = (m || {}) as Record<'ticket' | 'paid' | 'voice' | 'on' | 'licence' | 'car' | 'n' | 'back' | 'at' | 'way' | 'force' | 'from' | 'to' | 'name', unknown> & { t?: string };
     if (t === 'join' && !l.joined) {
       const other = here.get(id);
       l.joined = true;
@@ -260,6 +261,7 @@ function connected(ws: WebSocket, id: string) {
     else if (t === 'mute' && typeof licence === 'number') city.mute(id, licence, on === true);
     else if (t === 'hit' && typeof car === 'number') traffic.hit(id, car);
     else if (t === 'bump' && typeof licence === 'number' && typeof force === 'number') city.bump(id, licence, way, force);
+    else if (t === 'ride') city.ride(id, from, to, name);
     else if (t === 'walk') traffic.walk(id, at);
     else if (t === 'dial') adverts.dial(id, on === true);
     else if (t === 'heard') adverts.heard(id, at as number);

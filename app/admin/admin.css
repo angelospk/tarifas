@@ -79,6 +79,8 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .big .card { position: absolute; top: 12px; left: 12px; width: min(300px, calc(100% - 24px)); display: grid; gap: 10px; padding: 14px 16px 16px; background: #fff; border-radius: 4px; box-shadow: 0 2px 14px rgb(0 0 0 / .3); }
 .big .card h2 { padding-right: 40px; }
 .big .card .plain { position: absolute; top: 10px; right: 10px; padding: 3px 9px; }
+.big .card dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; line-height: 1.35; }
+.big .card dt { color: var(--soft); }
 .big .go { text-decoration: none; }
 .big aside { display: grid; gap: 14px; align-content: start; }
 .big aside ul { padding: 0; list-style: none; }
@@ -94,7 +96,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .signs :is(.shut, .crowd, .tram) { height: 7px; border: 0; border-radius: 4px; background: #6a2c91; }
 .signs .shut { border-radius: 0; background: repeating-linear-gradient(90deg, #b3261e 0 5px, #fff 5px 9px); box-shadow: 0 0 0 1px #b3261e; }
 .signs .tram { background: #0f6f5c; }
-@media (max-width: 860px) { .big { grid-template-columns: minmax(0, 1fr); } .big .paper { height: 68dvh; } }
+@media (max-width: 860px) { .big { grid-template-columns: minmax(0, 1fr); } .big .paper { height: 68dvh; } .big .card dl ~ .go + p { display: none; } } /* room for both ends of the ride */
 
 /* the numbers, laid out like the lines of a receipt */
 .figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(140px, 21%), 1fr)); gap: 22px 28px; }

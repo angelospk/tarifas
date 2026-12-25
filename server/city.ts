@@ -1,6 +1,6 @@
 // The city: who holds a licence, who waits for one, and where the cabs are. All in memory, and with no sockets or clocks of its own, so that
 // a test can run a whole evening in a moment. server/index.ts connects it to the world.
-import { type Driver, EDGE, type Handover } from '../lib/city';
+import { type Driver, EDGE, type Handover, type Place, type Trip } from '../lib/city';
 import { DEFAULTS, EXTRA, FREE, LAST, type Settings } from '../lib/settings';
 import type { Kind, Spoken } from '../lib/moderate';
 import { type Eta, etas } from './eta';
@@ -38,6 +38,7 @@ const LATE = 1 * S; // no place is older than this when it gets here, whatever t
 const ENOUGH = 3; // people who have muted somebody
 const PIECES = T.speech / 100 + 10; // of what somebody says at a time: a tenth of a second each, and a few that were waiting for the line
 const JUMPS = 9; // times in a row that we do not believe it
+const NAME = 120; // letters of where somebody wants to go
 const BESIDE = 9, BUMPS = 300, HARDEST = 30; // one cab hits another: metres between them at most, milliseconds between two blows, metres a second
 
 /** x, z, heading, speed, flags */
@@ -84,6 +85,7 @@ type Person = {
   paying: boolean; // has gone to pay
   busy: number; // since when they have been at the till on our own page, or 0. They are on the line meanwhile, and would not see that their turn has come
   at: Spot | null; atTime: number; jumps: number; bumped: number; gaze?: number; // gaze: where they have turned to look
+  trip: Trip | null; // of whoever is in the back
   told: string; of: number; ticketAt: number; // of: how long the queue was when we last said so
 };
 type Io = {
@@ -95,6 +97,7 @@ type Io = {
   open(ticket: string, id: string): string | null;
   chance?(): number;
   closed?(x: number, z: number): boolean; // is there a market or a march in the street at this place, or about to be? Then no shift starts there
+  street?(x: number, z: number): string; // what the street at this place is called
   sound?(ids: string[], what: Uint8Array): void; // from the radio, to these
   outside?(what: ToPlayer | Uint8Array): void; // and all of it to those who only listen, from the menu: they are not in the city
   spoke?(what: Spoken): void; // somebody has finished, and it is to be checked
@@ -229,7 +232,7 @@ export class City {
   /** Somebody new. */
   private person(id: string): Person {
     const now = this.io.now();
-    return { id, state: 'wait', hope: null, radio: false, muted: new Set(), spoke: 0, paid: null, paying: false, busy: 0, since: now, licence: 0, spawn: null, offered: 0, hurry: 0, started: 0, touched: now, warned: 0, lost: 0, at: null, atTime: 0, jumps: 0, bumped: 0, told: '', of: 0, ticketAt: 0 };
+    return { id, state: 'wait', hope: null, radio: false, muted: new Set(), spoke: 0, paid: null, paying: false, busy: 0, since: now, licence: 0, spawn: null, offered: 0, hurry: 0, started: 0, touched: now, warned: 0, lost: 0, at: null, atTime: 0, jumps: 0, bumped: 0, trip: null, told: '', of: 0, ticketAt: 0 };
   }
   /** After a restart people come back with what they had, signed by us. They have as long for it as if there had been none: ten minutes for a place in the queue, one for a licence,
       which after the first moments may be somebody else's. Each ticket is good once, or it would be a way past the queue. */
@@ -246,7 +249,7 @@ export class City {
   take(id: string) {
     const p = this.people.get(id), now = this.io.now();
     if (p?.state !== 'offer') return;
-    Object.assign(p, { state: 'drive', started: now, touched: now, warned: 0, at: null, jumps: 0, ticketAt: 0 }); // the first word from the page says where it is
+    Object.assign(p, { state: 'drive', started: now, touched: now, warned: 0, at: null, trip: null, jumps: 0, ticketAt: 0 }); // the first word from the page says where it is
     this.io.send(id, { t: 'seat', licence: p.licence });
     this.settle();
   }
@@ -288,6 +291,12 @@ export class City {
     p.at = [round(x, 100), round(z, 100), round(Math.atan2(Math.sin(h), Math.cos(h)), 1000), round(Math.max(-FASTEST, Math.min(FASTEST, v)), 10), f & (FLAG.fine - 1)];
     p.gaze = gaze;
     p.atTime = Math.max(now - LATE, Math.min(now, when)); // as the page saw it: what the road here adds to it is never twice the same
+  }
+  /** Somebody has got in: where that was, and where they want to go. Without the two they are out again. Only an admin gets to see it. */
+  ride(id: string, from: unknown, to: unknown, name: unknown) {
+    const p = this.people.get(id), a = place(from), b = place(to);
+    if (p?.state !== 'drive') return;
+    p.trip = a && b && { from: a, to: b, street: this.io.street?.(...a) || '', name: typeof name === 'string' ? name.slice(0, NAME) : '' };
   }
   /** One cab has run into another. The page of whoever hits stops at the other cab, so the other page sees nothing of it unless it is told. */
   bump(id: string, licence: number, way: unknown, force: number) {
@@ -468,7 +477,10 @@ export class City {
   /** Who drives, for /admin. */
   get drivers(): Driver[] {
     const now = this.io.now();
-    return this.all('drive').sort((a, b) => a.licence - b.licence).map((p) => ({ id: p.id, licence: p.licence, since: p.started, at: p.at && [Math.round(p.at[0]), Math.round(p.at[1])], h: p.at?.[2] || 0, v: p.at?.[3] || 0, ride: !!((p.at?.[4] || 0) & FLAG.ride), idle: now - p.touched > T.idle, away: this.gone(p, now), paid: this.vip(p), radio: p.radio, quiet: (this.settings.quiet[p.id] || 0) > now }));
+    return this.all('drive').sort((a, b) => a.licence - b.licence).map((p) => {
+      const ride = !!((p.at?.[4] || 0) & FLAG.ride);
+      return { id: p.id, licence: p.licence, since: p.started, at: p.at && [Math.round(p.at[0]), Math.round(p.at[1])], h: p.at?.[2] || 0, v: p.at?.[3] || 0, ride, trip: ride ? p.trip : null, idle: now - p.touched > T.idle, away: this.gone(p, now), paid: this.vip(p), radio: p.radio, quiet: (this.settings.quiet[p.id] || 0) > now };
+    });
   }
   /** How the last change from one city to the next went for those who drove. Null if there was none since this one was started. */
   get handover(): Handover | null {
@@ -497,3 +509,5 @@ export class City {
   }
 }
 const round = (n: number, by: number) => Math.round(n * by) / by;
+/** A place that a page names, to the metre. Null if it is none. */
+const place = (at: unknown): Place | null => (Array.isArray(at) && at.length === 2 && at.every((n) => Number.isFinite(n) && Math.abs(n) <= EDGE) ? [Math.round(at[0]), Math.round(at[1])] : null);
