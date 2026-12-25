@@ -421,7 +421,7 @@ export default class Wireless {
   /** Off the air, whoever ended it. */
   drop(over) {
     if (!this.mine && !this.asking) return;
-    if (this.mine) this.spoke = this.out;
+    if (this.mine) this.spoke = { ...this.out, ...(this.fine && { fine: true }) };
     this.mine = this.asking = false;
     this.kept = [];
     this.g.fares.talk.air(null);
