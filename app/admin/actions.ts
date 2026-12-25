@@ -135,6 +135,11 @@ export async function wireless(f: FormData) {
   await changeCity({ radio: text(f, 'to') === 'on' });
   revalidatePath('/admin/city');
 }
+export async function south(f: FormData) {
+  await requireAdmin();
+  await changeCity({ south: text(f, 'to') === 'on' });
+  revalidatePath('/admin/city');
+}
 export async function silence(f: FormData) {
   await requireAdmin();
   await setQuiet(text(f, 'id'), text(f, 'to') === 'off');
