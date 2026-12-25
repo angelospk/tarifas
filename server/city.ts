@@ -28,7 +28,7 @@ export const T = {
   base: 60 * S, // the same for an admin
   hush: 1.5 * S, // no sound for this long: they have let go
   breath: 2 * S, // before the same one may speak again
-  quiet: 600 * S, // off the air, when three have had enough of somebody
+  quiet: 600 * S, // off the air, when ENOUGH others do not want to hear somebody
   ticket: 180 * S, // how old a ticket may be. A new one goes out every minute
   still: 3 * S, // a cab that has not moved the wheel or sent a word for this long is a ghost to the others
 };
@@ -36,7 +36,7 @@ export const T = {
 export const FLAG = { ride: 1, brake: 2, left: 4, right: 8, horn: 16, fine: 64, idle: 128 };
 const FASTEST = 70; // metres a second
 const LATE = 1 * S; // no place is older than this when it gets here, whatever the page says
-const ENOUGH = 3; // people who have muted somebody
+const ENOUGH = 10; // people who have muted somebody. Three until 25 Dec 2026: many of them had pressed it by accident
 const PIECES = T.speech / 100 + 10; // of what somebody says at a time: a tenth of a second each, and a few that were waiting for the line
 const JUMPS = 9; // times in a row that we do not believe it
 const NAME = 120; // letters of where somebody wants to go
@@ -65,7 +65,7 @@ export type ToPlayer =
   | { t: 'busy' } // somebody else does
   | { t: 'mine'; ears: number } // to an admin who has asked for it: speak, so many hear you
   | { t: 'strike'; n: number; of: number; days: number; kind: Kind } // for what they have just said on it. At the last one they are off the air for so many days
-  | { t: 'quiet'; secs: number }; // three have had enough of you, or an admin, or it was the last strike
+  | { t: 'quiet'; secs: number; mutes?: true }; // mutes: ENOUGH others have muted you. If not: an admin, or it was the last strike
 
 /** What somebody has paid for: until when they are in at once and never out, and which payment it was, or the one that stands for all of them (lib/hours.ts). fine: until when their cab is a finer one. at: when the books said so, or 0. */
 export type Bought = { until: number; which: string; fine?: number; at?: number };
@@ -421,8 +421,8 @@ export class City {
   talk(id: string) {
     const p = this.people.get(id), now = this.io.now();
     if (!p?.radio || p.state !== 'drive' || this.air?.id === id) return;
-    const until = Math.max(this.quiet.get(id) || 0, this.settings.quiet[id] || 0);
-    if (until > now) return this.io.send(id, { t: 'quiet', secs: Math.ceil((until - now) / S) });
+    const muted = this.quiet.get(id) || 0, until = Math.max(muted, this.settings.quiet[id] || 0);
+    if (until > now) return this.io.send(id, { t: 'quiet', secs: Math.ceil((until - now) / S), ...(until === muted && { mutes: true }) });
     if (this.air || now - p.spoke < T.breath) return this.io.send(id, { t: 'busy' });
     this.air = { id, licence: p.licence, since: now, last: 0, late: 0, pieces: this.settings.moderate ? [] : null, fine: [] };
     this.tune({ t: 'air', licence: p.licence, ...(this.air.pieces && { fine: true }) });
@@ -456,7 +456,7 @@ export class City {
     this.air = null;
     if (pieces?.length && licence !== BASE && this.settings.moderate) this.io.spoke?.({ id, licence, at, pieces: fine.length < pieces.length ? pieces : fine }); // a page from before, or a line that was too thin for both
   }
-  /** Does not want to hear somebody. When three do not, that one is off the air for a while. */
+  /** Does not want to hear somebody. When ENOUGH do not, that one is off the air for a while. */
   mute(id: string, licence: number, on: boolean) {
     const p = this.people.get(id), whom = this.all('drive').find((o) => o.licence === licence);
     if (!p?.radio || !whom || whom === p) return;
@@ -468,9 +468,9 @@ export class City {
     this.enough.delete(whom.id);
     this.quiet.set(whom.id, this.io.now() + T.quiet);
     this.over(whom.id);
-    this.io.send(whom.id, { t: 'quiet', secs: T.quiet / S });
+    this.io.send(whom.id, { t: 'quiet', secs: T.quiet / S, mutes: true });
   }
-  /** Whoever has muted somebody counts for as long as they are here. Otherwise three on three different evenings would be three: a city hands all of this on to the next one, for weeks. */
+  /** Whoever has muted somebody counts for as long as they are here. Otherwise ten on ten different evenings would be ten: a city hands all of this on to the next one, for weeks. */
   private forget(now: number) {
     for (const [whom, who] of this.enough) {
       for (const id of who) if (!this.people.has(id)) who.delete(id);
