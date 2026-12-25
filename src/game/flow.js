@@ -1,6 +1,6 @@
 // How the traffic of Athens drives. Every car follows a lane, then a curve through the junction, then the next lane.
 // No picture in here: the city server runs one of these for everybody (server/traffic.ts), and a page its own one while it has no city.
-import { central } from '../../tools/geo.mjs';
+import { Hash, central } from '../../tools/geo.mjs';
 import { apart, liftAt, onStreet } from './decks.js';
 import { FROM, lookOf } from './lines.js';
 import { lightState } from './nav.js';
@@ -57,7 +57,7 @@ const NEAR = 380; // metres from a driver: the cars that count as theirs
 const FAR = 345; // metres: none comes into being further away
 const SIGHT = 300; // metres: nobody sees a car come out of nothing beyond that
 const FAST = 6, RIM = 372, STEP = 10; // metres a second from which on the street ahead is filled before one gets there, as far as that, looked at in bits of so many metres
-const CLOSE = 160, FARTHER = 250; // metres: beyond that nobody sees whether somebody moves ten times a second or five, or whether it is only every fourth time, which is how often the page hears of them
+const CLOSE = 110, FARTHER = 180; // metres: beyond that nobody sees whether somebody moves ten times a second or five, or whether it is only every fourth time, which is how often the page hears of them
 const TURN = 0.5; // seconds: whoever is next at a junction and has not said so for longer has gone. Longer than from one turn of a far one to the next
 export const BLACK = 1001, POLICE = 1002; // looks besides the thousand ordinary ones. None of them is a taxi: every one in town is driven by a player
 // Kinds. 0 to 2 are the cars of actors/vehicles.js. TRUCK is the scrap collector's, VAN brings parcels, LORRY has a box behind the cab, REFUSE takes the rubbish away at night.
@@ -113,16 +113,30 @@ export class Flow {
     this.onHonk = null;
     this.people = null; // { walkers }: those who are `on` a crossing
     this.cells = new Squares(CELL); // which cars are in which square of the city
+    this.sorted = false; // is that so at this moment?
     this.nine = new Squares(CELL); // the same for a square and the eight around it, as far as anybody has asked
     this.eyes = new Squares(NEAR); // the drivers who may see a place
     // what everybody has to mind besides whoever is ahead in the lane: the cabs, the cars that are not in the middle of theirs, and those at the kerb
     (this.wary = new Squares(WARY)), (this.odd = new Squares(CELL)), (this.still = new Squares(CELL));
+  }
+  /** The streets that have traffic of their own in a square of the city, each once, in the order of nav.hash. That one holds every bit of every alley: to go through all of them for each driver is a lot of work. */
+  mains(x0, z0, x1, z1) {
+    if (!this.grid) {
+      const { hash } = this.nav;
+      this.grid = new Hash(hash.s);
+      for (const [k, l] of hash.m) {
+        const es = new Set(l.map((v) => v.e).filter((e) => e.main && e.cls <= 4 && e.len >= 12));
+        if (es.size) this.grid.m.set(k, [...es]);
+      }
+    }
+    return this.grid.query(x0, z0, x1, z1);
   }
   /** Notes where everybody is. */
   sort() {
     this.cells.clear();
     this.nine.clear();
     for (const c of this.cars) this.cells.put(c);
+    this.sorted = true;
   }
   /** Calls f with every car that may be within r metres of a place, as they were noted last. */
   eachNear(x, z, r, f) {
@@ -144,6 +158,7 @@ export class Flow {
   // ---------------------------------------------------------------- paths
   /** These streets are no longer here (pieces.js). */
   forget(gone) {
+    this.grid = null;
     for (const [key, p] of this.pieces) if ([p.e, p.from?.e, p.to?.e].some((e) => gone.has(e))) this.pieces.delete(key);
   }
   /** How far before a node the lane ends and the turning curve begins. */
@@ -519,11 +534,10 @@ export class Flow {
   survey(p) {
     const { shut, checks } = this.nav, turn = shut.turn + checks.turn;
     if (p.streets && p.streets.turn === turn && Math.abs(p.x - p.streets.x) < 40 && Math.abs(p.z - p.streets.z) < 40) return p.streets;
-    const R = FAR - 40, list = [], cum = [], seen = new Set();
+    const R = FAR - 40, list = [], cum = [];
     let sum = 0;
-    for (const { e } of this.nav.hash.query(p.x - R, p.z - R, p.x + R, p.z + R)) {
-      if (seen.has(e) || !e.main || e.cls > 4 || e.len < 12 || shut.has(e)) continue;
-      seen.add(e);
+    for (const e of this.mains(p.x - R, p.z - R, p.x + R, p.z + R)) {
+      if (shut.has(e)) continue;
       const [x, z] = this.nav.at(e, e.len / 2);
       if (Math.hypot(x - p.x, z - p.z) > R + e.len / 2) continue;
       for (const dir of e.one ? [1] : [1, -1]) {
@@ -536,11 +550,10 @@ export class Flow {
   }
   /** The lanes just beyond what somebody who drives fast can see. */
   rim(p) {
-    const c = Math.cos(p.h), s = Math.sin(p.h), mx = p.x + c * RIM * 0.6, mz = p.z + s * RIM * 0.6, R = RIM * 0.95, list = [], cum = [], seen = new Set();
+    const c = Math.cos(p.h), s = Math.sin(p.h), mx = p.x + c * RIM * 0.6, mz = p.z + s * RIM * 0.6, R = RIM * 0.95, list = [], cum = [];
     let sum = 0;
-    for (const { e } of this.nav.hash.query(mx - R, mz - R, mx + R, mz + R)) {
-      if (seen.has(e) || !e.main || e.cls > 4 || e.len < 12 || this.nav.shut.has(e)) continue;
-      seen.add(e);
+    for (const e of this.mains(mx - R, mz - R, mx + R, mz + R)) {
+      if (this.nav.shut.has(e)) continue;
       const [ax, az] = this.nav.at(e, 0), off = Math.hypot(ax - p.x, az - p.z);
       if (off + e.len < SIGHT || off - e.len > RIM) continue; // no part of it is there
       for (let l = 0; l < e.len; l += STEP) {
@@ -944,11 +957,11 @@ export class Flow {
   idler(p, drivers) {
     const cs = Math.cos(p.h), sn = Math.sin(p.h);
     let best = null, least = 1e9;
-    for (const c of this.cars) {
+    this.eachNear(p.x, p.z, 230, (c) => { // 210 metres ahead and 90 to the side
       const dx = c.x - p.x, dz = c.z - p.z, u = dx * cs + dz * sn, w = Math.abs(dz * cs - dx * sn), far = u + 4 * w + (Math.cos(c.h - p.h) < 0.7 ? 300 : 0);
-      if (u < 35 || u > 210 || w > 90 || far > least || (c.kind > 2 && c.kind !== VAN) || c.look === BLACK || c.look === POLICE || c.halt || c.pass !== null || c.v < 3 || Math.abs(c.side) > 0.2) continue;
+      if (u < 35 || u > 210 || w > 90 || far > least || (c.kind > 2 && c.kind !== VAN) || c.look === BLACK || c.look === POLICE || c.halt || c.pass !== null || c.v < 3 || Math.abs(c.side) > 0.2) return;
       if (!this.halts.some((o) => Math.hypot(o.x - c.x, o.z - c.z) < APART) && this.kerb(c, drivers)) (best = c), (least = far);
-    }
+    });
     return best;
   }
   /** Finds a place to stop at the right-hand edge of its street: not where nobody could get past, not by a junction or a crossing, not where they queue, not in the way of the buses that have a lane, and not where a cab is about to start. */
@@ -1084,13 +1097,13 @@ export class Flow {
   // ---------------------------------------------------------------- one tick
   remove(c) {
     const i = this.cars.indexOf(c);
-    if (i >= 0) this.leave(c, true), (c.halt = 0), this.cars.splice(i, 1);
+    if (i >= 0) this.leave(c, true), (c.halt = 0), this.cars.splice(i, 1), (this.sorted = false);
   }
   /** Somewhere else altogether: everybody new. */
   clear() {
     for (const c of this.cars) this.leave(c, true);
     this.cars.length = this.halts.length = this.called.length = 0;
-    this.sort();
+    this.sort(), (this.sorted = false);
   }
   /** drivers: who might see a car vanish. The cars mind this.cabs. */
   step(tick, drivers, wet) {
@@ -1103,7 +1116,8 @@ export class Flow {
       put(c.route[c.i], c, c.s);
       for (let i = c.i - 1, s = c.s; i >= 0 && s < c.len / 2 + 0.5; i--) (s += c.route[i].len), put(c.route[i], c, s);
     }
-    this.sort();
+    if (!this.sorted) this.sort(); // fill() has done so, and nobody has moved since
+    this.sorted = false;
     this.detour();
     this.halting(tick, drivers);
     this.nav.trams?.drive(this.time, this);

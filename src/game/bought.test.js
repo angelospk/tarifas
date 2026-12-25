@@ -191,3 +191,16 @@ test('who takes it pays at once, and who does not hears about Περιστέρι
   assert.equal(agrees('Δεν το παίρνω', dealer.TAKE), false);
   bought.clear();
 });
+test('while the GPS is off the arrow can be bought, and it stays off until somebody switches it on', () => {
+  const jobs = [], dest = { el: 'στο Σύνταγμα' }, f = Object.assign(Object.create(Fares.prototype), { state: 'ride', ride: { dest, first: false, t: 0, left: 0 }, refusal: { offer: 0 }, g: { hud: { job: (d, lost) => jobs.push(lost) }, record: { note() {} } } });
+  bought.clear(), bought.add('gps');
+  f.guided(), f.arrow(), assert.deepEqual([jobs, f.ride.arrow], [[false], undefined], 'nobody pays for what the GPS says anyway');
+  (bought.off = true), bought.save();
+  const again = new Bought();
+  assert.deepEqual([again.off, again.guided, again.has.has('gps')], [true, false, true], 'also after the page was loaded again');
+  f.guided(), assert.equal(jobs.at(-1), true);
+  f.arrow(), assert.equal(f.ride.arrow, true);
+  (bought.off = false), f.guided(), assert.equal(jobs.length, 3, 'what is paid stays');
+  (bought.off = true), bought.add('gps'), assert.equal(bought.guided, true, 'a new one is on');
+  bought.clear(), assert.equal(bought.guided, false);
+});

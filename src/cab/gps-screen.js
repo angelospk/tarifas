@@ -51,7 +51,8 @@ export function paint(g, W, H, s, small) {
   const C = s.night ? NIGHT : DAY;
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.textBaseline = 'alphabetic';
-  if (s.shows === 'sky') return hello(g, W, H, C, s, small);
+  if (s.shows === 'off') return (g.fillStyle = '#000'), g.fillRect(0, 0, W, H);
+  if (s.shows === 'sky' || s.shows === 'bye') return hello(g, W, H, C, s, small);
   const way = s.shows === 'way', box = way ? (small ? W * 0.47 : W * 0.3) : 0, top = small ? (way ? 0 : H * 0.3) : H * 0.2;
   streets(g, W, H, s, C, box, top, small);
   g.fillStyle = C.sign;
@@ -103,7 +104,7 @@ function fit(g, t, x, y, w, size, weight) {
   g.font = `${weight} ${Math.round(size)}px ${FONT}`;
   g.fillText(t, x, y, w);
 }
-/** While it starts: whose thread it is. */
+/** While it starts, and for a moment when it is switched off: whose thread it is. */
 function hello(g, W, H, C, s, small) {
   g.fillStyle = C.bar;
   g.fillRect(0, 0, W, H);

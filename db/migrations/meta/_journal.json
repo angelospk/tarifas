@@ -232,6 +232,13 @@
       "when": 1798208360973,
       "tag": "0032_afar",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798213096431,
+      "tag": "0033_box_speed",
+      "breakpoints": true
     }
   ]
 }

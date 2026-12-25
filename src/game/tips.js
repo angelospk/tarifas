@@ -2,6 +2,8 @@
 // Only what one would not find out alone, or miss: a button that is in sight needs no line, and every key is in the list under «?».
 // Whatever the driver already uses is never explained, and nothing is said twice.
 
+import { bought } from './bought.js';
+
 // el: with a keyboard, touch: with thumbs (without a line there is no tip for them), pad: with a controller, its button (ui/pad.js) and the line, when: only if it is of use now, first: also on the first ride of all, which has its own signs
 const TIPS = [
   { id: 'sideways', touch: 'Με το κινητό στο πλάι βλέπετε περισσότερο δρόμο', when: () => innerHeight > innerWidth }, // an iPhone does not turn the page by itself
@@ -10,6 +12,7 @@ const TIPS = [
   { id: 'address', key: 'R', el: 'Ακούτε ξανά πού πάτε', touch: 'Πατήστε το χαρτάκι για να ακούσετε ξανά πού πάτε', pad: ['down', 'Ακούτε ξανά πού πάτε'], when: (g) => g.fares.ride?.t > 25 },
   { id: 'radio', key: 'N', el: 'Ραδιόφωνο', pad: ['right', 'Ραδιόφωνο'] },
   { id: 'map', key: 'M', el: 'Χάρτης', pad: ['view', 'Χάρτης'] },
+  { id: 'gps', key: 'G', el: 'Σβήνει και ανοίγει το GPS', touch: 'Πατήστε το GPS για να σβήσει, και ξανά για να ανοίξει', pad: ['r3', 'Σβήνει και ανοίγει το GPS'], when: (g) => bought.guided && g.fares.ride?.t > 25 },
 ];
 const KEYS = { KeyN: 'radio', ShiftLeft: 'hand', ShiftRight: 'hand', KeyQ: 'glance', KeyE: 'glance', KeyR: 'address', KeyM: 'map', KeyH: 'horn', KeyZ: 'flash', KeyX: 'flash' }; // also those without a tip: the log counts them
 const COUNTED = [...new Set([...Object.values(KEYS), ...TIPS.map((t) => t.id), 'volume', 'smoke'])];

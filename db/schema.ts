@@ -231,6 +231,11 @@ export const box = pgTable('box', {
   queue: real(), // how much of the minute it had something to do and waited for a processor, from 0 to 1. Null as well where the machine does not say
   late: integer(), // milliseconds that the slowest of its ten steps a second came too late: that long the other cabs and cars stood still for everybody
   stood: jsonb().$type<Stood>(), // what it did in that moment, if it was a long one
+  used: real(), // how many processors it kept busy in all, with the helpers that Node has for clearing up: more than busy, which is its one main thread
+  cars: integer(), // the other cars, on average
+  step: real(), // milliseconds of work in each of its steps, on average: to move those cars and to tell every driver about them
+  lent: real(), // how much of the minute's work of this machine had to wait because the host gave its processors to other customers, from 0 to 1
+  walk: real(), // milliseconds that the same small piece of work took (stroll() in lib/box.ts): how fast the machine was in that minute
 });
 
 /** Adverts in the bus shelters. The game's own are here only once somebody has switched them: they have no picture and no hash. See lib/ads.ts. */

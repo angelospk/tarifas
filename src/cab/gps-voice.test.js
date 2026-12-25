@@ -54,6 +54,14 @@ test('one after the other, for those who go elsewhere', () => {
   way.dest = {}, (way.strays = 0), c.wait(1), (way.shows = 'calc'), (way.again = true), (way.strays = 1), c.wait(1);
   assert.equal(c.said.at(-1), 'again:0', 'another ride begins from the beginning');
 });
+test('switched off it takes leave once, stops in the middle of a word, and is silent', () => {
+  const c = cab();
+  c.voice.bye(), c.voice.bye(), assert.deepEqual(c.said, ['again:3']);
+  c.wait(1);
+  for (let at = 200; at > 0; at -= 0.6) (c.way.turn = { kind: 'turn', side: 1, x: 0, z: 0, at }), c.voice.update(0.05, false);
+  assert.deepEqual(c.said, ['again:3']);
+  c.voice.on = {}, c.voice.bye(), assert.deepEqual(c.said, ['again:3', 'cut']);
+});
 test('it asks for a U-turn once, and again after a while', () => {
   const c = cab();
   c.way.turn = { kind: 'back', side: -1 }, c.wait(20);

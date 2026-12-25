@@ -131,7 +131,11 @@ let renderer;
 try {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 } catch (e) {
-  await stuck('flat', 'picture', e);
+  // A phone that has just taken the graphics back gives the next page none for a while. On 25 Dec 2026 an iPhone did so six times: nothing for 15 seconds, and something again from the 17th on. Whoever held
+  // it pressed «Ξανά» a dozen times, and read about a switch that no phone has. So one more try by itself, and after that what else may help
+  const soon = SMALL && restarted === 'card';
+  if (soon) setTimeout(restart, 18_000, 'late');
+  await stuck(!SMALL ? 'flat' : soon ? 'spent' : 'none', 'picture', e);
 }
 // asked for now, while the card has nothing to do: later the page would stand still until it has finished what it has
 for (const n of ['KHR_parallel_shader_compile', 'WEBGL_multi_draw', 'WEBGL_clip_cull_distance', 'EXT_color_buffer_float', 'EXT_color_buffer_half_float', 'OES_texture_float_linear']) renderer.extensions.has(n);
@@ -463,7 +467,7 @@ function browse(from) {
   void shop.open(from);
 }
 hud.onShop = browse;
-const touch = TOUCH && new Touch(root, { horn: (on) => (tips.used('horn'), sound.horn(on)), map: () => (tips.used('map'), map.toggle()), radio: () => (tips.used('radio'), radioButton()), smoke: light, freddo: sip, wheel: (end) => record.use(end ? 'wheel end' : 'wheel') });
+const touch = TOUCH && new Touch(root, { horn: (on) => (tips.used('horn'), sound.horn(on)), map: () => (tips.used('map'), map.toggle()), radio: () => (tips.used('radio'), radioButton()), smoke: light, freddo: sip, wheel: (end) => record.use(end ? 'wheel end' : 'wheel'), tap: (e) => onGps(e, FINGER) && pressGps() });
 const first = (game.first = new First(game));
 const tips = (game.tips = new Tips(game, touch));
 const flash = (game.flash = new Flash(sound));
@@ -505,6 +509,7 @@ addEventListener('keydown', (e) => {
   if (/^(Digit|Numpad)0$/.test(e.code)) silence(); // beside the minus
   if (e.code === 'KeyF') light();
   if (e.code === 'KeyJ') sip();
+  if (e.code === 'KeyG') pressGps();
   if (e.code === 'KeyZ' || e.code === 'KeyX') flash.press(e.code === 'KeyZ' ? -1 : 1);
   if (e.code === 'KeyP') void send();
   if (e.code === 'KeyO') hud.visit();
@@ -517,6 +522,7 @@ addEventListener('keyup', (e) => {
 addEventListener('blur', () => (keys.clear(), sound.horn(false), fares.talk.release()));
 // Looking around: click once and the mouse turns your head, click again (or Esc) to let go. Dragging works too.
 let drag = null, idle = 0;
+const FINGER = 10; // pixels that a finger may miss by
 const turnHead = (dx, dy) => {
   gaze.ty = THREE.MathUtils.clamp(gaze.ty - dx * 0.0036, -2.3, 2.3);
   gaze.tp = THREE.MathUtils.clamp(gaze.tp - dy * 0.003, -0.95, 0.6);
@@ -532,17 +538,30 @@ const setLook = (on) => {
 };
 document.addEventListener('pointerlockchange', () => !document.pointerLockElement && gaze.free && setLook(false));
 map.onOpen = () => gaze.free && setLook(false); // the mouse is for the map now
+/** The GPS is switched off and on by a press on it. more: pixels around it, for a finger. */
+const onGps = ({ clientX, clientY }, more = 0) => {
+  if (!own.gps || !playing || map.open) return false;
+  const { left, top, width, height } = canvas.getBoundingClientRect();
+  return own.gps.at(((clientX - left) / width) * 2 - 1, 1 - ((clientY - top) / height) * 2, [(more * 2) / width, (more * 2) / height]);
+};
+const pressGps = () => own.press() && (tips.used('gps'), canvas.title && over(true));
+const over = (on) => {
+  const title = on ? `${bought.off ? 'Άνοιγμα' : 'Σβήσιμο'} (G)` : '';
+  if (title !== canvas.title) (canvas.title = title), (canvas.style.cursor = on ? 'pointer' : '');
+};
 canvas.addEventListener('pointerdown', (e) => {
   if (map.open) return map.toggle(false);
   drag = { x: e.clientX, y: e.clientY, far: 0 };
   if (!gaze.free) hold(canvas, e);
 });
 canvas.addEventListener('pointerup', (e) => {
-  if (playing && drag && drag.far < 6 && e.pointerType === 'mouse') setLook(!gaze.free);
+  if (drag && drag.far < 6 && !gaze.free && onGps(e, e.pointerType === 'mouse' ? 0 : FINGER)) pressGps(), rest();
+  else if (playing && drag && drag.far < 6 && e.pointerType === 'mouse') setLook(!gaze.free), over(false);
   else if (!gaze.free) rest();
   drag = null;
 });
 canvas.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'mouse' && !drag) over(!gaze.free && onGps(e));
   if (!playing || !(drag || gaze.free)) return;
   if (drag) drag.far += Math.abs(e.movementX) + Math.abs(e.movementY);
   turnHead(e.movementX, e.movementY);
