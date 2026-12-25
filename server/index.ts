@@ -30,7 +30,7 @@ const VOICE = Buffer.from([SOUND]);
 
 if (!secret()) throw new Error('SESSION_SECRET is not set: the city could not tell who anybody is');
 const nap = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
-type Line = { ws: WebSocket; player: string; joined: boolean; tokens: number; heard: boolean };
+type Line = { ws: WebSocket; player: string; joined: boolean; tokens: number; heard: boolean; near?: boolean }; // near: the page knows that a list of cabs may be only those nearby
 let open = false, closing = false; // open: this is the city. There is never more than one: a new one waits until it has taken over from the one before
 const lines = new Map<WebSocket, Line>(), here = new Map<string, Line>(); // every connection, and the one each player is in the city with
 const ears = new Set<Line>(); // who only listens to the radio: no place in the queue, no licence, and nobody in the city knows of them
@@ -230,10 +230,11 @@ function connected(ws: WebSocket, id: string) {
       m = JSON.parse(String(data));
     } catch {}
     if (Array.isArray(m)) return void (here.get(id) === l && city.at(id, m)); // where the cab is: the only thing that comes often
-    const { t, ticket, paid, voice, on, licence, car, n, back, at, way, force, from, to, name } = (m || {}) as Record<'ticket' | 'paid' | 'voice' | 'on' | 'licence' | 'car' | 'n' | 'back' | 'at' | 'way' | 'force' | 'from' | 'to' | 'name', unknown> & { t?: string };
+    const { t, ticket, paid, near, voice, on, licence, car, n, back, at, way, force, from, to, name } = (m || {}) as Record<'ticket' | 'paid' | 'near' | 'voice' | 'on' | 'licence' | 'car' | 'n' | 'back' | 'at' | 'way' | 'force' | 'from' | 'to' | 'name', unknown> & { t?: string };
     if (t === 'join' && !l.joined) {
       const other = here.get(id);
       l.joined = true;
+      l.near = near === true;
       here.set(id, l);
       traffic.forget(id);
       adverts.dial(id, false); // the other page's: this one says so itself
@@ -274,7 +275,7 @@ function connected(ws: WebSocket, id: string) {
   });
 }
 
-// ten times a second to those who drive, once a second to those who wait
+// ten times a second to those who drive, once a second to those who wait. Who drives hears of the cabs far away once a second as well: they are only on the map
 const STEP = 100, health = pulse(STEP);
 let beat = 0, away = 0; // away: until when most of those who drive may still be on their way here from the city before
 setInterval(() => {
@@ -282,8 +283,11 @@ setInterval(() => {
   beat++, health.step();
   for (const l of lines.values()) l.tokens = Math.min(BURST, l.tokens + RATE / 10);
   // first the cabs: they are never late because there are many cars
-  const now = Date.now(), text = JSON.stringify({ t: 'cabs', now, cabs: city.cabs(), trams: traffic.trams(now) }), on = [...here].filter(([, l]) => l.ws.readyState === 1 && l.ws.bufferedAmount <= SLOW);
-  for (const [id, l] of on) if (city.people.get(id)?.state === 'drive' || beat % 10 === 0) post(l, text);
+  const now = Date.now(), cabs = city.cabs(), trams = traffic.trams(now), text = JSON.stringify({ t: 'cabs', now, cabs, trams }), on = [...here].filter(([, l]) => l.ws.readyState === 1 && l.ws.bufferedAmount <= SLOW);
+  for (const [id, l] of on) {
+    if (beat % 10 === 0) post(l, text);
+    else if (city.people.get(id)?.state === 'drive') post(l, l.near ? JSON.stringify({ t: 'cabs', now, near: true, cabs: city.nearby(id, cabs), trams }) : text);
+  }
   if (now < away && !city.together) return;
   traffic.tick(now, city.wheels());
   for (const [id, l] of on) {

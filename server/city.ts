@@ -41,6 +41,7 @@ const ENOUGH = 10; // people who have muted somebody. Three until 25 Dec 2026: m
 const PIECES = T.speech / 100 + 10; // of what somebody says at a time: a tenth of a second each, and a few that were waiting for the line
 const JUMPS = 9; // times in a row that we do not believe it
 const NAME = 120; // letters of where somebody wants to go
+const NEARBY = 800; // metres: the cabs that a page hears of ten times a second. It draws them from 650 on (NEAR in src/actors/others.js), and by then has to know where they are going
 const BESIDE = 9, BUMPS = 300, HARDEST = 30; // one cab hits another: metres between them at most, milliseconds between two blows, metres a second
 
 /** x, z, heading, speed, flags */
@@ -542,6 +543,11 @@ export class City {
   /** Nobody at the wheel: others drive through this one. */
   private asleep(p: Person, now: number) {
     return now - p.atTime > T.still || now - p.touched > T.idle;
+  }
+  /** Those of them that this driver may see. All of them, as long as we do not know where that is. */
+  nearby(id: string, cabs: Cab[]): Cab[] {
+    const at = this.people.get(id)?.at;
+    return at ? cabs.filter(([, x, z]) => Math.hypot(x - at[0], z - at[1]) < NEARBY) : cabs;
   }
   /** Every cab in the city, for everybody. */
   cabs(): Cab[] {
