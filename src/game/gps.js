@@ -4,7 +4,7 @@
 import { BANS } from './bans.js';
 import { called } from './way.js';
 
-const EVERY = 0.4; // seconds from one look at the street to the next
+const EVERY = 0.4, SURE = 4; // seconds from one look at the street to the next, and after how many of them somebody has really gone another way
 const SKY = 6, CALC = 1.2; // seconds until it has found its satellites, and for a way
 const THERE = 24, NEAR = 60; // metres to the pin where one has arrived, and to the end of a ride where it says so
 const REACH = 160, MOST = 500; // metres from where somebody taps to the street that is meant, and on a map of the whole city
@@ -13,7 +13,7 @@ const PACE = 6.5; // metres a second, lights included
 
 export class Gps {
   constructor(game) {
-    Object.assign(this, { g: game, ways: game.fares.ways, goal: null, plan: null, to: null, next: 0, travel: 0, strays: 0, routes: 0, asked: null, again: false, there: 0 });
+    Object.assign(this, { g: game, ways: game.fares.ways, goal: null, plan: null, to: null, next: 0, travel: 0, strays: 0, routes: 0, lost: 0, asked: null, again: false, there: 0 });
     this.busy = SKY; // seconds
     this.sky = true;
     this.ways.heed(BANS); // the passengers go by it too: two ways for one ride would only be a quarrel
@@ -63,6 +63,10 @@ export class Gps {
   look() {
     const { dest, plan: old, g: { car, fares } } = this;
     if (!dest || this.sky) return;
+    // in the middle of a junction the cab may seem to be in the street that crosses, for a moment
+    const from = old && !old.back && this.ways.here(car);
+    if (from && !this.ways.keeps(old, from, car, dest) && ++this.lost < SURE) return;
+    this.lost = 0;
     const w = this.ways.plan(car, dest, old);
     if (!w) return;
     this.plan = w;

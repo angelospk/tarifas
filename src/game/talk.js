@@ -1,6 +1,7 @@
 // The talking half of the game. A passenger asks, the driver holds a key and tells them how things really are.
 // The words go to app/talk, which answers in three layers: a recorded reaction at once, a recorded follow-up question
 // or a new line in the passenger's own voice right behind it, and marks for the tip.
+import { DEALERS } from './dealer.js';
 import { MOMENTS } from './moments.js';
 import { sends } from './out.js';
 import { TERMS, scribe } from './scribe.js';
@@ -423,7 +424,7 @@ export class Talk {
   // ---- a ride
   board(R, was) {
     this.leave();
-    const who = pick((R.repair ? OWNERS : PEOPLE).filter((p) => p.is === R.p.voice));
+    const who = pick((R.repair ? (R.repair.part === 'gps' ? DEALERS : OWNERS) : PEOPLE).filter((p) => p.is === R.p.voice));
     R.person = { ...who, woman: R.p.woman, facts: [...who.facts].sort(() => Math.random() - 0.5).slice(0, 2) };
     Object.assign(R, { talk: [], asked: [], used: new Set(), worth: 0, turns: 0, openAt: this.tales.length ? 14 + Math.random() * 7 : 11, still: 0, run: 0, shy: 0 });
     if (was) {

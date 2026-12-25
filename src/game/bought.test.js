@@ -7,7 +7,7 @@ globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
 const kept = {};
 globalThis.localStorage = { getItem: (k) => kept[k] ?? null, setItem: (k, v) => void (kept[k] = v), removeItem: (k) => void delete kept[k] };
 const { Bought, bought, NAMES, PRICES } = await import('./bought.js'), { Fares } = await import('./fares.js');
-const { may, SAY, WARES } = await import('./seller.js'), { could, DONE, LINES, OFFER, OWNERS, PARTS, REPLY, Workshop } = await import('./workshop.js'), { agrees, Answers } = await import('./answers.js');
+const { may, SAY, WARES } = await import('./seller.js'), { could, DONE, LINES, OFFER, OWNERS, PARTS, REPLY, Workshop } = await import('./workshop.js'), { agrees, Answers } = await import('./answers.js'), dealer = await import('./dealer.js');
 const { Car, PARTS: BETTER, TUNES } = await import('../cab/drive.js');
 
 test('only what the driver can pay and does not have is offered, the cheapest first, and what was refused last', () => {
@@ -48,8 +48,10 @@ test('there is something to say for everything, the price is the true one, and i
   assert.ok(SAY.her[0].includes('μαμά') && SAY.her[0].includes('Πέντε ευρώ'));
   for (const [id, of] of [['brakes', 'brakes'], ['tyres', 'tyres'], ['tyres', 'wet']]) assert.ok(OFFER[of][0].includes(words[PRICES[id]] + ' ευρώ') && DONE[id] && NAMES[id], of);
   for (const l of [...Object.values(SAY).flat(), ...LINES.map((l) => l[0])]) assert.ok(l.length < 90 && !l.includes('!'), l);
-  assert.deepEqual(OWNERS.map((o) => o.is).sort(), ['anna', 'chrysa', 'miltiadis', 'stavros']);
-  for (const o of OWNERS) assert.ok(o.facts.length >= 5 && o.facts.every((f) => f.length <= 120), o.name);
+  for (const l of dealer.LINES) assert.ok(l[0].length < 90 && !l[0].includes('!') && l[1], l[0]);
+  for (const l of Object.values(dealer.OFFER)) assert.ok(/κατόν πενήντα ευρώ/.test(l[0]) && PRICES.gps === 150);
+  for (const all of [OWNERS, dealer.DEALERS]) assert.deepEqual(all.map((o) => o.is).sort(), ['anna', 'chrysa', 'miltiadis', 'stavros']);
+  for (const o of [...OWNERS, ...dealer.DEALERS]) assert.ok(o.facts.length >= 5 && o.facts.every((f) => f.length <= 120), o.name);
 });
 
 test('a mechanic gets in only where there is something to do that the driver can pay', () => {
@@ -138,4 +140,34 @@ test('the brakes are as good as those of the finer cab and no better on it, and 
   const wet = stop({ wet: 1 }), better = stop({ wet: 1, tyres: true });
   assert.ok(wet - stop({}) > 5 && better < wet - 3 && better > stop({}) + 1, `${stop({})} m, wet ${wet}, with the tyres ${better}`);
   assert.ok(BETTER.tyres > 0 && PARTS.length === 2);
+});
+
+test('a GPS is offered to who can pay it, and mentioned once a day to who is on the way there', () => {
+  const b = new Bought(), at = { money: 160, done: 9, now: 1e12, tourist: false, luck: 0 }, is = (more) => dealer.sells({ ...at, ...more }, b);
+  assert.deepEqual([is(), is({ money: 149 }), is({ money: 39 }), is({ tourist: true }), is({ done: 4 }), is({ luck: 0.6 })], [{ part: 'gps' }, { part: 'gps', soon: true }, undefined, undefined, undefined, undefined]);
+  b.call('gps', at.now - 3600e3), assert.deepEqual([is({ money: 100 }), is()], [undefined, { part: 'gps' }], 'whoever has the money by now need not wait');
+  b.call('dealer', at.now - 601e3), assert.ok(is());
+  b.no('gps'), assert.equal(is(), undefined, 'after a no they stay away for longer');
+  b.call('dealer', at.now - 1201e3), assert.ok(is());
+  b.add('gps'), assert.equal(is(), undefined);
+  b.clear();
+});
+test('who takes it pays at once, and who does not hears about Περιστέρι', () => {
+  bought.clear();
+  const jobs = [], of = (repair, money = 170) => { const r = ride('gps', { money }); return Object.assign(r.f.ride, { repair, dest: {} }), (r.f.g.hud.job = (...j) => jobs.push(j)), r; };
+  const yes = of({ part: 'gps' });
+  yes.go(42), assert.deepEqual([yes.said, yes.f.shown.length], [[dealer.OFFER.gps[0]], 2]);
+  yes.f.answers.give(0, 'key'), yes.go(3);
+  assert.deepEqual([yes.said.at(-1), yes.f.money, bought.has.has('gps'), yes.toasts, yes.notes, jobs.length], [dealer.REPLY.yes[0], 20, true, ['GPS: −150 €'], [['dealer', { yes: true }]], 1]);
+  assert.deepEqual([yes.f.workshop.arrive(yes.f.ride), yes.f.money], [dealer.DONE, 20], 'nothing more is paid at the end');
+  bought.clear();
+  const no = of({ part: 'gps' }), again = of({ part: 'gps' }), soon = of({ part: 'gps', soon: true }, 90), quiet = of({ part: 'gps' });
+  no.go(42), no.f.answers.give(1, 'button'), no.go(3);
+  assert.deepEqual([no.said.at(-1), no.f.money, bought.nos], [dealer.REPLY.no[0], 170, { gps: 1 }]);
+  again.go(42), assert.equal(again.said[0], dealer.OFFER.again[0]);
+  soon.go(60), soon.f.workshop.end(soon.f.ride), assert.deepEqual([soon.said, soon.f.ride.ask, soon.notes], [[dealer.OFFER.soon[0]], undefined, [['dealer', { soon: true }]]]);
+  quiet.go(60), quiet.f.workshop.end(quiet.f.ride), assert.deepEqual(quiet.notes, [['dealer', { yes: false, late: true }]]);
+  for (const t of ['Το παίρνω', 'Το παίρνω, 150 €', 'Ναι, κολλήστε το']) assert.equal(agrees(t, dealer.TAKE), true, t);
+  assert.equal(agrees('Δεν το παίρνω', dealer.TAKE), false);
+  bought.clear();
 });

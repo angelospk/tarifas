@@ -163,16 +163,19 @@ export class Way {
     return legs.reverse();
   }
 
+  /** What is left of a way that was given before, for a cab that is on it still, or null. from: where it is, see `here`. */
+  keeps(old, from, car, dest) {
+    const k = old?.dest === dest ? old.legs.findIndex((l) => l.e === from.e) : -1;
+    if (k < 0) return null;
+    const { e, dir } = old.legs[k], [, , dx, dz] = this.nav.at(e, from.s, dir), left = (dir > 0 ? dest.s - from.s : from.s - dest.s);
+    return dx * Math.cos(car.h) + dz * Math.sin(car.h) > -0.2 && (k < old.legs.length - 1 || left > -6) ? old.legs.slice(k) : null;
+  }
+
   /** The whole way from a cab to a place: { dist, turns, side, back, on, ahead }. old: the last answer, still good while the cab keeps to it. */
   plan(car, dest, old) {
     const { nav } = this, { turn } = nav.shut, from = this.here(car);
     if (!from) return null;
-    let legs = null;
-    const k = old?.dest === dest ? old.legs.findIndex((l) => l.e === from.e) : -1;
-    if (k >= 0) {
-      const { e, dir } = old.legs[k], [, , dx, dz] = nav.at(e, from.s, dir), left = (dir > 0 ? dest.s - from.s : from.s - dest.s);
-      if (dx * Math.cos(car.h) + dz * Math.sin(car.h) > -0.2 && (k < old.legs.length - 1 || left > -6)) legs = old.legs.slice(k);
-    }
+    let legs = this.keeps(old, from, car, dest);
     if (legs && old.turn !== turn && legs.some((l) => nav.shut.has(l.e))) legs = null; // one of them has just closed
     const kept = !!legs; // still on the way that was given
     legs ??= this.route(from, car.h, dest);

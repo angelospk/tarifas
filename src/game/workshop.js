@@ -1,7 +1,9 @@
 // Now and then a passenger owns a workshop, hears what is wrong with the cab and offers to put it right: brakes that hold better, or tyres for the rain. Whoever says yes
 // pays when they get there, and drives with it from then on (cab/drive.js). They only offer what the driver can pay.
+// Another one sells a GPS, in the same way: who that is and what they say is in dealer.js.
 import { means } from './answers.js';
 import { bought, NAMES } from './bought.js';
+import * as dealer from './dealer.js';
 
 export const PARTS = ['brakes', 'tyres'];
 const RIDES = 4, OFTEN = 0.5; // rides of this browser before the first of them, and how many passengers they are from then on, while there is something to offer
@@ -55,15 +57,15 @@ export const open = (f, R) => f.hush <= -1 && !(f.asking || f.queue.length || f.
 /** A question from the back seat that wants a yes or a no, for R.ask: a spoken one counts for longer than the buttons are there. to: who asks, for the log, yes: other words that are one. */
 export const yesNo = (to, ask, yes) => Object.assign(ask, { to, hears: means(yes), late: 30 });
 
-/** Part of Fares: asks once in a ride. R.repair: { part, at: when they asked, yes }. */
+/** Part of Fares: asks once in a ride. R.repair: { part, at: when they asked, yes, soon: they only mention it }. */
 export class Workshop {
   constructor(fares) {
     this.f = fares;
   }
   /** Somebody has got in: is it one of them? */
   board(R) {
-    const { f } = this, { clock, car } = f.g, part = could({ money: f.money, done: f.done, now: clock.now, tourist: R.tourist, good: car.tune.brake > 1, luck: Math.random() });
-    if (part) R.repair = { part };
+    const { f } = this, { clock, car } = f.g, is = () => ({ money: f.money, done: f.done, now: clock.now, tourist: R.tourist, good: car.tune.brake > 1, luck: Math.random() }), gps = dealer.sells(is()), part = !gps && could(is());
+    if (gps || part) R.repair = gps || { part };
   }
   /** Whether this passenger still has that to say: small talk comes after it. d: metres to the destination. */
   waits(R, d) {
@@ -79,10 +81,25 @@ export class Workshop {
   offer(R, wet) {
     const { f } = this, { part } = R.repair;
     R.repair.at = R.t;
+    if (part === 'gps') return this.gps(R);
     bought.call('mechanic', f.g.clock.now);
     f.say(...OFFER[part === 'tyres' && wet ? 'wet' : part]);
     R.ask = yesNo('mechanic', [true, false].map((yes) => [ANSWERS[yes ? 'yes' : 'no'], [REPLY[yes ? 'yes' : 'no']], 0, () => this.agreed(R, yes)]));
     R.openAt = Math.max(R.openAt || 0, R.t + 25); // no other subject right after it
+  }
+  /** The one with the GPS. */
+  gps(R) {
+    const { f } = this, { soon } = R.repair, { OFFER, ANSWERS, REPLY, TAKE } = dealer;
+    bought.call(soon ? 'gps' : 'dealer', f.g.clock.now);
+    f.say(...OFFER[soon ? 'soon' : bought.nos.gps ? 'again' : 'gps']);
+    R.openAt = Math.max(R.openAt || 0, R.t + (soon ? 12 : 25));
+    if (soon) return f.g.record.note('dealer', { soon });
+    R.ask = yesNo('dealer', [true, false].map((yes) => [ANSWERS[yes ? 'yes' : 'no'], [REPLY[yes ? 'yes' : 'no']], 0, () => {
+      R.repair.yes = yes && f.buy('gps', NAMES.gps); // at once, and it is there for the rest of this ride
+      if (!yes) bought.no('gps');
+      else if (!R.arrow) f.g.hud.job(R.dest, false, false, R.extra); // no need to pay for the arrow any more
+      f.g.record.note('dealer', { yes: R.repair.yes });
+    }]), TAKE);
   }
   agreed(R, yes) {
     const { part } = R.repair;
@@ -93,12 +110,15 @@ export class Workshop {
   /** They are there, and have paid: now it is done. What they say then, or null. */
   arrive(R) {
     const { f } = this, { part, yes } = R.repair || {};
+    if (yes && part === 'gps') return dealer.DONE;
     if (!yes || !f.buy(part, NAMES[part])) return null;
     f.g.record.note('repaired', { part });
     return DONE[part];
   }
   /** They have got out. */
   end(R) {
-    if (R.repair?.at && R.repair.yes === undefined) this.f.g.record.note('mechanic', { part: R.repair.part, yes: false, late: true });
+    const { at, yes, soon, part } = R.repair || {};
+    if (!at || soon || yes !== undefined) return;
+    this.f.g.record.note(...(part === 'gps' ? ['dealer', { yes: false, late: true }] : ['mechanic', { part, yes: false, late: true }]));
   }
 }
