@@ -9,7 +9,7 @@ import { SITE } from './site';
 export const KINDS = { paid: 'Πληρωμένος', friend: 'Φίλος', press: 'Δημοσιογράφος', gift: 'Δώρο', prize: 'Για τον πρώτο', test: 'Δοκιμή' } as const; // prize: many see it, on a poster or on Instagram. It stays with the first who types it in
 export type Kind = keyof typeof KINDS;
 /** For how long one can be given, in hours. They count from when it is first typed in. */
-export const SPANS = { 24: '24 ώρες', 48: '48 ώρες', 72: '3 μέρες', 168: '1 εβδομάδα', 720: '30 μέρες', 8760: '1 χρόνος' } as const;
+export const SPANS = { 4: '4 ώρες', 24: '24 ώρες', 48: '48 ώρες', 72: '3 μέρες', 168: '1 εβδομάδα', 720: '30 μέρες', 8760: '1 χρόνος' } as const;
 
 const SIGNS = 'AEHKMNPTXYZ34679'; // sixteen that are not taken for each other, and whose letters a Greek keyboard has as well
 const LATIN: Record<string, string> = { Α: 'A', Ε: 'E', Η: 'H', Κ: 'K', Μ: 'M', Ν: 'N', Ρ: 'P', Π: 'P', Τ: 'T', Χ: 'X', Υ: 'Y', Ζ: 'Z' };
