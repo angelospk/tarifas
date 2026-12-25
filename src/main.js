@@ -7,6 +7,7 @@ import { City } from './world/city.js';
 import { Weather } from './world/weather.js';
 import { Signals } from './world/signals.js';
 import { Gleam } from './world/gleam.js';
+import { Glints } from './world/glints.js';
 import { Landmarks } from './world/landmarks.js';
 import { addMonuments } from './world/monuments.js';
 import { dressSyntagma } from './world/syntagma.js';
@@ -206,6 +207,8 @@ view.onThin = () => {
   Object.assign(traffic, { most: cars }), Object.assign(people, { count: walkers }), (city.sx = NaN); // the skyline is counted again
   record.note('thin', { to: about, scale: Math.round(view.scale * 100) / 100 });
 };
+/** As far as the level says while somebody waits for the city, and further once it is there. Not on a machine that has to draw fewer pixels as it is. */
+const NEAR = Q.radius, sees = (far) => { if (about === LEVEL) Q.radius = far && Q.further && view.scale >= 0.8 ? Q.further : NEAR; };
 people.setRider(null);
 shaders();
 const landmarks = (city.landmarks = await got(sights));
@@ -227,7 +230,7 @@ const trams = (people.trams = new Trams(scene, city, mats, nav));
 const signals = new Signals(scene, city, mats);
 await breathe();
 const weather = new Weather(scene, city, nav, clock);
-const gleam = new Gleam(scene, city);
+const gleam = new Gleam(scene, city), glints = new Glints(scene, city);
 const car = new Car(city, nav);
 car.len = 4.6;
 const sound = new Sound();
@@ -548,6 +551,7 @@ let going = 0, goes = 0; // which move it is, or 0 when it is over; and how many
 async function go(spot, place) {
   const mine = (going = ++goes), to = inTown(spot);
   wasReady = pieces.calm = landmarks.calm = false; // the page is all there is to wait for
+  sees(false);
   if (began < Infinity) for (const o of [hud, licence]) o.progress(0);
   for (let e; (e = await Promise.all([pieces.stand(to, spot.ride?.dest), landmarks.stand(to, Q.skyline)]).then(() => null, (e) => e)); ) { // without the streets there is no way on
     if (going !== mine || (e.status === 404 && renew())) return;
@@ -611,10 +615,11 @@ function watch(ms) {
 
 /** What a film is made with: the same cab and the same streets, while the game holds its breath. */
 const set = {
-  hud, car, city, traffic, people, signals, fares, weather, sky, clock, view, cabin, sound, winter, look, sunlight, mirror, U, canvas, info: renderer.info,
+  hud, car, city, traffic, people, signals, glints, fares, weather, sky, clock, view, cabin, sound, winter, look, sunlight, mirror, U, canvas, info: renderer.info,
   /** on: from now on the pictures are the film's. */
   hold(on) {
     film = on;
+    sees(!on);
     sound.pause(on);
     sunAt = dialAt = 0;
     if (on) Object.assign(car, { v: 0, side: 0, yaw: 0 });
@@ -720,6 +725,7 @@ function tick(dt, now) {
       void bringRest?.(worlds()).then(() => record.note('whole', { ms: Math.round(performance.now() - now) })), (bringRest = null);
       pieces.calm = landmarks.calm = city.far.calm = true;
       city.sx = NaN; // what else one sees from here can come now
+      sees(true);
       void map.fetch(map.about(car));
       for (const work of unhurried.splice(0)) void sure(work, (e) => record.fault('loading', e));
       if (Q !== LEVELS.least) people.passenger.load().catch((e) => record.fault('loading', e.message));
@@ -730,6 +736,7 @@ function tick(dt, now) {
   others.update(dt, car, licence.away);
   traffic.update(dt, car, weather.wet, U.night.value, clock.hour, clock.frame / 1000, others.near);
   signals.update(traffic.time, car.x, car.z);
+  glints.update(traffic.time);
   trams.update(dt, car, traffic.time, sound, traffic.shared ? traffic.lag / 1000 : 0);
   metro.trains.update(car.x, car.z, traffic.time);
   if (playing && !hud.card?.holds) fares.update(dt), map.here || (tips.update(dt), pedals(tips.blocked(dt, input.gas)), follow.update(dt, game));

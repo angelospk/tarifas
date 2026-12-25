@@ -107,7 +107,7 @@ export class Tracks {
     this.mat = buildMaterial(mats, this.sheet.map);
     this.moving = buildMaterial(mats, this.sheet.map, true);
     this.works = new Works(scene, this.mat);
-    this.wire = new THREE.LineBasicMaterial({ color: 0x17181a, transparent: true, opacity: 0.8 });
+    this.wire = city.wireMat;
     const cells = new Map(), p = [];
     T.lines.forEach(({ rail }, l) => {
       for (let s = 0; s < rail.len; s += RUN) {
