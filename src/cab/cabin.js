@@ -8,6 +8,7 @@ import { buildBack } from './back.js';
 import { buildBody } from './body.js';
 import { WIPE } from './glass.js';
 import { driver } from '../game/driver.js';
+import { BOTH } from '../game/flow.js';
 import { drink } from './cup.js';
 import { Dirt } from './dirt.js';
 import { buildHands, dress, FOREARM, WRIST } from './hands.js';
@@ -1088,7 +1089,7 @@ export class Cabin {
     this.dialMat.emissiveIntensity = this.infoMat.emissiveIntensity = 0.55 - 0.1 * n;
     this.needleMat.emissiveIntensity = 0.45 + 0.5 * n;
     this.stackMat.emissiveIntensity = 0.03 + 0.4 * n;
-    this.arrows.forEach((m, i) => (m.visible = s.flash === (i ? 1 : -1)));
+    this.arrows.forEach((m, i) => (m.visible = s.flash === BOTH || s.flash === (i ? 1 : -1)));
     const { p, c, d, k } = this.glow ?? this.lamp;
     this.dashGlow.position.copy(p), this.dashGlow.color.copy(c), (this.dashGlow.distance = d), (this.dashGlow.intensity = k * n);
     this.street.intensity = n * (0.9 + 1.4 * Math.pow(0.5 + 0.5 * Math.sin(s.travel * 0.23), 6)); // street lamps sweeping past

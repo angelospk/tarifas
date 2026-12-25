@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Clock, hourAt, skyAt } from '../game/clock.js';
+import { BOTH } from '../game/flow.js';
 import { FLAG, Others } from './others.js';
 
 let seed = 3;
@@ -94,4 +95,9 @@ test('the clock is set by whatever came quickest, and never runs backwards', () 
     was = c.frame;
   }
   assert.ok(Math.abs(c.frame - (1_000_000 + ms)) < 60, `off by ${c.frame - 1_000_000 - ms}`);
+});
+test('both indicators of another cab at once are its hazard lights, as on the cars of the traffic', () => {
+  const seen = [], says = [0, FLAG.left, FLAG.right, FLAG.left | FLAG.right];
+  ride({ secs: 8, flags: (ms) => says[Math.floor(ms / 2000)] }, (c, ms) => ms % 2000 === 1600 && seen.push(c.blink));
+  assert.deepEqual(seen, [0, -1, 1, BOTH]);
 });

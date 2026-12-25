@@ -1,5 +1,6 @@
 // The other players' cabs. The city says ten times a second where they are; here they are drawn a moment late, on their way between two places we know.
 
+import { BOTH } from '../game/flow.js';
 import { delay, easing, heard, settle, where } from './track.js';
 
 export const FLAG = { ride: 1, brake: 2, left: 4, right: 8, horn: 16, fine: 64, idle: 128 }; // as in server/city.ts
@@ -52,7 +53,7 @@ export class Others {
       c.busy = !!(flags & FLAG.ride);
       c.fine = !!(flags & FLAG.fine);
       c.brake = flags & FLAG.brake ? 1 : 0;
-      c.blink = flags & FLAG.left ? -1 : flags & FLAG.right ? 1 : 0;
+      c.blink = flags & FLAG.left && flags & FLAG.right ? BOTH : flags & FLAG.left ? -1 : flags & FLAG.right ? 1 : 0;
       const place = { t, x, z, h, v };
       if (!last || Math.hypot(x - last.x, z - last.z) > FAR) {
         c.track = [place];
