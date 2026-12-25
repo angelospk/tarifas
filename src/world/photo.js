@@ -119,14 +119,14 @@ export function loadPhotos(painted) {
   return { ground, wall, full: Promise.all([a, b]) };
 }
 
+/** The browser lets go of a picture now, and not some day. */
+export function empty(image) {
+  if (image.close) image.close();
+  else image.width = image.height = 0;
+}
 /** Nobody draws on this picture any more: once the card has it, the browser's own copy can go. Phones count that against the page as well. */
 export function spent(t) {
-  t.onUpdate = () => {
-    const { image } = t;
-    t.onUpdate = null;
-    if (image.close) image.close();
-    else image.width = image.height = 0;
-  };
+  t.onUpdate = () => ((t.onUpdate = null), empty(t.image));
   return t;
 }
 

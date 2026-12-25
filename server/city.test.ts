@@ -552,6 +552,8 @@ function radio() {
   return { ...c, air: (id: string) => c.last(id, 'air')?.licence };
 }
 const SOME = new Uint8Array(404);
+/** Others who wait and listen. */
+const crowd = (c: ReturnType<typeof radio>, ids: string) => { for (const id of ids) c.city.join(id), c.city.radio(id, true); };
 test('one speaks at a time, to those who want to hear it, the queue included', () => {
   const c = radio();
   c.city.talk('a');
@@ -640,33 +642,36 @@ test('a blow is passed on to the cab that was hit, if it stands right there', ()
   assert.equal(c.got.b.filter((m) => m.t === 'bump').length, 1);
   assert.equal(c.last('a', 'bump'), undefined);
 });
-test('whoever is muted by one is not heard by that one, and by three is off the air for ten minutes', () => {
+test('whoever is muted by one is not heard by that one, and by ten is off the air for ten minutes', () => {
   const c = radio();
   c.city.radio('c', true);
   c.city.mute('b', 1, true), c.city.talk('a'), c.city.sound('a', SOME);
   assert.deepEqual([c.air('b'), c.air('d'), c.heard.at(-1)], [undefined, 1, 'cd']);
-  c.city.mute('b', 1, true), c.city.mute('c', 1, true); // twice the same one is one
-  assert.equal(c.air('d'), 1);
-  c.city.mute('d', 1, true);
-  assert.deepEqual([c.last('a', 'air')?.licence, c.last('a', 'quiet')?.secs], [null, 600]);
+  crowd(c, 'efghijk');
+  for (const id of 'bbcdefghij') c.city.mute(id, 1, true); // twice the same one is one
+  assert.equal(c.air('k'), 1);
+  c.city.mute('k', 1, true);
+  assert.deepEqual([c.last('a', 'air')?.licence, c.last('a', 'quiet')], [null, { t: 'quiet', secs: 600, mutes: true }]);
   const drive = (secs: number) => { for (let i = 0; i < secs; i += 50) c.wait(50), ['a', 'b', 'c'].forEach((id) => c.city.alive(id)); };
   drive(300), c.city.talk('a');
-  assert.equal(c.last('a', 'quiet')?.secs, 300);
+  assert.deepEqual(c.last('a', 'quiet'), { t: 'quiet', secs: 300, mutes: true });
   drive(350), c.city.mute('b', 1, false), c.city.talk('a');
   assert.deepEqual([c.air('a'), c.air('b')], [1, 1]);
 });
 test('whoever has muted somebody and left does not count any more, and nothing of it is handed on for ever', () => {
   const c = radio(), kept = () => { const { enough, quiet } = c.city.save(); return [enough.map(([whom, who]) => [whom, who.join('')]), quiet.length]; };
   c.city.radio('c', true);
-  c.city.mute('b', 1, true), c.city.mute('c', 1, true);
+  crowd(c, 'efghijk');
+  for (const id of 'bcdefghij') c.city.mute(id, 1, true);
   c.city.lost('b'), c.wait(30);
-  assert.deepEqual(kept(), [[['a', 'bc']], 0]); // may be back in a moment
-  c.wait(31), c.city.mute('d', 1, true); // two who are here, and one who was
-  assert.deepEqual([kept(), c.last('a', 'quiet')], [[[['a', 'cd']], 0], undefined]);
-  c.city.mute('c', 1, false), c.city.mute('d', 1, false), c.city.mute('d', 3, false), c.wait(1);
+  assert.deepEqual(kept(), [[['a', 'bcdefghij']], 0]); // may be back in a moment
+  c.wait(31), c.city.mute('k', 1, true); // nine who are here, and one who was
+  assert.deepEqual([kept(), c.last('a', 'quiet')], [[[['a', 'cdefghijk']], 0], undefined]);
+  for (const id of 'cdefghijk') c.city.mute(id, 1, false);
+  c.city.mute('d', 3, false), c.wait(1);
   assert.deepEqual(kept(), [[], 0]);
   c.city.join('b'), c.city.radio('b', true);
-  for (const id of ['b', 'c', 'd']) c.city.mute(id, 1, true);
+  for (const id of 'bcdefghijk') c.city.mute(id, 1, true);
   assert.deepEqual([kept(), c.last('a', 'quiet')?.secs], [[[], 1], 600]);
   c.wait(601);
   assert.deepEqual(kept(), [[], 0]);
@@ -691,7 +696,7 @@ test('an admin takes one driver off the air, or all of them, at once', () => {
   c.city.change({ licences: 3, radio: 5, moderate: false, quiet: { a: c.t + 3600_000 } });
   assert.equal(c.air('b'), null);
   c.wait(3), c.city.talk('a');
-  assert.ok(c.last('a', 'quiet')!.secs > 3000);
+  assert.ok(c.last('a', 'quiet')!.secs > 3000), assert.equal(c.last('a', 'quiet')!.mutes, undefined); // an admin, not the others
   c.city.talk('b');
   c.city.change({ licences: 3, radio: 0, moderate: false, quiet: {} });
   assert.deepEqual([c.air('d'), c.last('d', 'set')], [null, { t: 'set', licences: 3 }]);

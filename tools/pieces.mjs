@@ -110,12 +110,25 @@ export function houses(all, groups, sheet) {
   }
   return files.set('far', index).set('far.bin', Buffer.concat(first));
 }
+/** Those round the map (tools/beyond.mjs), after the others: nobody sees them from the middle of the city, so all their files come only when somebody is near. sheet: 0 is the centre, 1 the south. */
+export function round(files, all, squares, sheet) {
+  let from = 0;
+  for (const [of, x0, z0, n] of squares) {
+    const list = Array.from({ length: n }, (_, i) => [...all.subarray((from + i) * 8, (from + i) * 8 + 8)]).sort((a, b) => large(b) - large(a)), index = files.get('far'), k = index.length;
+    from += n;
+    if (of !== sheet) continue;
+    const ends = [0, 1].map((j) => list.reduce((m, b) => Math.max(m, b[j]), 0));
+    index.push([x0, z0, x0 + ends[0], z0 + ends[1], n, ...[0, 1, 2].map((l) => put(files, `far/${k}_${l}`, packed(list.slice(upTo(n, l - 1), upTo(n, l)))))]);
+  }
+  return files;
+}
 
 if (process.argv[1] === import.meta.filename) {
   const began = performance.now(), to = at('../public/pieces/'), [more, moreSouth] = ['more', 'more-south'].map((n) => JSON.parse(readFileSync(at(`../src/world/${n}.json`), 'utf8')));
   for (const l of [...more, ...moreSouth]) for (const p of l.parts) p[8].forEach(fromSteps);
   const sheet = (name) => ({ graph: read('graph', name), places: read('places', name), stops: read('stops', name) }), whole = both(sheet('map'), sheet('south')), old = read('landmarks');
-  const far = (name, sheet) => { const b = raw('far.bin', name); return houses(new Int16Array(b.buffer, b.byteOffset, b.length / 2), read('far', name), sheet); };
+  const numbers = (b) => new Int16Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), beyond = numbers(readFileSync(at('../src/world/beyond.bin'))), squares = JSON.parse(readFileSync(at('../src/world/beyond.json'), 'utf8'));
+  const far = (name, sheet) => round(houses(numbers(raw('far.bin', name)), read('far', name), sheet), beyond, squares, sheet ? 1 : 0);
   const files = new Map([...cut(whole.graph, whole.places, whole.stops), ...famous(old, more, [...read('landmarks', 'south'), ...moreSouth]), ...far('map')]);
   for (const [k, v] of far('south', SOUTH)) files.set(/^far(\.bin)?$/.test(k) ? `notia/${k}` : k, v); // the folder keeps its name: pages that are open ask for it
   rmSync(to, { recursive: true, force: true });
