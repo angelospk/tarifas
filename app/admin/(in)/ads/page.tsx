@@ -1,8 +1,7 @@
 import type { Metadata } from 'next';
 import { requireAdmin } from '@/lib/admin';
 import { adverts, KEPT, type Ad } from '@/lib/ads';
-import { settled } from '@/lib/settings';
-import { MOST, shelters } from '@/src/world/posters.js';
+import { ALL, MOST } from '@/src/world/posters.js';
 import { unhang } from '../../actions';
 import { Sure } from '../stories/sure';
 import { Drawn, Shares, Switch, Upload } from './forms';
@@ -25,14 +24,14 @@ const Item = ({ a }: { a: Ad }) => (
 
 export default async function Page() {
   await requireAdmin();
-  const [all, { south }] = await Promise.all([adverts(), settled()]), own = all.filter((a) => a.hash), on = all.filter((a) => a.on).length;
+  const all = await adverts(), own = all.filter((a) => a.hash), on = all.filter((a) => a.on).length;
   return (
     <>
       <div className="head">
         <h1>Διαφημίσεις στις στάσεις</h1>
-        <p className="soft" style={{ maxWidth: '62ch' }}>Στις φωτεινές πινακίδες των στάσεων. {on ? `Παίζουν ${on}, ως ${MOST} μαζί, σε ${shelters(south)} στάσεις με στέγαστρο.` : 'Τώρα γράφουν όλες «Διαθέσιμος χώρος».'} Οι αλλαγές φτάνουν στους παίκτες σε ένα λεπτό, όταν ανοίξουν το παιχνίδι.</p>
+        <p className="soft" style={{ maxWidth: '62ch' }}>Στις φωτεινές πινακίδες των στάσεων. {on ? `Παίζουν ${on}, ως ${MOST} μαζί, σε ${ALL} στάσεις με στέγαστρο.` : 'Τώρα γράφουν όλες «Διαθέσιμος χώρος».'} Οι αλλαγές φτάνουν στους παίκτες σε ένα λεπτό, όταν ανοίξουν το παιχνίδι.</p>
       </div>
-      {on > 0 && <Shares key={all.filter((a) => a.on).map((a) => a.id).join()} south={south} ads={all.filter((a) => a.on).map(({ id, name, share }) => ({ id, name, share }))} />}
+      {on > 0 && <Shares key={all.filter((a) => a.on).map((a) => a.id).join()} ads={all.filter((a) => a.on).map(({ id, name, share }) => ({ id, name, share }))} />}
       <section>
         <h2>Του παιχνιδιού</h2>
         <p className="soft">Χωρίς ποσοστό, το Τζόγο-Pass κρέμεται μόνο γύρω από το Σύνταγμα και η Εξαρχειάδα έχει δικά της τα Εξάρχεια.</p>

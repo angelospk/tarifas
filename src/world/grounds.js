@@ -225,6 +225,21 @@ export function along(line, step, f) {
   }
 }
 
+/** What of a convex shape lies within another one, or null, and the pieces of it that do not. */
+export function split(rest, R) {
+  const outside = [];
+  for (let i = 0; i < R.length && rest.length > 2; i++) {
+    const A = R[i], B = R[(i + 1) % R.length], d = (p) => (B[0] - A[0]) * (p[1] - A[1]) - (B[1] - A[1]) * (p[0] - A[0]), inn = [], out = [];
+    for (let e = 0; e < rest.length; e++) {
+      const p = rest[e], q = rest[(e + 1) % rest.length], dp = d(p), dq = d(q);
+      dp >= 0 && inn.push(p), dp <= 0 && out.push(p); // on the line: it belongs to both
+      if (dp * dq < 0) { const m = [p[0] + ((q[0] - p[0]) * dp) / (dp - dq), p[1] + ((q[1] - p[1]) * dp) / (dp - dq)]; inn.push(m), out.push(m); }
+    }
+    if (out.length > 2) outside.push(out);
+    rest = inn;
+  }
+  return rest.length > 2 ? [rest, outside] : [null, outside];
+}
 /** Cuts a convex piece out of the ground and lays something else there. to, from: the numbers of layers, or names that only one layer over the map knows (airfield.js). */
 export function lay(c, ox, oz, to, from, poly) {
   const flip = poly.reduce((s, v, i, p) => (i % 2 ? s : s + v * p[(i + 3) % p.length] - p[(i + 2) % p.length] * p[i + 1]), 0) < 0, R = [];
@@ -242,21 +257,10 @@ export function lay(c, ox, oz, to, from, poly) {
     const left = [], stay = [];
     for (let k = 0; k < I.length; k += 3) {
       if (apart(k)) { stay.push(I[k], I[k + 1], I[k + 2]); continue; }
-      let rest = [0, 1, 2].map((e) => [P[I[k + e] * 2], P[I[k + e] * 2 + 1]]);
-      const outside = [];
-      for (let i = 0; i < R.length && rest.length > 2; i++) {
-        const A = R[i], B = R[(i + 1) % R.length], d = (p) => (B[0] - A[0]) * (p[1] - A[1]) - (B[1] - A[1]) * (p[0] - A[0]), inn = [], out = [];
-        for (let e = 0; e < rest.length; e++) {
-          const p = rest[e], q = rest[(e + 1) % rest.length], dp = d(p), dq = d(q);
-          dp >= 0 && inn.push(p), dp <= 0 && out.push(p); // on the line: it belongs to both
-          if (dp * dq < 0) { const m = [p[0] + ((q[0] - p[0]) * dp) / (dp - dq), p[1] + ((q[1] - p[1]) * dp) / (dp - dq)]; inn.push(m), out.push(m); }
-        }
-        if (out.length > 2) outside.push(out);
-        rest = inn;
-      }
-      if (rest.length < 3) { stay.push(I[k], I[k + 1], I[k + 2]); continue; } // it lies next to the piece after all
+      const [inn, outside] = split([0, 1, 2].map((e) => [P[I[k + e] * 2], P[I[k + e] * 2 + 1]]), R);
+      if (!inn) { stay.push(I[k], I[k + 1], I[k + 2]); continue; } // it lies next to the piece after all
       for (const o of outside) for (let e = 2; e < o.length; e++) left.push([o[0], o[e - 1], o[e]]);
-      for (let e = 2; e < rest.length; e++) add.push([rest[0], rest[e - 1], rest[e]]);
+      for (let e = 2; e < inn.length; e++) add.push([inn[0], inn[e - 1], inn[e]]);
     }
     put(c, LAYERS[l] ?? l, left, stay);
   }

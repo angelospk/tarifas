@@ -26,11 +26,11 @@ export const SOUTHERN: Line[] = [...new Map(lines(SOUTH).map((l) => [l.el || l.e
 const plain = (text: string) => text.toLowerCase().match(/^(.+?) (στ[ηο]ν?|onto|along) /)?.[1] || '';
 
 type Heard = [words: string, plain: string, recording: string, secs: number];
-/** What a voice has recorded of them: words, words without the name, recording, seconds. south: also what only those need who can drive to the southern suburbs. */
-export async function streets(who: string, south = false): Promise<Heard[]> {
+/** What a voice has recorded of them: words, words without the name, recording, seconds. */
+export async function streets(who: string): Promise<Heard[]> {
   const mine = STREETS.filter((l) => voices(l).includes(who)).map((l) => ({ ...l, by: [who] })), made = await recordings(mine), secs: Record<string, number> = MADE;
   return [
     ...mine.flatMap((l, i) => (made[i][who] ? [[l.el || l.en, plain(l.el || l.en), ...made[i][who]] as Heard] : [])),
-    ...(south ? SOUTHERN : []).flatMap(ways).flatMap((w): Heard[] => (w.who === who && secs[w.id] ? [[w.text, plain(w.text), w.id + '.mp3', secs[w.id]]] : [])),
+    ...SOUTHERN.flatMap(ways).flatMap((w): Heard[] => (w.who === who && secs[w.id] ? [[w.text, plain(w.text), w.id + '.mp3', secs[w.id]]] : [])),
   ];
 }

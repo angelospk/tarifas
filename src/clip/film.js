@@ -93,7 +93,7 @@ export async function shoot(set, film, clip, { sizes, show, done, signal }) {
     return last;
   };
   // the streets on the map at the end: they come while the rest is drawn, and without some of them it is still a map
-  const streets = route && Promise.all([pieces.hold('film', route.streets).catch(() => {}), nav.towns && import('../ui/coast.js').catch(() => {})]);
+  const streets = route && Promise.all([pieces.hold('film', route.streets).catch(() => {}), import('../ui/coast.js').catch(() => {})]);
   try {
     shot = film.shots[0], size({ config: sizes[0], fine: 1 });
     await letters();

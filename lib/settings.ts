@@ -13,7 +13,6 @@ export const EXTRA = LAST - FREE; // with a code (lib/codes.ts), who do not coun
 export const Settings = z.object({
   licences: z.number().int().min(1).max(MOST).catch(FREE),
   fine: z.boolean().catch(true), // whether the finer pass is for sale (src/game/fine.js). Whoever has one keeps it
-  south: z.boolean().catch(false), // whether everybody has the southern suburbs, from the next time that they open the game. Without it only who has the link with ?notia
   radio: z.number().catch(0), // when it was switched on, or 0: everybody is asked again after each time
   moderate: z.boolean().catch(false), // whether what is said on it is written down and checked (lib/moderate.ts)
   thanks: z.enum(['off', 'watch', 'on']).catch('watch'), // whether drivers who talk like cabbies on it are thanked (lib/thanks.ts), which needs the check. watch: only /admin sees who would be
@@ -30,8 +29,6 @@ export async function settled(): Promise<Settings> {
 }
 /** The same for the pages that everybody opens. */
 export const current = handy('settings', settled, DEFAULTS);
-/** Whether the southern suburbs are open, for the page of the game. */
-export const southern = async () => (await current()).south;
 export async function settle(change: Partial<Settings>) {
   const d = await db();
   for (const [key, value] of Object.entries(change)) await d.insert(settings).values({ key, value }).onConflictDoUpdate({ target: settings.key, set: { value, updatedAt: sql`now()` } });

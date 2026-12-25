@@ -31,6 +31,14 @@ export const ROLE = {
   },
 };
 export type Role = typeof ROLE;
+/** And whether it is about the game, which takes that thank you away again. A question of its own, because talk of the game is full of streets and customers too: «today the south opened, you can go to Piraeus». */
+export const GAME = {
+  type: 'noul', instructions: `${SCENE} Does \`said\` talk about the game, and not about driving a taxi in Athens?`,
+  criteria: {
+    true: 'Something that only a player would say: how something is done or works, what is new in the game, missing in it or coming, which parts of Athens it has and how far one can drive in it, what it should get, its map, arrows, buttons, sound, graphics, faults and getting stuck, computers and phones, who made it, who else is playing, from where and how old they are',
+    false: 'What a real taxi driver could say as well: traffic, rain, customers, fares, tiredness, where somebody is or is heading, the way to a place, police, swearing at other drivers, greetings, a scrap of a sentence',
+  },
+};
 
 export const REFEREE = `You are the referee of a radio channel in a Greek comedy game. People drive taxis around Athens and talk to each other by voice, and everybody hears everybody. You get one message at a time, with the number of the speaker's own taxi before it, and decide whether its speaker gets a strike. Three strikes within a week take the channel away from them for a week, so give one only if nearly everybody who listens would say that it was deserved.
 

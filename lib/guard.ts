@@ -54,9 +54,6 @@ const LIMITS = {
   turn: [150, 900], ear: [250, 1500], speak: [150, 900], judge: [100, 600], ride: [400, 2400],
 } as const;
 export type Kind = keyof typeof LIMITS;
-/** What a friend's key is good for in a day, in shares of one player: it may be used on two devices, but a link that got around must not cost much. */
-const FRIEND = 2;
-export const FRIENDLY = LIMITS.turn[0] * FRIEND;
 /** Where the answers of one pass are counted. day: when it was made. free: nobody paid for it. It lets them in just the same, but it may be good for a year, so its conversations are counted by the day. */
 export type Pot = { id: string; day: string; free: boolean };
 /** Somebody with a pass, or with several (lib/hours.ts). id, code: of the one that stands for all of them. until: when the last of them is over. fine: until when they have the extras of the finer one, or 0. free: nobody paid for any of them. pots: one for each, in the order in which they are good. at: when the books said so. */
@@ -74,15 +71,14 @@ async function purse(paid: Paid, kind: Kind) {
   return all.find((p) => !full.some((f) => f.key === p.key)) || all.at(-1)!;
 }
 
-/** Counts one more. 'you': this player has had enough. 'off': passengers only talk to those with a pass, a friend's key or keys of their own. What is refused is not counted. A ride is written down for anybody.
-    own: with keys of their own they may go on for ten times as long. friend: the id of a friend's key, which has a share of its own. paid: so has a pass. */
-export async function limited(kind: Kind, player: string, headers: Headers, { own = false, friend = null, paid = null }: { own?: boolean; friend?: string | null; paid?: Paid | null }): Promise<'you' | 'off' | null> {
-  if (!own && !friend && !paid && kind !== 'ride') return 'off';
+/** Counts one more. 'you': this player has had enough. 'off': passengers only talk to those with a pass or keys of their own. What is refused is not counted. A ride is written down for anybody.
+    own: with keys of their own they may go on for ten times as long. paid: their pass, which has a share of its own. */
+export async function limited(kind: Kind, player: string, headers: Headers, { own = false, paid = null }: { own?: boolean; paid?: Paid | null }): Promise<'you' | 'off' | null> {
+  if (!own && !paid && kind !== 'ride') return 'off';
   const [one, address] = LIMITS[kind].map((n) => (own ? n * 10 : paid ? n * PAYER : n)), what = own ? `own-${kind}` : paid ? `paid-${kind}` : kind;
   const each = paid && !own ? 2e9 : one; // their passes have limits of their own: whoever has used one up and pays again goes on at once
   let pot = `all:${what}`, most = 2e9, when = today; // these are only counted
   if (paid && !own) ({ key: pot, day: when } = await purse(paid, kind)), (most = one); // for as long as it is good, also past midnight
-  else if (friend) (pot = `friend:${friend}:${kind}`), (most = one * FRIEND);
   const add = (k: string, max: number, after = sql`true`, day = today) => sql`insert into usage (day, key, n) select ${day}, ${k}, 1 where ${after} on conflict (day, key) do update set n = usage.n + 1 where usage.n < ${max}::int returning 1`;
   const [r] = await rows<{ you: number; pot: number }>(sql`
     with a as (${add(`player:${player}:${what}`, each)}), b as (${add(`ip:${where(headers)}:${what}`, address, sql`exists (select from a)`)}), c as (${add(pot, most, sql`exists (select from b)`, when)})
@@ -116,17 +112,13 @@ export async function ranDry(account: 'claude' | 'voice', now = Date.now()) {
     if (more > 0) await longer(t, more, at);
   });
 }
-/** Why this player cannot talk now, if that is so, without counting: they have used up what they had, an account of ours is empty, or they have neither a pass nor a friend's key. friend, paid: as in limited(). */
-export async function closed(player: string | null, friend: string | null, paid: Paid | null = null): Promise<'you' | 'dry' | 'off' | null> {
+/** Why somebody cannot talk now, if that is so, without counting: they have used up their pass, an account of ours is empty, or they have no pass. */
+export async function closed(paid: Paid | null): Promise<'you' | 'dry' | 'off' | null> {
   const pot = paid && (await purse(paid, 'turn'));
-  const [r] = await rows<{ one: number | null; key: number | null; pass: number | null; dry: number | null }>(sql`
-    select (select n from usage where day = ${today} and key = ${`player:${player}:turn`}) as one,
-           (select n from usage where day = ${pot ? pot.day : sql`null`} and key = ${pot && pot.key}) as pass,
-           (select n from usage where day = ${today} and key = ${`friend:${friend}:turn`}) as key, (select max(n) from usage where day >= ${today} - 1 and key like 'dry:%') as dry`);
+  const [r] = await rows<{ pass: number | null; dry: number | null }>(sql`
+    select (select n from usage where day = ${pot ? pot.day : sql`null`} and key = ${pot && pot.key}) as pass, (select max(n) from usage where day >= ${today} - 1 and key like 'dry:%') as dry`);
   if (paid) return (r.pass || 0) >= PAYING ? 'you' : empty(r.dry);
-  if (!friend) return empty(r.dry) || 'off';
-  if ((r.one || 0) >= LIMITS.turn[0] || (r.key || 0) >= FRIENDLY) return 'you';
-  return empty(r.dry);
+  return empty(r.dry) || 'off';
 }
 const empty = (since: number | null) => (Date.now() / 60e3 - (since || 0) < REST ? 'dry' : null);
 /** Too much from one address in a day to be people: shifts, new players on their way to the city, letters of notes, visits to the till, tills opened there, codes that do not exist, stories that we pass on to be written down, and programs that want to be let into /admin or register for it (lib/connect.ts). */
