@@ -9,7 +9,7 @@ import { fromSteps, SOUTH } from '../../tools/geo.mjs';
 import { both } from '../game/sheets.js';
 import { Nav } from '../game/nav.js';
 
-const at = (f) => fileURLToPath(new URL(f, import.meta.url)), read = (f) => JSON.parse(fs.readFileSync(at(f), 'utf8'));
+const SKIN = 9, at = (f) => fileURLToPath(new URL(f, import.meta.url)), read = (f) => JSON.parse(fs.readFileSync(at(f), 'utf8'));
 const map = at('../../public/map'), south = at('../../public/south'), list = read('./more.json'), seaside = read('./more-south.json');
 for (const l of [...list, ...seaside]) for (const p of l.parts) p[8].forEach(fromSteps); // as landmarks.js does
 
@@ -37,7 +37,9 @@ test('no famous building is there twice, and none has a part that floats, is hol
     const old = JSON.parse(fs.readFileSync(`${sheet}/landmarks.json`, 'utf8'));
     // one of the map's own is only left out for one of the same name
     assert.ok(!old.some((o) => o.name !== l.name && Math.hypot(o.x - l.x, o.z - l.z) < 12), l.name);
-    for (const [y0, y1, , rise, , , , , rings] of l.parts) {
+    for (const [y0, y1, shape, rise, , , , , rings] of l.parts) {
+      if (shape === SKIN) { for (const r of rings) assert.ok(r.length >= 9 && r.length % 3 === 0 && r.length === rings[0].length && r.every(Number.isFinite), l.name); continue; } // x, y, z of each point
+
       assert.ok(y1 > y0 && rise <= y1 - y0 + 1, `${l.name} ${y0} ${y1} ${rise}`);
       for (const r of rings) assert.ok(r.length >= 6 && r.every(Number.isFinite), l.name);
     }
@@ -46,7 +48,7 @@ test('no famous building is there twice, and none has a part that floats, is hol
     if (!own.length) continue; // the name on the ship: she lies in the water, behind the edge of the quay
     const near = (p) => Math.min(...own.flatMap((r) => r.map((a, i) => { const b = r[(i + 1) % r.length], dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(a[0] + dx * t - p[0], a[1] + dz * t - p[1]); })));
     const inside = (p, r) => r.reduce((odd, a, i) => { const b = r[(i + 1) % r.length]; return a[1] > p[1] !== b[1] > p[1] && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0] ? !odd : odd; }, false);
-    for (const [y0, y1, , , , , , , rings] of l.parts) if (y0 < 200 && y1 > 60) for (let k = 0; k < rings[0].length; k += 2) {
+    for (const [y0, y1, shape, , , , , , rings] of l.parts) if (shape !== SKIN && y0 < 200 && y1 > 60) for (let k = 0; k < rings[0].length; k += 2) {
       const p = [l.x + rings[0][k] / 100, l.z + rings[0][k + 1] / 100];
       if (own.some((r) => inside(p, r)) || near(p) < 1.3) continue;
       const box = blocks.length ? [Math.min(...blocks.flatMap((w) => [w[0], w[2]])), Math.max(...blocks.flatMap((w) => [w[0], w[2]])), Math.min(...blocks.flatMap((w) => [w[1], w[3]])), Math.max(...blocks.flatMap((w) => [w[1], w[3]]))] : null;
@@ -59,11 +61,16 @@ test('the numbers are those the map gives', () => assert.equal(number('w72967490
 
 test('no wall that came with a famous building stands where a car could drive before', () => {
   const sheet = (m) => ({ graph: read(`../../public/${m}/graph.json`), places: read(`../../public/${m}/places.json`), stops: read(`../../public/${m}/stops.json`) }), { graph, places } = both(sheet('map'), sheet('south')), nav = new Nav().read(graph, places);
-  for (const l of [...list, ...seaside]) for (const [a, b, c, d] of l.solid || []) for (let k = 0; k <= 8; k++) {
-    const x = a + ((c - a) * k) / 8, z = b + ((d - b) * k) / 8;
-    for (const e of nav.edges) for (let i = 1; i < e.pts.length; i++) {
-      const [p, q] = [e.pts[i - 1], e.pts[i]], vx = q[0] - p[0], vz = q[1] - p[1], t = Math.max(0, Math.min(1, ((x - p[0]) * vx + (z - p[1]) * vz) / (vx * vx + vz * vz || 1)));
-      assert.ok(Math.hypot(x - p[0] - vx * t, z - p[1] - vz * t) > e.hw + 0.5, `${l.name} ${x} ${z}`);
+  for (const l of [...list, ...seaside]) {
+    if (!l.solid) continue;
+    const xs = l.solid.flatMap((w) => [w[0], w[2]]), zs = l.solid.flatMap((w) => [w[1], w[3]]), box = [Math.min(...xs) - 30, Math.max(...xs) + 30, Math.min(...zs) - 30, Math.max(...zs) + 30];
+    const steps = nav.edges.flatMap((e) => e.pts.slice(1).map((q, i) => [e.pts[i], q, e.hw])).filter(([p, q]) => Math.max(p[0], q[0]) > box[0] && Math.min(p[0], q[0]) < box[1] && Math.max(p[1], q[1]) > box[2] && Math.min(p[1], q[1]) < box[3]);
+    for (const [a, b, c, d] of l.solid) for (let k = 0; k <= 8; k++) {
+      const x = a + ((c - a) * k) / 8, z = b + ((d - b) * k) / 8;
+      for (const [p, q, hw] of steps) {
+        const vx = q[0] - p[0], vz = q[1] - p[1], t = Math.max(0, Math.min(1, ((x - p[0]) * vx + (z - p[1]) * vz) / (vx * vx + vz * vz || 1)));
+        assert.ok(Math.hypot(x - p[0] - vx * t, z - p[1] - vz * t) > hw + 0.5, `${l.name} ${x} ${z}`);
+      }
     }
   }
 });

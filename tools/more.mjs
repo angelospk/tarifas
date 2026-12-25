@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as G from './geo.mjs';
 import { ARCHED, ARCHES, GLASS, LOUVRE, MARBLE, NEO, OFFICE, PUNCHED, ROUGH, SHUTTERS, SLABS, SLOTS, Site, TILES, WHITE, circle, grow, portico, range, rect } from './site.mjs';
+import { ELLINIKO } from './elliniko.mjs';
 import { archway, balcony, crown, flag, gable, hoods } from './centre.mjs';
 
 const IRON = 0x33363a, COPPER = 0x7fae9c;
@@ -821,6 +822,7 @@ export const SOUTHERN = [
   ['Δεξαμενή Βουλιαγμένης', [1039, 9034], ['w595773287'], vessels(tank), 700],
   ['Επιβατικός Σταθμός Αγίου Διονυσίου', [-8659, 3042], ['w4416'], terminal, 1500],
   ['Άγονη Γραμμή', [-8562, 3040], [], nameplate, 1500], // it stands on the water and takes nobody's place
+  ...ELLINIKO,
 ];
 
 export const number = (id) => Number(id.slice(1)) % 32749; // as the pieces keep it
@@ -863,7 +865,7 @@ export function build(map, more = MORE, twice = TWICE, sheet = G.CENTRE) {
     list.push({ name, x: S.x, z: S.z, y: +S.y.toFixed(2), win: 0, seen, parts: S.parts, signs: S.signs, solid: S.solid });
     for (const b of own) {
       // how much sky it takes from the street: the highest wall of any size on this outline
-      const top = Math.max(...S.parts.filter((p) => { const r = p[8][0], q = Array.from({ length: r.length / 2 }, (_, k) => [r[k * 2] / 100 + S.x, r[k * 2 + 1] / 100 + S.z]); return Math.abs(G.ringArea(q)) > 0.2 * Math.abs(G.ringArea(b.rings[0])) && within(mid(q), b.rings[0]); }).map((p) => (p[1] - p[3] / 2) / 100));
+      const top = Math.max(...S.parts.filter((p) => p[2] !== 9).filter((p) => { const r = p[8][0], q = Array.from({ length: r.length / 2 }, (_, k) => [r[k * 2] / 100 + S.x, r[k * 2 + 1] / 100 + S.z]); return Math.abs(G.ringArea(q)) > 0.2 * Math.abs(G.ringArea(b.rings[0])) && within(mid(q), b.rings[0]); }).map((p) => (p[1] - p[3] / 2) / 100));
       (gone[b.piece] ??= []).push([b.seed, top > 0 ? Math.round(top) : 2]);
       // the grey boxes that stand for the town in the distance
       const c = [Math.min(...b.rings[0].map((p) => p[0])) + Math.max(...b.rings[0].map((p) => p[0])), Math.min(...b.rings[0].map((p) => p[1])) + Math.max(...b.rings[0].map((p) => p[1]))].map((v) => v / 2);

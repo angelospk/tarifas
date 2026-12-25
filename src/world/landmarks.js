@@ -75,12 +75,40 @@ const PROFILE = {
   7: [(t) => Math.sqrt(Math.max(0, 1 - t * t)), [0.4, 0.7, 0.88, 0.97]],
 };
 
+/** A skin over cross-sections, each a list of as many points [x, y, z] round it: the bodies and wings of aeroplanes, the bars of a crane, heaps of earth. smooth: round, not in facets.
+    cols: a colour for each of its sides, or one for all. seen: the sides with windows in them, see `look` below. */
+function skin(S, sections, smooth, cols, seen, [kind, bay, , , , lit]) {
+  const R = sections.map((f) => Array.from({ length: f.length / 3 }, (_, i) => [f[i * 3] / 100, f[i * 3 + 1] / 100, f[i * 3 + 2] / 100])), n = R[0].length, mid = R.map((r) => [0, 1, 2].map((c) => r.reduce((s, p) => s + p[c], 0) / n));
+  const sum = R.map((r) => r.map(() => [0, 0, 0])), way = [], unit = (v) => { const l = Math.hypot(...v) || 1; return v.map((c) => c / l); }, less = (a, b) => a.map((v, c) => v - b[c]), at = (k) => (k + 1) % n, col = (k) => cols[k] ?? cols;
+  for (let i = 1; i < R.length; i++) for (let k = 0; k < n; k++) {
+    const [a, b, c, d] = [R[i - 1][k], R[i - 1][at(k)], R[i][at(k)], R[i][k]], u = less(c, a), v = less(d, b), out = less(a.map((_, e) => (a[e] + b[e] + c[e] + d[e]) / 4), mid[i].map((m, e) => (m + mid[i - 1][e]) / 2));
+    let w = unit([u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]);
+    if (w[0] * out[0] + w[1] * out[1] + w[2] * out[2] < 0) w = w.map((c) => -c);
+    way.push(w);
+    for (const p of [sum[i - 1][k], sum[i - 1][at(k)], sum[i][at(k)], sum[i][k]]) for (let e = 0; e < 3; e++) p[e] += w[e];
+  }
+  const N = smooth ? sum.map((r) => r.map(unit)) : null;
+  let from = 0;
+  for (let i = 1; i < R.length; i++) {
+    const far = from + Math.hypot(...less(mid[i], mid[i - 1])) / (bay / 100);
+    for (let k = 0; k < n; k++) {
+      const [a, b, c, d] = [R[i - 1][k], R[i - 1][at(k)], R[i][at(k)], R[i][k]], w = way[(i - 1) * n + k], [na, nb, nc, nd] = N ? [N[i - 1][k], N[i - 1][at(k)], N[i][at(k)], N[i][k]] : [w, w, w, w], up = a[1] > b[1] ? 1 : 0;
+      const g = seen.includes(k) ? [[from, up], [from, 1 - up], [far, 1 - up], [far, up]].map((q) => [...q, kind + 0.05 + (lit / 100) * 0.9]) : [];
+      S.tri(a, b, c, na, nb, nc, col(k), g[0], g[1], g[2]), S.tri(a, c, d, na, nc, nd, col(k), g[0], g[2], g[3]);
+    }
+    from = far;
+  }
+  if (n > 4) for (const [r, m, other] of [[R[0], mid[0], mid[1]], [R.at(-1), mid.at(-1), mid.at(-2)]]) { const w = unit(less(m, other)); for (let k = 0; k < n; k++) S.tri(m, r[k], r[at(k)], w, w, w, col(k)); }
+}
+const SKIN = 9, WHOLE = 2; // instead of one of the roofs; and one of its marks: it keeps all its bars, however far away
+
 function part(S, [min, top, shape, rh, dir, across, wall, roof, flat, look], win) {
   // site.mjs says what is drawn on the walls: pattern, bay, floor, first floor's height, floodlight, share of lit windows
   // (and for a slanting bar: how much higher its far end lies)
   const [kind, bay, floor, from, flood, lit, skew = 0] = look || [];
   S.flood = look ? Math.min(255, Math.round(flood * 2.55)) : 255;
   S.own = look ? 12.05 : 0;
+  if (shape === SKIN) return skin(S, flat, across & 1, wall, roof, look);
   let y0 = min / 100;
   const y1 = top / 100, eave = (top - rh) / 100, rings = flat.map((f) => Array.from({ length: f.length / 2 }, (_, i) => [f[i * 2] / 100, f[i * 2 + 1] / 100]));
   if (y0 < 0.4) y0 -= 3; // foundations, where the ground falls away
@@ -428,7 +456,7 @@ export class Landmarks {
     m.updateMatrix();
     this.scene.add(mirrored(m));
     if (this.at) this.look(...this.at);
-    if (LEAN) this.thin = Promise.resolve(this.thin).then(() => L.mesh === m && ladder(m)); // one after the other: a copy of them all would be large
+    if (LEAN && !parts.some((p) => p[2] === SKIN && p[5] & WHOLE)) this.thin = Promise.resolve(this.thin).then(() => L.mesh === m && ladder(m)); // one after the other: a copy of them all would be large
     else once(g);
   }
   drop(L) {

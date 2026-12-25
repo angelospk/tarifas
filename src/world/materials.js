@@ -798,8 +798,18 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
               t.rgb *= (.8 + .3 * h21(vec2(floor(along), 3.))) * (1. - .55 * (1. - smoothstep(.004, .004 + w, .5 - j)));
               float soot = texture2D(tNoise, vec2(along * .19, vWP.y * .8 + dot(p, vec2(.03)))).g, scuff = texture2D(tNoise, vec2(along * .043, vWP.y * 2.1)).r;
               t.rgb *= top ? .86 + .14 * b.g - .16 * smoothstep(.5, .72, soot) : .74 - .26 * smoothstep(.42, .7, soot) - .22 * smoothstep(.56, .7, scuff); // splashed, and rubbed by tyres
+            } else if (vLayer == 5 && vTurn > .5) {
+              t.rgb = vec3(.40, .135, .085) * (.72 + 1.1 * dot(t.rgb, vec3(.333))) * (.9 + .2 * b.g); // a running track
             } else if (vLayer != 5 && vLayer != 6) {
               t = loose(vLayer, p, gx, gy, mm); m = vec4(mm.xy * .5 + .5, mm.zw);
+              if (vLayer == 4 && vTurn > .5 && vTurn < 1.) { // the old airport: bare earth, winter grass where nobody drives, and pale trodden tracks
+                float wide = texture2D(tNoise, p.yx * .0031 + .17).g, lum = dot(t.rgb, vec3(1.)), way = step(.85, vTurn);
+                float works = 1. - min(min(smoothstep(.7, 1.15, length((p - vec2(-790., 8290.)) / vec2(250., 230.))), smoothstep(.75, 1.2, length((p - vec2(-1010., 8900.)) / vec2(210., 180.)))), smoothstep(.75, 1.2, length((p - vec2(880., 8710.)) / vec2(150., 190.)))); // where lorries drive about
+                float green = smoothstep(.47, .56, wide * .55 + a.r * .3 + b.g * .15 + (m.w - .5) * .22 - works * .16) * (1. - way), straw = smoothstep(.40, .52, wide * .5 + a.b * .3 + b.r * .2) * (1. - way);
+                vec3 soil = mix(vec3(.36, .275, .18), vec3(.47, .385, .28), smoothstep(.35, .65, a.g * .6 + b.b * .4)); soil = mix(soil, vec3(.50, .43, .335), way * .8);
+                soil = mix(soil, vec3(.41, .36, .20), straw * .6); soil = mix(soil, vec3(.155, .195, .065), green * .9);
+                t.rgb = soil * (.70 + .85 * lum) * (.9 + .2 * b.g); m = vec4(mix(vec2(.5), m.xy, .8), .96, m.a);
+              }
               if (vLayer == 4 && vTurn > 1.) t.rgb = vec3(.50, .42, .30) * (.82 + .5 * dot(t.rgb, vec3(1.))), m = vec4(mix(vec2(.5), m.xy, .5), .95, m.a); // a beach
               if (vLayer == 10) { // a yard that nobody sweeps: dust and dry weeds have come over the tar
                 float far = texture2D(tNoise, p.yx * .0037).g, dust = smoothstep(.42, .6, far * .5 + a.g * .5 + (b.r - .5) * .4), weed = smoothstep(.36, .72, b.g * .7 + a.b * .3 + (m.w - .5) * .3) * dust;

@@ -225,7 +225,7 @@ export function along(line, step, f) {
   }
 }
 
-/** Cuts a convex piece out of the ground and lays something else there. */
+/** Cuts a convex piece out of the ground and lays something else there. to, from: the numbers of layers, or names that only one layer over the map knows (airfield.js). */
 export function lay(c, ox, oz, to, from, poly) {
   const flip = poly.reduce((s, v, i, p) => (i % 2 ? s : s + v * p[(i + 3) % p.length] - p[(i + 2) % p.length] * p[i + 1]), 0) < 0, R = [];
   for (let i = 0; i < poly.length; i += 2) R.push([(poly[i] - ox) / Q, (poly[i + 1] - oz) / Q]);
@@ -233,7 +233,7 @@ export function lay(c, ox, oz, to, from, poly) {
   const b = bound(R.flat()), add = [];
   if (b[2] < 0 || b[3] < 0 || b[0] > CHUNK / Q || b[1] > CHUNK / Q) return;
   for (const l of from) {
-    const P = c.s[LAYERS[l] + 'P'], I = c.s[LAYERS[l] + 'I'];
+    const P = c.s[(LAYERS[l] ?? l) + 'P'], I = c.s[(LAYERS[l] ?? l) + 'I'];
     if (!P) continue;
     const apart = (k) => { const x = P[I[k] * 2], y = P[I[k] * 2 + 1], X = P[I[k + 1] * 2], Y = P[I[k + 1] * 2 + 1], u = P[I[k + 2] * 2], v = P[I[k + 2] * 2 + 1]; return Math.max(x, X, u) <= b[0] || Math.min(x, X, u) >= b[2] || Math.max(y, Y, v) <= b[1] || Math.min(y, Y, v) >= b[3]; };
     let any = false;
@@ -258,9 +258,9 @@ export function lay(c, ox, oz, to, from, poly) {
       for (const o of outside) for (let e = 2; e < o.length; e++) left.push([o[0], o[e - 1], o[e]]);
       for (let e = 2; e < rest.length; e++) add.push([rest[0], rest[e - 1], rest[e]]);
     }
-    put(c, LAYERS[l], left, stay);
+    put(c, LAYERS[l] ?? l, left, stay);
   }
-  if (add.length) put(c, LAYERS[to], add);
+  if (add.length) put(c, LAYERS[to] ?? to, add);
 }
 /** More triangles for one sort of ground; stay: those of the old ones that are still there, if not all. */
 export function put(c, name, tris, stay = c.s[name + 'I'] || []) {
