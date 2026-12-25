@@ -46,7 +46,7 @@ export class Street {
     yield;
     this.things = new Things(g.scene, streetMaterial(g.mats, print), { ...(yield* models(g.city.lamp.head)), fir: fir(), ...(yield* guardModels()), ...(yield* checkModels()), tray: tray(), cone: cone(), bottle: bottle(), mop: mop(), flatcap: flatcap() }, Math.round(1100 * this.k), g.vehicles.blobMat, g.city);
     yield;
-    this.puffs = new Puffs(g.scene, g.sky, 150);
+    this.puffs = new Puffs(g.scene, g.sky, 190);
     this.folk = new Folk(g.scene, g.people, this.k);
     yield;
     this.pigeons = new Pigeons(g.scene, g.mats, g.city, this.k);
