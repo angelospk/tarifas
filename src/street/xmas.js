@@ -17,22 +17,14 @@ const STREETS = [
   ['Ακαδημίας', 0, -650, 900, 'flake', 46], ['Αιόλου', -600, -300, 900, 'star', 30], ['Αθηνάς', -760, -450, 700, 'star', 40], ['Πατησίων', -420, -1700, 2200, 'ship', 60], ['28ης Οκτωβρίου', -420, -1700, 2200, 'ship', 60],
   ['Φωκίωνος Νέγρη', 98, -2814, 500, 'star', 36], ['Κυψέλης', 250, -2500, 900, 'bell', 50], ['Αγίου Μελετίου', -900, -2500, 1300, 'flake', 60], ['Υμηττού', 1500, 900, 1300, 'star', 50], ['Ευφρονίου', 1500, 0, 700, 'bell', 50], ['Πανόρμου', 2400, -1700, 900, 'star', 50], ['Βεΐκου', -300, 1500, 900, 'bell', 50],
 ];
-// the same in the southern suburbs, on the map that has them: Piraeus, Nea Smyrni, Kallithea, Palaio Faliro, Alimos, Glyfada
-const SOUTHERN = [
-  ['Ηρώων Πολυτεχνείου', -7860, 3820, 700, 'ship', 50], ['Γρηγορίου Λαμπράκη', -7200, 3470, 900, 'star', 50], ['Σωτήρος Διός', -7500, 3910, 500, 'bell', 30],
-  ['Αγίας Φωτεινής', -1600, 3180, 300, 'star', 32], ['Δαβάκη', -2460, 3820, 300, 'bell', 40], ['Αγίου Αλεξάνδρου', -3600, 5200, 800, 'star', 48], ['Καλαμακίου', -1570, 6600, 900, 'flake', 60],
-  ['Λαζαράκη', 1270, 12730, 900, 'bell', 48], ['Κύπρου', 1500, 12550, 800, 'ship', 55],
-];
 const ERMOU = [[-84, -20], [-625, -112]]; // for walkers, so it is not among the roads
 const WIDE = { 'Βασιλίσσης Αμαλίας': 'star', 'Βασιλίσσης Σοφίας': 'flake', 'Πανεπιστημίου': 'star', 'Σταδίου': 'bell', 'Βασιλέως Γεωργίου Αʹ': 'star', 'Όθωνος': 'star', 'Συγγρού': 'star' }; // on their lamps
-const COAST = { 'Ποσειδώνος': 'star', 'Ακτή Μιαούλη': 'ship', 'Ακτή Μουτσοπούλου': 'ship', 'Ελευθερίου Βενιζέλου': 'flake', 'Δημάρχου Άγγελου Μεταξά': 'star' }; // and in the south
 const SQUARES = [[568, -335], [-1191, -208], [-795, -139], [720, 1109], [1885, -799], [-338, -466], [-398, -1950], [-136, -2950], [280, -2806], [-610, -984], [-676, -548]];
-const PLAZAS = [[-7500, 3925], [-7455, 4035], [-1483, 3136], [-1805, 3034], [-2198, 2941], [1876, 4832], [399, 5962], [2247, 9188], [1724, 12651], [1861, 12821], [1775, 12356]];
-const ALL = [...STREETS, ...SOUTHERN];
-/** What hangs over a street, or nothing. Other towns have streets of the same name. */
-const over = (nav, e) => e.main && !e.up && e.len >= 22 && (nav.towns ? ALL : STREETS).find((s) => s[0] === nav.names[e.name]?.[0] && Math.hypot(e.pts[0][0] - s[1], e.pts[0][1] - s[2]) <= s[3]);
 /** The streets with such things over them. */
-export const dressed = (nav) => nav.edges.filter((e) => e && over(nav, e));
+export const dressed = (nav) => {
+  const names = new Map(STREETS.map((s) => [s[0], s]));
+  return nav.edges.filter((e) => { const s = e && names.get(nav.names[e.name]?.[0]); return s && e.main && !e.up && e.len >= 22 && Math.hypot(e.pts[0][0] - s[1], e.pts[0][1] - s[2]) <= s[3]; });
+};
 
 export class Xmas {
   constructor(street) {
@@ -107,10 +99,10 @@ export class Xmas {
   // ---------------------------------------------------------------- across the street
   /** Every place where something could hang. Whether there is room is seen when its houses are there. */
   plan() {
-    const { nav } = this, S = (this.sites = []);
+    const { nav } = this, S = (this.sites = []), names = new Map(STREETS.map((s) => [s[0], s]));
     const add = (x, z, dx, dz, fig, gap) => { if (!S.some((o) => Math.hypot(o.x - x, o.z - z) < gap * 0.7)) S.push({ x, z, dx, dz, fig, n: S.length, bag: null }); };
     for (const e of dressed(nav)) {
-      const s = over(nav, e);
+      const s = names.get(nav.names[e.name][0]);
       const n = Math.max(1, Math.round((e.len - 14) / s[5]));
       for (let i = 0; i < n; i++) add(...nav.at(e, 7 + ((i + 0.5) / n) * (e.len - 14)), s[4], s[5]);
     }
@@ -190,7 +182,7 @@ export class Xmas {
   }
   *dress(c, d, bag) {
     yield* this.lamps(c, d, bag);
-    for (const [x, z] of this.nav.towns ? [...SQUARES, ...PLAZAS] : SQUARES) if (this.within(c, x, z)) yield* this.square(c, bag, x, z);
+    for (const [x, z] of SQUARES) if (this.within(c, x, z)) yield* this.square(c, bag, x, z);
   }
   /** Figures on the poles of the avenues that are too wide for a rope, behind the lamp so that no bus can reach them. */
   *lamps(c, d, bag) {
@@ -202,7 +194,7 @@ export class Xmas {
         yield;
         if (bag.gone) return;
         const x = M[k + 12] + o.x, z = M[k + 14] + o.z, l = Math.hypot(M[k], M[k + 2]), ax = M[k] / l, az = M[k + 2] / l;
-        const e = nav.nearest(x, z, 16, (e) => e.main)?.e, name = e && nav.names[e.name]?.[0], fig = WIDE[name] || (nav.towns && COAST[name]);
+        const e = nav.nearest(x, z, 16, (e) => e.main)?.e, fig = e && WIDE[nav.names[e.name]?.[0]];
         if (!fig || (this.few && n++ % 2)) continue;
         const px = x - ax * 0.95, pz = z - az * 0.95, y = M[k + 13] + 5.1;
         if (city.around(px, pz, 8).some((c) => this.crown(c).some(([tx, tz, top, r]) => top > y && Math.hypot(tx - px, tz - pz) < Math.min(r, 2.2)))) continue;
