@@ -17,6 +17,7 @@ import { addMetro } from './world/metro.js';
 import { Trams } from './actors/trams.js';
 import { View } from './view.js';
 import { Cabin, EYE } from './cab/cabin.js';
+import { askGrip } from './cab/hands.js';
 import { Car } from './cab/drive.js';
 import { CELL, CENTRE, SOUTH } from '../tools/geo.mjs';
 import { heads, South } from './south.js';
@@ -180,6 +181,7 @@ record.full = onCard;
 const scene = new THREE.Scene();
 scene.matrixAutoUpdate = false; // or all that stands in it counts as moved, in every picture
 const camera = new THREE.PerspectiveCamera(56, innerWidth / innerHeight, 0.35, 40000);
+const flesh = got(askGrip()); // a worker makes it meanwhile
 const mats = await got(makeMaterials(scene, camera, Q.shadow)), photos = got(mats.full ?? Promise.resolve());
 next('cabin');
 const view = new View(renderer, scene, camera, Q, mats.csm);
@@ -188,7 +190,7 @@ const sky = new Sky(renderer, scene, mats.csm);
 view.sky = sky;
 const headlights = new Headlights(scene);
 const cabin = new Cabin(view);
-await inSteps(cabin.build());
+await inSteps(cabin.build(await flesh));
 const lean = LEAN && lighter(cabin.scene, 0.0007); // less than a pixel, at arm's length
 hud.onDriver = (woman) => cabin.dress(woman);
 view.glass = cabin.glass;
@@ -206,6 +208,7 @@ city.onMissed = (e) => record.fault('loading', e.split('\n')[0]);
 next('map');
 await got(Promise.all([city.init(), streets]));
 next('city');
+if (!heads(start) && !heads(was?.spot)) city.begin(start.x, start.z); // the south has to be there first
 shaders();
 nav.tell(clock.moment);
 if (NEW) ambient.init(renderer, city.grid, sky, city.H), (ambient.roofed = (x, z) => city.roofed(x, z));
@@ -878,6 +881,7 @@ function tick(dt, now) {
   if (playing && Math.abs(car.v) < 0.05) view.eyes?.check(renderer, now);
 }
 await breathe();
+await got(mats.noise); // rain clouds are made of it
 sky.set(clock.hour, weather.cover); // its first light takes a while, and so does the first picture
 await breathe();
 renderer.setAnimationLoop(frame);

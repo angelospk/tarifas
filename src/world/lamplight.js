@@ -6,6 +6,7 @@ import { streetLight } from './lights.js';
 const N = 256; // texels across, and metres
 const CELL = 4, YIELD = 24; // metres to a texel in the second map, for the street further on; and so many lamps of it at a time
 const REACH = 440, STEP = 48; // metres: as far as it is read, and what one drives before it is made anew. The three together have to fit into its half
+const LEAP = 48, FEW = 4; // metres from where the first map was made: nobody drives as far while it is made anew. And so many lamps of that one at a time: up close each is large
 
 /** Adds the lamp at k in L to a map whose corner is at (x0, z0), with so many metres to a texel. */
 function splat(S, L, k, x0, z0, base, cell) {
@@ -24,7 +25,22 @@ function splat(S, L, k, x0, z0, base, cell) {
     }
   return true;
 }
-const halves = (from, to, at = 0) => { for (let q = 0; q < from.length; q++) to[at + q] = THREE.DataUtils.toHalfFloat(Math.max(-60000, Math.min(60000, from[q]))); };
+/** The same as toHalfFloat() of three.js for each of them, but a quarter of a million at a time: most are 0, and for the others we read the bits where they lie. */
+export function halves(from, to, at = 0) {
+  const bits = new Uint32Array(from.buffer, from.byteOffset, from.length);
+  for (let q = 0; q < bits.length; q++) {
+    const b = bits[q];
+    if (b === 0) { to[at + q] = 0; continue; }
+    const e = ((b >>> 23) & 255) - 112, m = b & 0x7fffff, sign = (b >>> 16) & 0x8000;
+    to[at + q] = sign | (e >= 31 || (e === 30 && m > 0x6a6000) ? 0x7b53 : e > 0 ? (e << 10) | (m >>> 13) : e > -11 ? (m | 0x800000) >>> (14 - e) : 0); // no more than 60000
+  }
+}
+
+/** So many ms of a piece of work. What is left of it comes back. */
+function some(work, ms) {
+  for (const end = performance.now() + ms; !work.next().done; ) if (performance.now() > end) return work;
+  return null;
+}
 
 /** Two maps in one picture: above, what is round the cab, a metre to a texel; below, the street lamps alone for some four hundred metres round it, more coarsely.
     Without the second the houses and trees of an avenue lit up one after the other as one drove towards them. */
@@ -53,16 +69,23 @@ export class LampLight {
     return out;
   }
 
-  update(x, z, chunks, version, H) {
-    if (version === this.version && Math.abs(x - this.at.value.x) < 14 && Math.abs(z - this.at.value.y) < 14) return;
-    this.version = version;
-    const cx = Math.round(x), cz = Math.round(z), base = H(cx, cz), S = this.sum.fill(0);
-    this.at.value.set(cx, cz, base);
+  /** The first map, a little of it in each picture as well: all at once it took as long as a whole picture, every fourteen metres. Until it is done the one before serves, whose rim is further away than that.
+      Somebody who is suddenly elsewhere gets it at once. */
+  update(x, z, chunks, version, H, ms = 1) {
+    const far = Math.max(Math.abs(x - this.at.value.x), Math.abs(z - this.at.value.y)), jump = far > LEAP;
+    if (jump || (!this.near && (version !== this.version || far >= 14))) (this.version = version), (this.near = this.round(Math.round(x), Math.round(z), chunks, H));
+    if (this.near) this.near = some(this.near, jump ? Infinity : ms);
+  }
+  *round(cx, cz, chunks, H) {
+    const base = H(cx, cz), S = this.sum.fill(0), out = (this.soon ??= new Uint16Array(N * N * 4));
+    let n = 0;
     for (const c of chunks) {
       const L = c.d?.glows ?? c.lights; // before its details are there, the street lamps alone
-      if (L) for (let k = 0; k < L.length; k += 7) splat(S, L, k, cx - N / 2, cz - N / 2, base, 1);
+      if (L) for (let k = 0; k < L.length; k += 7) if (splat(S, L, k, cx - N / 2, cz - N / 2, base, 1) && ++n % FEW === 0) yield;
     }
-    halves(S, this.half);
+    for (let j = 0; j < N; j += 16, yield) halves(S.subarray(j * N * 4, (j + 16) * N * 4), out, j * N * 4);
+    this.half.set(out);
+    this.at.value.set(cx, cz, base);
     this.tex.needsUpdate = true;
   }
 
@@ -71,11 +94,7 @@ export class LampLight {
     const to = Math.min(REACH, sight);
     this.eye.value.set(x, z, to * 0.55, to);
     if (!this.work && (version !== this.known || Math.max(Math.abs(x - this.far.value.x), Math.abs(z - this.far.value.y)) > STEP)) (this.known = version), (this.work = this.draw(Math.round(x), Math.round(z), lamps(), H));
-    if (!this.work) return;
-    for (const end = performance.now() + ms; ; ) {
-      if (this.work.next().done) return void (this.work = null);
-      if (performance.now() > end) return;
-    }
+    if (this.work) this.work = some(this.work, ms);
   }
   *draw(cx, cz, lamps, H) {
     const base = H(cx, cz), S = (this.wide ??= new Float32Array(N * N * 4)).fill(0), out = (this.next ??= new Uint16Array(N * N * 4)), half = (N * CELL) / 2;

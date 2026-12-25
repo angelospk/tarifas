@@ -112,7 +112,8 @@ export class Cabin {
     this.view = view;
   }
   /** Everything in it, in steps. Nothing else of it may be used before. */
-  *build() {
+  /** flesh: that of its hands, see hands.js. */
+  *build(flesh) {
     const { view } = this;
     const S = (this.scene = new THREE.Scene());
     this.camera = new THREE.PerspectiveCamera(view.camera.fov, 1, 0.03, 12);
@@ -390,7 +391,7 @@ export class Cabin {
     // ---------------------------------------------------------------- hands, sleeves, watch
     const grip = (this.grip = new THREE.Group());
     col.add(grip);
-    this.hands = (yield* buildHands(T.hide, textured)).map((g, i) => {
+    this.hands = buildHands(flesh, T.hide, textured).map((g, i) => {
       const s = i ? 1 : -1, a = s > 0 ? 0.36 : Math.PI - 0.36;
       g.position.set(Math.cos(a) * RIM, Math.sin(a) * RIM, 0);
       g.rotation.z = s > 0 ? a : a - Math.PI;

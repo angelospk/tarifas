@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { LEVEL, LEVELS } from '../level.js';
 import { load, whole } from '../files.js';
-import { breathe } from '../breathe.js';
+import { ask } from './painter.js';
 
 const { tile, walls, sheet: MOST = Infinity } = LEVELS[LEVEL];
 /** Megabits a second, by what the page itself has come with: less than the line gives, as that much is hardly enough to get up to speed. Infinity if it came from the browser's own store. */
@@ -35,18 +35,6 @@ const heights = (kind, names) => Array.from({ length: Math.ceil(names.length / 3
 /** What there is to download, for files.js. */
 export const PHOTOS = [...['decals', 'leaf0', 'leaf1', 'clouds'].map((n) => `photo/${n}.avif`), ...[['g', GROUND], ['w', WALL]].flatMap(([kind, names]) => [...names.filter(Boolean).flatMap((n) => [`${kind}_${n}`, `${kind}_${n}_m`]), ...heights(kind, names)]).map(address)];
 
-async function pixels(name) {
-  return dots(await load(address(name), 'blob'));
-}
-async function dots(r) {
-  const b = await createImageBitmap(r, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-  const g = new OffscreenCanvas(N, N).getContext('2d', { willReadFrequently: true });
-  await breathe();
-  g.drawImage(b, 0, 0, N, N);
-  b.close();
-  return new Uint32Array(g.getImageData(0, 0, N, N).data.buffer);
-}
-
 /** A picture no wider than this machine should have to keep. */
 export function fit(image) {
   if (image.width <= MOST) return image;
@@ -63,45 +51,23 @@ export function fit(image) {
 /** Ground layers that come as photographs. */
 export const photographed = (l) => !!GROUND[l];
 
-/** The two pictures as they will be, and `full`: when everything is in them. Until then there is nothing to draw with, but all the rest can be made. */
-function stack(kind, names, painted, faces = []) {
-  const S = N * N, L = names.length + faces.length, col = new Uint32Array(S * L), mat = new Uint32Array(S * L), map = layers(col, L, true), more = layers(mat, L, false);
-  return { map, mat: more, full: Promise.all([fill(kind, names, painted, col, mat), ...faces.map(([, , ...urls], i) => face(urls, names.length + i, col, mat))]).then(() => (map.needsUpdate = more.needsUpdate = true)) };
-}
-/** One of those that some houses are faced with. Without it they are simply painted. */
-async function face(urls, l, col, mat) {
-  const S = N * N;
-  try {
-    const [c, m] = await Promise.all(urls.map(async (u) => dots(await whole(u.href))));
-    col.set(c, l * S), mat.set(m, l * S);
-  } catch {
-    col.fill(0xffbcbcbc, l * S, (l + 1) * S), mat.fill(0xffd88080, l * S, (l + 1) * S);
-  }
-}
-async function fill(kind, names, painted, col, mat) {
-  const S = N * N, L = names.length;
-  await Promise.all(names.map(async (n, l) => {
-    if (n) {
-      const [c, m] = await Promise.all([pixels(`${kind}_${n}`), pixels(`${kind}_${n}_m`)]);
-      return col.set(c, l * S), mat.set(m, l * S);
-    }
-    // layers without a photograph keep the painted picture, enlarged
-    const P = 512, k = P * P, z = N / P;
-    const c = new Uint32Array(painted.map.image.data.buffer, l * k * 4, k), m = new Uint32Array(painted.mat.image.data.buffer, l * k * 4, k);
-    for (let y = 0; y < N; y++, await breathe()) for (let x = 0; x < N; x++) (col[l * S + y * N + x] = c[Math.floor(y / z) * P + Math.floor(x / z)]), (mat[l * S + y * N + x] = m[Math.floor(y / z) * P + Math.floor(x / z)]);
-  }));
-  // heights come three to a picture and go into alpha
-  await Promise.all(heights(kind, names).map(async (name, i) => {
-    const h = await pixels(name);
-    for (let q = 0; q < 3; q++, await breathe()) {
-      const l = i * 3 + q;
-      if (l < L && names[l]) for (let k = 0, o = l * S; k < S; k++, o++) mat[o] = (mat[o] & 0xffffff) | (((h[k] >> (8 * q)) & 255) << 24);
-    }
-  }));
+/** A file, not opened yet: the worker does that. */
+const blob = (name) => load(address(name), 'blob');
+/** The two pictures as they will be, and `full`: when everything is in them. Until then there is nothing to draw with, but all the rest can be made.
+    gaps: the dots of what is painted, for the layers that have no photograph. */
+function stack(kind, names, gaps, faces = []) {
+  const L = names.length + faces.length, map = layers(L, true), mat = layers(L, false);
+  const shots = names.map((n) => n && Promise.all([blob(`${kind}_${n}`), blob(`${kind}_${n}_m`)])), high = heights(kind, names).map(blob);
+  // what some houses are faced with. Without it they are simply painted
+  const faced = faces.map(([, , ...urls]) => Promise.all(urls.map((u) => whole(u.href))).catch(() => null));
+  const full = Promise.all([gaps, ...[shots, high, faced].map((l) => Promise.all(l))]).then(([painted, ...files]) => ask('photos', N, painted, ...files)).then((d) => {
+    for (const [t, data] of [[map, d.map], [mat, d.mat]]) Object.assign(t.image, { data }), (t.needsUpdate = true);
+  });
+  return { map, mat, full };
 }
 
-function layers(data, L, srgb) {
-  const t = new THREE.DataArrayTexture(new Uint8Array(data.buffer), N, N, L);
+function layers(L, srgb) {
+  const t = new THREE.DataArrayTexture(null, N, N, L);
   t.format = THREE.RGBAFormat;
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -113,7 +79,7 @@ function layers(data, L, srgb) {
   return t;
 }
 
-/** Everything the photographed look needs. full: when it has all arrived. */
+/** Everything the photographed look needs. full: when it has all arrived. painted: the dots of the painted ground, on their way. */
 export function loadPhotos(painted) {
   const { full: a, ...ground } = stack('g', GROUND, painted), { full: b, ...wall } = stack('w', WALL, null, FACES);
   return { ground, wall, full: Promise.all([a, b]) };

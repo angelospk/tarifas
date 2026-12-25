@@ -4,6 +4,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { U } from '../world/materials.js';
 import { atOnce } from '../breathe.js';
+import { net } from './grip.js';
 
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const sm = (a, b, x) => {
@@ -14,14 +15,18 @@ export const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 /** Averages normals where vertices share a place, unless the edge is meant to be sharp. */
 export function soften(g, crease = 0.5) {
-  const p = g.attributes.position, n = g.attributes.normal, map = new Map();
-  for (let i = 0; i < p.count; i++) {
-    const k = `${Math.round(p.getX(i) * 2e4)},${Math.round(p.getY(i) * 2e4)},${Math.round(p.getZ(i) * 2e4)}`;
-    map.has(k) ? map.get(k).push(i) : map.set(k, [i]);
+  const p = g.attributes.position, n = g.attributes.normal, N = p.count, at = new Int32Array(N * 3), size = 2 ** Math.ceil(Math.log2(N + 1)), first = new Int32Array(size).fill(-1), next = new Int32Array(N).fill(-1), map = new Map();
+  // by place, in twentieths of a millimetre. A text for each as the key took longer than all the rest: `first` has a corner for each mark, and `next` the ones after it with the same mark
+  for (let i = 0; i < N; i++) {
+    const x = (at[i * 3] = Math.round(p.getX(i) * 2e4)), y = (at[i * 3 + 1] = Math.round(p.getY(i) * 2e4)), z = (at[i * 3 + 2] = Math.round(p.getZ(i) * 2e4));
+    const mark = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) & (size - 1);
+    let q = first[mark];
+    while (q >= 0 && !(at[q * 3] === x && at[q * 3 + 1] === y && at[q * 3 + 2] === z)) q = next[q];
+    if (q < 0) (next[i] = first[mark]), (first[mark] = i);
+    else map.has(q) ? map.get(q).push(i) : map.set(q, [q, i]);
   }
   const src = n.array.slice();
   for (const l of map.values()) {
-    if (l.length < 2) continue;
     for (const i of l) {
       let x = 0, y = 0, z = 0;
       for (const j of l) {
@@ -130,65 +135,15 @@ export function frame(w, h, r, t) {
 /** Turns a distance function into a smooth mesh (surface nets). */
 export const polygonise = (...what) => atOnce(carve(...what));
 /** The same in small steps, for a mesh that is made while the game runs. */
-export function* carve(sdf, lo, hi, h, paint) {
-  const N = [0, 1, 2].map((k) => Math.ceil((hi[k] - lo[k]) / h) + 1), [nx, ny, nz] = N;
-  const F = new Float32Array(nx * ny * nz), at = (i, j, k) => i + nx * (j + ny * k);
-  // blocks of 3x3x3 points: one look at the middle tells when the surface cannot be near, and then only the sign matters
-  for (let K = 0; K < nz; K += 3) for (let J = 0; J < ny; J += 3, yield) for (let I = 0; I < nx; I += 3) {
-    const m = sdf(lo[0] + (I + 1) * h, lo[1] + (J + 1) * h, lo[2] + (K + 1) * h), far = Math.abs(m) > h * 3.5;
-    for (let k = K; k < K + 3 && k < nz; k++) for (let j = J; j < J + 3 && j < ny; j++) for (let i = I; i < I + 3 && i < nx; i++) F[at(i, j, k)] = far ? m : sdf(lo[0] + i * h, lo[1] + j * h, lo[2] + k * h);
-  }
-  const id = new Int32Array(F.length).fill(-1), P = [], Nn = [], C = [], idx = [];
-  const grad = (x, y, z) => {
-    const e = h * 0.4, g = V(sdf(x + e, y, z) - sdf(x - e, y, z), sdf(x, y + e, z) - sdf(x, y - e, z), sdf(x, y, z + e) - sdf(x, y, z - e));
-    return g.normalize();
-  };
-  for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++, yield) for (let i = 0; i < nx - 1; i++) {
-    let n = 0, x = 0, y = 0, z = 0;
-    for (let e = 0; e < 12; e++) {
-      const ax = e >> 2, b = e & 3, o = [0, 0, 0], q = [0, 0, 0];
-      o[(ax + 1) % 3] = q[(ax + 1) % 3] = b & 1;
-      o[(ax + 2) % 3] = q[(ax + 2) % 3] = b >> 1;
-      q[ax] = 1;
-      const f0 = F[at(i + o[0], j + o[1], k + o[2])], f1 = F[at(i + q[0], j + q[1], k + q[2])];
-      if (f0 < 0 === f1 < 0) continue;
-      const t = f0 / (f0 - f1);
-      n++;
-      x += o[0] + (q[0] - o[0]) * t;
-      y += o[1] + (q[1] - o[1]) * t;
-      z += o[2] + (q[2] - o[2]) * t;
-    }
-    if (!n) continue;
-    let px = lo[0] + (i + x / n) * h, py = lo[1] + (j + y / n) * h, pz = lo[2] + (k + z / n) * h, g;
-    for (let r = 0; r < 2; r++) {
-      g = grad(px, py, pz);
-      const d = sdf(px, py, pz) * 0.8;
-      px -= g.x * d;
-      py -= g.y * d;
-      pz -= g.z * d;
-    }
-    id[at(i, j, k)] = P.length / 3;
-    P.push(px, py, pz);
-    Nn.push(g.x, g.y, g.z);
-    C.push(...paint(px, py, pz));
-  }
-  for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
-    if (i === 1 && j === 1) yield;
-    const a = F[at(i, j, k)] < 0;
-    const quad = (b, q) => {
-      if (a === b) return;
-      const [A, B, D, E] = q;
-      a ? idx.push(A, B, D, A, D, E) : idx.push(A, D, B, A, E, D);
-    };
-    quad(F[at(i + 1, j, k)] < 0, [id[at(i, j - 1, k - 1)], id[at(i, j, k - 1)], id[at(i, j, k)], id[at(i, j - 1, k)]]);
-    quad(F[at(i, j + 1, k)] < 0, [id[at(i - 1, j, k - 1)], id[at(i - 1, j, k)], id[at(i, j, k)], id[at(i, j, k - 1)]]);
-    quad(F[at(i, j, k + 1)] < 0, [id[at(i - 1, j - 1, k)], id[at(i, j - 1, k)], id[at(i, j, k)], id[at(i - 1, j, k)]]);
-  }
+export function* carve(...what) {
+  return meshOf(yield* net(...what));
+}
+export function meshOf({ P, N, C, idx }) {
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(Nn, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
-  g.setIndex(idx);
+  g.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(C, 3));
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
   return g;
 }
 
@@ -227,7 +182,7 @@ export function* hide(size = 512, cells = 36) {
     for (let v = -1; v < 2; v++)
       for (let u = -1; u < 2; u++) {
         const q = j[((cy + v + cells) % cells) * cells + ((cx + u + cells) % cells)];
-        const d = Math.hypot(cx + u + q[0] - x / s, cy + v + q[1] - y / s);
+        const p = cx + u + q[0] - x / s, r = cy + v + q[1] - y / s, d = Math.sqrt(p * p + r * r); // hypot is several times slower, and this runs two million times
         d < a ? ((b = a), (a = d), (lift = q[2])) : d < b && (b = d);
       }
     return sm(0, 0.3, b - a) * (0.7 + 0.3 * lift);

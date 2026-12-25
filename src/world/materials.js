@@ -4,10 +4,11 @@ import { oneSun, RINGS } from './sun.js';
 import { lowBeam } from './headlights.js';
 import { CSM } from 'three/examples/jsm/csm/CSM.js';
 import { LampLight, LAMP_GLSL } from './lamplight.js';
-import { noises, facadeTextures, surfaceTextures, propTextures, leafTexture, noiseTexture, SURF_SCALE, SHOP } from './textures.js';
+import { leafTexture, painted, SURF_SCALE, SHOP } from './textures.js';
+import { rest } from './painter.js';
 import { NEW } from '../look.js';
 import { layer } from './grounds.js';
-import { loadPhotos, photographed, streetSheet, leafPhotos, FACED, GROUND_SIZE, WALL_SIZE } from './photo.js';
+import { loadPhotos, streetSheet, leafPhotos, FACED, GROUND_SIZE, WALL_SIZE } from './photo.js';
 import { LEVEL, LEVELS, SMALL } from '../level.js';
 import { ambient, AMBIENT_GLSL } from './ambient.js';
 import { roads, ROAD_GLSL } from './roads.js';
@@ -17,7 +18,7 @@ import { adverts, hangAdverts } from './ads.js';
 import { COLD } from './rooms.js';
 import { roundU, ROUND_GLSL } from './round.js';
 import { SANE } from '../picture/quad.js';
-import { grain, grainTexture, BARK, CAST, METAL, PEEL, STONE } from './grain.js';
+import { grain, BARK, CAST, METAL, PEEL, STONE } from './grain.js';
 
 /** Uniforms shared by every material; the sky updates them. */
 export const U = {
@@ -113,8 +114,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
   watchRings(csm);
   for (const l of csm.lights) l.shadow.normalBias = 0.06;
 
-  await noises();
-  const grains = NEW && await grainTexture();
+  const { noise, grains, facade, surface, props, dots, full } = painted();
   /** Registers a lit material: cascaded shadows plus an optional shader patch. relief: fine bumps for what has no photograph, see grain.js.
       moves: it does not stand where the last picture had it, so it cannot look itself up there. */
   function lit(name, material, patch, { relief, moves } = {}) {
@@ -194,11 +194,9 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
     return material;
   }
 
-  U.noise.value = noiseTexture();
-  const surface = await surfaceTextures(NEW ? photographed : undefined);
-  const [facade, photo, sheet, sprays] = await Promise.all([facadeTextures(), ...(NEW ? [loadPhotos({ ...surface }), streetSheet(), leafPhotos()] : [])]);
+  U.noise.value = noise;
+  const photo = NEW && loadPhotos(dots), [sheet, sprays] = await Promise.all(NEW ? [streetSheet(), leafPhotos()] : [undefined, undefined, noise.there]); // the old sky has the noise in its clouds, and the first light comes from it
   if (photo) Object.assign(surface, photo.ground);
-  const props = await propTextures();
   hangAdverts();
 
   const wallUniforms = photo && { tWall: { value: photo.wall.map }, tWallMat: { value: photo.wall.mat }, uWall: { value: WALL_SIZE.map((v) => 1 / v) } };
@@ -1148,5 +1146,5 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vCloth;').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .92, vCloth);');
   }, { relief: [PEEL, 0.3, 0.06, 0.35], moves: true });
 
-  return { full: photo?.full, csm, lit, gloss, building, ground, paint, litter, prop, sign, leaves, leafShades, bark, stone, metal };
+  return { full: Promise.all([full, photo?.full]).then(rest), noise: noise.there, csm, lit, gloss, building, ground, paint, litter, prop, sign, leaves, leafShades, bark, stone, metal };
 }
