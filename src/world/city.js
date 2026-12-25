@@ -19,6 +19,7 @@ import { fit } from './photo.js';
 import { Boats } from './boats.js';
 import { hot } from '../game/season.js';
 import { Far } from './far.js';
+import { Hills, thinner } from './hills.js';
 import { Sea } from './sea.js';
 import { shelter, waves } from './waves.js';
 import { mirrored } from './round.js';
@@ -97,7 +98,7 @@ export class City {
     // the houses of all the city beyond the streets: one can drive before they are here
     const far = Promise.all([load('pieces/far.json', 'json'), load('pieces/far.bin')]);
     far.catch(() => {});
-    const [hb, index, cover, back] = await Promise.all([get('height.bin'), get('index.json', 'json'), get('cover.bin'), get('backdrop.bin')]);
+    const [hb, index, cover] = await Promise.all([get('height.bin'), get('index.json', 'json'), get('cover.bin')]);
     this.grid = Float32Array.from(new Int16Array(hb), (h) => h / 10);
     const here = makeHeight(this.grid);
     this.H = (x, z) => (!this.south || central(x, z) ? here(x, z) : this.south.H(x, z));
@@ -109,7 +110,7 @@ export class City {
     whole(new URL('./fonts/signs.bin', import.meta.url).href).then((b) => b.arrayBuffer()).catch(() => null).then((data) => { this.letters = { type: 'letters', data }; for (const w of this.workers) w.say(this.letters); });
     await breathe();
     await this.addTerrain(new Uint8Array(cover), this.grid, CENTRE);
-    this.addBackdrop(new Int16Array(back));
+    this.hills = new Hills(this.scene, this.m.lit, (x, z) => this.H(x, z), (e) => this.onMissed?.(e));
     await breathe();
     this.far = this.addSkyline();
     far.then((all) => this.far.begin(...all)).catch((e) => this.onMissed?.(e.message));
@@ -126,7 +127,6 @@ export class City {
     await breathe();
     const had = this.scene.children.length;
     await this.addTerrain(new Uint8Array(cover), grid, SOUTH);
-    this.addRim(SOUTH);
     const ground = new Uint8Array(cover), wet = (x, z) => ground[Math.round((z - SOUTH.z0) / CELL) * SOUTH.nx + Math.round((x - SOUTH.x0) / CELL)] === OPEN_SEA;
     south.sea = new Sea(this.q, this.sky, ambient.tCity, await inSteps(waves()), await inSteps(shelter(ground, OPEN_SEA, SOUTH, boats)), wet);
     await this.prepare?.(south.sea.mesh);
@@ -134,7 +134,7 @@ export class City {
     await breathe();
     south.meshes.push(...this.scene.children.slice(had).filter((o) => o.userData.south));
     south.houses = await this.far.begin(...houses);
-    this.sink(true);
+    await this.hills.settle(true);
     south.boats = new Boats(this.scene, this.m, boats);
     this.sx = undefined; // which of them are seen from here
   }
@@ -148,7 +148,7 @@ export class City {
     if (south.houses) this.far.leave(south.houses);
     south.boats?.drop();
     south.sea?.drop();
-    this.sink(false);
+    void this.hills.settle(false);
   }
   /** From now on another sheet has this piece, or none. */
   sheet(k, from) {
@@ -247,7 +247,8 @@ export class City {
     if (south) await this.trim(g, blocks); // half of its points are in the sea
     g.setAttribute('normal', attr(await inSteps(normals(g.attributes.position.array, blocks)), 3));
     // under the chunks that are there it sinks, or one would see it in the stairs of the metro
-    const mat = (this.near ??= this.m.lit('terrain-near', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), (s) => {
+    const mat = (this.near ??= this.m.lit('terrain-near', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, color: new THREE.Color(0.5, 0.52, 0.5) }), (s) => { // one sees it between houses far away, where little light gets to it
+      thinner(s);
       s.uniforms.tMask = { value: this.maskTex };
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform sampler2D tMask;').replace('#include <begin_vertex>', `#include <begin_vertex>
         vec2 at = position.xz;
@@ -279,71 +280,6 @@ export class City {
       g.setAttribute(n, attr(now, 3));
       await breathe();
     }
-  }
-
-  addBackdrop(h) {
-    const n = 121, step = 500, half = ((n - 1) / 2) * step;
-    const pos = new Float32Array(n * n * 3), col = new Float32Array(n * n * 3);
-    const c = new THREE.Color();
-    const x1 = X0 + (CENTRE.nx - 1) * CELL, z1 = Z0 + (CENTRE.nz - 1) * CELL;
-    for (let j = 0, k = 0; j < n; j++)
-      for (let i = 0; i < n; i++, k++) {
-        const x = i * step - half, z = j * step - half;
-        const inside = x > X0 - 200 && x < x1 + 200 && z > Z0 - 200 && z < z1 + 200;
-        const y = inside ? this.H(x, z) - 45 : h[k];
-        pos.set([x, h[k] <= 0 && !inside ? -2 : y, z], k * 3);
-        c.set(h[k] <= 0 ? 0x2d5a76 : h[k] < 190 ? 0x9a9384 : h[k] < 420 ? 0x7d7b5c : 0x77705f).toArray(col, k * 3);
-      }
-    const idx = [];
-    for (let j = 0; j < n - 1; j++)
-      for (let i = 0; i < n - 1; i++) {
-        const a = j * n + i;
-        idx.push(a, a + n, a + 1, a + 1, a + n, a + n + 1);
-      }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', attr(pos, 3));
-    g.setAttribute('color', attr(col, 3));
-    g.setIndex(idx);
-    g.computeVertexNormals();
-    const material = this.m.lit('terrain', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
-    this.scene.add(new THREE.Mesh(g, material));
-    const height = (i, j) => h[j * n + i];
-    this.hills = {
-      material,
-      /** How high they are on a line between two of their points. */
-      at(x, z) {
-        const u = (x + half) / step, v = (z + half) / step, i = Math.floor(u), j = Math.floor(v);
-        return THREE.MathUtils.lerp(height(i, j), height(Math.ceil(u), Math.ceil(v)), Math.max(u - i, v - j));
-      },
-    };
-    /** Where the south has its own hills these go down, and come up again when it is gone. */
-    this.sink = (down) => {
-      const at = g.attributes.position, { x0, z0, nx, nz } = SOUTH;
-      this.rough ??= at.array.slice();
-      for (let k = 0; k < n * n; k++) {
-        const x = at.getX(k), z = at.getZ(k), in_ = x > x0 && x < x0 + (nx - 1) * CELL && z > z0 && z < z0 + (nz - 1) * CELL;
-        if (in_ && !central(x, z)) at.setY(k, down ? Math.min(this.H(x, z), 0) - 45 : this.rough[k * 3 + 1]);
-      }
-      at.needsUpdate = true;
-    };
-  }
-
-  /** The hills go down before they get to the last ground, and where the land is low they are below the sea there: from Nikaia and Rentis one would see water in the north. This is the land between them, north of the south and west of the centre. */
-  addRim({ x0, z0 }) {
-    const STEP = 125, low = [], high = [], pos = [], col = [], { r, g: green, b } = new THREE.Color(0x9a9384);
-    const at = (x, z, dx, dz) => { low.push([x, this.H(x, z) - 0.6, z]), high.push([x + dx, this.hills.at(x + dx, z + dz), z + dz]); }; // so far out are the first of their points
-    for (let x = x0; x < X0; x += STEP) at(x, z0, 0, -250);
-    for (let z = z0; z >= Z0; z -= STEP) at(X0, z, -500, 0);
-    for (let k = 0; k < low.length - 1; k++) {
-      const corners = [low[k], low[k + 1], high[k], high[k], low[k + 1], high[k + 1]];
-      if (corners.some(([, y]) => y < 0.5)) continue; // the sea stays
-      for (const p of corners) pos.push(...p), col.push(r, green, b);
-    }
-    const g = new THREE.BufferGeometry().setAttribute('position', attr(new Float32Array(pos), 3)).setAttribute('color', attr(new Float32Array(col), 3));
-    g.computeVertexNormals();
-    const m = new THREE.Mesh(g, this.hills.material);
-    m.userData.south = true;
-    this.scene.add(m);
   }
 
   /** What comes back puts them there. Until then one lies under the ground, so that their shader is ready with the others. */
