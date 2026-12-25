@@ -1,6 +1,7 @@
 // The receipt of a ride, to send to a friend: a link with a page and a picture of its own (app/r). Only downloaded when somebody asks for one.
-import { TOUCH, Touch, sends } from './touch.js';
+import { TOUCH, sends } from './touch.js';
 import { el, esc } from './bits.js';
+import { fill } from './whole.js';
 
 const LOOKS = `
 .send { position: absolute; inset: 0; z-index: 8; display: grid; place-items: center; padding: 20px; background: rgba(10,12,18,.72); pointer-events: auto; cursor: pointer; animation: show .2s; }
@@ -47,7 +48,7 @@ export function lay(hud, { head, says, alt, shape, todo }, note) {
       card.away = false;
       e.remove();
       card.onClose?.();
-      if (narrow) void Touch.wide();
+      if (narrow) void fill();
     },
     /** what: for the phone's own list of apps and people. On Android it does not go together with a page that fills the screen: both who pressed there on 24 Dec 2026 had to leave the game, 7 and 15 seconds
         later. So the page gets smaller first, and larger again once this one is closed: before that the next tap would be spent on it, and the list wants a tap of its own. Some phones never say how it

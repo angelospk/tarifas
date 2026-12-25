@@ -10,6 +10,7 @@ import { buy, early, euros, till } from './pay.js';
 import { Sheets } from './sheet.js';
 import { TOUCH } from './touch.js';
 import { DEAF, beforehand, chrome, posted, sentWord } from './where.js';
+import { CAN, turn, whole } from './whole.js';
 
 /** Whose game it is, at the foot of it. */
 const MAIL = 'hello@tarifas.cab', TWITTER = 'christosporios';
@@ -77,6 +78,7 @@ export class Menu {
         <nav class="more"><a href="/odigos" data-page="how">Πώς παίζεται</a>${last ? '<a href="/nea" data-page="news">Τα νέα</a>' : ''}<button data-page="code">Έχω κωδικό</button><button data-page="own" hidden>Τα κλειδιά σας</button><button class="who"></button></nav>
         <p class="foot"><a href="https://x.com/${TWITTER}" target="_blank" rel="me noopener">Twitter</a> <a class="insta" href="${PAGE}" target="_blank" rel="me noopener">Instagram</a> <a href="/diafimistite" target="_blank">Διαφημιστείτε</a> <a href="/aporrito" target="_blank">Τι κρατάμε</a> <a href="/oroi" target="_blank">Όροι</a> <a href="mailto:${MAIL}">${MAIL}</a></p></div>
       </div>
+      ${CAN ? '<button class="help whole"></button>' : ''}
       <div class="city"><figure class="others" hidden><figcaption></figcaption><div class="athens"></div></figure></div>`));
     hud.root.append(m);
     this.sheets = new Sheets(hud.root, m, () => this.leave());
@@ -103,6 +105,7 @@ export class Menu {
       hud.onDriver?.(driver.woman);
       if (was) this.at('.old .rank').textContent = was.rank;
     };
+    if (CAN) this.whole();
     this.who();
     this.progress(0);
     void this.others();
@@ -114,6 +117,14 @@ export class Menu {
   /** Who is at the wheel, and one press for the other. The hands behind the menu show it as well. */
   who() {
     this.at('.who').textContent = called('Οδηγεί ταξιτζής', 'Οδηγεί ταξιτζού');
+  }
+
+  /** The whole screen, on and off. */
+  whole() {
+    const b = this.at('.whole'), says = () => (b.innerHTML = `<kbd>U</kbd>${whole() ? 'Έξοδος από πλήρη οθόνη' : 'Πλήρης οθόνη'}`);
+    b.onclick = () => (b.blur(), this.hud.onUse?.('full screen'), void turn());
+    document.addEventListener('fullscreenchange', says);
+    says();
   }
 
   // ---- the way in

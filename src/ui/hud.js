@@ -281,8 +281,12 @@ export class Hud {
     clearTimeout(this.hintT);
     this.hintT = setTimeout(() => this.hint.classList.remove('on'), 9000);
   }
+  /** Whether the list of keys is there. */
+  get helps() {
+    return this.hp.classList.contains('on');
+  }
   /** Every key, over the road, until the same key or Esc. */
-  help(on = !this.hp.classList.contains('on')) {
+  help(on = !this.helps) {
     if (this.mn) return this.mn.help();
     this.hp.classList.toggle('on', on);
     this.kb.firstChild.setAttribute('aria-expanded', on);

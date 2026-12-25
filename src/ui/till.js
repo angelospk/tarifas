@@ -2,7 +2,7 @@
 // Whatever keeps it from coming up, Stripe's own page is there in its place, as it always was. Only downloaded when somebody pays.
 import { esc } from './bits.js';
 import { fetchPass, go, leave, start, till as until } from './pay.js';
-import { TOUCH, Touch } from './touch.js';
+import { fill, leave as small, whole } from './whole.js';
 
 const FROM = 'https://js.stripe.com/endive/stripe.js'; // it has to come from there
 const LATE = 8e3, SLOW = 12e3, UP = 160; // milliseconds without a word from there, and they go to Stripe's page. The same without a form, and we say what else there is. Pixels: lower than that it is none, but its empty frame is as high at once. The form in it makes it as high as it needs, often before the whole frame has loaded
@@ -48,8 +48,8 @@ export async function till(what, from, sheets, { on = 'Εντάξει', then, no
   looks ??= document.head.appendChild(Object.assign(document.createElement('style'), { textContent: LOOKS }));
   const e = sheets.show('till', from, '<div class="page"><h2>Πληρωμή</h2><p role="status">Ανοίγει…</p><div class="form"></div><p class="else">Δεν ανοίγει, ή κάτι δεν πάει καλά; <button>Πληρώστε στη σελίδα της Stripe</button></p></div>');
   const [page, form, says, other] = ['.page', '.form', '[role=status]', '.else button'].map((s) => e.querySelector(s)), began = performance.now(), secs = () => Math.round((performance.now() - began) / 100) / 10;
-  const wide = TOUCH && !!document.fullscreenElement; // the keyboard and the bank's own page need the phone as it is
-  if (wide) document.exitFullscreen().catch(() => {});
+  const wide = whole(); // a phone's keyboard and the bank's own page need the screen as it is, and on a computer they want to see whose page asks for their card
+  void small();
   let form_, loaded = false, empty = 0, px = 0, up = false, done = false, open = true, has;
   note('open');
   const drop = () => (form_?.destroy(), (form_ = null));
@@ -108,7 +108,7 @@ export async function till(what, from, sheets, { on = 'Εντάξει', then, no
       clearTimeout(slow), tall.disconnect(), drop();
       over('');
       if (has) await then?.(has);
-      if (wide) void Touch.wide();
+      if (wide) void fill();
       if (done) return;
       note('closed', { ready: up, secs: secs(), px });
       const { can } = px < UP ? {} : await fetched(ONCE);

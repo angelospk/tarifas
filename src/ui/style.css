@@ -61,7 +61,7 @@ html, body { margin: 0; height: 100%; background: #0d1016; overflow: hidden; fon
 .hint span { display: flex; align-items: center; gap: 12px; max-width: 340px; padding: 11px 16px 11px 13px; font-size: 15px; font-weight: 600; line-height: 1.35; } /* the key stands beside the words, also when they take two lines */
 .hint i { font-style: normal; text-wrap: balance; }
 .hint kbd { flex: none; margin: 0; }
-.allkeys { position: absolute; right: 22px; top: 58px; display: none; gap: 9px; padding: 16px 22px 17px 18px; background: rgba(10,14,22,.94); border-radius: 4px; font-size: 14px; font-weight: 500; z-index: 3; pointer-events: auto; cursor: pointer; }
+.allkeys { position: absolute; right: 22px; top: 58px; max-height: calc(100% - 74px); overflow-y: auto; display: none; gap: 9px; padding: 16px 22px 17px 18px; background: rgba(10,14,22,.94); border-radius: 4px; font-size: 14px; font-weight: 500; z-index: 3; pointer-events: auto; cursor: pointer; }
 .playing .allkeys.on { display: grid; }
 .allkeys span { display: grid; grid-template-columns: 86px 1fr; align-items: center; }
 .allkeys kbd { justify-self: start; }
@@ -667,6 +667,10 @@ button.chrome { width: 100%; border: 0; text-align: left; cursor: pointer; } /* 
   #view { transition: none; }
 }
 
+/* the whole screen, for a computer: where the keys are later on (whole.js) */
+.whole { position: fixed; right: 22px; top: 16px; }
+@media (max-width: 1079px) { .whole { top: 60px; } } /* under the number of those who are driving */
+@media (max-width: 720px), (max-height: 520px) { .whole { display: none; } }
 /* who else is driving: a blue disc with Athens on it, or just the number where there is no room for one. The radio between them, while it is on, stands beside it (wireless.js) */
 .city { position: fixed; display: flex; gap: 12px; }
 .others { position: relative; margin: 0; background: var(--plate); color: #fff; }
