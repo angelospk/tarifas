@@ -162,7 +162,10 @@ export class Overview extends PaperMap {
       path(pts, '#fff', Math.max(8, 4.4 * k)), path(pts, TRAM, Math.max(5, 2.6 * k));
     }
     const chosen = this.taxis.get(picked?.taxi);
-    if (chosen?.trip) path([[chosen.x, chosen.z], chosen.trip.to], BLUE, 2.5, [1, 8]);
+    if (chosen?.trip && this.mark) {
+      const { x, z, el } = this.mark;
+      path([[chosen.x, chosen.z], [x, z]], BLUE, 2.5, [1, 8]), this.label(g, el, X(x), Z(z) - 42, BLUE); // the word once more, over the line
+    }
     if (chosen) path([...chosen.trail, [chosen.x, chosen.z]], 'rgba(29,63,174,.75)', 4);
     g.textAlign = 'center';
     g.textBaseline = 'middle';
