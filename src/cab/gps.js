@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { SMALL } from '../level.js';
 import { TOUCH } from '../ui/touch.js';
+import { bought } from '../game/bought.js';
 import { Gps } from '../game/gps.js';
 import { called } from '../game/way.js';
 import { compiled, frame, mesh, panel, rbox, stuff, tube } from './kit.js';
@@ -17,7 +18,8 @@ const PLACE = { at: [0.5, 1.045, -0.6], turn: -0.3, lean: 0.1, up: { at: [0.45, 
 const FACE = -Math.PI / 2; // towards the back of the cab
 /** What it says when nobody listens to it, one after the other. Its voice has the same lines. */
 const AGAIN = ['Επανυπολογισμός…', 'Επανυπολογισμός. Πάλι.', 'Όπως θέλετε.', 'Εσείς ξέρετε.'];
-const SAYS = { sky: 'Αναζήτηση δορυφόρων…', calc: 'Υπολογισμός…', idle: 'Πού πάμε;', there: 'Φτάσατε. Πάρκινγκ δεν υπάρχει.' };
+const SAYS = { sky: 'Αναζήτηση δορυφόρων…', calc: 'Υπολογισμός…', idle: 'Πού πάμε;', there: 'Φτάσατε. Πάρκινγκ δεν υπάρχει.', bye: 'Εσείς ξέρετε.' };
+const BYE = 1.6; // seconds from the press until its screen is dark
 const cap = (t) => t[0].toUpperCase() + t.slice(1);
 
 function canvas(w, h) {
@@ -31,7 +33,7 @@ function canvas(w, h) {
 
 export class Device {
   constructor(game, view) {
-    Object.assign(this, { g: game, view, way: new Gps(game), later: 0, near: 0, group: null, drawn: '' });
+    Object.assign(this, { g: game, view, way: new Gps(game), later: 0, near: 0, bye: 0, group: null, drawn: '' });
     this.voice = new Voice(game, this.way);
   }
   /** Makes it and hands it to the card. */
@@ -48,6 +50,9 @@ export class Device {
     name.g.fillStyle = '#9aa0a6', name.g.font = '700 23px Arial', name.g.textAlign = 'center', name.g.textBaseline = 'middle';
     name.g.fillText('Α Ρ Ι Α Δ Ν Η', 128, 17);
     mesh(panel(0.048, 0.006, 0.0005).translate(0, -H / 2 + 0.0072, DEEP / 2 + 0.0005), stuff({ map: name.t, roughness: 0.3 }), box, false);
+    // off, it has a red light, as everything that is not really off. On the left: on a phone held upright the steering wheel is before the other corner
+    this.light = mesh(new THREE.CircleGeometry(0.0013, 12).translate(0.012 - W / 2, -H / 2 + 0.0072, DEEP / 2 + 0.0006), stuff({ color: 0x200000, roughness: 0.4, emissive: 0xff2a1a, emissiveIntensity: 1.6 }), box, false);
+    this.light.visible = false;
     // the arm goes ahead to the windscreen, and the wire down to the lighter
     mesh(tube([[0, -0.01, -DEEP / 2], [0, 0.0, -0.04], [0, -0.03, -0.085], [0, -0.02, -0.14]], 0.0055, 24), M.rubber, box);
     mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.012, 24).rotateX(Math.PI / 2).translate(0, -0.008, -DEEP / 2 - 0.004), M.plastic, box);
@@ -72,20 +77,37 @@ export class Device {
   /** has: whether it is still there. A new game starts without. */
   update(dt, has, playing) {
     if (!this.ready) return;
-    const { way, g: { cabin } } = this;
+    const { way, g: { cabin } } = this, on = has && !bought.off;
     this.group.children[0].visible = has;
-    if (!has) return void (way.goal && way.clear());
+    if (on !== way.on) on ? way.wake() : way.sleep();
+    if (!has) return;
     if (cabin.camera.aspect < 1 !== this.up) this.put();
-    way.update(dt);
-    if (playing) this.voice.update(dt);
+    this.light.visible = !on;
+    if (on) way.update(dt);
+    else this.bye -= dt;
+    if (playing) this.voice.update(dt, on);
     const t = way.turn, near = way.shows === 'way' ? Math.min(1, Math.max(0, 1 - (t?.at ?? way.left) / 160)) : 0;
     this.near += (near - this.near) * Math.min(1, dt * 1.5); // it comes closer slowly
     if ((this.later -= dt) < 0) (this.later = PACE), this.draw();
   }
+  /** The driver has pressed it. */
+  pressed() {
+    this.later = 0;
+    this.bye = bought.off ? BYE : 0;
+    if (bought.off) this.voice.bye();
+  }
+  /** Whether it is there in the picture, at x and y from -1 to 1. room: as much more to each side, for a finger. */
+  at(x, y, [u, v]) {
+    if (!this.ready || !this.group.children[0].visible) return false;
+    const { camera } = this.g.cabin, [box] = this.group.children, { matrixWorld } = box, spots = [-1, 1].flatMap((i) => [-1, 1].map((j) => new THREE.Vector3((i * W) / 2, (j * H) / 2, DEEP / 2).applyMatrix4(matrixWorld).applyMatrix4(camera.matrixWorldInverse)));
+    if (spots.some((p) => p.z > -0.05)) return false; // behind the driver
+    const all = spots.map((p) => p.applyMatrix4(camera.projectionMatrix)), xs = all.map((p) => p.x), ys = all.map((p) => p.y);
+    return x > Math.min(...xs) - u && x < Math.max(...xs) + u && y > Math.min(...ys) - v && y < Math.max(...ys) + v;
+  }
   draw() {
-    const { way, screen, g: { nav, car, clock } } = this, { shows, turn, dest } = way, [w, h] = SIZE, night = clock.hour < 6.8 || clock.hour > 17.7 ? 1 : 0;
+    const { way, screen, g: { nav, car, clock } } = this, { turn, dest } = way, shows = way.on ? way.shows : this.bye > 0 ? 'bye' : 'off', [w, h] = SIZE, night = clock.hour < 6.8 || clock.hour > 17.7 ? 1 : 0;
     // it stands at the light: the same picture once more would be for nothing
-    const key = [shows, Math.round(car.x * 4), Math.round(car.z * 4), Math.round(car.h * 80), Math.round(this.near * 40), night, way.strays, dest?.x, turn?.x, nav.grown].join();
+    const key = shows === 'off' ? shows : [shows, Math.round(car.x * 4), Math.round(car.z * 4), Math.round(car.h * 80), Math.round(this.near * 40), night, way.strays, dest?.x, turn?.x, nav.grown].join();
     if (key === this.drawn) return;
     this.drawn = key;
     const u = way.plan?.turns[1], on = way.here();

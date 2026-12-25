@@ -5,7 +5,7 @@ import { BANS } from './bans.js';
 import { called } from './way.js';
 
 const EVERY = 0.4, SLOW = 1.2, SURE = 4; // seconds from one look at the street to the next, and from one way to the next for a cab that has to turn back; after how many looks somebody has really gone another way
-const SKY = 6, CALC = 1.2; // seconds until it has found its satellites, and for a way
+const SKY = 6, WARM = 3, CALC = 1.2; // seconds until it has found its satellites, until it finds them again, and for a way
 const THERE = 24, NEAR = 60; // metres to the pin where one has arrived, and to the end of a ride where it says so
 const REACH = 160, MOST = 500; // metres from where somebody taps to the street that is meant, and on a map of the whole city
 const BACK = { kind: 'back', side: -1 };
@@ -15,7 +15,7 @@ export class Gps {
   constructor(game) {
     Object.assign(this, { g: game, ways: game.fares.ways, goal: null, plan: null, to: null, next: 0, travel: 0, strays: 0, routes: 0, lost: 0, asked: null, again: false, there: 0 });
     this.busy = SKY; // seconds
-    this.sky = true;
+    this.sky = this.on = true;
     this.ways.heed(BANS); // the passengers go by it too: two ways for one ride would only be a quarrel
   }
   /** Where it leads to, or null. */
@@ -59,6 +59,14 @@ export class Gps {
       if (dest) (this.there = 0), this.sky || (this.busy = CALC);
     }
     if ((this.next -= dt) < 0) (this.next = this.plan?.back ? SLOW : EVERY), this.look();
+  }
+  /** Switched off: it forgets where it was going. */
+  sleep() {
+    this.clear();
+    Object.assign(this, { on: false, to: null, plan: null, there: 0, again: false });
+  }
+  wake() {
+    Object.assign(this, { on: true, sky: true, busy: WARM, next: 0 });
   }
   look() {
     const { dest, plan: old, g: { car, fares } } = this;

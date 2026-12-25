@@ -70,3 +70,11 @@ test('who gets in decides where it leads to, and a place without a street is non
   game.fares.ride = null, wait(1), assert.equal(gps.shows, 'idle');
   assert.equal(await gps.set(-30000, 30000), false);
 });
+test('switched off it forgets the way, and on again it finds it', async () => {
+  const { gps, game, wait } = cab(60, 20);
+  wait(7), await gps.set(-610, -984), wait(2), gps.sleep();
+  assert.deepEqual([gps.on, gps.goal, gps.plan, gps.line()], [false, null, null, []]);
+  game.fares.ride = { dest: spot(1500, -900) }, gps.wake(), wait(1);
+  assert.equal(gps.shows, 'sky'), wait(4);
+  assert.deepEqual([gps.shows, gps.plan.dest, gps.strays], ['way', game.fares.ride.dest, 0]);
+});

@@ -17,8 +17,19 @@ export class Own {
     trinkets?.update(dt, car, has);
     dress?.update(dt, car, has);
     this.gps?.update(dt, has.has('gps'), playing);
+    if (this.listed !== has.has('gps')) document.body.classList.toggle('gps', (this.listed = has.has('gps'))); // its key is in the list of keys
     this.pita?.update(dt, playing); // after the cabin and the other hand
-    this.g.map.guide = this.gps?.ready && has.has('gps') ? this.gps.way : null; // a place on the map can be a destination now
+    this.g.map.guide = this.gps?.ready && bought.guided ? this.gps.way : null; // a place on the map can be a destination now
+  }
+  /** The driver presses the GPS: off, and on again. False when there is none. */
+  press() {
+    if (!bought.has.has('gps')) return false;
+    bought.off = !bought.off;
+    bought.save();
+    this.gps?.pressed();
+    this.g.fares.guided();
+    this.g.record.note('gps', { on: !bought.off });
+    return true;
   }
   async fetch(id) {
     this.busy = true;
