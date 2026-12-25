@@ -28,11 +28,6 @@ export class Cross extends Loose {
     }
     return best;
   }
-  /** The other hand has the wheel, or lies on it with a cigarette, and stays there for a while. */
-  held() {
-    const { smoker } = this.g.cabin, s = smoker.steps?.[smoker.step];
-    return !s || (s.to === 'rest' && s.at + s.secs - smoker.t > 3.6);
-  }
   plan() {
     const S = (this.steps = []), add = (secs, to, bend, more) => S.push({ secs, to, bend, ...more });
     add(0, 'rim', 'grip');
@@ -74,7 +69,7 @@ export class Cross extends Loose {
     if ((this.wait -= dt) > 0 || !this.fingers.twin.ready) return;
     this.wait = 0.2;
     const q = this.church(), { car, cabin, record } = this.g;
-    if (!q || Math.abs(car.steer) > 0.2 || Math.abs(car.lateral) > 2.6 || !this.held()) return;
+    if (!q || Math.abs(car.steer) > 0.2 || Math.abs(car.lateral) > 2.6 || !this.steady(3.6) || cabin.rightBusy) return;
     this.done.add(q);
     this.times = cabin.smoker.on ? 1 : TIMES;
     record.use('cross');
