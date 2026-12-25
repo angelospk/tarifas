@@ -49,7 +49,8 @@ export const LINES = [...LEAVE, ...STILL, ...[...OFFERS, ...Object.values(MORE)]
 /** How likely they are to stay after the first no. hard: how many passengers before them were refused in a row. */
 export const stays = ({ rain, night, far }, hard = 0) => Math.min(MOST, STAYS + (rain ? RAIN : 0) + (night ? NIGHT : 0) + (far ? FAR : 0)) * HARD ** hard;
 
-const plain = (s) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/ς/g, 'σ').replace(/[^\p{L}'\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+/** Words as they are compared: small, without accents or signs. */
+export const plain = (s) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/ς/g, 'σ').replace(/[^\p{L}'\s]/gu, ' ').replace(/\s+/g, ' ').trim();
 const NO = /(?:^| )δεν? (?:(?:σασ|σε|θα|μπορω|να) )*(?:παω|πηγαινω|παμε|παιρνω|παρω|γινεται|μπορω)(?: (.+))?$/, NOT = /(?:don't|do not|can't|cannot|won't|not) (?:go|going|drive|driving|take|taking)(?: (.+))?$/;
 const PLAIN = /^((οχι|μπα|αποκλειεται|με τιποτα|no|nope|no way|sorry|λυπαμαι|συγγνωμη|ευχαριστω|κυριε|κυρια μου|φιλε|thanks|thank you)( |$))+$/, WORD = /^(οχι|μπα|αποκλειεται|με τιποτα|no|nope)( |$)|( )(οχι|no)( |$)/, NEVER = /^ουτε (με|για) /;
 const ELSE = /(^| )(γιατι|αν|μηπωσ|οταν|why|if)( |$)/, AFTER = /^(εκει|κει|προσ|κατα|τα|κεντρο|τοσο|μακρια|σημερα|τωρα|πια|λυπαμαι|συγγνωμη|φιλε|κυριε|κυρια|μου|στ[οηα]|στην|στον|στισ|στουσ|με|τιποτα|there|to|the|that|so|far|today|now|you|sorry|downtown|sir|madam)$/;
