@@ -125,6 +125,14 @@ test('whoever talks to them may answer in words, also after a question of their 
   late.go(100), assert.equal(late.f.answers.hears('Ναι'), false, 'by then it is one to something else');
   bought.clear();
 });
+test('an offer outlives a direction or a cry, before its buttons are there and after', () => {
+  const r = ride();
+  while (!r.said.length) r.go(0.1);
+  r.f.hold(), r.go(2), assert.equal(r.f.shown?.length, 2);
+  r.f.hold(), r.go(1), assert.equal(r.f.shown?.length, 2);
+  r.f.answers.give(0, 'key'), assert.equal(r.f.ride.repair.yes, true);
+  bought.clear();
+});
 
 /** Metres from 50 km/h until the cab stands. */
 function stop({ tune = 'plain', wet = 0, ...parts }) {
