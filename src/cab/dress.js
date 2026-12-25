@@ -1,5 +1,5 @@
-// What a cab wears whose driver has bought it from the street seller: a leopard cover on the wheel, a shaggy rug on the dashboard, a fringe from a retired coach along the windscreen,
-// a doily for the taximeter, and blue lights under the dashboard. None of it is of any use.
+// What a cab wears whose driver has bought it from the street seller: a leopard cover on the wheel, a fringe from a retired coach along the windscreen,
+// a large crocheted doily over the dashboard, and blue lights under it. None of it is of any use.
 // Fetched by own.js for those who have any of it. All of it wears the shaders the cab has already, so nothing has to be compiled for it.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -8,22 +8,27 @@ import { SMALL } from '../level.js';
 import { U } from '../world/materials.js';
 import { spent } from '../world/photo.js';
 import { wt } from './body.js';
-import { onDash, onRim, RIM, well } from './cabin.js';
+import { onDash, onRim, RIM } from './cabin.js';
+import { crochet } from './crochet.js';
 import { compiled, lerp, mesh, pane, skin, sm, stuff, tube, V } from './kit.js';
 
 const TAU = Math.PI * 2, clamp = THREE.MathUtils.clamp;
-/** The same rug and the same spots in every cab. */
+/** The same spots in every cab. */
 function dice(seed) {
   return () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0), seed / 4294967296);
 }
-function canvas(w, h, wrap) {
+function sheet(w, h) {
   const c = document.createElement('canvas');
   c.width = w, c.height = h;
+  return { c, g: c.getContext('2d') };
+}
+function canvas(w, h, wrap) {
+  const { c, g } = sheet(w, h);
   const t = spent(new THREE.CanvasTexture(c)); // all of them are painted once, before anybody sees them
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
   if (wrap) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  return { g: c.getContext('2d'), t };
+  return { g, t };
 }
 
 /** For what has the outline of its picture. */
@@ -83,98 +88,6 @@ function* leopard() {
   return all;
 }
 
-// ---------------------------------------------------------------- the rug
-const LOCK = SMALL ? { apart: 0.0165, thick: 0.0042 } : { apart: 0.0128, thick: 0.0037 };
-/** What stands on the dashboard: [x, z, how far around it the wool is short]. In trinkets.js, fine.js and cabin.js. */
-const STANDS = [[0.7, 0.155, 0.04], [0.73, 0.25, 0.055], [0.7, 0.33, 0.05], [0.645, -0.055, 0.03], [0.64, -0.612, 0.05], [0.635, -0.183, 0.045]];
-/** Wool, seamless both ways: curly strands, one over the other. */
-function* wool(size) {
-  const { g, t } = canvas(size, size, true), roll = dice(5), unit = size / 256;
-  g.fillStyle = '#8f8168', g.fillRect(0, 0, size, size);
-  g.lineCap = 'round';
-  for (let i = 0; i < 620; i++) {
-    if (i % 60 === 59) yield;
-    const x = roll() * size, y = roll() * size, turn = roll() * TAU, long = (26 + roll() * 26) * unit, bend = (roll() - 0.5) * 26 * unit, c = Math.cos(turn), s = Math.sin(turn), light = Math.min(1, 0.45 + i / 900 + roll() * 0.2), of = (k) => Math.round(k * light);
-    for (const dx of [-size, 0, size]) for (const dy of [-size, 0, size]) {
-      const a = x + dx, b = y + dy, m = long + 6 * unit;
-      if (a < -m || a > size + m || b < -m || b > size + m) continue;
-      g.beginPath(), g.moveTo(a, b), g.bezierCurveTo(a + c * long * 0.35 - s * bend, b + s * long * 0.35 + c * bend, a + c * long * 0.7 + s * bend, b + s * long * 0.7 - c * bend, a + c * long, b + s * long);
-      g.strokeStyle = 'rgba(84,70,48,.38)', g.lineWidth = 7.5 * unit, g.stroke();
-      g.strokeStyle = `rgb(${of(252)},${of(244)},${of(226)})`, g.lineWidth = 5 * unit, g.stroke();
-      g.strokeStyle = 'rgba(255,252,242,.35)', g.lineWidth = 1.6 * unit, g.stroke();
-    }
-  }
-  return t;
-}
-/** One lock of it: soft wool, turned a little, and not two locks of quite the same white. */
-function fibres() {
-  const { g, t } = canvas(128, 128, true), roll = dice(3);
-  g.fillStyle = '#efe7d4', g.fillRect(0, 0, 128, 128);
-  for (let i = 0; i < 260; i++) {
-    const x = roll() * 128, y = roll() * 128, long = 30 + roll() * 50, k = roll();
-    g.strokeStyle = k < 0.4 ? 'rgba(170,152,120,.22)' : 'rgba(255,253,246,.3)', g.lineWidth = 1.5 + roll() * 3.5;
-    for (const a of [-128, 0, 128]) for (const b of [-128, 0, 128]) g.beginPath(), g.moveTo(x + a, y + b), g.quadraticCurveTo(x + a + 8, y + b + long / 2, x + a + 26, y + b + long), g.stroke();
-  }
-  return t;
-}
-function* rug() {
-  const all = new THREE.Group(), roll = dice(11), fleece = stuff({ map: yield* wool(SMALL ? 256 : 512), roughness: 1, specularIntensity: 0.15 }), yarn = stuff({ map: fibres(), roughness: 1, specularIntensity: 0.15 }), bare = (x, z) => well(z) > 0.02 && x < 0.865; // where the hood over the dials is
-  // the skin it grows on, a little higher than the dashboard
-  const under = [];
-  for (const [a, b] of [[-0.757, -0.585], [-0.155, 0.757]]) under.push(skin(Array.from({ length: 22 }, (_, r) => Array.from({ length: Math.round((b - a) / 0.025) }, (_, c, n = Math.round((b - a) / 0.025) - 1) => {
-    const [x, y, z] = onDash(0.17 + (r / 21) * 0.62, lerp(b, a, c / n));
-    return [x - (r > 18 ? 0.003 : 0), y + 0.005 + 0.004 * Math.sin(z * 190 + r * 1.7) * Math.cos(r * 2.3 + z * 70), z];
-  }))));
-  const base = mergeGeometries(under), { uv, position } = base.attributes;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, position.getZ(i) / 0.1, (position.getX(i) - position.getY(i)) / 0.1);
-  mesh(base, fleece, all, false);
-  yield;
-  // and the locks
-  const p = [], n = [], u = [], idx = [], SIDES = SMALL ? 3 : 4, STEPS = SMALL ? 2 : 5, line = Array.from({ length: 60 }, (_, i) => onDash(0.17 + (i / 59) * 0.62, 0)), way = [0];
-  for (let i = 1; i < 60; i++) way.push(way[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
-  const at = (d) => { const i = Math.max(1, way.findIndex((w) => w >= d)); return 0.17 + ((i - 1 + (d - way[i - 1]) / (way[i] - way[i - 1])) / 59) * 0.62; };
-  const c = V(), next = V(), T = V(), S = V(), W = V(), N = V(), up = V(0, 1, 0), length = way[59];
-  for (let row = 0; row * LOCK.apart < length; row++) {
-    yield;
-    for (let z0 = -0.752; z0 < 0.754; z0 += LOCK.apart) {
-      const d = clamp((row + roll() * 0.9 - 0.2) * LOCK.apart, 0, length - 1e-4), z = z0 + (roll() - 0.5) * LOCK.apart, [x, y] = onDash(at(d), z), turn = roll() * TAU, size = roll(), wave = roll() * TAU, edge = sm(length - 0.06, length - 0.012, d);
-      if (bare(x, z) || Math.abs(z) > 0.757) continue;
-      const low = STANDS.reduce((k, [a, b, r]) => Math.min(k, sm(r * 0.6, r * 1.3, Math.hypot(x - a, z - b))), 1), short = lerp(0.3, 1, low);
-      // they fall anywhere, but at the front edge towards the driver, and away from the glass
-      let dx = Math.cos(turn) - 1.4 * edge - 0.5 * sm(0.05, 0, d), dz = Math.sin(turn) * (1 - 0.55 * edge);
-      const l = Math.hypot(dx, dz) || 1, long = 0.04 * (0.7 + 0.6 * size) * short * (1 - 0.05 * edge), high = 0.016 * (0.6 + 0.8 * roll()) * short, tint = roll(), first = p.length / 3;
-      (dx /= l), (dz /= l);
-      const on = (k, o) => {
-        const side = (Math.sin(k * 4.4 + wave) - Math.sin(wave)) * 0.0055 * short, f = long * k * (1 - 0.3 * edge * k);
-        return o.set(x + dx * f - dz * side, y + 0.003 + high * Math.sin(Math.min(k * 1.15, 1) * Math.PI * 0.86) - edge * long * 0.95 * k * k, z + dz * f + dx * side);
-      };
-      for (let i = 0; i <= STEPS; i++) {
-        const k = i / STEPS, end = i === STEPS, r = end ? 0 : LOCK.thick * (0.8 + 0.4 * size) * lerp(0.7, 1, low) * (1 - 0.45 * k * k);
-        on(end ? 1 : k * 0.94 * (STEPS / (STEPS - 1)), c), on((end ? 1 : k * 0.94 * (STEPS / (STEPS - 1))) + 0.02, next);
-        T.subVectors(next, c).normalize(), S.crossVectors(T, up).normalize(), W.crossVectors(S, T);
-        for (let q = 0; q < (end ? 1 : SIDES); q++) {
-          const a = (q / SIDES) * TAU + wave, co = Math.cos(a), si = Math.sin(a);
-          N.set(0, 0, 0).addScaledVector(S, co).addScaledVector(W, si);
-          p.push(c.x + N.x * r, c.y + N.y * r, c.z + N.z * r);
-          N.multiplyScalar(0.55).addScaledVector(up, lerp(-0.5, 1, sm(0, 0.55, k))).normalize(); // soft: the tips get their light from above, and hardly any of it reaches the roots
-          n.push(N.x, N.y, N.z);
-          u.push(tint + a / TAU / 4, tint * 3 + k);
-        }
-      }
-      for (let i = 0; i < STEPS; i++) for (let q = 0; q < SIDES; q++) {
-        const a = first + i * SIDES + q, b = first + i * SIDES + ((q + 1) % SIDES);
-        if (i === STEPS - 1) idx.push(a, first + STEPS * SIDES, b);
-        else idx.push(a, a + SIDES, b, b, a + SIDES, b + SIDES);
-      }
-    }
-  }
-  const hair = new THREE.BufferGeometry();
-  for (const [k, a, s] of [['position', p, 3], ['normal', n, 3], ['uv', u, 2]]) hair.setAttribute(k, new THREE.Float32BufferAttribute(a, s));
-  hair.setIndex(idx);
-  mesh(hair, yarn, all, false);
-  return all;
-}
-
 // ---------------------------------------------------------------- the fringe
 const PARTS = 6, HALF = 0.556, CORD = 0.022, BALLS = 3;
 /** A burgundy braid with cords and little balls. What hangs does so in parts, and each swings a little after the one beside it. */
@@ -207,46 +120,51 @@ function* fringe() {
   return all;
 }
 
-// ---------------------------------------------------------------- the doilies
-/** Crochet: rounds of holes, and a scalloped edge. */
-function lace(size) {
-  const { g, t } = canvas(size, size), c = size / 2, R = c * 0.98, hole = (r, a, q, long = 1) => (g.save(), g.translate(c + Math.cos(a) * r * R, c + Math.sin(a) * r * R), g.rotate(a), g.beginPath(), g.ellipse(0, 0, q * R * long, q * R, 0, 0, 7), g.fill(), g.restore());
-  g.fillStyle = '#f4efe2';
-  g.beginPath();
-  for (let i = 0; i <= 480; i++) { const a = (i / 480) * TAU, r = R * (0.9 + 0.1 * Math.abs(Math.sin(a * 9))); g.lineTo(c + Math.cos(a) * r, c + Math.sin(a) * r); }
-  g.fill();
-  g.globalCompositeOperation = 'destination-out';
-  for (let i = 0; i < 18; i++) hole(0.905, ((i + 0.5) / 18) * TAU, 0.035);
-  for (let i = 0; i < 54; i++) hole(0.81, (i / 54) * TAU, 0.029, 1.3);
-  for (let i = 0; i < 18; i++) hole(0.655, (i / 18) * TAU, 0.062, 1.35), hole(0.7, ((i + 0.5) / 18) * TAU, 0.026);
-  for (let i = 0; i < 36; i++) hole(0.5, (i / 36) * TAU, 0.027, 1.4);
-  for (let i = 0; i < 12; i++) hole(0.335, (i / 12) * TAU, 0.05, 1.6);
-  for (let i = 0; i < 8; i++) hole(0.15, (i / 8) * TAU, 0.03, 1.4);
-  g.globalCompositeOperation = 'source-atop';
-  g.strokeStyle = 'rgba(120,100,70,.4)', g.lineWidth = size / 256;
-  for (const r of [0.22, 0.43, 0.57, 0.75, 0.87]) g.beginPath(), g.arc(c, c, R * r, 0, 7), g.stroke();
-  for (let i = 0; i < 180; i++) { const a = (i / 180) * TAU; g.beginPath(), g.moveTo(c + Math.cos(a) * R * 0.1, c + Math.sin(a) * R * 0.1), g.lineTo(c + Math.cos(a) * R, c + Math.sin(a) * R), g.globalAlpha = 0.3, g.stroke(), g.globalAlpha = 1; }
-  return t;
+// ---------------------------------------------------------------- the doily
+const LACE = { z: 0.108, x: 0.7, r: 0.243 }; // its middle, between the taximeter and the icon, and how large it is: a good hand's breadth of it hangs over the edge of the dashboard
+const VENT = 0.4955; // how far the slats and the little handle of a vent stand out
+/** Where a point of it lies, a across and b towards the driver, in metres from its middle. up: metres above what it lies on. Past the edge it hangs down, in soft folds. */
+function laid(a, b, up) {
+  const z = LACE.z + a, EDGE = 0.78, N = 40;
+  let t = 0.35, p = onDash(t, z);
+  for (let q = 0; q < 6; q++) (t += (p[0] - LACE.x) * 0.95), (p = onDash(t, z)); // below its middle
+  const to = b < 0 ? 0.02 : EDGE, step = (to - t) / N;
+  let left = Math.abs(b), n = [0, 1];
+  for (let q = 1; q <= N; q++) {
+    const next = onDash(t + step * q, z), dx = next[0] - p[0], dy = next[1] - p[1], l = Math.hypot(dx, dy);
+    if (l > 0) n = b < 0 ? [-dy / l, dx / l] : [dy / l, -dx / l];
+    if (l >= left) { const k = left / l; return [p[0] + dx * k + n[0] * up, p[1] + dy * k + n[1] * up, z]; }
+    (left -= l), (p = next);
+  }
+  const fold = sm(0, 0.05, left) * (0.0035 + 0.0035 * Math.sin(z * 74 + 1.2) + 0.002 * Math.sin(z * 171));
+  const x = p[0] - fold - left * 0.05, vent = sm(0.004, 0.02, left) * sm(0.29, 0.125, Math.abs(z)); // it lies over the vents, which stand out
+  return [lerp(x, Math.min(x, VENT - fold * 0.6), vent) - up, p[1] - left, z];
 }
-const BOX = { at: [0.66, 0.952, -0.055], turn: 0.34, lean: 0.12, top: 0.0335, deep: 0.023 }; // the taximeter, as cabin.js has it
-/** a, b: half its size across and towards the driver, place: where a point of it lies. */
-const cloth = (a, b, place, n = 40, m = 14) => {
-  const g = skin(Array.from({ length: m + 1 }, (_, r) => Array.from({ length: n + 1 }, (_, i) => { const w = (i / n) * TAU, k = r / m; return place(Math.cos(w) * k * a, Math.sin(w) * k * b); }))), { uv } = g.attributes;
-  for (let r = 0, i = 0; r <= m; r++) for (let k = 0; k <= n; k++, i++) uv.setXY(i, 0.5 + (Math.cos((k / n) * TAU) * r) / m / 2, 0.5 + (Math.sin((k / n) * TAU) * r) / m / 2);
-  return g;
-};
+/** Real threads with real holes between them (crochet.js), and under them the shadow that they throw on what they lie on. */
 function* doily() {
-  const all = new THREE.Group(), cotton = cut({ map: lace(SMALL ? 256 : 512), roughness: 0.95, specularIntensity: 0.2 }), over = new THREE.Group(), under = new THREE.Group();
+  const all = new THREE.Group(), size = SMALL ? 1024 : 1536, { c, g } = sheet(size, size);
+  yield* crochet(g, size);
+  const soft = canvas(192, 192);
+  soft.g.imageSmoothingQuality = 'high', soft.g.drawImage(c, 0, 0, 192, 192), (soft.g.globalCompositeOperation = 'source-in'), soft.g.fillRect(0, 0, 192, 192);
   yield;
-  over.position.set(...BOX.at), over.rotation.set(-BOX.lean, -Math.PI / 2 - BOX.turn, 0, 'YXZ');
-  mesh(cloth(0.076, 0.0362, (x, z) => {
-    const past = Math.abs(z) - BOX.deep, s = Math.sign(z); // what is past the edge hangs down, in folds
-    return past < 0 ? [x, BOX.top + 0.0004, z] : [x, BOX.top - past, s * (BOX.deep + 0.0012 + 0.0016 * Math.sin(Math.min(1, past / 0.008) * 1.57) + Math.sin(x * 210) * past * 0.09)];
-  }), cotton, over, false);
-  under.position.set(0.695, 0, 0.155);
-  mesh(cloth(0.075, 0.075, (x, z) => [x, onDash(clamp(0.6 - (0.695 + x - 0.6) * 1.15, 0.1, 0.9), 0.155 + z)[1] + 0.0012, z]), cotton, under, false);
-  all.add(over, under);
-  all.userData.under = under;
+  // where there is no thread the picture has its colour all the same, or every thread would have a black rim from further away
+  const data = new Uint8Array(size * size * 4), rows = 64;
+  for (let y = 0; y < size; y += rows) {
+    data.set(g.getImageData(0, y, size, rows).data, y * size * 4);
+    for (let i = y * size * 4; i < (y + rows) * size * 4; i += 4) if (data[i + 3] < 24) (data[i] = 205), (data[i + 1] = 192), (data[i + 2] = 166);
+    yield;
+  }
+  c.width = c.height = 0;
+  const map = new THREE.DataTexture(data, size, size);
+  Object.assign(map, { colorSpace: THREE.SRGBColorSpace, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 8, needsUpdate: true, onUpdate: () => ((map.onUpdate = null), (map.image.data = null)) });
+  const [n, m] = SMALL ? [56, 18] : [96, 34], round = (up) => {
+    const at = skin(Array.from({ length: m + 1 }, (_, r) => Array.from({ length: n + 1 }, (_, i) => { const w = (i / n) * TAU, k = (r / m) * LACE.r; return laid(Math.sin(w) * k, Math.cos(w) * k, up); }))), { uv } = at.attributes;
+    for (let r = 0, i = 0; r <= m; r++) for (let k = 0; k <= n; k++, i++) uv.setXY(i, 0.5 + (Math.sin((k / n) * TAU) * r) / m / 2, 0.5 + (Math.cos((k / n) * TAU) * r) / m / 2);
+    return at;
+  };
+  mesh(round(0.0006), cut({ depthWrite: false, map: soft.t, color: 0, roughness: 1, specularIntensity: 0, opacity: 0.7 }), all, false).renderOrder = 1;
+  yield;
+  mesh(round(0.0028), cut({ depthWrite: false, map, roughness: 0.95, specularIntensity: 0.15 }), all, false).renderOrder = 2;
   return all;
 }
 
@@ -260,10 +178,10 @@ function* lights() {
   all.userData.blue = blue;
   return all;
 }
-const GLOW = { p: V(0.3, 0.9, 0.02), c: new THREE.Color(0.1, 0.28, 1), d: 2.4, k: 0.4 };
+const GLOW = { p: V(0.3, 0.9, 0.02), c: new THREE.Color(0.1, 0.28, 1), d: 1.7, k: 0.4 };
 
 // ---------------------------------------------------------------- where it goes
-const MADE = { leopard, rug, fringe, doily, lights };
+const MADE = { leopard, fringe, doily, lights };
 export class Dress {
   constructor(cabin, view) {
     Object.assign(this, { cabin, view, made: {} });
@@ -279,12 +197,11 @@ export class Dress {
     this.made[id] = g;
   }
   update(dt, car, has) {
-    const { fringe, lights, doily, rug } = this.made, { cabin } = this, d = Math.min(dt, 0.033), night = U.night.value;
+    const { fringe, lights } = this.made, { cabin } = this, d = Math.min(dt, 0.033), night = U.night.value;
     for (const [id, g] of Object.entries(this.made)) g.children[0].visible = has.has(id);
     const on = !!lights && has.has('lights');
     cabin.glow = on ? GLOW : null;
     if (on) lights.children[0].userData.blue.emissiveIntensity = 0.55 + 0.75 * night;
-    if (doily) doily.children[0].userData.under.position.y = rug && has.has('rug') ? 0.017 : 0;
     if (fringe) for (const [i, s] of fringe.children[0].userData.swings.entries()) {
       // as the beads at the mirror, only shorter
       const { a, b } = cabin.swing, stiff = 150 + 14 * ((i * 5) % PARTS);

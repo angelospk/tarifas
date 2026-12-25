@@ -4,8 +4,8 @@ import { bought } from './bought.js';
 import { open } from './workshop.js';
 
 const OFTEN = 0.4, SOONEST = 20, NEW = 10, END = 200; // how many passengers say something, seconds into the ride, and if there is something new, and metres before its end where they are busy with getting out
-const MANY = 4; // so many of DRESS, and it is no longer a taxi
-export const DRESS = ['doily', 'fringe', 'leopard', 'lights', 'rug'];
+const MANY = 3; // so many of DRESS, and it is no longer a taxi
+export const DRESS = ['doily', 'fringe', 'leopard', 'lights'];
 /** Hours when the lights show. The seller has them only then. */
 export const dark = (hour) => hour > 17.6 || hour < 6.8;
 
@@ -16,7 +16,7 @@ export const REMARKS = {
   dog: [{ el: 'Το σκυλάκι συμφωνεί με ό,τι λέω. Πρώτη φορά μου συμβαίνει.', en: "Your little dog agrees with everything I say. That's a first." }],
   doily: [
     { el: 'Το ίδιο σεμεδάκι έχει η γιαγιά μου. Πάνω στην τηλεόραση.', en: 'My grandmother has the same doily. On top of the television.' },
-    { el: 'Ωραίο το σεμεδάκι. Από κάτω γράφει το ταξίμετρο;', en: 'Lovely doily. Is the meter running under it?' },
+    { el: 'Ωραίο σεμεδάκι. Μια τηλεόραση λείπει από πάνω.', en: 'Lovely doily. All it needs is a television on top.' },
     { el: 'Πλεκτό στο χέρι. Στην τρίτη σειρά λείπει ένας πόντος, αλλά δεν είπα τίποτα.', en: "Crocheted by hand. There's a stitch missing in the third row, but I said nothing.", old: true },
   ],
   fringe: [
@@ -34,11 +34,6 @@ export const REMARKS = {
     { el: 'Έχω δει ενυδρεία με λιγότερο μπλε.', en: "I've seen aquariums with less blue." },
     { el: 'Ωραίο φως. Εδώ μέσα δεν θα με γνώριζε ούτε η μάνα μου.', en: "Nice light. My own mother wouldn't recognise me in here." },
   ],
-  rug: [
-    { el: 'Το ταμπλό σας θέλει κούρεμα.', en: 'Your dashboard needs a haircut.' },
-    { el: 'Είχαμε κι εμείς φλοκάτη, στο σαλόνι. Απαγορευόταν να την πατήσουμε.', en: 'We had a rug like that in the living room. Nobody was allowed to step on it.' },
-    { el: 'Στην τελευταία στροφή μου φάνηκε ότι κουνήθηκε.', en: 'In that last bend I thought I saw the rug move.', when: (g) => Math.abs(g.car.v) > 4 },
-  ],
   all: [
     { el: 'Εσείς εδώ μένετε;', en: 'Do you live in here?' },
     { el: 'Πιο ωραία από το σαλόνι μου. Κι εκεί δεν πληρώνω με το χιλιόμετρο.', en: "Nicer than my living room. And there I don't pay by the kilometre." },
@@ -47,7 +42,7 @@ export const REMARKS = {
 };
 export const LINES = Object.values(REMARKS).flat();
 /** The same for those who talk with the driver: what they have before their eyes. */
-const SEEN = { leopard: 'a leopard cover on the steering wheel', rug: 'a shaggy white rug all over the dashboard', fringe: 'a gold fringe along the windscreen', doily: 'a crocheted doily on the taximeter', lights: 'blue neon light' };
+const SEEN = { leopard: 'a leopard cover on the steering wheel', fringe: 'a gold fringe along the windscreen', doily: 'a large white crocheted doily over the dashboard, as a grandmother has on the television', lights: 'blue neon light' };
 
 /** What can be seen now of all that the driver has bought. */
 const seen = (hour, has) => Object.keys(REMARKS).filter((id) => has.has(id) && (id !== 'lights' || dark(hour)));

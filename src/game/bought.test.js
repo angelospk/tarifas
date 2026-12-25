@@ -12,12 +12,12 @@ const { Car, PARTS: BETTER, TUNES } = await import('../cab/drive.js');
 
 test('the seller offers what the driver can pay and does not have, the finest that takes no more than half of it, and what was refused last', () => {
   const b = new Bought(), is = (money, hour = 12) => offers({ money, hour }, b);
-  assert.deepEqual([2.9, 3, 5, 9.9, 10, 16, 20, 24, 30, 59, 60].map((money) => is(money)), [undefined, 'tree', 'tree', 'tree', 'magnet', 'doily', 'dog', 'fringe', 'leopard', 'leopard', 'rug']);
+  assert.deepEqual([2.9, 3, 9.9, 10, 20, 24, 30, 59, 60].map((money) => is(money)), [undefined, 'tree', 'tree', 'magnet', 'dog', 'fringe', 'leopard', 'leopard', 'doily']);
   assert.deepEqual([is(45), is(45, 21), is(45, 6)], ['leopard', 'lights', 'lights'], 'the lights only when they show');
-  b.no('rug'), assert.equal(is(200), 'leopard');
-  for (const id of WARES) if (id !== 'rug') b.add(id);
-  assert.deepEqual([is(200), is(29)], ['rug', undefined], 'it is all that is left');
-  b.add('rug'), assert.equal(is(200, 22), undefined);
+  b.no('doily'), assert.equal(is(200), 'leopard');
+  for (const id of WARES) if (id !== 'doily') b.add(id);
+  assert.deepEqual([is(200), is(29)], ['doily', undefined], 'it is all that is left');
+  b.add('doily'), assert.equal(is(200, 22), undefined);
   assert.equal(b.refused(WARES), 0, 'who has it all after all has refused nothing');
   b.clear();
 });
@@ -42,7 +42,7 @@ test('the seller comes when nothing else is going on, and less often to somebody
   assert.equal(may({ ...calm, since: 1201, refused: 40 }), '', 'he never stays away for good');
 });
 test('there is something to say for everything, the price is the true one, and it is short', () => {
-  const words = { 3: 'Τρία', 5: 'Πέντε', 8: 'Οκτώ', 10: 'Δέκα', 12: 'Δώδεκα', 15: 'Δεκαπέντε', 20: 'Είκοσι', 30: 'Τριάντα', 40: 'Σαράντα', 60: 'Εξήντα' };
+  const words = { 3: 'Τρία', 5: 'Πέντε', 10: 'Δέκα', 12: 'Δώδεκα', 15: 'Δεκαπέντε', 20: 'Είκοσι', 30: 'Τριάντα', 40: 'Σαράντα', 60: 'Εξήντα' };
   for (const id of WARES) assert.ok(SAY[id][0].includes(words[PRICES[id]] + ' ευρώ') && SAY[id + '_sold'] && NAMES[id], id);
   assert.ok(SAY.her[0].includes('μαμά') && SAY.her[0].includes('Πέντε ευρώ'));
   for (const [id, of] of [['brakes', 'brakes'], ['tyres', 'tyres'], ['tyres', 'wet']]) assert.ok(OFFER[of][0].includes(words[PRICES[id]] + ' ευρώ') && DONE[id] && NAMES[id], of);

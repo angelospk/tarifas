@@ -4,9 +4,9 @@ import { bought, PRICES } from './bought.js';
 import { quiet, RED } from './carols.js';
 import { HIS } from './cast.js';
 
-export const WARES = ['tree', 'magnet', 'doily', 'dog', 'fringe', 'leopard', 'lights', 'rug'];
-/** What is written on the button, by how many there are of it and what it is in Greek. */
-export const TAKES = { doily: 'Τα παίρνω', fringe: 'Τα παίρνω', lights: 'Τα παίρνω', rug: 'Την παίρνω' };
+export const WARES = ['tree', 'magnet', 'dog', 'fringe', 'leopard', 'lights', 'doily'];
+/** What is written on the button, if there are several. */
+export const TAKES = { fringe: 'Τα παίρνω', lights: 'Τα παίρνω' };
 export const VOICES = HIS;
 /** What he says. her: to a woman at the wheel. */
 export const SAY = {
@@ -14,19 +14,17 @@ export const SAY = {
   magnet: ['Μαγνητάκι; «Μην τρέχεις, μπαμπά». Πέντε ευρώ, κι ας μην έχετε παιδιά.'],
   her: ['Μαγνητάκι; «Μην τρέχεις, μαμά». Πέντε ευρώ, κι ας μην έχετε παιδιά.'],
   dog: ['Σκυλάκι; Δέκα ευρώ. Να έχει παρέα αυτό που έχετε πίσω.'], // every cab has one under the rear window, see cab/back.js
-  doily: ['Σεμεδάκια; Οκτώ ευρώ τα δύο. Οι τηλεοράσεις στένεψαν, κάπου πρέπει να πάνε.'],
   fringe: ['Κρόσσια για το παρμπρίζ; Δώδεκα ευρώ. Από ΚΤΕΛ που βγήκε στη σύνταξη.'],
   leopard: ['Κάλυμμα για το τιμόνι; Δεκαπέντε ευρώ. Λεοπάρ, γνήσιο συνθετικό.'],
   lights: ['Μπλε φωτάκια για μέσα; Είκοσι ευρώ. Λείπει μόνο η ορχήστρα.'],
-  rug: ['Φλοκάτη για το ταμπλό; Τριάντα ευρώ. Ζεσταίνει και το ταξίμετρο.'],
+  doily: ['Σεμεδάκι για το ταμπλό; Τριάντα ευρώ. Στις καινούριες τηλεοράσεις δεν στέκεται.'],
   tree_sold: ['Να το χαίρεστε. Μην το βγάλετε όλο από το σακουλάκι.'],
   magnet_sold: ['Καλούς δρόμους. Και σιγά, όπως λέει.'],
   dog_sold: ['Δεν μαλώνουν. Συμφωνούν σε όλα.'],
-  doily_sold: ['Το ένα στο ταξίμετρο, το άλλο στην εικόνα. Τα κολλάρετε μία φορά τον χρόνο.'],
   fringe_sold: ['Με γεια. Εισπράκτορα δεν έχω, τον πήραν χωριστά.'],
   leopard_sold: ['Με γεια. Καμία λεοπάρδαλη δεν πειράχτηκε.'],
   lights_sold: ['Με γεια. Λουλούδια πουλάει ο συνάδελφος, στο επόμενο φανάρι.'],
-  rug_sold: ['Με γεια. Δεν σκουπίζεται. Μία φορά τον χρόνο την τινάζετε στο μπαλκόνι.'],
+  doily_sold: ['Με γεια. Πλεκτό στο χέρι, τρεις χειμώνες δουλειά. Καφέ από πάνω του δεν περνάμε.'],
   no: ['Εντάξει. Εδώ θα είμαι, στο κόκκινο.', 'Δεν πειράζει. Το κόκκινο ξανανάβει.'],
   left: ['Καλά. Στο επόμενο κόκκινο.'],
 };

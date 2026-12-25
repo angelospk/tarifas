@@ -43,13 +43,13 @@ test('not at once, not at the end, not after a word about the smell, and not whi
   }
 });
 test('the first who sees something new says so, also if they have just talked about something else', () => {
-  bought.add('rug');
+  bought.add('doily');
   const r = ride({ admired: 'leopard', looked: true, smelled: 40 });
-  (r.a.fresh = 'rug'), luck(0.99, () => r.a.update(r.R, 900));
-  assert.deepEqual([r.about(), r.a.fresh], ['rug', null]);
+  (r.a.fresh = 'doily'), luck(0.99, () => r.a.update(r.R, 900));
+  assert.deepEqual([r.about(), r.a.fresh], ['doily', null]);
   luck(0, () => r.a.update(r.R, 900)), assert.equal(r.said.length, 1);
 });
-test('the lights are seen at night, and four of the five things are no longer a taxi', () => {
+test('the lights are seen at night, and three of the four things are no longer a taxi', () => {
   bought.clear(), bought.add('lights');
   assert.deepEqual([12, 17, 18, 23, 3, 7].map(dark), [false, false, true, true, true, false]);
   const day = ride(), night = ride({}, 22);

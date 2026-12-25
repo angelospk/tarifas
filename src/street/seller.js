@@ -15,7 +15,7 @@ const TAKE = /(^| )(παιρνω|παρω|δωσ\S*|φερ\S*)( |$)/; // said to
 const HANDS = [0.5, 1.13]; // metres before him and above the ground: where the tray is
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
-/** A shallow tray on a strap: small dogs, magnets and doilies on it, scented trees along its edge, a leopard cover for a wheel that leans at the back, and a rolled rug and a fringe on its ends. He looks towards +x, and so do they. */
+/** A shallow tray on a strap: small dogs and magnets on it, scented trees along its edge, a leopard cover for a wheel and a doily that lean at the back, and a fringe on one end. He looks towards +x, and so do they. */
 export function tray() {
   const k = new Kit(), wood = 0x8a6238, w = 0.46, d = 0.26, dark = { rough: 0.6 };
   k.box(d, 0.008, w, 0, 0, 0, wood).box(0.008, 0.035, w, d / 2, 0, 0, wood).box(0.008, 0.035, w, -d / 2, 0, 0, wood);
@@ -36,13 +36,19 @@ export function tray() {
     k.add(g, 0x1a0f07, { rough: 0.9 });
   }
   k.m = null;
-  const roll = (a, r) => [-0.1 + Math.sin(a) * r, 0.062 + Math.cos(a) * r]; // the rug, rolled up: its wool hangs down on both sides
-  k.tube([-0.1, 0.062, 0.03], [-0.1, 0.062, 0.215], 0.044, 0.044, 0xcfc6b2, { rough: 1 }, 9);
-  for (let i = 0; i < 150; i++) {
-    const a = odd(i + 1) * 2.4, z = 0.028 + Math.abs(odd(i + 300)) * 0.19, on = a + Math.sign(a) * (0.5 + 0.3 * odd(i + 600));
-    k.tube([...roll(a, 0.042), z], [...roll(on, 0.054), z + odd(i + 900) * 0.016], 0.01, 0.003, [0xf6f1e4, 0xe6decd, 0xf0eadb][i % 3], { rough: 1 }, 3);
+  // a crocheted doily that leans beside it: threads with holes between them, and scallops all round
+  k.at(-0.09, 0.115, 0.118, 0.12, 0.2);
+  const lace = [0xf3ead6, { rough: 0.95 }], P = (a, q) => [Math.sin(a) * q, Math.cos(a) * q], N = 20, ring = (q, w) => k.add(new THREE.RingGeometry(q - w, q + w, 40, 1).rotateY(Math.PI / 2), ...lace);
+  const thread = (a, b, w = 0.0012) => { const [x, y] = P(...a), [u, v] = P(...b), l = Math.hypot(u - x, v - y); k.add(new THREE.PlaneGeometry(w * 2, l).rotateZ(Math.atan2(x - u, v - y)).translate((x + u) / 2, (y + v) / 2, 0).rotateY(Math.PI / 2), ...lace); };
+  for (const [q, w] of [[0.008, 0.003], [0.034, 0.0016], [0.041, 0.0022], [0.083, 0.0016], [0.089, 0.0014]]) ring(q, w);
+  for (let i = 0; i < N; i++) {
+    const a = (i / N) * Math.PI * 2, h = Math.PI / N;
+    if (i % 2) thread([a, 0.008], [a - h * 0.75, 0.024], 0.0024), thread([a - h * 0.75, 0.024], [a, 0.034], 0.002), thread([a, 0.008], [a + h * 0.75, 0.024], 0.0024), thread([a + h * 0.75, 0.024], [a, 0.034], 0.002);
+    for (let q = 0; q < 4; q++) for (const e of [-1, 1]) thread([a + (q % 2) * h, 0.042 + q * 0.0105], [a + ((q % 2) + e) * h, 0.0525 + q * 0.0105]); // the net
+    thread([a, 0.083], [a, 0.089]), thread([a + h, 0.083], [a + h, 0.089]);
+    for (let q = -2; q <= 2; q++) thread([a, 0.089], [a + q * h * 0.42, 0.103 - q * q * 0.0014], 0.0017);
   }
-  k.add(new THREE.CircleGeometry(0.06, 14).rotateX(-Math.PI / 2).translate(0.055, 0.012, 0.015), 0xf4f0e4, { rough: 0.9 }); // doilies
+  k.m = null;
   k.box(0.2, 0.022, 0.004, 0, -0.016, -w / 2 - 0.006, 0x6d1420, { rough: 0.8 });
   for (let i = 0; i < 10; i++) k.box(0.009, 0.045, 0.003, -0.09 + i * 0.02, -0.06, -w / 2 - 0.006, i % 2 ? 0xc79a3a : 0x6d1420, { rough: 0.7, sway: (x, y) => (y < -0.04 ? 0.005 : 0) });
   return k.done();

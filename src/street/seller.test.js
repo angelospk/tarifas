@@ -27,20 +27,20 @@ function street({ money = 20, red = 1e4, ...fares } = {}) {
 }
 
 test('he walks up to the window, says what it costs, and a yes takes the money and leaves the thing in the cab', () => {
-  const s = street({ money: 16 });
+  const s = street({ money: 60 });
   s.go(12);
   assert.equal(s.seller.step, 'ask');
   const [him] = s.seller.who, c = Math.cos(s.car.h), n = Math.sin(s.car.h), u = (him.x - s.car.x) * c + (him.z - s.car.z) * n, v = (him.z - s.car.z) * c - (him.x - s.car.x) * n;
   assert.ok(Math.hypot(u - 1.1, v + 1.45) < 0.4, `${u.toFixed(2)} ahead, ${v.toFixed(2)} to the right`);
-  assert.deepEqual([s.heard[0], s.seen.at(-1)], ['Πλανόδιος: Σεμεδάκια; Οκτώ ευρώ τα δύο. Οι τηλεοράσεις στένεψαν, κάπου πρέπει να πάνε.', ['Τα παίρνω, 8 €', 'Όχι, ευχαριστώ']]);
+  assert.deepEqual([s.heard[0], s.seen.at(-1)], ['Πλανόδιος: Σεμεδάκι για το ταμπλό; Τριάντα ευρώ. Στις καινούριες τηλεοράσεις δεν στέκεται.', ['Το παίρνω, 30 €', 'Όχι, ευχαριστώ']]);
   assert.equal(s.f.answers.give(0, 'key'), true);
-  assert.deepEqual([s.f.money, bought.has.has('doily'), s.toasts, s.notes, s.seen.at(-1), s.f.answers.give(0, 'key'), s.f.admire.fresh], [8, true, ['Σεμεδάκια: −8 €'], [['seller', { ware: 'doily', yes: true }]], null, false, 'doily']);
+  assert.deepEqual([s.f.money, bought.has.has('doily'), s.toasts, s.notes, s.seen.at(-1), s.f.answers.give(0, 'key'), s.f.admire.fresh], [30, true, ['Σεμεδάκι: −30 €'], [['seller', { ware: 'doily', yes: true }]], null, false, 'doily']);
   s.go(60);
   assert.deepEqual([s.seller.who, s.seller.step, [...s.put], s.g.people.actors, s.st.folk.hold.who.size], [[], null, [], [], 0], 'and he is gone with his tray');
   s.go(380);
   assert.equal(s.notes.length, 1, 'not again so soon');
   s.go(60);
-  assert.equal(s.seller.ware, 'tree', 'but later, with something else');
+  assert.equal(s.seller.ware, 'leopard', 'but later, with something else');
   assert.ok(s.seller.step);
 });
 test('he stays away from a cab that has no money for it, that only stands there, or that has it all', () => {
