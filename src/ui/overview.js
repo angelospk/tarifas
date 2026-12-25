@@ -32,7 +32,6 @@ export class Overview extends PaperMap {
   /** pick(what): somebody has pointed at something. */
   constructor(root, nav, pick) {
     super(root, nav);
-    if (nav.towns) this.least = 0.02; // all of it, from Patisia down to Voula
     this.view = { x: 0, z: -150, k: Math.min(this.c.clientWidth, this.c.clientHeight) / 4600 };
     let from = null;
     this.c.addEventListener('pointerdown', (e) => (from = this.fingers.size > 1 ? null : [e.clientX, e.clientY]));

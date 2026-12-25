@@ -1,5 +1,5 @@
 // The whole of Athens as two pictures of a few kilobytes: the municipality and its big streets, and the same with everything down to Piraeus and Glyfada.
-// They say where everybody drives, on the front page and in /admin (src/ui/cabs.js). Run after tools/build-map.mjs.
+// They say where everybody drives, on the front page and in /admin (src/ui/cabs.js). And the coast for the map in the game (src/ui/coast.js). Run after tools/build-map.mjs.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { both } from '../src/game/sheets.js';
 import { BOX, WIDE } from '../src/ui/cabs.js';
@@ -43,35 +43,49 @@ function streets(edges, classes, at, short = 6) {
   return lines.join('');
 }
 
-/** The land that the game knows, as rings of metres: wherever there is a street nearby, down to the sea. What is empty inside, such as the old airport, belongs to it. */
-function land(edges) {
-  const S = 50, NEAR = 12, BACK = 10, LEAST = 60; // metres to a square; so many squares around a street are town, so many come off again at the edge of it, and an island of fewer squares than that is not drawn
-  const nx = Math.ceil(WIDE.size / S), at = (i, j) => j * nx + i, cover = readFileSync('public/south/cover.bin'), town = new Uint8Array(nx * nx);
-  const sea = (x, z) => cover[Math.round((z - SOUTH.z0) / CELL) * SOUTH.nx + Math.round((x - SOUTH.x0) / CELL)] === SEA, wet = (x, z) => x < SOUTH.x0 + (SOUTH.nx - 1) * CELL && x >= SOUTH.x0 && z >= SOUTH.z0 && z < SOUTH.z0 + SOUTH.nz * CELL && sea(x, z);
-  const mark = (x, z) => (town[at(Math.floor((x - WIDE.x) / S), Math.floor((z - WIDE.z) / S))] = 1);
-  for (const e of edges) if (e[2] < 5) metres(e[LINE]).forEach(([x, z], k, l) => { const [a, b] = l[k + 1] || [x, z], n = Math.ceil(Math.hypot(a - x, b - z) / S) || 1; for (let i = 0; i < n; i++) mark(x + ((a - x) * i) / n, z + ((b - z) * i) / n); });
-  const grown = (from, r, what) => { // every square with one of these within r of it
-    const out = new Uint8Array(from.length), disc = [];
-    for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (i * i + j * j <= r * r) disc.push([i, j]);
-    for (let j = 0; j < nx; j++) for (let i = 0; i < nx; i++) if (from[at(i, j)] === what) for (const [a, b] of disc) if (i + a >= 0 && i + a < nx && j + b >= 0 && j + b < nx) out[at(i + a, j + b)] = 1;
-    return out;
-  };
-  const off = grown(grown(town, NEAR, 1), BACK, 0), dry = off.map((v, k) => +(!v && !wet(WIDE.x + ((k % nx) + 0.5) * S, WIDE.z + (Math.floor(k / nx) + 0.5) * S)));
-  // around it, with the land on the right
-  const is = (i, j) => i >= 0 && i < nx && j >= 0 && j < nx && !!dry[at(i, j)], next = new Map(), go = (a, b) => next.set(a.join(), [...(next.get(a.join()) || []), b]), rings = [];
-  for (let j = 0; j < nx; j++) for (let i = 0; i < nx; i++) if (is(i, j)) {
-    if (!is(i, j - 1)) go([i, j], [i + 1, j]);
-    if (!is(i + 1, j)) go([i + 1, j], [i + 1, j + 1]);
-    if (!is(i, j + 1)) go([i + 1, j + 1], [i, j + 1]);
-    if (!is(i - 1, j)) go([i, j + 1], [i, j]);
+/** Around all the squares of a grid of which this is true, with them on the right: a ring for each piece of them, and one the other way round for each hole. A corner of the grid is a whole number,
+    and the rings go through the middle of the sides between two corners, which rounds off the steps. Those around fewer squares than `least` are left out. */
+function rings(is, nx, nz, least) {
+  const next = new Map(), go = (a, b) => next.set(a.join(), [...(next.get(a.join()) || []), b]), in_ = (i, j) => i >= 0 && i < nx && j >= 0 && j < nz && is(i, j), out = [];
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) if (is(i, j)) {
+    if (!in_(i, j - 1)) go([i, j], [i + 1, j]);
+    if (!in_(i + 1, j)) go([i + 1, j], [i + 1, j + 1]);
+    if (!in_(i, j + 1)) go([i + 1, j + 1], [i, j + 1]);
+    if (!in_(i - 1, j)) go([i, j + 1], [i, j]);
   }
   for (const [from, ends] of next) while (ends.length) {
     const ring = [from.split(',').map(Number)];
     for (let to = ends.pop(); to; to = next.get(to.join())?.pop()) ring.push(to);
-    const area = ring.reduce((sum, [a, b], k) => { const [c, d] = ring[(k + 1) % ring.length]; return sum + a * d - c * b; }, 0) / 2;
-    if (area > LEAST) rings.push(ring.map(([i, j]) => [WIDE.x + i * S, WIDE.z + j * S]));
+    const mid = ring.slice(1).map(([c, d], k) => [(ring[k][0] + c) / 2, (ring[k][1] + d) / 2]), area = mid.reduce((sum, [a, b], k) => { const [c, d] = mid[(k + 1) % mid.length]; return sum + a * d - c * b; }, 0) / 2;
+    if (Math.abs(area) >= least) out.push({ area, ring: [...mid, mid[0]] });
   }
-  return rings;
+  return out;
+}
+
+const cover = readFileSync('public/south/cover.bin'), into = (v, n) => Math.min(Math.max(v, 0), n - 1), { nx: NX, nz: NZ, x0: WEST, z0: NORTH } = SOUTH;
+/** Is this the sea? Beyond the edges of the south it goes on as it is there. */
+const wet = (i, j) => cover[into(j, NZ) * NX + into(i, NX)] === SEA;
+/** The sea of the south for the maps in the game and in /admin, in metres: [x, z, x, z, ...] for each ring, and the holes in it are islands and moles. */
+function sea() {
+  const OUT = 60_000, PERAMA = -0.3, VARKIZA = 0.55; // one more square all around, and that one is large. The coast goes on in it, metres to the south for each to the west and to the east for each to the south
+  const place = ([i, j]) => { const x = WEST + (i - 1.5) * CELL, z = NORTH + (j - 1.5) * CELL; return i < 0.5 ? [x - OUT, z + OUT * PERAMA] : j > NZ + 1.5 ? [x + OUT * VARKIZA, z + OUT] : [x, z]; };
+  return rings((i, j) => wet(i - 1, j - 1), NX + 2, NZ + 2, 6).map(({ ring }) => thin(ring.map(place), 7).flat().map(Math.round));
+}
+/** The land that the game knows, as rings of metres: wherever there is a street nearby, down to the sea. What is empty inside, such as the old airport, belongs to it. */
+function land(edges) {
+  const S = 50, NEAR = 12, BACK = 10, LEAST = 60; // metres to a square; so many squares around a street are town, so many come off again at the edge of it, and an island of fewer squares than that is not drawn
+  const n = Math.ceil(WIDE.size / S), at = (i, j) => j * n + i, town = new Uint8Array(n * n), inSouth = (x, z) => x >= WEST && x < WEST + NX * CELL && z >= NORTH && z < NORTH + NZ * CELL;
+  const mark = (x, z) => (town[at(Math.floor((x - WIDE.x) / S), Math.floor((z - WIDE.z) / S))] = 1);
+  for (const e of edges) if (e[2] < 5) metres(e[LINE]).forEach(([x, z], k, l) => { const [a, b] = l[k + 1] || [x, z], m = Math.ceil(Math.hypot(a - x, b - z) / S) || 1; for (let i = 0; i < m; i++) mark(x + ((a - x) * i) / m, z + ((b - z) * i) / m); });
+  const grown = (from, r, what) => { // every square with one of these within r of it
+    const out = new Uint8Array(from.length), disc = [];
+    for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (i * i + j * j <= r * r) disc.push([i, j]);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (from[at(i, j)] === what) for (const [a, b] of disc) if (i + a >= 0 && i + a < n && j + b >= 0 && j + b < n) out[at(i + a, j + b)] = 1;
+    return out;
+  };
+  const off = grown(grown(town, NEAR, 1), BACK, 0), X = (i) => WIDE.x + i * S, Z = (j) => WIDE.z + j * S;
+  const dry = (i, j) => { const x = X(i + 0.5), z = Z(j + 0.5); return !off[at(i, j)] && !(inSouth(x, z) && wet(Math.round((x - WEST) / CELL), Math.round((z - NORTH) / CELL))); };
+  return rings(dry, n, n, LEAST).filter((r) => r.area > 0).map((r) => r.ring.map(([i, j]) => [X(i), Z(j)]));
 }
 
 function write(name, side, ground, lines) {
@@ -93,3 +107,7 @@ write('athens', BOX.size / 10, path(thin(metres(boundary).map(small), 1)) + 'z',
 
 const all = both(centre, sheet('south')).graph, wide = onto(WIDE, 20);
 write('south', WIDE.size / 20, land(all.edges).map((r) => path(thin(r.map(wide), 2)) + 'z').join(''), [['.5', 2.6, streets(all.edges, [2], wide)], ['.8', 4.4, streets(all.edges, [0, 1], wide)]]);
+
+const rim = sea();
+writeFileSync('src/ui/coast.js', `// Written by tools/small-map.mjs: the sea of the southern suburbs, for the map (hud.js). Rings of x and z in metres; those inside another one are land.\nexport const SEA = ${JSON.stringify(rim)};\n`);
+console.log(`coast.js, ${rim.length} rings, ${rim.flat().length / 2} points`);
