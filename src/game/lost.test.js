@@ -11,7 +11,7 @@ const { Fares } = await import('./fares.js');
 function lost(first, more = {}) {
   const notes = [], none = () => {}, turn = { at: 80, exit: [7] }, w = { turns: [turn], dist: 900, back: false, kept: false, from: { e: { i: 1 } }, legs: [] };
   const f = Object.assign(Object.create(Fares.prototype), {
-    state: 'ride', good: 0, queue: [], way: () => w, guideTo: none, follow: none, talk: {},
+    state: 'ride', good: 0, queue: [], way: () => w, guideTo: none, follow: none, talk: {}, refusal: {},
     g: { car: { v: 5 }, record: { note: (n, m) => notes.push([n, m]) }, hud: { job: none, toast: none } },
     ride: { first, t: 5, best: 600, left: 900, lead: 2, missed: 0, said: new Set(), dist: 800, dest: { radius: 30 }, next: { exit: [3], left: 700 }, ...more },
   });
