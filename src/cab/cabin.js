@@ -971,6 +971,10 @@ export class Cabin {
     t.needsUpdate = true;
   }
 
+  /** The right hand is off the wheel. */
+  get rightBusy() {
+    return !!(this.crosser?.on || this.drinker?.on);
+  }
   /** Sleeves leave the wrist in line with the hand, then curve back to the elbow. */
   poseArms(from = 0, to = 2) {
     const a = V(), dir = V(), c = V(), T = V(), X = V(), Z = V(), q = new THREE.Quaternion();
@@ -1005,7 +1009,7 @@ export class Cabin {
     // past half a turn the hands let the rim slide through
     this.grip.rotation.z = -Math.tanh(s.wheelAngle * 0.8) * 0.62;
     this.column.updateWorldMatrix(true, true);
-    if (Math.abs(s.wheelAngle - (this.posed ?? 9)) > 0.002) (this.posed = s.wheelAngle), this.poseArms(this.smoker?.on ? 1 : 0, this.crosser?.on ? 1 : 2); // a hand that is busy looks after its own sleeve
+    if (Math.abs(s.wheelAngle - (this.posed ?? 9)) > 0.002) (this.posed = s.wheelAngle), this.poseArms(this.smoker?.on ? 1 : 0, this.rightBusy ? 1 : 2); // a hand that is busy looks after its own sleeve
     // beads and glass eye: a small pendulum pushed around by the car
     const w = this.swing;
     w.va += (-w.a * 62 - w.va * 1.5 - s.accel * 4.5) * dt;
