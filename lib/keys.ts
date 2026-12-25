@@ -11,7 +11,8 @@ export function keyring(dir = root) {
   const file = join(/* turbopackIgnore: true */ dir, '.env.keys');
   let at = -1, vals: Record<string, string> = {};
   return (name: string) => {
-    if (process.env[name]) return process.env[name]!;
+    // set but empty means none: that is how the tests switch off a key that costs money, also where .env.keys has it
+    if (process.env[name] !== undefined) return process.env[name]!;
     const t = existsSync(file) ? statSync(file).mtimeMs : 0;
     if (t !== at) {
       at = t;
