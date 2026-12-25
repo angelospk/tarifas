@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import * as G from './geo.mjs';
 import { ARCHED, ARCHES, GLASS, LOUVRE, MARBLE, NEO, OFFICE, PUNCHED, ROUGH, SHUTTERS, SLABS, SLOTS, Site, TILES, WHITE, circle, grow, portico, range, rect } from './site.mjs';
 import { ELLINIKO } from './elliniko.mjs';
+import { METRO } from './works.mjs';
 import { archway, balcony, crown, flag, gable, hoods } from './centre.mjs';
 
 const IRON = 0x33363a, COPPER = 0x7fae9c;
@@ -799,6 +800,7 @@ export const MORE = [
   ['Ωδείο Αθηνών', [802, 224], ['r1231214'], conservatoire, 1000],
   ['Θέατρο Λυκαβηττού', [1078, -947], ['r3003516'], lycabettus, 2200],
   ['Γεννάδειος Βιβλιοθήκη', [1174, -525], ['w5471', 'w5434', 'w5440', 'w5462', 'w5460', 'w5466', 'w5468', 'w5455', 'w5453', 'w5465'], gennadius, 700],
+  ...METRO,
 ];
 // and houses that stood in what the map already has as a famous building: the tower of the winds
 export const TWICE = [['r11199493', [-683, 145], 12]];

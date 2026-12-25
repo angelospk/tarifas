@@ -5,14 +5,16 @@ import { useEffect, useRef, useState } from 'react';
 import type { Desk } from '@/src/game/desk.js';
 import type { BASE } from '@/src/game/wire.js';
 
-type Now = { on: boolean; up: boolean; silent: boolean; theirs: number | typeof BASE | null; why?: string; mine: number | false; ears: number; note: string };
+type Now = { on: boolean; up: boolean; silent: boolean; opening: boolean; asking: boolean; theirs: number | typeof BASE | null; why?: string; mine: number | false; ears: number; note: string };
+const FIELD = 'input:not([type=checkbox], [type=radio]), textarea, select'; // where a C is a letter
+const READ = 8000; // milliseconds for a note: after that it says again who speaks
 const LATELY = 120_000; // milliseconds: a number goes on to another driver, so after a while it may not be who spoke any more
 const voice = async () => {
   const r = await fetch('/admin/voice', { cache: 'no-store' });
   return r.ok ? r.text() : null;
 };
 
-/** What the drivers say to each other, live, and it goes on from one page of /admin to the next, also where the browser loads that one anew. Nothing of it is kept. Whoever holds the button speaks to all of them. */
+/** What the drivers say to each other, live, and it goes on from one page of /admin to the next, also where the browser loads that one anew. Nothing of it is kept. Whoever holds the button, or C as in the game, speaks to all of them. */
 export function Listen() {
   const router = useRouter(), set = useRef<Desk>(null), [now, tell] = useState<Now | null>(null), [last, keep] = useState<number | null>(null), theirs = now?.theirs;
   useEffect(() => {
@@ -20,19 +22,29 @@ export function Listen() {
     void import('@/src/game/desk.js').then(({ Desk }) => { // not above: it wants the address of the page, and the server has none
       if (left) return;
       const l = (set.current ??= new Desk(voice)) as Desk & Now;
-      l.show = () => (tell({ on: l.on, up: l.up, silent: l.silent, theirs: l.theirs, why: l.why, mine: l.mine, ears: l.ears, note: l.note }), typeof l.theirs === 'number' && keep(l.theirs));
+      l.show = () => (tell({ on: l.on, up: l.up, silent: l.silent, opening: l.opening, asking: l.asking, theirs: l.theirs, why: l.why, mine: l.mine, ears: l.ears, note: l.note }), typeof l.theirs === 'number' && keep(l.theirs));
       l.gone = () => router.refresh(); // somebody has switched it off
       l.back();
       l.show();
     });
-    const let_go = () => void set.current?.release(); // of the button, wherever the finger is by then
+    let c = false; // is down
+    const let_go = () => ((c = false), void set.current?.release()); // of the button, wherever the finger is by then
+    const key = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return void (c && let_go()); // ⌘C copies. And as long as ⌘ is down a Mac does not say that another key was let go
+      if (e.code !== 'KeyC' || (e.target as Element).closest?.(FIELD)) return;
+      e.preventDefault();
+      if (!e.repeat) (c = true), void set.current?.press();
+    };
+    const up = (e: KeyboardEvent) => e.code === 'KeyC' && c && let_go();
     const wake = () => set.current?.wake(), leave = () => set.current?.leave();
     addEventListener('blur', let_go);
+    addEventListener('keydown', key), addEventListener('keyup', up);
     addEventListener('click', wake, true), addEventListener('keydown', wake, true);
     addEventListener('pagehide', leave);
     return () => {
       left = true;
       removeEventListener('blur', let_go);
+      removeEventListener('keydown', key), removeEventListener('keyup', up);
       removeEventListener('click', wake, true), removeEventListener('keydown', wake, true);
       removeEventListener('pagehide', leave);
       set.current?.turn(false);
@@ -43,18 +55,24 @@ export function Listen() {
     const t = setTimeout(() => keep(null), LATELY);
     return () => clearTimeout(t);
   }, [theirs, last]);
+  const note = now?.note;
+  useEffect(() => {
+    if (!note) return;
+    const t = setTimeout(() => set.current?.say(''), READ);
+    return () => clearTimeout(t);
+  }, [note]);
   if (!now) return null;
-  const { on, up, silent, why, mine, ears, note } = now, press = () => void set.current?.press(), release = () => void set.current?.release();
-  const says = mine ? (ears ? `Σας ακούν ${ears}` : 'Δεν σας ακούει κανείς') : note || (!on ? why : !up ? 'Συνδεόμαστε…' : silent ? 'Πατήστε οπουδήποτε για να ακούσετε' : typeof theirs === 'string' ? 'Μιλάει το κέντρο' : last ? <>{theirs ? 'Μιλάει' : 'Τελευταίο μίλησε'} το <Link href={`/admin/city#taxi-${last}`}>ταξί {last}</Link></> : 'Τώρα δεν μιλάει κανείς');
+  const { on, up, silent, opening, asking, why, mine, ears } = now, speak = asking && up, press = () => void set.current?.press(), release = () => void set.current?.release();
+  const says = mine ? (ears ? `Σας ακούν ${ears}` : 'Δεν σας ακούει κανείς') : speak ? 'Μιλήστε' : opening ? 'Ανοίγει το μικρόφωνο…' : note || (!on ? why : !up ? 'Συνδεόμαστε…' : silent ? 'Πατήστε οπουδήποτε για να ακούσετε' : typeof theirs === 'string' ? 'Μιλάει το κέντρο' : last ? <>{theirs ? 'Μιλάει' : 'Τελευταίο μίλησε'} το <Link href={`/admin/city#taxi-${last}`}>ταξί {last}</Link></> : 'Τώρα δεν μιλάει κανείς');
   return (
-    <div className="listen" data-now={mine ? 'mine' : !on ? 'off' : theirs ? 'theirs' : 'on'}>
+    <div className="listen" data-now={mine || speak ? 'mine' : !on ? 'off' : theirs ? 'theirs' : 'on'}>
       {says && <p role="status">{says}</p>}
       <button type="button" onClick={() => set.current?.turn(!on)}>{on ? 'Σταματήστε' : 'Ακούστε τον ασύρματο'}</button>
       <button
-        type="button" className="hold" title="Σας ακούν όλοι οι οδηγοί με ανοιχτό ασύρματο. Στο παιχνίδι γράφει «Κέντρο»."
+        type="button" className="hold" aria-keyshortcuts="C" title="Σας ακούν όλοι οι οδηγοί με ανοιχτό ασύρματο. Στο παιχνίδι γράφει «Κέντρο»."
         onPointerDown={(e) => e.button || (e.currentTarget.setPointerCapture(e.pointerId), press())} onPointerUp={release} onPointerCancel={release} onContextMenu={(e) => e.preventDefault()}
         onKeyDown={(e) => (e.key === ' ' || e.key === 'Enter') && (e.preventDefault(), e.repeat || press())} onKeyUp={(e) => (e.key === ' ' || e.key === 'Enter') && release()} onBlur={release}
-      >Κρατήστε και μιλήστε</button>
+      ><kbd>C</kbd>Κρατήστε και μιλήστε</button>
     </div>
   );
 }
