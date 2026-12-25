@@ -22,6 +22,7 @@ import { away, border } from './south.js';
 import { FINE, PASSED, WRONG, Way, bare, bareEn, called as street, metres } from './way.js';
 import { Workshop } from './workshop.js';
 import { Treat } from './chestnuts.js';
+import { TAKES } from '../world/halfup.js';
 import { dressed, quarter } from '../world/quarters.js';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -288,7 +289,7 @@ export class Fares {
       if (!hit || raised(hit.e, hit.x, hit.z)) continue; // nobody waits in a tunnel or on a bridge
       const e = hit.e, s = Math.min(Math.max(hit.s, 9), e.len - 9);
       let sgn = Math.random() < 0.5 ? 1 : -1;
-      if (e.one) sgn = 1;
+      if (e.one) sgn = e.kerbside === TAKES && e.sides[1] ? -1 : 1; // where cars stand half on the pavement, on the other one, to be seen
       else if (this.rank < 2) {
         // newcomers find them on their own side of the street
         const [, , ex, ez] = nav.at(e, s, 1);

@@ -25,6 +25,7 @@ import { paving, turns } from './paving.js';
 import { bin, free, own } from './bins.js';
 import * as lowly from './lowly.js';
 import { MAST, masts, pave } from './quay.js';
+import { leaning, RISE, up } from './halfup.js';
 import { aside } from '../street/late.js';
 import { PICTURES, within, beside, kept, forsaken, homely, works, flats, lived, rooftop, sideWalls, scaffold, recess, church } from './houses.js';
 
@@ -1414,6 +1415,12 @@ function signalsOf(c, ox, oz) {
   return signals;
 }
 
+/** How the k-th of the parked cars stands: which way is up for it, and how high. */
+function stance(S, k, ox, oz) {
+  const x = ox + S[k] * Q, z = oz + S[k + 1] * Q, n = groundNormal(x, z), half = up(S[k + 3]);
+  return [half ? leaning(S[k + 2] / 1000, n) : n, H(x, z) + (half ? RISE : 0)];
+}
+
 /** What stands along a street as one sees it from further away than its details reach (city.js): a box for every car at the kerb, every post and
     every arm. And where light comes from, which is seen from furthest of all.
     boxes: their matrices, in the order in which count says how many there are of each. ids: the cars, for their paint. */
@@ -1428,7 +1435,7 @@ function afar(c, ox, oz) {
   };
   const S = roomy(c.s.cars || NONE);
   for (let k = 0; k < S.length; k += 4) {
-    const x = S[k] * Q, z = S[k + 1] * Q, a = S[k + 2] / 1000, kind = S[k + 3] % 10, van = kind > 8, long = van ? 5 : kind < 6 ? 4.6 : 4, n = groundNormal(ox + x, oz + z), y = H(ox + x, oz + z), low = van ? 1.05 : 0.72;
+    const x = S[k] * Q, z = S[k + 1] * Q, a = S[k + 2] / 1000, kind = S[k + 3] % 10, van = kind > 8, long = van ? 5 : kind < 6 ? 4.6 : 4, [n, y] = stance(S, k, ox, oz), low = van ? 1.05 : 0.72;
     box('cars', x + n[0] * 0.25, y + 0.25, z + n[2] * 0.25, a, long, low, 1.78, n);
     box('cabins', x - Math.cos(a) * 0.25, y + 0.25 + low, z - Math.sin(a) * 0.25, a, long * (van ? 0.8 : 0.52), van ? 0.75 : 0.5, 1.5, n);
     ids.push(S[k + 3]);
@@ -1530,7 +1537,8 @@ function detail(c, i, j) {
     const m = new Float32Array(list.length * 16), v = new Uint16Array(list.length);
     list.forEach((k, n) => {
       const x = S[k] * Q, z = S[k + 1] * Q;
-      matrix(m, n * 16, x, H(ox + x, oz + z), z, S[k + 2] / 1000, 1, groundNormal(ox + x, oz + z));
+      const [lean, y] = stance(S, k, ox, oz);
+      matrix(m, n * 16, x, y, z, S[k + 2] / 1000, 1, lean);
       v[n] = S[k + 3];
     });
     return { m, v };
