@@ -1,5 +1,6 @@
 // Turns chunk files into GPU-ready geometry off the main thread.
 import earcut from 'earcut';
+import { GROUND } from '#ground';
 import { X0, Z0, CHUNK, CELL, SOUTH, central, makeHeight, pointInRing, rnd, TINTS, tintIndex, yard } from '../../tools/geo.mjs';
 import { arriving, load as fetched } from '../files.js';
 import { FACES, openLetters, type } from './letters.js';
@@ -8,20 +9,14 @@ import { BAYS, known, SEATS } from './rooms.js';
 import { hatches, sells, spits } from './grills.js';
 import { cafes, pours } from './cafes.js';
 import { busStops } from './stops.js';
-import { GONE } from './gone.js';
-import { KNOWN } from './known.js';
 import { asTrees, gardens } from './gardens.js';
-import { build, HEDGE, layer, tend, walls } from './grounds.js';
-import { PIECES } from '../game/lifts.js';
-import { RIM } from './rim-map.js';
+import { HEDGE, layer } from './grounds.js';
 import { bars, draw, palms } from './median.js';
 import { spans } from './spans.js';
 import { streetLight, WALL_LIGHT } from './lights.js';
 import { periptero } from './kiosk.js';
 import { aged, AWNINGS, CLOTH, dishes, EXARCHIA, HOMELY, KOLONAKI, KOUKAKI, local, OLD, paint, paintDishes, paintSheet, PASALIMANI, plant, quarter, rack, RIVIERA, roller, SHEETS } from './quarters.js';
-import { boards, build as seafront, walls as fenced } from './seafront.js';
 import * as yards from './yards.js';
-import * as airfield from './airfield.js';
 import * as metro from './works.js';
 import * as greens from './greens.js';
 import { arrows, gantry, hangs, POINT } from './avenues.js';
@@ -32,7 +27,6 @@ import { bin, free, own } from './bins.js';
 import * as lowly from './lowly.js';
 import { waiting, waits } from './unfinished.js';
 import { poles, polesIn, ready } from './poles.js';
-import { MAST, masts, pave } from './quay.js';
 import { leaning, RISE, up } from './halfup.js';
 import { aside } from '../street/late.js';
 import { PICTURES, within, beside, kept, forsaken, homely, works, flats, lived, rooftop, sideWalls, scaffold, recess, church } from './houses.js';
@@ -42,22 +36,24 @@ const PARISH = [0xf0ebe0, 0xf0ebe0, 0xf0e6cd, 0xe9d8b4, 0xe6cfae, 0xe4c9b4]; // 
 const Q = 1 / 50;
 let H, NEW = false, FINE = false; // FINE: a machine with room for more shapes
 let SUMMER = false; // whether the open-air cinemas play
-const files = new Map(), levels = new Set(PIECES.split(' ')); // those with bridges or underpasses have been made once more
+const { sites } = GROUND, MAST = 24; // metres
+const files = new Map(), levels = new Set(GROUND.levels.split(' ')); // those with bridges or underpasses have been made once more
+
+/** What the parts drawn by hand have of a kind: see `sites` in src/cities/<id>/ground.js. */
+const fromSites = (kind) => sites.flatMap((s) => s[kind] || []);
 
 /** from: the sheet that has it, map or south. */
 async function load(i, j, from = 'map') {
   const k = i + '_' + j, name = `${from === 'map' && levels.has(k) ? 'levels' : from}/c/${k}.bin`;
   if (files.has(name)) return files.get(name);
-  const [c, more] = await Promise.all([fetched(name, 'arrayBuffer', unpack), RIM[k] && from === 'map' && fetched(`pieces/rim/${k}.bin`, 'arrayBuffer', (b) => new Int16Array(b)), from === 'south' && ready(fetched)]);
+  const [c, more] = await Promise.all([fetched(name, 'arrayBuffer', unpack), GROUND.rim[k] && from === 'map' && fetched(`pieces/rim/${k}.bin`, 'arrayBuffer', (b) => new Int16Array(b)), from === 'south' && ready(fetched)]);
   if (more) c.s.bld = Int16Array.of(...(c.s.bld || NONE), ...more); // houses that the map was made without: tools/rim.mjs
-  (c.gone = GONE[k]), (c.known = KNOWN[k]);
+  (c.gone = GROUND.gone[k]), (c.known = GROUND.known[k]);
   (c.ox = X0 + i * CHUNK), (c.oz = Z0 + j * CHUNK);
-    tend(c, i, j, FINE);
     yards.tend(c, i, j, FINE);
     plant(c, c.ox, c.oz, Q);
     palms(c, i, j);
-    pave(c, c.ox, c.oz, FINE);
-    airfield.tend(c, i, j, FINE);
+    for (const s of sites) s.tend?.(c, i, j, FINE);
     metro.tend(c, i, j);
     greens.tend(c, i, j, FINE);
     arrows(c, c.ox, c.oz);
@@ -84,7 +80,7 @@ function groundNormal(x, z) {
 
 // ------------------------------------------------------------------ base
 const LAYERS = ['asphalt', 'walk', 'ped', 'grass', 'forest', 'pitch', 'water', 'rock', 'ground', 'sand', 'site', 'track', 'tar', 'run'], SAND = 9, YARD = 10, STRIP = 12; // sand is drawn as the ground under trees is, and has a mark; a yard is the cracked asphalt of photo.js; the strip for the blind is drawn as a kerbstone is, and has a mark
-/** Those of the old airport (airfield.js), each drawn as another one with a mark: which one, and the mark. */
+/** Those of the old airport of Athens (airfield.js), each drawn as another one with a mark: which one, and the mark. */
 const AIRFIELD = { site: [4, 128], track: [4, 150], tar: [YARD, 0], run: [5, 255] };
 const BED = -1.6; // metres: a wall in the sea goes down to here
 
@@ -567,7 +563,7 @@ function buildings(c, ox, oz) {
   }
   part = 255;
   fences(c, ox, oz, tri, idx, p, col);
-  for (const each of [draw, airfield.draw, metro.draw]) each((ox - X0) / CHUNK, (oz - Z0) / CHUNK, H, FINE, (a, b, d, e, n, tint) => {
+  for (const each of [draw, metro.draw, ...fromSites('draw')]) each((ox - X0) / CHUNK, (oz - Z0) / CHUNK, H, FINE, (a, b, d, e, n, tint) => {
     const v = p.length / 3;
     for (const [x, y, z] of [a, b, d, e]) tri(x - ox, y, z - oz, ...n, (x + z) / 3, 0.5, 40, 1, 0, 1, blank, tint);
     idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
@@ -582,7 +578,7 @@ function buildings(c, ox, oz) {
 /** The walls of cemeteries, plastered, under a marble coping. Their gates are drawn with the other ironwork in detail(). */
 function fences(c, ox, oz, tri, idx, p, col) {
   const at = [(ox - X0) / CHUNK, (oz - Z0) / CHUNK];
-  for (const [ax, az, bx, bz] of [...walls(...at), ...fenced(...at), ...yards.walls(...at), ...airfield.walls(...at), ...metro.walls(...at)]) col.push(ax, az, bx, bz, Math.max(H(ax, az), H(bx, bz)) + 2);
+  for (const [ax, az, bx, bz] of [...yards.walls(...at), ...metro.walls(...at), ...fromSites('walls').flatMap((f) => f(...at))]) col.push(ax, az, bx, bz, Math.max(H(ax, az), H(bx, bz)) + 2);
   for (const b of eachBuilding(c)) if (b.own) for (const [a, z] of lowly.walls(b)) col.push(ox + a[0], oz + a[1], ox + z[0], oz + z[1], b.y + 1.5);
   const W = c.s.quay || NONE; // nobody drives into the sea
   for (let k = 0; k < W.length; k += 4) { const [ax, az, bx, bz] = [W[k], W[k + 1], W[k + 2], W[k + 3]].map((v) => v * Q); col.push(ox + ax, oz + az, ox + bx, oz + bz, Math.max(H(ox + ax, oz + az), H(ox + bx, oz + bz)) + 0.6); }
@@ -1113,7 +1109,7 @@ function signsMesh(c, ox, oz, P, shops) {
       both(j, px + d[0] * 0.78, y + up + h, pz + d[1] * 0.78, d, 0.72, 0.18, NAMES);
     });
   }
-  for (const b of [boards, yards.boards, airfield.boards, metro.boards].flatMap((of) => of((ox - X0) / CHUNK, (oz - Z0) / CHUNK, H))) b.gap ? both(want(b.key, b.w, b.h, b.draw), b.x, b.y, b.z, b.r, b.hw, b.hh, b.lit, SQUARE, b.gap) : flat(want(b.key, b.w, b.h, b.draw), b.x, b.y, b.z, b.r, b.hw, b.hh, b.lit);
+  for (const b of [yards.boards, metro.boards, ...fromSites('boards')].flatMap((f) => f((ox - X0) / CHUNK, (oz - Z0) / CHUNK, H))) b.gap ? both(want(b.key, b.w, b.h, b.draw), b.x, b.y, b.z, b.r, b.hw, b.hh, b.lit, SQUARE, b.gap) : flat(want(b.key, b.w, b.h, b.draw), b.x, b.y, b.z, b.r, b.hw, b.hh, b.lit);
   for (const s of shops) {
     if (s.cinema) {
       marquee(P, L, s, want, flat);
@@ -1501,7 +1497,7 @@ function afar(c, ox, oz) {
     lights.push(x + cs * 1.75, y, z + sn * 1.75, ...WALL_LIGHT);
   }
   for (const { x, z } of polesIn(ox, oz)) box('posts', x - ox, H(x, z) + KERB, z - oz, 0, 0.2, 7.9, 0.2);
-  for (const [x, y, z, ...light] of masts(ox, oz, H)) box('posts', x, y, z, 0, 0.36, MAST, 0.36), box('posts', x, y + MAST - 0.5, z, 0, 3.8, 0.7, 1.5), lights.push(x, y, z, ...light);
+  for (const [x, y, z, ...light] of fromSites('masts').flatMap((f) => f(ox, oz, H))) box('posts', x, y, z, 0, 0.36, MAST, 0.36), box('posts', x, y + MAST - 0.5, z, 0, 3.8, 0.7, 1.5), lights.push(x, y, z, ...light);
   const signals = signalsOf(c, ox, oz);
   for (const [x, y, z, a, , , bare, arm] of signals) {
     const cs = Math.cos(a), sn = Math.sin(a), head = (x, y, z) => box('heads', x + cs * 0.24, y + 2.48, z + sn * 0.24, a, 0.3, 0.94, 0.33);
@@ -1571,7 +1567,7 @@ function detail(c, i, j) {
     const [px, pz] = s.at((s.u0 + s.u1) / 2, 1.4);
     glows.push(px, H(ox + px, oz + pz) + KERB, pz, Math.min(3.4, 1.8 + (s.u1 - s.u0) / 5), ...(t < 0.3 ? [2.1, 1.55, 0.95] : [1.5, 1.7, 1.8]));
   }
-  for (const own of [build(P, i, j, H, FINE), seafront(P, i, j, H, FINE, c.s.quay), yards.build(P, i, j, H, FINE), metro.build(P, i, j, H, FINE)]) glows.push(...own.glows), spots.push(...own.spots);
+  for (const own of [yards.build, metro.build, ...fromSites('build')].map((f) => f(P, i, j, H, FINE, c.s.quay))) glows.push(...own.glows), spots.push(...own.spots);
   const WR = c.s.wires || NONE, more = poles(P, c.list, ox, oz, (x, z) => H(x, z) + KERB, FINE), wires = new Float32Array(WR.length + more.length);
   wires.set(more, WR.length);
   for (let k = 0; k < WR.length; k += 3) {
