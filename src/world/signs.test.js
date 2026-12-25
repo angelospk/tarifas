@@ -31,5 +31,9 @@ test('names hang higher only where the plate of a traffic sign stands before the
   assert.ok(lift(corner, stop(0.8, -1, -1571)) > 1); // from the other side
   assert.equal(lift(corner, stop(-0.8, 1, 1571)), 0); // beside it
   assert.equal(lift(corner, stop(0.8, 6, 1571)), 0); // far before it
+  assert.equal(lift(corner, stop(0.8, -1, 0)), 0); // seen from its edge
+  assert.ok(lift(corner, stop(0.8, 1, 0)) > 1); // it hides the other name
   assert.equal(lift(corner, undefined), 0);
+  // Γενναίου Κολοκοτρώνη and Ανδρούτσου, which meet at 45 degrees: the plate faces the one street and hides the name from the other
+  assert.ok(lift([0, 0, -2349, 'ΓΕΝΝΑΙΟΥ ΚΟΛΟΚΟΤΡΩΝΗ', '', 3, 'ΑΝΔΡΟΥΤΣΟΥ Γ.', ''], [[61, 12, -3138, [[1]]]]) > 1);
 });

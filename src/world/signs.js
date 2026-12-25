@@ -289,21 +289,19 @@ const DOWNWARD = [[0, -0.86], [0.99, 0.86], [-0.99, 0.86]], BOX = [[-1, -1], [1,
 export const PLATES = { 1: [OCT, 0.33], 2: [DOWNWARD, 0.42], 3: [ROUND, 0.32], 4: [BOX, 0.29], 5: [ROUND, 0.3], 6: [ROUND, 0.3], 7: [ROUND, 0.32], 8: [BOX, 0.31], 9: [ROUND, 0.31] };
 
 /**
- * How much higher the names of a corner hang when a traffic sign stands right before one of them: over its plate, as seen from a cab.
+ * How much higher the names of a corner hang when a traffic sign hides one of them: over its plate, as seen from a cab.
  * name: [x, z, way of the one, its two texts, way of the other, its two texts], sign: [x, z, way of the traffic, plates], as in the pieces of the map.
  */
 export function lift(name, traffic) {
   for (const [x, z, a, on] of traffic || []) {
-    const u = (name[0] - x) / 50, v = (name[1] - z) / 50, plate = PLATES[on[0][0]];
+    const u = (x - name[0]) / 50, v = (z - name[1]) / 50, plate = PLATES[on[0][0]];
     if (!plate || Math.hypot(u, v) > 4) continue;
-    const c = Math.cos(a / 1000), s = Math.sin(a / 1000);
-    for (const way of [name[2], name[5]]) {
-      const p = Math.cos(way / 1000), q = Math.sin(way / 1000);
-      if (Math.abs(q * c - p * s) < 0.5) continue; // from the side nobody reads it
-      for (let d = 0.1; d < 1.55; d += 0.2) {
-        const deep = Math.abs((u + p * d) * c + (v + q * d) * s), side = Math.abs((v + q * d) * c - (u + p * d) * s);
-        if (deep < 2.5 && side < plate[1]) return 1.12;
-      }
+    // each name is read by those who come along the other street
+    for (const [way, from] of [[name[2], name[5]], [name[5], name[2]]]) {
+      const c = Math.cos(from / 1000), s = Math.sin(from / 1000), p = Math.cos(way / 1000), q = Math.sin(way / 1000), wide = q * c - p * s, half = plate[1] * Math.abs(Math.cos((a - from) / 1000));
+      if (Math.abs(wide) < 0.5 || half < 0.1) continue; // one of the two is seen from its edge
+      const along = (v * c - u * s) / wide, e = half / Math.abs(wide), deep = u * c + v * s - along * (p * c + q * s);
+      if (Math.abs(deep) < 2.5 && along + e > 0.16 && along - e < 1.4) return 1.12; // the name reaches from 0.06 to 1.5 m beside its post
     }
   }
   return 0;
