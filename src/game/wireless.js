@@ -2,6 +2,7 @@
 // nothing on the page knows about it.
 import { Coder, Gate, Queue, RATE, Stretch, decode } from './adpcm.js';
 import { Line } from './line.js';
+import { BASE } from './wire.js';
 
 const STORE = 'tarifas-air-2'; // { since, on, checked }: what they chose, which time that it was switched on this was about, and whether they have read that what they say is checked
 const SOFT = 0.008; // seconds in which a sound comes and goes where nothing joins it: cut in the middle of a word it would click
@@ -64,6 +65,9 @@ const saved = () => {
     return {};
   }
 };
+
+/** Who speaks, in a sentence. */
+export const whom = (licence) => (licence === BASE ? 'το κέντρο' : `το ταξί ${licence}`);
 
 /** A small loudspeaker in a dashboard. */
 class Speaker {
@@ -188,7 +192,7 @@ export class Ear extends Listener {
   }
   show() {
     const { e, on } = this, b = e.firstChild, says = b.firstChild;
-    const now = !on ? this.why || 'Ακούστε τον ασύρματο' : !this.up ? 'Συνδεόμαστε…' : this.theirs ? `Μιλάει το ταξί ${this.theirs}` : 'Τώρα δεν μιλάει κανείς';
+    const now = !on ? this.why || 'Ακούστε τον ασύρματο' : !this.up ? 'Συνδεόμαστε…' : this.theirs ? `Μιλάει ${whom(this.theirs)}` : 'Τώρα δεν μιλάει κανείς';
     e.dataset.now = !on ? 'off' : this.theirs ? 'theirs' : 'on';
     b.title = on ? 'Κλείστε τον ασύρματο' : 'Οι οδηγοί μεταξύ τους, ζωντανά';
     if (says.textContent !== now) says.textContent = now;
@@ -288,7 +292,7 @@ export default class Wireless {
   }
   /** In the queue: only to hear, and only if they ask for it. */
   get waiting() {
-    return { says: this.on ? (this.theirs ? `Στον ασύρματο μιλάει το ταξί ${this.theirs}.` : 'Ακούτε τον ασύρματο. Τώρα δεν μιλάει κανείς.') : 'Οι οδηγοί μιλούν μεταξύ τους στον ασύρματο.', button: this.on ? 'Κλείστε τον ασύρματο' : 'Ακούστε τον' };
+    return { says: this.on ? (this.theirs ? `Στον ασύρματο μιλάει ${whom(this.theirs)}.` : 'Ακούτε τον ασύρματο. Τώρα δεν μιλάει κανείς.') : 'Οι οδηγοί μιλούν μεταξύ τους στον ασύρματο.', button: this.on ? 'Κλείστε τον ασύρματο' : 'Ακούστε τον' };
   }
 
   // ---- what the city says
@@ -451,10 +455,10 @@ export default class Wireless {
     // One thing at a time: somebody new first learns to drive. Whoever has closed it finds it with the L key, and with thumbs there is only this button to open it again
     e.hidden = shut ? !this.g.touch : !this.on && !this.g.fares.done;
     e.dataset.now = now;
-    this.key.querySelector('span').textContent = { mine: 'Σας ακούν όλοι', theirs: `Ταξί ${this.theirs}`, free: 'Ασύρματος', shut: 'Ασύρματος' }[now];
+    this.key.querySelector('span').textContent = { mine: 'Σας ακούν όλοι', theirs: this.theirs === BASE ? BASE : `Ταξί ${this.theirs}`, free: 'Ασύρματος', shut: 'Ασύρματος' }[now];
     this.key.ariaLabel = shut ? 'Ανοίξτε τον ασύρματο' : null;
     e.querySelector('.off').hidden = this.asked || shut || now === 'mine';
-    mute.hidden = now !== 'theirs';
+    mute.hidden = now !== 'theirs' || this.theirs === BASE;
     mute.textContent = 'Σίγαση';
     this.seat.queued();
   }

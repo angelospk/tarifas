@@ -6,6 +6,7 @@ import type { Kind, Spoken } from '../lib/moderate';
 import { type Eta, etas } from './eta';
 import { type Spawn, spawn } from './spawns';
 import type { Driver as AtWheel } from './traffic';
+import { BASE } from '../src/game/wire.js';
 
 const S = 1000;
 export const T = {
@@ -23,6 +24,7 @@ export const T = {
   pause: 4 * S, // after a handover nothing is handed out for this long: everybody is on their way here, and whoever is quickest must not get what belongs to the first in line
   blip: 3 * S, // a cab whose line has just been cut stays in the street for this long, and so does the traffic around it
   speech: 15 * S, // on the radio, at a time
+  base: 60 * S, // the same for an admin
   hush: 1.5 * S, // no sound for this long: they have let go
   breath: 2 * S, // before the same one may speak again
   quiet: 600 * S, // off the air, when three have had enough of somebody
@@ -44,6 +46,8 @@ export type Spot = [x: number, z: number, h: number, v: number, flags: number];
 export type Cab = [licence: number, ...Spot, age: number];
 /** What one city hands to the next. */
 export type Saved = ReturnType<City['save']>;
+/** Who speaks on the radio: a cab, or an admin. */
+type Voice = number | typeof BASE;
 export type Out = 'idle' | 'late' | 'elsewhere' | 'admin' | 'refund';
 export type ToPlayer =
   | { t: 'wait'; place: number; of: number; soon?: true; eta?: Eta } // soon: the city was just restarted and does not know yet how many are free
@@ -55,8 +59,9 @@ export type ToPlayer =
   | { t: 'ticket'; ticket: string }
   | { t: 'set'; licences: number; radio?: number; checked?: true } // since when. While the radio is off, not even its name goes out. checked: what is said on it is written down (lib/moderate.ts)
   | { t: 'bump'; licence: number; way: [number, number]; force: number } // that cab has run into yours: which way you are pushed, and how fast it came, in metres a second
-  | { t: 'air'; licence: number | null; late?: number } // who speaks on it, or nobody any more. late: the longest pause between two pieces of what they said, in milliseconds. A piece is 100 long
+  | { t: 'air'; licence: Voice | null; late?: number } // who speaks on it, or nobody any more. late: the longest pause between two pieces of what they said, in milliseconds. A piece is 100 long
   | { t: 'busy' } // somebody else does
+  | { t: 'mine'; ears: number } // to an admin who has asked for it: speak, so many hear you
   | { t: 'strike'; n: number; of: number; days: number; kind: Kind } // for what they have just said on it. At the last one they are off the air for so many days
   | { t: 'quiet'; secs: number }; // three have had enough of you, or an admin, or it was the last strike
 
@@ -102,7 +107,7 @@ export class City {
   people = new Map<string, Person>();
   shifts: number[] = []; // how long past ones were, in minutes: for the ETA
   private guessed = 0;
-  private air: { id: string; licence: number; since: number; last: number; late: number; pieces: Uint8Array[] | null } | null = null; // who has the radio. pieces: their words so far, if they are to be checked
+  private air: { id: string; licence: Voice; since: number; last: number; late: number; pieces: Uint8Array[] | null } | null = null; // who has the radio. pieces: their words so far, if they are to be checked
   private quiet = new Map<string, number>(); // off the air, until when
   private enough = new Map<string, Set<string>>(); // whom somebody has muted, and who
   private born: number;
@@ -373,7 +378,7 @@ export class City {
       else if (p.warned) now - p.warned > T.warning && this.out(p.id, 'idle');
       else if (now - p.touched > T.idle) (p.warned = now), this.io.send(p.id, { t: 'warn', secs: T.warning / S });
     }
-    if (this.air && (now - this.air.since > T.speech || now - (this.air.last || this.air.since) > T.hush)) this.over(this.air.id);
+    if (this.air && (now - this.air.since > (this.air.id === BASE ? T.base : T.speech) || now - (this.air.last || this.air.since) > T.hush)) this.over(this.air.id);
     this.settle(true);
   }
 
@@ -396,6 +401,14 @@ export class City {
     this.air = { id, licence: p.licence, since: now, last: 0, late: 0, pieces: this.settings.moderate ? [] : null };
     this.tune({ t: 'air', licence: p.licence });
   }
+  /** An admin wants to, from /admin. Whoever speaks at this moment has to stop, and nobody can mute it. Says how many in the city hear it, or null if another admin speaks or there is no radio. */
+  base() {
+    if (!this.settings.radio || this.air?.id === BASE) return null;
+    if (this.air) this.over(this.air.id);
+    this.air = { id: BASE, licence: BASE, since: this.io.now(), last: 0, late: 0, pieces: null };
+    this.tune({ t: 'air', licence: BASE });
+    return this.listeners().length;
+  }
   /** A tenth of a second of it, for everybody who listens. */
   sound(id: string, what: Uint8Array) {
     if (this.air?.id !== id) return;
@@ -414,7 +427,7 @@ export class City {
     const { licence, since: at, late, pieces } = this.air;
     this.tune({ t: 'air', licence: null, ...(late && { late }) });
     this.air = null;
-    if (pieces?.length && this.settings.moderate) this.io.spoke?.({ id, licence, at, pieces });
+    if (pieces?.length && licence !== BASE && this.settings.moderate) this.io.spoke?.({ id, licence, at, pieces });
   }
   /** Does not want to hear somebody. When three do not, that one is off the air for a while. */
   mute(id: string, licence: number, on: boolean) {
@@ -437,7 +450,11 @@ export class City {
     for (const p of this.listeners()) this.io.send(p.id, m);
     this.io.outside?.(m);
   }
-  /** Who speaks right now, for somebody who has just begun to listen. */
+  /** Who speaks right now. */
+  get voice() {
+    return this.air?.licence ?? null;
+  }
+  /** The same for somebody who has just begun to listen. */
   get speaker(): ToPlayer | null {
     return this.air && { t: 'air', licence: this.air.licence };
   }

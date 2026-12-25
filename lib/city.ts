@@ -10,10 +10,11 @@ export type Place = [x: number, z: number];
 export const EDGE = 20_000;
 /** traffic: the other cars, and thin: which part of the usual number the city can keep up with, 1 unless it has too much to do (server/traffic.ts). */
 export type State = { licences: number; offered: number; waiting: number; drivers: Driver[]; traffic?: { cars: number; thin: number } };
-export const WEB = 'web to city ', FRESH = 15_000;
+/** WEB: what the web asks. DESK: that an admin may speak on the drivers' radio, which their browser shows to the city (app/admin/voice/route.ts). */
+export const WEB = 'web to city ', DESK = 'desk to city ', FRESH = 15_000;
 const CITY = process.env.CITY_URL || 'http://localhost:5181';
 
-export const stamp = () => seal(String(Date.now() + FRESH), WEB);
+export const stamp = (what = WEB) => seal(String(Date.now() + FRESH), what);
 const ask = (path: string, init: RequestInit = {}) => fetch(CITY + path, { ...init, cache: 'no-store', headers: { authorization: stamp() }, signal: AbortSignal.timeout(3000) });
 
 /** Null when the city does not answer. */
