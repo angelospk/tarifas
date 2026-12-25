@@ -1,6 +1,6 @@
 // People hail you, tell you where they are going, and you have to know the way.
 import { Answers } from './answers.js';
-import { bought, PRICES } from './bought.js';
+import { bought } from './bought.js';
 import { called } from './driver.js';
 import { walk } from '../actors/gait.js';
 import { look } from '../actors/people.js';
@@ -138,7 +138,7 @@ export class Fares {
   }
   /** Pays for something out of what has been earned. The city's books hold rides only, so nothing there has to be put right. False if there is not enough. */
   buy(id, name) {
-    const { hud } = this.g, euros = PRICES[id];
+    const { hud } = this.g, euros = bought.price(id);
     if (this.money < euros) return false;
     this.money -= euros;
     this.save();

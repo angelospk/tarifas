@@ -21,13 +21,20 @@ test('the drink goes down in a cup that is narrower below, and comes back full',
   m.userData.fill(1);
   assert.deepEqual([top(m), wide(m)], full);
 });
-test('one freddo lasts all shift', () => {
+test('one freddo is ten sips, and then foam for as long as one likes', () => {
   const f = driver();
   f.fill();
+  for (let i = 0; i < 10; i++) assert.equal(f.empty, false, `${i} sips`), f.sip(), (f.level = f.to);
+  assert.equal(f.empty, true);
   for (let i = 0; i < 50; i++) f.sip(), assert.ok(f.to <= f.from), (f.level = f.to);
   assert.ok(f.level > 0.05 && f.level < 0.15);
   f.fill();
-  assert.equal(f.level, 1);
+  assert.deepEqual([f.level, f.empty], [1, false]);
+});
+test('whoever has paid for one drinks at once', () => {
+  const f = driver();
+  f.fill(), assert.ok(f.wait >= 60);
+  f.fill(true), assert.ok(f.wait < 10);
 });
 test('no coffee at night', () => {
   const asked = (hour) => {
