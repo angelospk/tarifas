@@ -7,6 +7,14 @@
 http://localhost:5999 {
 	respond 200
 }
+# Node hangs up on a line that has been idle for five seconds. Caddy kept it for two minutes, and now and then sent something down one that was just being hung up: whoever had asked got a 502,
+# and with a pass lost what they had just said to the passenger. A page or a file would be fetched once more by itself, but nothing that is sent with a POST. So Caddy is the one that hangs up first.
+(brief) {
+	transport http {
+		keepalive 3s
+		keepalive_idle_conns_per_host 32 # as without this block
+	}
+}
 # Web and city each have two places, blue and green. {args[0]} is the web that is online, {args[1]} the one before it, {args[2]} the city:
 # deploy/up.sh writes them into the file `now` and has this read again, which cuts nobody off.
 (game) {
@@ -42,7 +50,9 @@ http://localhost:5999 {
 		}
 	}
 	handle {
-		reverse_proxy {args[0]}:5180
+		reverse_proxy {args[0]}:5180 {
+			import brief
+		}
 	}
 	handle_errors 502 {
 		handle @files {
@@ -85,7 +95,9 @@ http://localhost:5999 {
 	}
 	# for the web, which talks to whichever city is online. Nobody outside gets here: the port is not open
 	http://:5181 {
-		reverse_proxy {args[2]}:5181
+		reverse_proxy {args[2]}:5181 {
+			import brief
+		}
 	}
 }
 import now
