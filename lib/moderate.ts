@@ -6,6 +6,7 @@ import { FINE, RATE, decode, isFine } from '../src/game/adpcm.js';
 import { rows } from './db';
 import { holds } from './find';
 import { hold, settled } from './settings';
+import { retire } from './strikes';
 import { type Heard, ROLE, type Ruling } from './talk/referee';
 import type { Services } from './talk/services';
 import { ENOUGH, type Outcome, due, tally } from './thanks';
@@ -138,7 +139,7 @@ export async function forgive(strike: string) {
 /** Deletes what is old. */
 export async function prune() {
   const old = sql`at < now() - make_interval(hours => ${KEEP})`;
-  await rows(sql`delete from talks where ${old} and (strike is null or at < now() - make_interval(days => ${SPAN})) returning id`);
+  await rows(sql`delete from talks where ${old} and strike is null returning id`), await retire(SPAN);
   await rows(sql`update talks set text = '', why = '', trouble = null where ${old} and (text <> '' or why <> '' or trouble is not null) returning id`);
 }
 
