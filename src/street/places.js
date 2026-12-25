@@ -341,11 +341,12 @@ export class Places {
 
   /** Reads the balcony rails out of the chunk's own mesh: washing, dishes, and somebody who sees everything. */
   *balconies(c, bag, r) {
-    const g = c.d.group.children[0]?.geometry, P = g?.attributes.position?.array, N = g?.attributes.normal?.array, k = this.st.k;
-    if (!g?.attributes.layer) return;
+    const { pos: P, nrm: N, lay: A } = c.d.built ?? {}, k = this.st.k;
+    c.d.built = null; // nobody needs it after this
+    if (!A) return;
     let wash = 0, dish = 0, gran = 0;
     // an awning in front hides everything on the rail
-    const A = g.attributes.layer.array, shade = new Set(), key = (x, y, z) => `${Math.round(x / 2.4)},${Math.round(y / 2.4)},${Math.round(z / 2.4)}`;
+    const shade = new Set(), key = (x, y, z) => `${Math.round(x / 2.4)},${Math.round(y / 2.4)},${Math.round(z / 2.4)}`;
     for (let v = 0; v < A.length; v += 4) {
       if (v % 8000 === 0 && v) yield;
       if (A[v] !== 3 && A[v] !== 4) continue;

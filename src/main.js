@@ -7,6 +7,7 @@ import { City } from './world/city.js';
 import { Weather } from './world/weather.js';
 import { Signals } from './world/signals.js';
 import { Gleam } from './world/gleam.js';
+import { Glints } from './world/glints.js';
 import { Landmarks } from './world/landmarks.js';
 import { addMonuments } from './world/monuments.js';
 import { dressSyntagma } from './world/syntagma.js';
@@ -227,7 +228,7 @@ const trams = (people.trams = new Trams(scene, city, mats, nav));
 const signals = new Signals(scene, city, mats);
 await breathe();
 const weather = new Weather(scene, city, nav, clock);
-const gleam = new Gleam(scene, city);
+const gleam = new Gleam(scene, city), glints = new Glints(scene, city);
 const car = new Car(city, nav);
 car.len = 4.6;
 const sound = new Sound();
@@ -610,7 +611,7 @@ function watch(ms) {
 
 /** What a film is made with: the same cab and the same streets, while the game holds its breath. */
 const set = {
-  hud, car, city, traffic, people, signals, fares, weather, sky, clock, view, cabin, sound, winter, look, sunlight, mirror, U, canvas, info: renderer.info,
+  hud, car, city, traffic, people, signals, glints, fares, weather, sky, clock, view, cabin, sound, winter, look, sunlight, mirror, U, canvas, info: renderer.info,
   /** on: from now on the pictures are the film's. */
   hold(on) {
     film = on;
@@ -719,6 +720,7 @@ function tick(dt, now) {
       void bringRest?.(worlds()).then(() => record.note('whole', { ms: Math.round(performance.now() - now) })), (bringRest = null);
       pieces.calm = landmarks.calm = city.far.calm = true;
       city.sx = NaN; // what else one sees from here can come now
+      if (about === LEVEL && Q.further && view.scale >= 0.8) Q.radius = Q.further; // not for a machine that had to draw fewer pixels the last time
       void map.fetch(map.about(car));
       for (const work of unhurried.splice(0)) void sure(work, (e) => record.fault('loading', e));
       if (Q !== LEVELS.least) people.passenger.load().catch((e) => record.fault('loading', e.message));
@@ -729,6 +731,7 @@ function tick(dt, now) {
   others.update(dt, car, licence.away);
   traffic.update(dt, car, weather.wet, U.night.value, clock.hour, clock.frame / 1000, others.near);
   signals.update(traffic.time, car.x, car.z);
+  glints.update(traffic.time);
   trams.update(dt, car, traffic.time, sound, traffic.shared ? traffic.lag / 1000 : 0);
   metro.trains.update(car.x, car.z, traffic.time);
   if (playing && !hud.card?.holds) fares.update(dt), map.here || (tips.update(dt), pedals(tips.blocked(dt, input.gas)), follow.update(dt, game));
