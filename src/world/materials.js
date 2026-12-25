@@ -253,7 +253,8 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
           if (style == 3) return ground ? (cell < .4 ? 14 : 12) : 12;
           if (style == 7) return ground ? (abs(c.x - floor(vBal.z * .5)) < .5 ? 9 : 17) : (flag == 1 || cell < .5 ? 16 : 0);
           if (style == 1) {
-            if (vBal.w > .5 && (!ground || flag == 1 && abs(c.x - floor(vBal.z * .5)) > .5)) return flag == 1 || cell < .6 ? 23 : 0; // nobody lives here: \`forsaken\` in houses.js
+            if (vBal.w > 1.5 && flag == 1 && abs(c.x - floor(vBal.z * .5)) < .5) return 11; // a single storey, and its door: lowly.js
+            if (vBal.w > .5 && vBal.w < 1.5 && (!ground || flag == 1 && abs(c.x - floor(vBal.z * .5)) > .5)) return flag == 1 || cell < .6 ? 23 : 0; // nobody lives here: \`forsaken\` in houses.js
             if (ground && flag == 1 && (${OLD.in.map((k) => `part == ${k}`).join(' || ')}) && abs(c.x - floor(vBal.z * .5)) > .5 && mod(seed * 13. + .5, 10.) < ${OLD.houses}.) {
               float k = mod(c.x * 29. + seed * 17. + mod(c.x * seed + .5, 13.) * 7., 100.) / 100.;
               if (k < ${OLD.window}) return k < ${OLD.timber} ? 15 : 7;
@@ -279,6 +280,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
             if (bld < .76) return cell < F.x ? 7 : cell < F.y ? 15 : cell < F.z ? 8 : cell < F.w ? 14 : 21;
             return cell < .5 ? 20 : 0;
           }
+          if (style == 0 && levels < 1.5 && flag == 1 && vBal.w > .5 && abs(c.x + 1. - vBal.w) < .5) return 11;
           if (style == 2) return bld < .42 ? 6 : 18;
           if (style == 5) return bld < .5 ? 16 : 2;
           if (c.x >= vBal.x && c.x < vBal.y && !ground) return cell < .58 ? 3 : 4;
@@ -449,7 +451,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
           vec3 col = t.rgb * mix(vec3(1.), tint, plaster);
           // most walls are only a little dirty; what is left to rot is mostly found where nobody has the money
           float age = layer == 23 ? 1. : clamp(pow(h21(vec2(seed, 31.)), 1.4) * mix(.66, 1.18, vTint.w - float(part) * 4. - 1.), 0., 1.);
-          if (style == 1 && vBal.w > .5) age = 1.;
+          if (style == 1 && vBal.w > .5 && vBal.w < 1.5) age = 1.;
           if (style == 4) age *= .3; // the parish sees to it
           #ifdef PHOTO
             // the wall itself: photographed render, concrete or stone, in the building's own colour
