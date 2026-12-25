@@ -716,7 +716,7 @@ function look(dt, now, car, gaze) {
   const lights = U.night.value > 0.2 || weather.rain > 0.1;
   cabin.update(dt, {
     wheelAngle: car.steer * 5.2 * (1 + Math.abs(car.v) * 0.05), accel: car.accel, lateral: car.lateral, push: car.springs.push, rain: weather.felt, quat: car.quat,
-    sunlit, flash: flash.lit && !film ? flash.side : 0, travel: car.travel, speed: Math.abs(car.v), onWipe: () => playing && !film && sound.wipe(),
+    sunlit, flash: flash.lit && !film ? flash.side : 0, travel: car.travel, speed: Math.abs(car.v), film: !!film, onWipe: () => playing && !film && sound.wipe(),
   }, sky);
   if (now - dialAt > 50) {
     dialAt = now;

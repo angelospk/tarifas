@@ -793,13 +793,17 @@ export class Fares {
 
   /** Waiting at a red light, behind others or for the police is nobody's fault. */
   stuck() {
-    const { car, nav, traffic, street } = this.g, c = Math.cos(car.h), s = Math.sin(car.h);
+    const { car, traffic, street } = this.g, c = Math.cos(car.h), s = Math.sin(car.h);
     if (street?.police?.holds) return true;
     if ([...traffic.cars, ...traffic.cabs].some((o) => { const x = o.x - car.x, z = o.z - car.z, u = x * c + z * s; return u > 2 && u < 10 + (o.len || 4.4) / 2 && Math.abs(z * c - x * s) < 2.4; })) return true;
-    const h = this.ways.here(car);
+    return this.red();
+  }
+  /** The light ahead is red, and will still be so many seconds from now. */
+  red(secs = 0) {
+    const { car, nav, traffic } = this.g, h = this.ways.here(car);
     if (!h) return false;
-    const [, , dx, dz] = nav.at(h.e, h.s, 1), dir = dx * c + dz * s >= 0 ? 1 : -1, left = dir > 0 ? h.e.len - h.s : h.s;
-    return left < 45 && nav.signal(h.e, dir, traffic.time) > 0;
+    const [, , dx, dz] = nav.at(h.e, h.s, 1), dir = dx * Math.cos(car.h) + dz * Math.sin(car.h) >= 0 ? 1 : -1, left = dir > 0 ? h.e.len - h.s : h.s;
+    return left < 45 && nav.signal(h.e, dir, traffic.time) > 0 && nav.signal(h.e, dir, traffic.time + secs) > 0;
   }
 
   /** A guided turn is close: no time to start a conversation. */
