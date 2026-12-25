@@ -4,9 +4,10 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { cut } from '../../tools/pieces.mjs';
 import { momentOf } from './clock.js';
+import { asksDoor, asksPlace, goes, named, town } from './doors.js';
 import { Nav } from './nav.js';
 import { Pieces, ROUND, START, THERE } from './pieces.js';
-import { Way } from './way.js';
+import { Way, called } from './way.js';
 
 const read = (f) => JSON.parse(readFileSync(new URL(`../../public/map/${f}.json`, import.meta.url), 'utf8')), g = read('graph'), p = read('places'), halts = read('stops');
 const files = cut(g, p, halts), whole = new Nav().read(g, p).serve(halts), asked = [];
@@ -31,8 +32,19 @@ test('all the pieces together are the whole map', async () => {
   for (const e of whole.edges) if (e.name) assert.deepEqual(nav.names[e.name], whole.names[e.name]);
   for (const f of [(n) => n.places.famous, (n) => n.boundary, (n) => [...n.trams.gates].map(String)]) assert.deepEqual(f(nav), f(whole));
   await pieces.rest();
-  assert.deepEqual([nav.places.landmarks, nav.churches], [p.landmarks, p.churches]);
+  assert.deepEqual([nav.places.landmarks.map((l) => l.slice(0, 7)), nav.churches], [p.landmarks, p.churches]);
   for (const l of nav.places.landmarks) assert.deepEqual(nav.names[l[3]], whole.names[l[3]]);
+});
+
+test('a place that not everybody knows comes with its recordings, and an address only to a voice that has it', async () => {
+  const [name, , , at] = p.landmarks.find(goes), door = p.addresses.find((a) => whole.names[a[0]][0] === 'Σόλωνος' && !town(whole.towns?.[a[8]], a[2] / 10, a[3] / 10));
+  const made = { anna: { [named(asksDoor('Σόλωνος', door[1]))]: ['a', 1.2] }, stavros: { [named(asksPlace(name, called(whole.names[at])[0]))]: ['b', 2.1] } }, some = cut(g, p, halts, made);
+  const pieces = new Pieces(new Nav(), async (k) => JSON.parse(JSON.stringify(some.get(k)))), { nav } = pieces;
+  await pieces.begin({ x: 0, z: 0, wide: 500, side: 0 }), await pieces.rest();
+  assert.deepEqual(nav.places.landmarks.filter((l) => Object.keys(l[7] || {}).length).map((l) => [l[0], l[7]]), [[name, { stavros: ['b', 2.1] }]]);
+  const doors = await pieces.doors('anna');
+  assert.deepEqual(doors.map((d) => [nav.names[d[0]][0], ...d.slice(1, 7), d[9]]), [['Σόλωνος', ...door.slice(1, 7), ['a', 1.2]]]);
+  assert.deepEqual([await pieces.doors('stavros'), await pieces.doors('sloane')], [[], []]);
 });
 
 test('what has come and gone again leaves nothing behind', async () => {

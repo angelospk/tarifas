@@ -9,7 +9,7 @@ import { ENOUGH, KEPT, LAST, LIGHT, STOP, feel, patience } from './bumps.js';
 import { nextTalk, HERS } from './chat.js';
 import { voiceFor } from './audio.js';
 import { Detour } from './detour.js';
-import { SIGHTS, asks, asksEn, town, unrecorded } from './doors.js';
+import { SIGHTS, asks, asksDoor, asksEn, asksPlace, goes, named, town, unrecorded } from './doors.js';
 import { HALT, PUTOUT } from './out.js';
 import { remark, words } from './remarks.js';
 import { Refusal } from './refuse.js';
@@ -19,7 +19,7 @@ import { Tape } from './tape.js';
 import { PARTING, PAYING, worth } from './tales.js';
 import { raised } from './decks.js';
 import { away, border } from './south.js';
-import { FINE, PASSED, WRONG, Way, bare, bareEn, metres } from './way.js';
+import { FINE, PASSED, WRONG, Way, bare, bareEn, called as street, metres } from './way.js';
 import { Workshop } from './workshop.js';
 import { Treat } from './chestnuts.js';
 import { dressed, quarter } from '../world/quarters.js';
@@ -104,7 +104,7 @@ export class Fares {
     this.detour = new Detour(this);
     this.slip = null; // the receipt that is there to be read: { ride, line, clip }, and clip is what its film would be made of
     this.freeAt = this.shift = 0; // since when there is no passenger, and how many rides on this shift
-    this.bound = null; // where the next one goes, see `expect`: { tourist, x, z, until, to }
+    this.bound = null; // where the next one goes, see `expect`: { tourist, voice, x, z, until, to }
     this.lately = JSON.parse(localStorage.getItem(LATELY) || '[]'); // where the last passengers went, newest last
     this.known = [...game.nav.places.famous.filter((f) => !unrecorded(f[1])).map((f) => [f[0].split(',')[0], f[1], f[2] / 10, f[3] / 10]), ...EXTRA];
     this.ways = new Way(game.nav, this.known, game.city);
@@ -323,7 +323,11 @@ export class Fares {
   }
   /** Where somebody goes who gets in now: at once, among the streets that are here. On a page those are the ones nearby (pieces.js), so there `expect` has settled it before. */
   destination() {
-    return this.asked(atOnce(this.choosing(false, this.tourist)));
+    return this.asked(atOnce(this.choosing(false, this.tourist, this.p?.voice)));
+  }
+  /** The recording of a place that few know comes with the place itself. */
+  learn({ ask, clip: [who, id, secs] = [] }) {
+    if (who) this.g.sound.learn(who, named(ask[0]), { url: `spoken/${id}.mp3`, secs });
   }
   /** They have got in, and say it. Where the name of a well-known place is not recorded yet, the greeting at least is heard. */
   asked(to) {
@@ -333,8 +337,9 @@ export class Fares {
     if (seen) this.went(seen);
     return dest;
   }
-  /** The same in steps. far: also to where no streets are yet. Then it hands out what has to come before it can go on: the places, as { x, z }, or { doors, big }, for which it wants addresses. */
-  *choosing(far, tourist) {
+  /** The same in steps. far: also to where no streets are yet. Then it hands out what has to come before it can go on: the places, as { x, z }, or { doors }, for which it wants addresses.
+      voice: whose. Of the places that not everybody knows each voice has some recorded, and asks for no others: whoever drives has to hear where to. */
+  *choosing(far, tourist, voice) {
     const { nav, car } = this.g, P = nav.places, r = this.rank;
     const span = [this.least + (far ? CLOSER : 0), Math.min(6500, 900 + this.good * 380)]; // close by at first, all over town in the end
     const open = (i) => (nav.edges[i] ? !nav.shut.off(nav.edges[i], LATER) : far), here = !away(car), near = border(car) < NEXT; // here: in the south
@@ -353,7 +358,7 @@ export class Fares {
       if (!l.length) {
         // nothing that well known within reach: the nearest one that is a ride at all
         const from = (f) => Math.hypot(f[2] / 10 - car.x, f[3] / 10 - car.z), next = all.filter((f) => from(f) > span[0] && open(f[4]) && f[1] !== this.lately.at(-1) && !raised(nav.edges[f[4]], f[2] / 10, f[3] / 10)).sort((a, b) => from(a) - from(b))[0];
-        if (r || !next) return null;
+        if ((r && !tourist) || !next) return null;
         l.push(next);
       }
       return [l, known, 2];
@@ -367,29 +372,29 @@ export class Fares {
       return [l.slice(i, i + 1), known, 2];
     };
     const landmark = () => {
-      const all = P.landmarks.filter((f) => ok(f[4], f[5], f[6]) && f[2] !== 'station' && f[0].length < 46), l = this.seldom(all, all, (f) => f[0]);
-      return [l, ([name, en, kind, si, x, z, i]) => {
+      const all = P.landmarks.filter((f) => goes(f) && (!f[7] || f[7][voice]) && ok(f[4], f[5], f[6])), l = this.seldom(all, all, (f) => f[0]);
+      return [l, ([name, en, kind, si, x, z, i, clips]) => {
         const what = { museum: 'museum', hotel: 'hotel', theatre: 'theatre', cinema: 'cinema', hospital: 'hospital', university: 'university', stadium: 'stadium' }[kind];
         const st = nav.names[si];
-        return { ...mk(x, z, i, name, en || name, 60, [`Καλησπέρα. ${name}, παρακαλώ. Είναι στην οδό ${st[0]}.`, `${en || name} (${what}), please. It's on ${st[1] || st[0]}.`]), seen: name };
+        return { ...mk(x, z, i, name, en || name, 60, [asksPlace(name, street(st)[0]), `${en || name} (${what}), please. It's on ${st[1] || st[0]}.`]), seen: name, ...(clips && { clip: [voice, ...clips[voice]] }) };
       }, 4];
     };
     const address = (all, max) => {
       for (let k = 0; k < 400 && all?.length; k++) {
         const a = pick(all);
         if (!ok(a[2], a[3], a[4]) || (nav.edges[a[4]]?.cls ?? a[7]) > max) continue; // see `doors` in pieces.js
-        const st = nav.names[a[0]], el = `${st[0]} ${a[1]}`, en = `${st[1] || st[0]} ${a[1]}`, there = (...said) => mk(a[2], a[3], a[4], ...said, a[5], a[6]);
+        const st = nav.names[a[0]], el = `${st[0]} ${a[1]}`, en = `${st[1] || st[0]} ${a[1]}`;
         const [name, at, latin] = town(nav.towns?.[a[8]], a[2] / 10, a[3] / 10) || []; // in the south, where there are streets of the same name in every town
-        if (name) return [[a], () => there(`${el}, ${name}`, `${en}, ${latin}`, 34, [pick([`Καλησπέρα. ${el}, ${at}, παρακαλώ.`, `Καλησπέρα, ${el}, ${at}.`]), `${en}, in ${latin}, please.`]), 2];
-        return [[a], () => there(el, en, 34, [pick([`Καλησπέρα. ${el}, παρακαλώ.`, `Καλησπέρα, ${el}.`, `Καλησπέρα! Πάμε ${el};`]), `${en}, please.`]), 2];
+        const there = (...of) => ({ ...mk(a[2], a[3], a[4], ...of, 34, [asksDoor(st[0], a[1], at), `${en}${latin ? ', in ' + latin : ''}, please.`], a[5], a[6]), ...(a[9] && { clip: [voice, ...a[9]] }) });
+        return [[a], () => (name ? there(`${el}, ${name}`, `${en}, ${latin}`) : there(el, en)), 2];
       }
       return null;
     };
     const q = Math.random(), BIG = 3, ANY = 5; // an address in a through street, or in any
     const order = [[famous], q < 0.45 ? [famous, landmark] : [landmark, famous], q < 0.7 ? [BIG, landmark] : [landmark, famous], q < 0.8 ? [ANY] : [landmark]][r];
     const long = nav.towns && Math.random() < (here ? HOMEWARD : r && SOUTHWARD);
-    for (const f of [...(long ? [over] : []), ...(tourist ? [famous, landmark] : []), ...order, famous, ANY]) {
-      const [l, make, at] = (f > 0 ? address(far ? yield { doors: span, big: f === BIG } : P.addresses, f) : f()) || [];
+    for (const f of [...(long ? [over] : []), ...(tourist ? [] : order), famous, ANY]) { // tourists go where everybody goes: their voice has nothing else recorded
+      const [l, make, at] = (f > 0 ? address(far ? yield { doors: voice } : P.addresses, f) : f()) || [];
       if (!l?.length) continue;
       const some = f === famous && !r ? [...l].sort(() => Math.random() - 0.5).slice(0, TRIES) : [pick(l)];
       yield some.map((o) => ({ x: o[at] / 10, z: o[at + 1] / 10 }));
@@ -406,21 +411,22 @@ export class Fares {
     const { car, nav } = this.g;
     return Math.hypot(x - car.x, z - car.z) > this.least && !nav.shut.off(e, LATER);
   }
-  /** Somebody waves, and the cab slows down. Where they want to go is settled now, for the streets there have to come first. It holds for whoever gets in around here. */
+  /** Somebody waves, and the cab slows down. Where they want to go is settled now, for the streets there have to come first. It holds for whoever gets in around here, unless only this voice can say it. */
   async expect(p) {
     const { car, pieces } = this.g, { bound } = this;
     if (!pieces) return;
     voiceFor(p, this.fresh);
-    if (bound && bound.tourist === !!p.tourist && this.t < bound.until && Math.hypot(bound.x - car.x, bound.z - car.z) < AROUND && (!bound.to || this.still(bound.to))) return;
-    const mine = (this.bound = { tourist: !!p.tourist, x: car.x, z: car.z, until: Infinity, to: null }), work = this.choosing(true, mine.tourist);
+    if (bound && bound.tourist === !!p.tourist && (bound.voice === p.voice || !bound.to?.clip) && this.t < bound.until && Math.hypot(bound.x - car.x, bound.z - car.z) < AROUND && (!bound.to || this.still(bound.to))) return;
+    const mine = (this.bound = { tourist: !!p.tourist, voice: p.voice, x: car.x, z: car.z, until: Infinity, to: null }), work = this.choosing(true, mine.tourist, p.voice);
     try {
       for (let given; this.bound === mine; ) {
         const { done, value } = work.next(given);
         if (done) {
           if (value) await pieces.hold('ride', pieces.along(value, this.ways.plan(car, value)?.legs));
+          if (value?.clip) this.learn(value), this.g.sound.preload([value.ask[0]], p.voice); // so that it is here when they get in
           return void (mine.to = value);
         }
-        given = await (value.doors ? pieces.doors(car.x, car.z, value.doors, value.big) : pieces.hold('ride', value.flatMap((o) => pieces.along(o))));
+        given = await (value.doors ? pieces.doors(value.doors) : pieces.hold('ride', value.flatMap((o) => pieces.along(o))));
       }
     } catch {
       mine.until = this.t + 3; // the line is bad: once more, a little later
@@ -563,6 +569,7 @@ export class Fares {
     this.tourist = p.tourist;
     const dest = was?.dest || this.asked(this.bound?.to) || this.destination();
     if (!dest) return void (this.wait = 10); // nothing around here either: in a few seconds once more
+    this.learn(dest);
     this.bound = null;
     this.drop(p);
     people.setRider(p);
