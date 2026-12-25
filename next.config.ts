@@ -34,7 +34,7 @@ export default function config(phase: string): NextConfig {
     env: { FILE_VERSIONS: process.env.FILE_VERSIONS || '', BUILD: (process.env.BUILD_SHA || process.env.VERCEL_GIT_COMMIT_SHA || 'home').slice(0, 7) },
     serverExternalPackages: ['@electric-sql/pglite', 'mpg123-decoder'], // the database at home; on Vercel it is a real Postgres. And what opens an MP3 (lib/files.ts)
     outputFileTracingExcludes: { '/*': ['node_modules/@electric-sql/**', 'public/**', 'data/**', '.data/**', '.env*', 'tools/**'] },
-    // On our own server the web before this one runs on for an hour (deploy/). A page from before asks for its own map: this web does not have it, and says so, and Caddy asks the other one.
+    // On our own server the web before this one runs on for an hour (deploy/). A page from before asks for its own map: this web does not have it, and says so, and Caddy asks the other one, and then looks among the files that were kept.
     rewrites: async () => ({ beforeFiles: [
       ...(process.env.BUILD_SHA ? Object.entries(files).map(([f, value]) => ({ source: `/${f}/:file*`, has: [{ type: 'query' as const, key: 'v' }], missing: [{ type: 'query' as const, key: 'v', value }], destination: '/not-here' })) : []),
       ...small.map((ask) => ({ ...ask, destination: `/packed${ask.source}.br` })),

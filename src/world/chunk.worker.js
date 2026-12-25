@@ -11,6 +11,7 @@ import { build, tend, walls } from './grounds.js';
 import { PIECES } from '../game/lifts.js';
 import { bars, draw, palms } from './median.js';
 import { spans } from './spans.js';
+import { streetLight, WALL_LIGHT } from './lights.js';
 import { periptero } from './kiosk.js';
 import { aged, AWNINGS, CLOTH, dishes, EXARCHIA, KOLONAKI, local, OLD, paint, paintDishes, paintSheet, PASALIMANI, plant, quarter, rack, RIVIERA, roller, SHEETS } from './quarters.js';
 import { boards, build as seafront, walls as fenced } from './seafront.js';
@@ -593,7 +594,7 @@ function base(c, i, j) {
     return m;
   });
   const decks = spans(c, ox, oz);
-  return { surf: surfaces(c, ox, oz, decks?.road), decks: decks && { ...decks, road: null }, bars: bars(i, j, H), tombs, marks: markings(c, ox, oz), bld: buildings(c, ox, oz), trees, solid: Float32Array.from(solid), rast: NEW ? raster(c, ox, oz) : null };
+  return { surf: surfaces(c, ox, oz, decks?.road), decks: decks && { ...decks, road: null }, bars: bars(i, j, H), tombs, marks: markings(c, ox, oz), bld: buildings(c, ox, oz), trees, solid: Float32Array.from(solid), rast: NEW ? raster(c, ox, oz) : null, afar: afar(c, ox, oz) };
 }
 
 // ------------------------------------------------------------------ detail (only near the player)
@@ -1285,6 +1286,73 @@ function lower(c, x, z, ox, oz) {
   return here.length ? Math.max(0, 5.75 - Math.max(...here.map((b) => (layout(b, ox, oz), b.top + (b.style === 6 ? 0 : b.parapet) - y)))) : 0; // else the house is in the next piece
 }
 
+/** The street lamps, as numbers in c.s.lamps: those on posts, and those on walls with how much lower each has to hang. */
+function lampsOf(c, ox, oz) {
+  const A = c.s.lamps || NONE, posts = [], arms = [];
+  for (let k = 0; k < A.length; k += 4) {
+    if (A[k + 3] !== 2) { posts.push(k); continue; }
+    const less = lower(c, A[k] * Q, A[k + 1] * Q, ox, oz);
+    if (less < 2.6) arms.push([k, less]); // and what is left of a ruin has none
+  }
+  return { posts, arms };
+}
+function signalsOf(c, ox, oz) {
+  const G = c.s.signals || NONE, U = c.s.signalUp || NONE, low = G.length / 5 - U.length;
+  const signals = [];
+  for (let k = 0; k < G.length; k += 5) {
+    const x = G[k] * Q, z = G[k + 1] * Q;
+    signals.push([x, H(ox + x, oz + z) + (k / 5 < low ? KERB : U[k / 5 - low] / 100), z, G[k + 2] / 1000, G[k + 3], G[k + 4] & 3, G[k + 4] & 4, (G[k + 4] >> 3) / 4]); // see tools/chunk-worker.mjs
+  }
+  return signals;
+}
+
+/** What stands along a street as one sees it from further away than its details reach (city.js): a box for every car at the kerb, every post and
+    every arm. And where light comes from, which is seen from furthest of all.
+    boxes: their matrices, in the order in which count says how many there are of each. ids: the cars, for their paint. */
+function afar(c, ox, oz) {
+  const groups = { cars: [], cabins: [], scooters: [], posts: [], heads: [] }, lights = [], ids = [];
+  /** x, z: its middle. y: its foot. long: along the heading. */
+  const box = (group, x, y, z, heading, long, high, wide, n) => {
+    const m = new Float32Array(16);
+    matrix(m, 0, x, y, z, heading, 1, n);
+    for (let i = 0; i < 3; i++) (m[i] *= long), (m[4 + i] *= high), (m[8 + i] *= wide);
+    groups[group].push(m);
+  };
+  const S = roomy(c.s.cars || NONE);
+  for (let k = 0; k < S.length; k += 4) {
+    const x = S[k] * Q, z = S[k + 1] * Q, a = S[k + 2] / 1000, kind = S[k + 3] % 10, van = kind > 8, long = van ? 5 : kind < 6 ? 4.6 : 4, n = groundNormal(ox + x, oz + z), y = H(ox + x, oz + z), low = van ? 1.05 : 0.72;
+    box('cars', x + n[0] * 0.25, y + 0.25, z + n[2] * 0.25, a, long, low, 1.78, n);
+    box('cabins', x - Math.cos(a) * 0.25, y + 0.25 + low, z - Math.sin(a) * 0.25, a, long * (van ? 0.8 : 0.52), van ? 0.75 : 0.5, 1.5, n);
+    ids.push(S[k + 3]);
+  }
+  const T = c.s.stuff || NONE;
+  for (let k = 0; k < T.length; k += 4) if (T[k + 3] === 0) box('scooters', T[k] * Q, H(ox + T[k] * Q, oz + T[k + 1] * Q) + KERB + 0.15, T[k + 1] * Q, T[k + 2] / 1000, 1.6, 0.75, 0.35);
+  const { posts, arms } = lampsOf(c, ox, oz), A = c.s.lamps;
+  for (const k of posts) {
+    const x = A[k] * Q, z = A[k + 1] * Q, y = H(ox + x, oz + z) + (A[k + 3] > 9 ? (A[k + 3] - 10) * Q : KERB), a = A[k + 2] / 1000, s = A[k + 3] ? 1.25 : 1, cs = Math.cos(a), sn = Math.sin(a);
+    box('posts', x, y, z, a, 0.13 * s, 7 * s, 0.13 * s);
+    box('posts', x + cs * s, y + 7.08 * s, z + sn * s, a, 2.1 * s, 0.1 * s, 0.15 * s);
+    lights.push(x + cs * 1.8 * s, y, z + sn * 1.8 * s, ...streetLight(x, z, s > 1));
+  }
+  for (const [k, less] of arms) {
+    const x = A[k] * Q, z = A[k + 1] * Q, y = H(ox + x, oz + z) + KERB - less, a = A[k + 2] / 1000, cs = Math.cos(a), sn = Math.sin(a);
+    box('posts', x + cs * 0.95, y + 5.63, z + sn * 0.95, a, 1.9, 0.1, 0.12);
+    lights.push(x + cs * 1.75, y, z + sn * 1.75, ...WALL_LIGHT);
+  }
+  const signals = signalsOf(c, ox, oz);
+  for (const [x, y, z, a, , , bare, arm] of signals) {
+    const cs = Math.cos(a), sn = Math.sin(a), head = (x, y, z) => box('heads', x + cs * 0.24, y + 2.48, z + sn * 0.24, a, 0.3, 0.94, 0.33);
+    if (!bare) box('posts', x, y, z, a, 0.13, arm ? 5.9 : 3.48, 0.13);
+    head(x, y, z);
+    if (!arm) continue;
+    box('posts', x - (sn * arm) / 2, y + 5.67, z + (cs * arm) / 2, a, 0.1, 0.1, arm);
+    head(x - sn * (arm - 0.1), y + 2.34, z + cs * (arm - 0.1)); // as in props.js: signalGeometry
+  }
+  const all = Object.values(groups).flat(), boxes = new Float32Array(all.length * 16);
+  all.forEach((m, n) => boxes.set(m, n * 16));
+  return { boxes, count: Object.values(groups).map((g) => g.length), ids: Uint16Array.from(ids), lights: Float32Array.from(lights), signals };
+}
+
 function detail(c, i, j) {
   const ox = X0 + i * CHUNK, oz = Z0 + j * CHUNK;
   const P = new Props();
@@ -1353,14 +1421,7 @@ function detail(c, i, j) {
     });
     return { m, v };
   });
-  const A = c.s.lamps || NONE;
-  const posts = [], arms = [];
-  for (let k = 0; k < A.length; k += 4) {
-    if (A[k + 3] !== 2) { posts.push(k); continue; }
-    const less = lower(c, A[k] * Q, A[k + 1] * Q, ox, oz);
-    if (less < 2.6) arms.push([k, less]); // and what is left of a ruin has none
-  }
-  const lamps = new Float32Array(posts.length * 16), brackets = new Float32Array(arms.length * 16);
+  const A = c.s.lamps || NONE, { posts, arms } = lampsOf(c, ox, oz), lamps = new Float32Array(posts.length * 16), brackets = new Float32Array(arms.length * 16);
   posts.forEach((k, n) => {
     const x = A[k] * Q, z = A[k + 1] * Q;
     matrix(lamps, n * 16, x, H(ox + x, oz + z) + (A[k + 3] > 9 ? (A[k + 3] - 10) * Q : KERB), z, A[k + 2] / 1000, A[k + 3] ? 1.25 : 1); // from 10 on: so high up, on the wall of a bridge
@@ -1369,19 +1430,13 @@ function detail(c, i, j) {
   arms.forEach(([k, less], n) => {
     const x = A[k] * Q, z = A[k + 1] * Q, a = A[k + 2] / 1000, px = x + Math.cos(a) * 1.75, pz = z + Math.sin(a) * 1.75;
     matrix(brackets, n * 16, x, H(ox + x, oz + z) + KERB - less, z, a, 1);
-    glows.push(px, H(ox + px, oz + pz), pz, 6.2, 6.6, 3.3, 1.15);
+    glows.push(px, H(ox + px, oz + pz), pz, ...WALL_LIGHT);
   });
-  const G = c.s.signals || NONE, U = c.s.signalUp || NONE, low = G.length / 5 - U.length;
-  const signals = [];
-  for (let k = 0; k < G.length; k += 5) {
-    const x = G[k] * Q, z = G[k + 1] * Q;
-    signals.push([x, H(ox + x, oz + z) + (k / 5 < low ? KERB : U[k / 5 - low] / 100), z, G[k + 2] / 1000, G[k + 3], G[k + 4] & 3, G[k + 4] & 4, (G[k + 4] >> 3) / 4]); // see tools/chunk-worker.mjs
-  }
   const litter = NEW ? streetLitter(c, ox, oz, P, solid.map((v, k) => v - (k % 3 === 0 ? ox : k % 3 === 1 ? oz : 0)), shops) : null;
   return {
     litter,
     props: P.mesh(),
-    glows, spots: Float32Array.from(spots), scooters, wires, signs, stops, cars, lamps, brackets, signals, solid: Float32Array.from(solid),
+    glows, spots: Float32Array.from(spots), scooters, wires, signs, stops, cars, lamps, brackets, signals: signalsOf(c, ox, oz), solid: Float32Array.from(solid),
   };
 }
 

@@ -41,6 +41,7 @@ export async function shoot(set, film, clip, { config, show, done, signal }) {
     cab.gaze = cab.h - look.yaw;
     city.update(cab.x, cab.z, dt, 1);
     set.signals.update(time, cab.x, cab.z);
+    set.glints.update(time);
     people.update(dt, cab, weather.rain);
     people.setRider(clip.who, -cab.lateral, set.winter);
     passenger.update(dt, { voice, heard: asked || talks?.who === 'd', mood: clip.mood, accel: cab.accel, lateral: cab.lateral });
