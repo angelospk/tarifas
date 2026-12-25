@@ -791,8 +791,9 @@ function facadeProps(P, b, ox, oz, c) {
           if (back && k >= back.k0 && k < back.k1) continue;
           const g = at((k + 0.5) * bay, 0.7, 0), q = over ? (rnd(b.seed + k * 5, i, 70) * 0.24) / over[0] : rnd(b.seed + k * 5, i, 70); // below a quarter there is one
           if (H(ox + g[0], oz + g[2]) + KERB > b.y + 0.4) continue; // up the hill it would hang at our knees, and no table stands straight
-          if (NEW && k + 1 !== w.door && SEATS.includes(b.rooms?.[i + b.rings.indexOf(ring) * 50]?.[k]) && rnd(b.seed + k * 5, i, 72) < (b.q === PASALIMANI || b.q === KOUKAKI ? 0.8 : 0.5))
-            cafe(P, at, [rx, rz], [nx, nz], (k + 0.5) * bay, (u, o) => { const g = at(u, o, 0); return H(ox + g[0], oz + g[2]) + KERB; }, rnd(b.seed, i, 73));
+          const wall = i + b.rings.indexOf(ring) * 50, menu = b.menus?.has(wall * 50 + k); // a board with the dishes stands there already: the table moves over, if there is room
+          if (NEW && k + 1 !== w.door && SEATS.includes(b.rooms?.[wall]?.[k]) && !(menu && bay < 2.6) && rnd(b.seed + k * 5, i, 72) < (b.q === PASALIMANI || b.q === KOUKAKI ? 0.8 : 0.5))
+            cafe(P, at, [rx, rz], [nx, nz], Math.max((k + 0.5) * bay, menu ? k * bay + 1.8 : 0), (u, o) => { const g = at(u, o, 0); return H(ox + g[0], oz + g[2]) + KERB; }, rnd(b.seed, i, 73));
           if (q > 0.24 || (over && !/[wtb]/.test(bayOf(b, w, k, NEW)))) continue;
           const col = over ? over[1][Math.floor(rnd(b.seed, 71) * over[1].length)] : AWN[Math.floor(q * 4.1 * AWN.length) % AWN.length];
           const u0 = k * bay + 0.05, u1 = (k + 1) * bay - 0.05, yt = b.y + 3.05, out = 1.35, drop = 0.6;
@@ -979,6 +980,7 @@ function fronts(c, ox, oz) {
       made.push({ on: s.on, wide, s: board }), Object.assign(s, board);
     }
     for (let k = s.from; k < s.to; k++) s.W.rooms[k] = s.room;
+    if (s.t.menu) (s.W.b.menus ??= new Set()).add(s.W.i * 50 + s.from);
     before = s.word;
   }
   for (const { b, i, rooms } of walls) if (rooms.some(Boolean)) (b.rooms ??= [])[i] = rooms;
