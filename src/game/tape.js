@@ -1,4 +1,5 @@
-// What a ride leaves behind for the short video that its driver may make of it (src/clip): the talk, with its sound, the last of the road, and the whole way on the map.
+// What a ride leaves behind for the short video that its driver may make of it (src/clip): the talk, with its sound, the last of the road, and the whole way on the map. Without a talk it is the best moment of
+// the drive: the hardest crash, or where it went fastest.
 // All of it stays in the memory of this tab until the next passenger gets in, and nobody else gets to hear or see it.
 
 export const LONG = 30; // seconds of talk in a clip
@@ -8,7 +9,10 @@ const KEPT = 90; // seconds of sound that stay in memory
 const RATE = 16000; // of the driver's microphone
 const ROAD = 36, STEP = 0.1; // seconds of road, and how often we look
 const STAND = 1.5; // of a cab that stands we keep so many seconds
+const BEFORE = 3, AFTER = 5; // seconds of road around the best moment
+const FAST = 8, HARD = 3; // m/s: slower than that there is nothing to see, on the road and in a crash
 const SEEN = 170; // metres: the cars that are kept with it
+const SOME = 25; // places, 200 metres: a film of only the map needs that much
 const APART = 8, MOST = 2000; // metres between two places of the way on the map, and how many of them are kept
 
 /** One line. who: p or d, the passenger or the driver. sound: pieces, one after the other, `gap` seconds apart. */
@@ -36,6 +40,8 @@ export class Tape {
   }
   /** Whether this browser could make a clip at all. Otherwise nothing is kept. */
   on = false;
+  short = false; // whether a ride without a talk gets a film too (level.js)
+  flat = false; // on a phone that has no memory for the street only the way is kept, for a film of the map
   good = GOOD;
   clear() {
     this.takes = []; // what the driver said, with what came before and after it
@@ -45,6 +51,7 @@ export class Tape {
     this.road = [];
     this.way = [];
     this.at = this.wait = this.stood = 0;
+    this.peak = null;
   }
   /** The passenger says something that is recorded. Returns where its sound goes, if it belongs to the talk: directions do not. */
   says(text, asks) {
@@ -117,6 +124,20 @@ export class Tape {
     return takes && this.road.length > 1 ? { lines: linesOf(takes), road: this.road, way: this.way, worth: takes.reduce((n, t) => Math.max(n, t.worth), 0) } : null;
   }
 
+  /** The same for a ride without a talk. bye: the passenger's last line, for one in which nothing happened. */
+  quick(bye) {
+    const { peak, way } = this;
+    if (!this.short || this.bad) return null;
+    if (this.flat) return this.road.length && way.length > SOME ? { flat: true, road: this.road, way } : null;
+    return this.on && peak?.road.length > 1 ? { peak: { ...peak, line: peak.force ? peak.line : bye }, road: peak.road, way } : null;
+  }
+  /** Something to look at has just happened, `ago` seconds ago. The best of it stays. what: { worth, force, line, meter }: line is what the passenger said to it, and force how hard it was if it was a crash. */
+  moment(ago, what) {
+    if (!this.on || !this.short || what.force < HARD || what.worth <= (this.peak?.worth ?? 0)) return;
+    const at = this.at - ago;
+    this.peak = { ...what, at, road: this.road.filter((p) => p.t > at - BEFORE) };
+  }
+
   /** Where the ride has been, from its first metre: [x, z], [x, z], ... */
   trace({ x, z }) {
     const last = this.way.at(-1);
@@ -124,18 +145,22 @@ export class Tape {
     this.way.push([x, z]);
     if (this.way.length > MOST) this.way = this.way.filter((_, i) => i % 2 === 0);
   }
-  /** The road as it was driven, with the cars that were there. time: the traffic lights' clock. */
-  drive(dt, car, cars, time) {
-    if (!this.on) return;
+  /** The road as it was driven, with the cars that were there: all() has them. time: the traffic lights' clock. talk: whether this may become a film of a talk, which needs more of it. */
+  drive(dt, car, all, time, talk) {
+    if (!(this.on ? talk || this.short : this.flat && this.short)) return;
     this.stood = Math.abs(car.v) < 0.3 ? this.stood + dt : 0;
     if (this.stood > STAND) return;
     this.at += dt;
     if ((this.wait -= dt) > 0) return;
     this.wait = STEP;
-    const near = cars.filter((c) => Math.abs(c.x - car.x) < SEEN && Math.abs(c.z - car.z) < SEEN);
+    const near = this.flat ? [] : all().filter((c) => Math.abs(c.x - car.x) < SEEN && Math.abs(c.z - car.z) < SEEN);
     const { x, z, h, v, steer, accel, lateral, travel, gear, rpm, braking, deck = 0 } = car;
-    this.road.push({ t: this.at, time, x, z, h, v, steer, accel, lateral, travel, gear, rpm, deck, braking: !!braking, cars: near, moves: Float32Array.from(near.flatMap((c) => [c.x, c.z, c.h, c.v, c.brake || 0, c.blink || 0, c.deck || 0])) });
-    if (this.road.length > (1.3 * ROAD) / STEP) this.road = this.road.filter((p) => p.t > this.at - ROAD);
+    const now = { t: this.at, time, x, z, h, v, steer, accel, lateral, travel, gear, rpm, deck, braking: !!braking, cars: near, moves: Float32Array.from(near.flatMap((c) => [c.x, c.z, c.h, c.v, c.brake || 0, c.blink || 0, c.deck || 0])) }, room = talk ? ROAD : BEFORE + 1;
+    this.road.push(now);
+    if (this.road.length > (1.3 * room) / STEP) this.road = this.road.filter((p) => p.t > this.at - room);
+    if (this.peak && this.at < this.peak.at + AFTER) this.peak.road.push(now);
+    const fast = car.v / 100; // always less than any crash
+    if (car.v > FAST && fast > (this.peak?.worth ?? 0) + 0.003) this.moment(0, { worth: fast });
   }
 }
 
