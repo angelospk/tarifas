@@ -23,6 +23,7 @@ import { roofNames } from './roofnames.js';
 import { paving, turns } from './paving.js';
 import { bin, free, own } from './bins.js';
 import { MAST, masts, pave } from './quay.js';
+import { aside } from '../street/late.js';
 import { PICTURES, within, beside, forsaken, homely, works, flats, lived, rooftop, sideWalls, scaffold, recess, church } from './houses.js';
 
 const KERB = 0.14;
@@ -627,6 +628,7 @@ let room = null;
 class Props {
   constructor() {
     this.k = 0; // quads so far
+    this.doors = []; // [x, y, z, which way it looks in x and z, 1 for an old house]: only those that somebody asks for
     room ??= this.grow(24000);
   }
   grow(n) {
@@ -792,6 +794,12 @@ function facadeProps(P, b, ox, oz, c) {
           }
       if (b.homely && b.style === 0 && FINE && !hidden) back ? lit(P, back, b, bay, at, N3) : hedge(P, b, w, i, len, at, { R: [rx, rz], F: [nx, nz], N3, R3, LL, UP }, c, ox, oz);
       if (NEW && w.flag === 1 && len > 2.4 && b.levels > 1 && b.style !== 7 && !back) doorway(P, b, w, i, len, at, { rx, rz, nx, nz, N3 }, ox, oz);
+      // where the front door is, for the lamps round Φυλής (street/late.js); an old house has it in the middle, see pickLayer in materials.js
+      const door = b.style === 1 ? (w.n >> 1) + 1 : w.door;
+      if (door && w.flag === 1 && len > 2.4 && b.levels > 1 && b.style < 2 && !b.kept && !empty && !hidden && !back) {
+        const [x, , z] = at((door - 0.5) * bay, 0, 0);
+        if (aside(ox + x, oz + z) !== null) P.doors.push(ox + x, b.y, oz + z, nx, nz, b.style);
+      }
       if (NEW && b.q && !empty && !hidden && b.style < 4 && w.flag === 1 && len > 2.4 && !back) {
         const ground = (u, o) => { const g = at(u, o, 0); return H(ox + g[0], oz + g[2]) + KERB; };
         local(P, b, { i, len, w, bay, at, R: [rx, rz], F: [nx, nz], N3, R3, bays: Array.from({ length: w.n }, (_, k) => bayOf(b, w, k, NEW)), ground, fine: FINE });
@@ -1511,7 +1519,7 @@ function detail(c, i, j) {
   return {
     litter,
     props: P.mesh(),
-    glows, spots: Float32Array.from(spots), scooters, wires, signs, stops, cars, lamps, brackets, signals: signalsOf(c, ox, oz), solid: Float32Array.from(solid),
+    glows, spots: Float32Array.from(spots), scooters, wires, signs, stops, cars, lamps, brackets, signals: signalsOf(c, ox, oz), solid: Float32Array.from(solid), doors: Float32Array.from(P.doors),
   };
 }
 
