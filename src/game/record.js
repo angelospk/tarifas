@@ -83,7 +83,7 @@ export class Record {
   note(what, more = null) {
     if (this.notes++ < MOST) this.log.push([Math.round(performance.now() / 100) / 10, what, more]);
     if (ROUTINE.has(what)) return;
-    this.last = what;
+    this.last = more?.is ? `${what} ${more.is}` : what; // how far they were with paying
     if (this.marked) this.mark(this.marked); // only the time is new: in the middle of something is no moment to ask the game how it is
   }
   /** Something went wrong. */
