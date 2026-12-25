@@ -8,6 +8,7 @@ import { foot, statue, STATUES } from './statues.js';
 const Q = 1 / 50, KERB = 0.14, hyp = Math.hypot;
 const PLAIN = 0, BARS = 1, GLOBE = 14;
 const PIC = { spears: -1, hedge: -2, ashlar: -3 }; // ours: `layer` says which they are in the end
+export const HEDGE = PIC.hedge;
 /** They come after those of houses.js, and weak machines have fewer of these. */
 export const layer = (p, fine) => (p < 0 ? (fine ? PICTURES.scaffold : PICTURES.advert) - p : p);
 const GROUND = 8, GRASS = 3, FOREST = 4, WALK = 1, PED = 2, LAYERS = ['asphalt', 'walk', 'ped', 'grass', 'forest', 'pitch', 'water', 'rock', 'ground'];

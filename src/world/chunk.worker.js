@@ -7,15 +7,15 @@ import { bayOf, trade, lookOf, pick, paintBoard, paintBlade, paintCross, paintPl
 import { busStops } from './stops.js';
 import { GONE } from './gone.js';
 import { KNOWN } from './known.js';
-import { build, tend, walls } from './grounds.js';
+import { build, HEDGE, layer, tend, walls } from './grounds.js';
 import { PIECES } from '../game/lifts.js';
 import { bars, draw, palms } from './median.js';
 import { spans } from './spans.js';
 import { streetLight, WALL_LIGHT } from './lights.js';
 import { periptero } from './kiosk.js';
-import { aged, AWNINGS, CLOTH, dishes, EXARCHIA, KOLONAKI, local, OLD, paint, paintDishes, paintSheet, PASALIMANI, plant, quarter, rack, RIVIERA, roller, SHEETS } from './quarters.js';
+import { aged, AWNINGS, CLOTH, dishes, EXARCHIA, HOMELY, KOLONAKI, local, OLD, paint, paintDishes, paintSheet, PASALIMANI, plant, quarter, rack, RIVIERA, roller, SHEETS } from './quarters.js';
 import { boards, build as seafront, walls as fenced } from './seafront.js';
-import { PICTURES, within, beside, forsaken, works, flats, lived, rooftop, sideWalls, scaffold, recess, church } from './houses.js';
+import { PICTURES, within, beside, forsaken, homely, works, flats, lived, rooftop, sideWalls, scaffold, recess, church } from './houses.js';
 
 const KERB = 0.14;
 const PARISH = [0xf0ebe0, 0xf0ebe0, 0xf0e6cd, 0xe9d8b4, 0xe6cfae, 0xe4c9b4]; // what churches are painted
@@ -217,6 +217,7 @@ function* readBuildings(c) {
     if (g) (b.style = 6), (b.height = g[1]);
     b.q = quarter(c.ox + b.rings[0][0][0], c.oz + b.rings[0][0][1]); // a part of town with a look of its own
     if (aged(b)) b.style = 1;
+    b.homely = homely(b, !central(c.ox + b.rings[0][0][0], c.oz + b.rings[0][0][1]));
     b.paint ??= paint(b);
     // where only the height was mapped, nobody has rooms of five metres and more
     if ((b.style === 0 || b.style === 2) && b.levels > 1 && (b.height - 4.1) / (b.levels - 1) > 4.6) b.levels = Math.round((b.height - 4.1) / 3.2) + 1;
@@ -313,7 +314,7 @@ function wallPlan(b, w, len, up = false) {
   else if (b.style === 1 && flag === 1 && n >= 3 && b.levels > 1) (b0 = n >> 1), (b1 = b0 + 1);
   // the bay with the front door, counted from one
   const door = NEW && b.style === 0 && flag === 1 && b.levels > 1 && !b.quiet ? 1 + Math.floor(rnd(b.seed, 52) * n) : 0;
-  return { flag, n, b0, b1, door };
+  return { flag, n, b0, b1, door, homely: b.homely && flag === 1 };
 }
 
 /** Whether wall i of a house is where it was on all the floors above; these leave it out then. */
@@ -389,7 +390,7 @@ function buildings(c, ox, oz) {
     nr.push(nx * 127, ny * 127, nz * 127, 0);
     uv.push(u, v);
     info.push(s, st, f, lv);
-    bal.push(a.b0, a.b1, a.n, a.door);
+    bal.push(a.b0, a.b1, a.n, a.door + (a.homely ? HOMELY : 0));
     tint.push(t >> 16, (t >> 8) & 255, t & 255, part);
   };
   const zero = { flag: 0, n: 0, b0: 0, b1: 0, door: 0 }, blank = { flag: 0, n: 1, b0: 0, b1: 0, door: 0 };
@@ -633,6 +634,11 @@ class Props {
     const q = (this.k - 1) * 8, t = room.uv, e = 0.004;
     (t[q] = t[q + 6] = u + e), (t[q + 1] = t[q + 3] = v + e), (t[q + 2] = t[q + 4] = u + w - e), (t[q + 5] = t[q + 7] = v + h - e);
   }
+  /** The lamp just made is there while more homes than this share are awake. ceiling: it is the slab round the lamp, lit less and less towards its edge. */
+  glow(share, ceiling = false) {
+    if (ceiling) this.part(-1, -1, 2, 2);
+    for (let q = this.k * 16 - 13; q < this.k * 16; q += 4) room.c[q] = Math.round(share * 120) * 2 + ceiling;
+  }
   /** Box: centre base point o, half extents along r (right) and n (front), height h. */
   box(o, r, n, hr, hn, h, layer, col, front = layer, frontCol = col, back = true) {
     const rx = r[0] * hr, rz = r[1] * hr, fx = n[0] * hn, fz = n[1] * hn, y = o[1], t = y + h;
@@ -763,6 +769,7 @@ function facadeProps(P, b, ox, oz, c) {
             const y = b.y + b.gf + (f - 1) * b.fh + 2.2;
             P.box(at((k + 0.04) * bay + 0.35, 0.2, y), [rx, rz], [nx, nz], 0.4, 0.16, 0.56, L.plain, 0xdedcd4, L.ac, 0xffffff, false);
           }
+      if (b.homely && FINE && !hidden) back ? lit(P, back, b, bay, at, N3) : hedge(P, b, w, i, len, at, { R: [rx, rz], F: [nx, nz], N3, R3, LL, UP }, c, ox, oz);
       if (NEW && w.flag === 1 && len > 2.4 && b.levels > 1 && b.style !== 7 && !back) doorway(P, b, w, i, len, at, { rx, rz, nx, nz, N3 }, ox, oz);
       if (NEW && b.q && !empty && !hidden && b.style < 4 && w.flag === 1 && len > 2.4 && !back) {
         const ground = (u, o) => { const g = at(u, o, 0); return H(ox + g[0], oz + g[2]) + KERB; };
@@ -770,7 +777,7 @@ function facadeProps(P, b, ox, oz, c) {
       }
       // shop awnings
       const old = OLD.in.includes(b.q) && b.style === 1 && !empty;
-      if (w.flag === 1 && (b.style !== 1 || old) && b.style !== 4 && b.style !== 7 && b.levels > 1)
+      if (w.flag === 1 && !b.homely && (b.style !== 1 || old) && b.style !== 4 && b.style !== 7 && b.levels > 1)
         for (let k = 0; k < w.n; k++) {
           const q = over ? (rnd(b.seed + k * 5, i, 70) * 0.24) / over[0] : rnd(b.seed + k * 5, i, 70); // below a quarter there is one
           if (q > 0.24 || (over && !/[wtb]/.test(bayOf(b, w, k, NEW))) || (back && k >= back.k0 && k < back.k1)) continue;
@@ -810,6 +817,36 @@ function facadeProps(P, b, ox, oz, c) {
       P.box([x, y + 1.1, z - 0.62], [1, 0], [0, 1], 0.72, 0.24, 0.46, L.plain, 0xe9e9e6);
     }
     rooftop(P, b, c, r, n, R);
+  }
+}
+
+/** Lamps under the ceiling of an open ground floor, on all night. */
+function lit(P, back, b, bay, at, N3) {
+  for (const q of [0.25, 0.75]) {
+    const w = ((back.k1 - back.k0) * bay) / 4, u = back.k0 * bay + 4 * w * q, y = b.y + back.high - 0.02;
+    P.quad(at(u - 0.5, -2.2, y - 0.08), at(u + 0.5, -2.2, y - 0.08), at(u + 0.5, -2.2, y), at(u - 0.5, -2.2, y), N3, L.globe, 0xffffff).glow(0);
+    P.quad(at(u - w, -back.deep, y), at(u + w, -back.deep, y), at(u + w, 0, y), at(u - w, 0, y), [0, -1, 0], L.globe, 0xd9d5cb).glow(0, true);
+  }
+}
+
+const GREEN = layer(HEDGE, true), BUSH = 0.55; // the picture of a clipped hedge, and how far out one has to reach at least
+/** Before flats on the ground floor: a low wall with a railing on it and a hedge behind, on either side of the front door, where the pavement is wide enough to spare it. */
+function hedge(P, b, w, i, len, at, { R, F, N3, R3, LL, UP }, c, ox, oz) {
+  if (w.flag !== 1 || len < 4 || rnd(b.seed, 98) < 0.25) return;
+  const room = Math.min(...[0.1, 0.5, 0.9].map((q) => toKerb(c, at(len * q, 0, 0)))), D = Math.min(1.15, room - (room > 2.3 ? 1.75 : 1.4)), bay = len / w.n; // whoever walks by keeps the rest
+  if (D < BUSH) return;
+  const iron = [0x2b2f31, 0x27402f, 0xd9d6cc][b.seed % 3], things = [c.s.stuff, c.s.lamps, c.s.trees].map((s) => s || NONE), ground = (u) => { const g = at(u, D, 0); return H(ox + g[0], oz + g[2]) + KERB - 0.02; }, [X, , Z] = at(0, 0, 0);
+  const stands = (u0, u1) => things.some((s) => { for (let k = 0; k < s.length; k += 4) { const x = s[k] * Q - X, z = s[k + 1] * Q - Z, u = x * R[0] + z * R[1], o = x * F[0] + z * F[1]; if (u > u0 - 0.4 && u < u1 + 0.4 && o > -0.3 && o < D + 0.35) return true; } return false; });
+  for (const [k0, k1] of w.door ? [[0, w.door - 1], [w.door, w.n]] : [[0, w.n]]) {
+    const u0 = k0 * bay + 0.1, u1 = k1 * bay - 0.1, m = (u0 + u1) / 2, h = (u1 - u0) / 2;
+    if (h < 1 || stands(u0, u1)) continue;
+    const [y0, y1] = [ground(u0), ground(u1)], y = Math.min(y0, y1), t = y + 0.42 + Math.abs(y0 - y1), T = t + 0.35 + 0.5 * rnd(b.seed, k0 + i, 99), d = D - 0.2;
+    if (t - y > 1.3) continue; // too steep a street
+    P.box(at(m, D - 0.06, y), R, F, h, 0.07, t - y, L.plain, b.tint, L.plain, b.tint, false);
+    P.quad(at(u0, D - 0.05, t), at(u1, D - 0.05, t), at(u1, D - 0.05, t + 0.55), at(u0, D - 0.05, t + 0.55), N3, L.bars, iron, h, 1);
+    P.quad(at(u0, d, t - 0.1), at(u1, d, t - 0.1), at(u1, d, T), at(u0, d, T), N3, GREEN, 0xffffff, h / 0.75, 1);
+    P.quad(at(u0, d, T), at(u1, d, T), at(u1, 0.05, T), at(u0, 0.05, T), UP, GREEN, 0xffffff, h / 0.75, 0.5);
+    P.quad(at(u1, d, y), at(u1, 0, y), at(u1, 0, T), at(u1, d, T), R3, GREEN, 0xffffff, 0.5, 1), P.quad(at(u0, 0, y), at(u0, d, y), at(u0, d, T), at(u0, 0, T), LL, GREEN, 0xffffff, 0.5, 1);
   }
 }
 
