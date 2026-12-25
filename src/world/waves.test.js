@@ -21,10 +21,9 @@ test('calm behind a mole and among boats, open outside, and near land it is know
   const nx = 80, nz = 60, SEA = 6, cover = new Uint8Array(nx * nz).fill(SEA), cell = (x, z) => z * nx + x;
   cover.fill(1, 0, nx * 10); // the land in the north
   for (let z = 10; z < 22; z++) for (const x of [21, 22, 28, 29]) cover[cell(x, z)] = 1; // two moles
-  const boats = [[60 * 250, 24 * 250, 0]], h = new Float32Array(nx * nz).fill(-1), s = all(shelter(cover, SEA, { x0: 0, z0: 0, nx, nz }, boats, h)), at = (x, z, c) => s[cell(x, z) * 4 + c];
+  const boats = [[60 * 250, 24 * 250, 0]], s = all(shelter(cover, SEA, { x0: 0, z0: 0, nx, nz }, boats)), at = (x, z, c) => s[cell(x, z) * 2 + c];
   assert.ok(at(25, 12, 0) < 80, `the harbour is open: ${at(25, 12, 0)}`);
   assert.ok(at(45, 50, 0) > 240, `the gulf is calm: ${at(45, 50, 0)}`);
   assert.ok(at(60, 24, 0) < at(50, 24, 0) - 30, 'waves where a boat is tied up');
   assert.ok(at(45, 10, 1) > 60 && at(45, 40, 1) === 0, 'where the shore is');
-  assert.ok(Math.abs(at(45, 40, 2) / 85 - 1.5 + 1) < 0.02, 'how high the ground is');
 });

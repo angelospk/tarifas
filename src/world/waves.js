@@ -29,9 +29,9 @@ export function* waves(n = N) {
 }
 
 /** How open the water is to the wind, and how near to land, both 0 to 1: a harbour is calm and green, and the gulf is neither. cover: what the ground is made of, `sea` among them.
-    boats: where they lie, [x, z] in tenths of a metre, for nobody ties up where there are waves. heights: of the ground, which goes below the water at a beach. */
-export function* shelter(cover, sea, { x0, z0, nx, nz }, boats = [], heights = []) {
-  const out = new Uint8Array(nx * nz * 4), cells = nx * nz, ease = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+    boats: where they lie, [x, z] in tenths of a metre, for nobody ties up where there are waves. */
+export function* shelter(cover, sea, { x0, z0, nx, nz }, boats = []) {
+  const out = new Uint8Array(nx * nz * 2), cells = nx * nz, ease = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
   let v = new Float32Array(cells), to = new Float32Array(cells); // no more than these two, for a phone has little to spare
   /** The mean over a square of 2 r + 1, sums running along. */
   function* blur(r) {
@@ -50,17 +50,17 @@ export function* shelter(cover, sea, { x0, z0, nx, nz }, boats = [], heights = [
   land();
   yield* blur(1);
   yield* blur(2);
-  for (let k = 0; k < cells; k++) out[k * 4 + 1] = 255 * v[k];
+  for (let k = 0; k < cells; k++) out[k * 2 + 1] = 255 * v[k];
   yield;
   land();
   yield* blur(5);
   yield* blur(6);
-  for (let k = 0; k < cells; k++) out[k * 4] = 255 * ease(0.62, 0.12, v[k]);
+  for (let k = 0; k < cells; k++) out[k * 2] = 255 * ease(0.62, 0.12, v[k]);
   yield;
   v.fill(0);
   for (const [x, z] of boats) v[Math.min(nz - 1, Math.max(0, Math.round((z / 10 - z0) / CELL))) * nx + Math.min(nx - 1, Math.max(0, Math.round((x / 10 - x0) / CELL)))] = 1;
   yield* blur(1);
   yield* blur(1);
-  for (let k = 0; k < cells; k++) (out[k * 4] *= 1 - 0.85 * ease(0, 0.2, v[k])), (out[k * 4 + 2] = Math.max(0, Math.min(255, 127.5 + 85 * (heights[k] ?? 0))));
+  for (let k = 0; k < cells; k++) out[k * 2] *= 1 - 0.85 * ease(0, 0.2, v[k]);
   return out;
 }
