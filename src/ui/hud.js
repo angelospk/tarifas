@@ -456,7 +456,8 @@ export class PaperMap {
   }
   both() {
     const { from: a, mark: b } = this, W = (this.c.clientWidth || innerWidth * 0.86) - 150, H = (this.c.clientHeight || innerHeight * 0.86) - 150;
-    return { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, k: Math.min(0.7, Math.max(this.least, Math.min(W / Math.abs(a.x - b.x || 1), H / Math.abs(a.z - b.z || 1)))) };
+    const k = Math.min(0.7, Math.max(this.least, Math.min(W / Math.abs(a.x - b.x || 1), H / Math.abs(a.z - b.z || 1))));
+    return { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 - 28 / k, k }; // a little lower than the middle: the button that closes the map is at the top
   }
   /** A word on the map that has to be read before the street names around it. */
   label(g, t, a, b, ink) {
