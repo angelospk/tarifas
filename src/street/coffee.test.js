@@ -7,14 +7,14 @@ Object.assign(globalThis, { matchMedia: () => ({ matches: false, addEventListene
 globalThis.location = { search: '?q=high', href: 'http://x/', protocol: 'http:', host: 'x' };
 const { Coffee, coffeeModels } = await import('./coffee.js'), { bought } = await import('../game/bought.js'), { Fares } = await import('../game/fares.js'), { Answers } = await import('../game/answers.js'), { HINT, SAY } = await import('../game/coffee.js');
 
-/** A cab in the right lane, and the door of a café u metres ahead of it in the wall of the pavement on its right. */
-function street({ u = 1, hour = 14, rain = 0, room = () => true, ...fares } = {}) {
+/** A cab at the kerb, and the door of a café u metres ahead of it in the wall of the pavement on its right, or with side -1 on its left. */
+function street({ u = 1, side = 1, hour = 14, rain = 0, room = () => true, ...fares } = {}) {
   bought.clear();
   const car = { x: 100, z: 50, h: 0.7, v: 0, len: 4.6 }, c = Math.cos(car.h), n = Math.sin(car.h), at = (a, b) => [car.x + c * a - n * b, car.z + n * a + c * b], right = (x, z) => (z - car.z) * c - (x - car.x) * n;
-  const notes = [], heard = [], seen = [], toasts = [], put = new Set(), actors = [], f = Object.create(Fares.prototype), piece = { detail: 'on', d: { cafes: Float32Array.from([...at(u + 30, 6), n, -c, ...at(u, 6), n, -c]) } }, cup = { empty: true, day: true, on: false, fills: [], fill(paid) { (this.empty = false), this.fills.push(paid); } };
+  const notes = [], heard = [], seen = [], toasts = [], put = new Set(), actors = [], f = Object.create(Fares.prototype), piece = { detail: 'on', d: { cafes: Float32Array.from([u + 30, u].flatMap((a) => [...at(a, 6 * side), n * side, -c * side])) } }, cup = { empty: true, day: true, on: false, fills: [], fill(paid) { (this.empty = false), this.fills.push(paid); } };
   const g = {
     car, clock: { now: 1e12, hour }, weather: { rain }, map: {}, cabin: { drinker: cup }, city: { H: () => 0, around: () => [{ detail: 'far' }, piece] }, traffic: { cars: [] }, others: { solid: [] }, people: { actors, walkers: [] },
-    nav: { shut: { on: [] }, nearest: (x, z) => ({ d: Math.abs(right(x, z)), e: { hw: 2, main: true, cls: 3 } }), offRoad: (x, z) => right(x, z) > 2 || right(x, z) < -5 }, record: { note: (...m) => m[0] !== 'reply' && notes.push(m) },
+    nav: { shut: { on: [] }, nearest: (x, z) => ({ d: Math.abs(right(x, z)), e: { hw: 2, main: true, cls: 3 } }), offRoad: (x, z) => right(x, z) * side > 2 || right(x, z) * side < -5 }, record: { note: (...m) => m[0] !== 'reply' && notes.push(m) },
     hud: { busy: false, choices: (l) => seen.push(l), runs() {}, subtitle: (line, who) => heard.push(`${who}: ${line}`), toast: (t) => toasts.push(t), stats() {} }, sound: { say() {}, preload() {} }, fares: f,
   };
   Object.assign(f, { g, money: 20, done: 3, state: 'free', hush: -5, queue: [], hail: [], talk: {}, stars: [], red: () => false, stuck: () => false, ride: null, answers: new Answers(f), ...fares });
@@ -43,6 +43,14 @@ test('to a driver with an empty cup she comes out of the café with a full one, 
   s.cup.empty = true, s.go(60), assert.equal(s.notes.length, 1, 'nobody asks twice at the same stop');
   s.go(10, 6), s.go(3, -6), s.go(2), assert.equal(s.toasts.length, 2, 'whoever has bought one knows');
   s.go(7, -6), s.go(12), assert.deepEqual(s.seen.at(-1), ['Σκέτο, 6 €', 'Έχω νερό'], 'the next one is dearer');
+});
+test('from a café on the left of a one-way street she comes to the window on that side', () => {
+  const s = street({ side: -1 });
+  s.go(12), assert.equal(s.her.step, 'ask');
+  const [u, v] = s.where(s.her.who[0]);
+  assert.ok(u > 0 && u < 2.2 && v < -1 && v > -2.2, `${u.toFixed(2)} ahead, ${v.toFixed(2)} to the right`);
+  s.f.answers.give(0, 'key'), s.go(20);
+  assert.deepEqual([s.cup.fills, s.her.who, s.put.size], [[true], [], 0]);
 });
 test('a no, no answer and driving off cost nothing, and each has its own word', () => {
   const no = street();
