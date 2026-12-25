@@ -92,8 +92,6 @@ export const APPLE = /^Apple/.test(globalThis.navigator?.vendor) || (SMALL && /i
 // Android phones could not: their browsers do not say when a shader is ready (KHR_parallel_shader_compile, see main.js)
 // To have an iPhone make the shaders of the cab while the map is on its way, two at a time, gained nothing either: 18.2 s and not 18.8 (96 and 92 first visits), and three lost their graphics later on, none without
 export const FEW = APPLE || /Mac/.test(globalThis.navigator?.platform);
-// No iPhone kept 60 pictures a second for more than a minute. Half of them are held to 30 from the start and half at the first sign (picture/pace.js), to see which does them more good (24 Dec 2026)
-export const HELD = SMALL && /iPhone|iPod/.test(globalThis.navigator?.platform) && Math.random() < 0.5;
 /** Which half of a trial somebody is in: the same every time, so that nobody's game is now this way and now the other. Each trial draws for itself, also where the browser keeps nothing. ?name and ?name=0 choose. */
 function half(name) {
   const want = new URLSearchParams(globalThis.location?.search).get(name), KEY = 'tarifas-' + name;
@@ -105,8 +103,6 @@ function half(name) {
     return want === null ? Math.random() < 0.5 : want !== '0';
   }
 }
-/** Half of the phones line up with the street by themselves, and slow down without gas (cab/help.js), to see whether they crash less (24 Dec 2026). */
-export const HELP = TOUCH && half('help');
 /** Half of the players see how far the loading is only once they have pressed the button (ui/menu.js). It works from the first second, but a number above it says «wait»: on the
     night of 25 Dec 2026, 89 of 90 iPhones on which somebody had pressed it early went on to drive, and of the other 128 only 52. The trial is to tell whether more of them press it like that. */
 export const CALM = half('calm');
