@@ -1,4 +1,4 @@
-// What a ride leaves behind for the short video that its driver may make of it (src/clip): the talk, with its sound, and the last of the road.
+// What a ride leaves behind for the short video that its driver may make of it (src/clip): the talk, with its sound, the last of the road, and the whole way on the map.
 // All of it stays in the memory of this tab until the next passenger gets in, and nobody else gets to hear or see it.
 
 export const LONG = 30; // seconds of talk in a clip
@@ -9,6 +9,7 @@ const RATE = 16000; // of the driver's microphone
 const ROAD = 36, STEP = 0.1; // seconds of road, and how often we look
 const STAND = 1.5; // of a cab that stands we keep so many seconds
 const SEEN = 170; // metres: the cars that are kept with it
+const APART = 8, MOST = 2000; // metres between two places of the way on the map, and how many of them are kept
 
 /** One line. who: p or d, the passenger or the driver. sound: pieces, one after the other, `gap` seconds apart. */
 const line = (who, text, sound = [], gap = 0) => ({ who, text, sound, gap });
@@ -42,6 +43,7 @@ export class Tape {
     this.fresh = this.bad = false; // whether that line brought up something new, and whether there was anything in this ride that nobody should send around
     this.n = 0;
     this.road = [];
+    this.way = [];
     this.at = this.wait = this.stood = 0;
   }
   /** The passenger says something that is recorded. Returns where its sound goes, if it belongs to the talk: directions do not. */
@@ -109,12 +111,19 @@ export class Tape {
       else from--;
     }
   }
-  /** What the clip is made of, or null: { lines, road }. */
+  /** What the clip is made of, or null: { lines, road, way }. */
   cut() {
     const takes = !this.bad && this.best();
-    return takes && this.road.length > 1 ? { lines: linesOf(takes), road: this.road, worth: takes.reduce((n, t) => Math.max(n, t.worth), 0) } : null;
+    return takes && this.road.length > 1 ? { lines: linesOf(takes), road: this.road, way: this.way, worth: takes.reduce((n, t) => Math.max(n, t.worth), 0) } : null;
   }
 
+  /** Where the ride has been, from its first metre: [x, z], [x, z], ... */
+  trace({ x, z }) {
+    const last = this.way.at(-1);
+    if (last && Math.hypot(x - last[0], z - last[1]) < APART) return;
+    this.way.push([x, z]);
+    if (this.way.length > MOST) this.way = this.way.filter((_, i) => i % 2 === 0);
+  }
   /** The road as it was driven, with the cars that were there. time: the traffic lights' clock. */
   drive(dt, car, cars, time) {
     if (!this.on) return;
