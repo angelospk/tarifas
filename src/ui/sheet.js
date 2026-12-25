@@ -10,7 +10,7 @@ export class Sheets {
     Object.assign(this, { root, under, onShut, e: null, goes: false, gone: null }); // gone(): for the page that is open now, once, as soon as it is not
     this.veil = Object.assign(document.createElement('div'), { className: 'veil', onclick: () => this.back() });
     addEventListener('popstate', () => this.e && history.state?.sheet !== this.mark && this.shut());
-    addEventListener('keydown', (k) => k.key === 'Escape' && this.back());
+    addEventListener('keydown', (k) => k.key === 'Escape' && this.e && (k.preventDefault(), this.back())); // see whole.js
   }
   /** kind: its look, in style.css. from: the button. One page can lead to another, which lies down over it. */
   show(kind, from, html) {
