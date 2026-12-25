@@ -7,6 +7,7 @@ import { worth } from '../src/game/tales.js';
 import { EDGE } from './city';
 import { db } from './db';
 import { alone } from './hours';
+import { LEVELS } from './levels';
 import { Log } from './log';
 import { RHYTHMS, type Question } from './talk/ask';
 import type { Quick, Verdict } from './talk/services';
@@ -20,7 +21,7 @@ export const line = z.object({ who: z.enum(['d', 'p']), text: words(1200), promp
 const ride = { session: z.uuid(), ride: z.uuid() };
 
 export const Start = z.object({ touch: z.boolean(), quality: words(10), hour: num(24), weather: words(10), loadMs: num(600_000), visit: z.uuid().optional(), ...place });
-export const Beat = z.object({ session: z.uuid(), seconds: num(120), km: num(10), frameMs: num(1000), log: Log.optional().catch(undefined), ...place });
+export const Beat = z.object({ session: z.uuid(), seconds: num(120), km: num(10), frameMs: num(1000), thinned: z.partialRecord(z.enum(LEVELS), num(120)).optional().catch(undefined), log: Log.optional().catch(undefined), ...place });
 export const Board = z.object({ ...ride, passenger: words(60), voice: words(20), tourist: z.boolean(), destination: words(120) });
 export const Ride = z.object({
   ...ride, outcome: z.enum(['paid', 'left']), seconds: num(20_000), km: num(200), talk: z.array(line).max(200),
@@ -44,9 +45,11 @@ export async function start(player: string | null, country: string | null, s: z.
 }
 /** Time played, as the game tells it, but never more than has really gone by. */
 export async function beat(player: string, b: z.infer<typeof Beat>) {
+  const less = Object.entries(b.thinned || {}).filter(([, secs]) => secs >= 0.5), old = sql`coalesce(${sessions.thinned}, '{}')`;
   await (await db()).update(sessions).set({
     seenAt: sql`now()`, x: b.x, z: b.z, km: sql`${sessions.km} + ${b.km}`, ...(b.frameMs && { frameMs: b.frameMs }),
     seconds: sql`least(${sessions.seconds} + ${Math.round(b.seconds)}, extract(epoch from now() - ${sessions.startedAt})::int + 5)`,
+    ...(less.length && { thinned: sql`${old} || jsonb_build_object(${sql.join(less.map(([level, secs]) => sql`${level}::text, coalesce((${sessions.thinned} ->> ${level}::text)::int, 0) + ${Math.round(secs)}::int`), sql`, `)})` }),
   }).where(and(eq(sessions.id, b.session), eq(sessions.playerId, player)));
 }
 /** The ride's row, made by whatever comes first: the door closing or the first words. False if the shift is not this player's. */

@@ -560,6 +560,29 @@ test('one speaks at a time, to those who want to hear it, the queue included', (
   c.city.radio('b', false);
   assert.equal(c.air('a'), null); // switched it off in the middle of a sentence
 });
+test('who drives is told how many others would hear them, once a second at most and only if it has changed', () => {
+  const c = radio(), ears = (id: string) => c.last(id, 'set')?.ears, told = () => c.got.a.filter((m) => m.t === 'set' && m.ears !== undefined).length;
+  assert.equal(ears('a'), undefined);
+  c.wait(1);
+  assert.deepEqual([ears('a'), ears('b'), ears('c'), ears('d')], [2, 2, 3, undefined]); // c has it off, but would be heard by three. d waits, and cannot speak
+  assert.deepEqual(c.last('a', 'set'), { t: 'set', licences: 3, radio: 5, ears: 2 }); // all of it: a page from before reads the rest as ever
+  c.city.radio('a', false), c.wait(5);
+  assert.deepEqual([ears('a'), ears('b'), told()], [2, 1, 1]); // nothing new for a
+  c.city.radio('a', true), c.city.mute('b', 1, true), c.wait(1);
+  assert.deepEqual([ears('a'), ears('b')], [1, 2]); // b does not hear a any more
+  c.city.lost('b'), c.wait(1);
+  assert.deepEqual([ears('a'), ears('c')], [1, 2]);
+  c.city.join('b'), c.wait(1);
+  assert.equal(ears('b'), 2); // the page may be a new one: it hears it again
+  for (let i = 0; i < 4; i++) c.wait(50), c.city.alive('a'), c.city.alive('c');
+  assert.equal(ears('c'), 2); // b has not touched anything for minutes, and would not answer
+  (c.city as unknown as { io: { ears: unknown } }).io.ears = () => 4;
+  c.wait(1);
+  assert.deepEqual([ears('a'), ears('c')], [5, 6]); // and those on the menu
+  const next = open(3);
+  next.city.load(JSON.parse(JSON.stringify(c.city.save()))), next.city.change({ licences: 3, radio: 5, moderate: false, quiet: {} }), next.city.join('a'), next.wait(1);
+  assert.equal(next.last('a', 'set')?.ears, 0); // the others are still on their way
+});
 test('those who only listen, from the menu, hear all of it, and are not in the city', () => {
   const c = radio(), n = c.city.people.size;
   assert.equal(c.city.speaker, null);

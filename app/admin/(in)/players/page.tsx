@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { requireAdmin } from '@/lib/admin';
 import { type Moment, RANGES, type Range, history } from '@/lib/crowd';
 import { KINDS, type Kind, type Met, met } from '@/lib/events';
+import type { Level } from '@/lib/levels';
 import { stats } from '@/lib/stats';
 import { Columns, Steps } from '../charts';
 import { CLOCK, DAY, at, dayName, n1, pick } from '../say';
@@ -52,6 +53,32 @@ function Road({ list, daily, all, days }: { list: Met[]; daily: { day: string; p
         </tbody>
       </table></div>
       {none.length > 0 && <p className="soft small" style={{ marginTop: 10 }}>Κανείς ακόμα: {none.map((k) => KINDS[k][0]).join(', ')}.</p>}
+    </section>
+  );
+}
+
+/** The levels of detail of src/level.js, and who gets them. */
+const LEVEL: Record<Level, [string, string]> = {
+  high: ['Υψηλή', 'Mac και ξεχωριστές κάρτες γραφικών'], medium: ['Μεσαία', 'καινούργια γραφικά Intel'], low: ['Χαμηλή', 'παλιά ή ενσωματωμένα γραφικά'],
+  phone: ['Κινητού', 'κινητά και τάμπλετ'], light: ['Ελαφριά', 'αδύναμα κινητά, και όσα κόλλησαν πιο πάνω'], least: ['Ελάχιστη', 'όσα κόλλησαν και στην ελαφριά'],
+};
+const part = (v: number | null) => (v ? (v < 0.005 ? '<1%' : Math.round(v * 100) + '%') : '–');
+
+/** How much of the time was played on each level of detail. */
+function Quality({ levels, fell, hours }: Awaited<ReturnType<typeof stats>>['quality']) {
+  const most = Math.max(...levels.map((l) => l.of[0] || 0), 0.01);
+  return (
+    <section id="quality">
+      <h2>Ποιότητα εικόνας</h2>
+      <p className="soft small">Μέρος του χρόνου που παίχτηκε σε κάθε επίπεδο.</p>
+      <div className="wide table"><table className="levels">
+        <thead><tr><th></th><th></th><th className="n">Όλοι</th><th className="n">Υπολογιστές</th><th className="n">Κινητά</th></tr></thead>
+        <tbody>{levels.map(({ level, of }) => <tr key={level}><td>{LEVEL[level][0]} <span className="soft small">{level}<br />{LEVEL[level][1]}</span></td><td>{!!of[0] && <i style={{ width: `${(of[0] / most) * 100}%` }} />}</td>{of.map((v, i) => <td key={i} className="n">{part(v)}</td>)}</tr>)}</tbody>
+        <tfoot>
+          <tr><td>Αφού κόλλησε και κατέβηκε επίπεδο στη μέση της βάρδιας</td><td></td>{fell.map((v, i) => <td key={i} className="n">{part(v)}</td>)}</tr>
+          <tr><td>Ώρες παιχνιδιού</td><td></td>{hours.map((h, i) => <td key={i} className="n">{n1(h)}</td>)}</tr>
+        </tfoot>
+      </table></div>
     </section>
   );
 }
@@ -106,6 +133,7 @@ export default async function Page({ searchParams }: PageProps<'/admin/players'>
           <div className="table wide"><table><tbody>{s.countries.map((c) => <tr key={c.country || '-'}><td>{c.country ? country.of(c.country) : 'Άγνωστη'}</td><td className="n">{c.players.toLocaleString('el')}</td></tr>)}</tbody></table></div>
         </section>
       </div>
+      <Quality {...s.quality} />
     </>
   );
 }

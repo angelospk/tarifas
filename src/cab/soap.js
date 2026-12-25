@@ -1,7 +1,7 @@
 // Foam on the windscreen, from whoever washes it at a red light (street/washer.js), and the tool that he does it with. The foam is a small map of the glass, a centimetre to a dot, on which the
 // sponge lays it and the rubber takes it away. If he does not get to finish, the wipers do it, as far as they reach.
 import * as THREE from 'three';
-import { WIPE } from './glass.js';
+import { stroke, WIPE } from './glass.js';
 import { compiled, rbox, skin, stuff, V } from './kit.js';
 
 const W = 137, H = 81, STEP = 0.01; // dots across and up, and metres from one to the next
@@ -65,10 +65,9 @@ export class Soap {
   busy = false; // somebody is at it: the wipers let him
   done = false; // he has finished, and the few lines that are left dry by themselves
   left = 0; // how much of it there is, from 0 to 1
-  light = { value: new THREE.Color() };
   swung = 0;
   constructor(cabin, view) {
-    Object.assign(this, { cabin, view });
+    Object.assign(this, { cabin, view, light: cabin.glass?.dirtLit }); // the same sky lights both
   }
   /** Made when it is first wanted, while he walks up to the cab. True once it can be shown. */
   get ready() {
@@ -105,11 +104,9 @@ export class Soap {
 
   /** Which dots each of the two wipers reaches, and how far it has swung by then. */
   reached() {
-    return WIPE.blades.map(({ at, r0, r1 }) => Float32Array.from({ length: W * H }, (_, i) => {
-      const dx = (i % W) * STEP - at[0], dy = Math.floor(i / W) * STEP - at[1], l = Math.hypot(dx, dy);
-      if (l <= WIPE.off) return -1;
-      const r = Math.sqrt(l * l - WIPE.off ** 2), a = Math.atan2(dy, dx) - Math.asin(WIPE.off / l) - WIPE.base;
-      return r < r0 || r > r1 || a < 0 || a > WIPE.sweep ? -1 : a;
+    return WIPE.blades.map((b) => Float32Array.from({ length: W * H }, (_, i) => {
+      const { r, a } = stroke(b, (i % W) * STEP, Math.floor(i / W) * STEP);
+      return r < b.r0 || r > b.r1 || a < 0 || a > WIPE.sweep ? -1 : a;
     }));
   }
 

@@ -197,6 +197,20 @@
       "when": 1798186420144,
       "tag": "0027_updates_pinned",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1798198228715,
+      "tag": "0028_box_stood",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1798199117894,
+      "tag": "0029_levels",
+      "breakpoints": true
     }
   ]
 }
