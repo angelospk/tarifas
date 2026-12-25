@@ -8,11 +8,12 @@ export const LEVELS = {
   // mirror: size of the picture in the one inside
   // sharp: a machine that has time to spare climbs up to this many pixels, which is every one of a 4K screen (picture/pace.js)
   // most: pixels of the street, and screen: of the whole page, no more than this. A tablet has three times a phone's, and no more memory for them
+  // radius: the streets themselves, their houses and trees, in metres, and further: once the shift has begun, or everybody would wait longer for it. detail: all that stands and hangs there
   // walls: houses faced with brick, mosaic and the like, which are six photographs more (world/photo.js)
   // sea: in how many places the water looks for what it mirrors (world/sea.js)
   // contact: steps of the finest shadows. round: polished things mirror the houses round them. beams: steps of sunlight through the air
-  high: { squares: 2, sea: 12, walls: 1, fine: 0.8, blur: 1, contact: 8, round: 1, beams: 12, pixelRatio: 1.5, pixels: 3.3e6, sharp: 8.3e6, msaa: 4, shadow: 2048, radius: 900, skyline: 2200, detail: 330, traffic: 90, cars: 170, people: 60 },
-  medium: { squares: 3, sea: 10, fine: 0.82, blur: 1, contact: 6, round: 1, beams: 8, pixelRatio: 1.0, msaa: 4, shadow: 2048, radius: 700, skyline: 2200, detail: 250, traffic: 70, cars: 130, people: 44 },
+  high: { squares: 2, sea: 12, walls: 1, fine: 0.8, blur: 1, contact: 8, round: 1, beams: 12, pixelRatio: 1.5, pixels: 3.3e6, sharp: 8.3e6, msaa: 4, shadow: 2048, radius: 900, further: 1300, skyline: 2200, detail: 330, traffic: 90, cars: 170, people: 60 },
+  medium: { squares: 3, sea: 10, fine: 0.82, blur: 1, contact: 6, round: 1, beams: 8, pixelRatio: 1.0, msaa: 4, shadow: 2048, radius: 700, further: 1000, skyline: 2200, detail: 250, traffic: 70, cars: 130, people: 44 },
   low: { squares: 5, sea: 6, mirror: [512, 155], pixelRatio: 0.8, msaa: 2, shadow: 1024, radius: 520, detail: 180, traffic: 46, cars: 84, people: 26, near: 32, close: 46, skyline: 1500, tile: 512 },
   phone: { squares: 5, sea: 6, mirror: [448, 135], pixelRatio: 1.25, most: 0.95e6, screen: 2.2e6, msaa: 2, shadow: 1024, radius: 440, detail: 150, traffic: 34, cars: 48, people: 18, near: 24, close: 36, skyline: 900, slow: 34, tile: 512, sheet: 1024 },
   // for a phone that has already lost the picture once
@@ -61,8 +62,8 @@ export const OPEN = 'tarifas-open'; // the mark of a page that is being looked a
 /** A phone that runs out of memory closes the page without a word, and Safari opens it again by itself. A page that goes in the ordinary way takes its mark with it, so whoever finds one was killed. */
 export const killed = (() => {
   try {
-    const { since, at, rides } = JSON.parse(sessionStorage.getItem(OPEN));
-    return { after: Math.round((at - since) / 1000), ago: Math.round((Date.now() - at) / 1000), ...(rides >= 0 && { rides }) };
+    const { since, at, ...more } = JSON.parse(sessionStorage.getItem(OPEN)); // more: how full it was, see alive() in game/record.js
+    return { after: Math.round((at - since) / 1000), ago: Math.round((Date.now() - at) / 1000), ...more };
   } catch {
     return null;
   }

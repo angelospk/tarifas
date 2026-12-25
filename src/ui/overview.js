@@ -4,7 +4,7 @@ import { dayAt, hourAt, momentOf, skyAt } from '../game/clock.js';
 import { stand } from '../game/sent.js';
 import { Shut } from '../game/shut.js';
 import { LONG } from '../game/tram.js';
-import { PaperMap } from './hud.js';
+import { FONT, PaperMap } from './hud.js';
 
 const FRAME = 100, STEP = 0.25; // milliseconds from one picture to the next, and how much nearer to where it should be a cab is in each
 const TRAIL = 90, FAR = 150; // places that we remember of a cab, two seconds apart, and metres that nobody drives in that time
@@ -70,8 +70,7 @@ export class Overview extends PaperMap {
   }
   /** The street that a place is in. */
   street(x, z) {
-    const { nav } = this, on = nav.nearest(x, z, 40, (e) => e.name && e.main) || nav.nearest(x, z, 60, (e) => e.name);
-    return on ? nav.names[on.e.name][0] : '';
+    return this.nav.called(x, z);
   }
   /** Goes there, no further away than one can see the streets. */
   show(x, z) {
@@ -141,7 +140,7 @@ export class Overview extends PaperMap {
       (g.lineWidth = t === chosen ? 8 : 5), g.stroke();
       (g.strokeStyle = INK), (g.lineWidth = 2), g.stroke();
       (g.fillStyle = gone ? '#c9c5ba' : t.ride ? INK : '#ffc400'), g.fill();
-      g.font = '800 13px "Avenir Next", "Helvetica Neue", Arial, sans-serif';
+      g.font = `800 13px ${FONT}`;
       (g.fillStyle = !gone && t.ride ? '#ffc400' : INK), g.fillText(t.licence, 0, 1);
       g.restore();
     }

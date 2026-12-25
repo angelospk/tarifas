@@ -3,7 +3,7 @@
 @font-face { font-family: Commissioner; font-weight: 100 900; src: url(../../../src/ui/fonts/commissioner-greek.woff2) format('woff2'); font-display: swap; unicode-range: U+0370-03FF; }
 :root { color-scheme: light; --cab: #f2b008; --ink: #1b1a17; }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--cab); color: var(--ink); font: 500 17px/1.4 Commissioner, "Avenir Next", "Helvetica Neue", Arial, sans-serif; }
+body { margin: 0; background: var(--cab); color: var(--ink); font: 500 17px/1.4 Commissioner, "Helvetica Neue", Arial, sans-serif; }
 main { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: space-between; gap: 22px; max-width: 460px; min-height: min(100dvh, 820px); margin: 0 auto; padding: 20px 24px 0; overflow-x: clip; }
 header, blockquote { width: 100%; }
 h1 { margin: 0 0 8px; font: 400 40px/.95 Oi, sans-serif; color: #d8301a; }
