@@ -1,16 +1,16 @@
-// A souvlaki in the cab: whoever stops beside a grill that has its spit out on the pavement (street/souvlaki.js) can have one. The driver eats it at the wheel (cab/souvlaki.js), and for a few
+// A souvlaki in the cab: whoever stops before a shop whose sign says so (street/souvlaki.js) can have one. The driver eats it at the wheel (cab/souvlaki.js), and for a few
 // rides nobody needs to be told: some ask for a bite, some want the window open, and one is from Thessaloniki.
 import { bought, PRICES } from './bought.js';
 import { quiet } from './carols.js';
 import { open, yesNo } from './workshop.js';
 
-export const NEAR = 16; // metres from the middle of the cab to the spit: across the pavement and whoever has parked there, and a little further along
+export const NEAR = 16; // metres from the middle of the cab to the spit, or to the door of the shop: across the pavement and whoever has parked there, and a little further along
 const CALLED = 36, AGAIN = 3 * 60; // metres from which somebody who hails walks up to a cab that stands, and seconds that whoever has just refused one is left alone, by all of them
 const FROM = 11, TILL = 4; // hours
 const OFTEN = [0, 0.6, 0.8, 1], SOONEST = 13, END = 180; // how many say something, by how many rides it still smells; seconds into the ride, and metres before its end where nobody begins
 const SLOW = 14, APART = 15 * 60; // m/s, for otherwise it is past before they have said it, and seconds from one tip to the next
 
-/** Whether the spit turns at this hour. */
+/** Whether the spit turns out on the pavement at this hour. In the shops there is always one that does. */
 export const turning = (hour) => hour >= FROM || hour < TILL;
 
 /** What the one at the grill says. again: to a driver who has had one before, though it was somewhere else. */
@@ -64,12 +64,10 @@ export const LINES = [...REMARKS, ...TIPS.map((say) => ({ say }))].flatMap(({ sa
 
 const AGREE = /(^| )(παρτε|παρε|δαγκωστε|δοκιμαστε|φατε|ανοιξτε|αμε|yes|sure|take|go ahead)( |$)/; // that is a yes as well
 
-/** Whether he comes over to a cab that has stopped beside him, or why not. red: it only stands there because of a light, since: seconds since the driver last refused one. The rest as in carols.js. */
-export function may({ money, red, since, ...now }, has = bought) {
+/** Whether he comes over to a cab that has stopped beside him, or why not. A red light is no reason to stay away: whoever stands there does not know that it would be. since: seconds since the driver last refused one. The rest as in carols.js. */
+export function may({ money, since, ...now }, has = bought) {
   if (has.bites) return 'has one';
   if (money < PRICES.souvlaki) return 'no money';
-  if (!turning(now.hour)) return 'closed';
-  if (red) return 'red';
   if (since < AGAIN) return 'too soon';
   return quiet({ ...now, alone: Infinity, hailer: now.hailer < CALLED ? now.hailer : 1e9 });
 }

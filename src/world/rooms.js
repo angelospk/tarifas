@@ -9,10 +9,12 @@ export const SEATS = [ROOM.bakery, ROOM.cafe, ROOM.taverna, ROOM.grill];
 /** How many bays of a ground floor find room in the four numbers a corner of a wall has for them. */
 export const BAYS = 8;
 
+/** What the sign of a shop says that has souvlaki, for it is there that a driver can have one (grills.js). */
+export const PITA = /ΣΟΥΒΛ|ΨΗΤΟΠ|ΨΗΣΤ|ΟΒΕΛΙΣ|(^|[^Α-Ω])(ΓΥΡΟ|ΠΙΤΤ?ΑΣ?([^Α-Ω]|$))|ΚΑΛΑΜΑΚ|ΚΕΜΠΑΠ|ΤΥΛΙΧΤ|SOUVL|GYRO|(^|[^A-Z])PITA|KEBA[BP]|GRILL/;
 // The first that fits. Without accents, in capitals: as on the boards, and names from the map are made so.
 const WORDS = [
   ['pharmacy', /ΦΑΡΜΑΚΕΙ|PHARMAC/],
-  ['grill', /ΣΟΥΒΛ|ΨΗΤΟΠ|ΟΒΕΛΙΣ|(^|[^Α-Ω])ΓΥΡΟ|ΚΑΛΑΜΑΚ|ΣΟΥΤΖΟΥΚΑΚ|ΚΟΤΟΠΟΥΛ|SOUVLAK|GYRO|GRILL|BURGER|PIZZA|ΠΙΤΣΑ|KEBAB|CHICKEN/],
+  ['grill', new RegExp(`${PITA.source}|ΣΟΥΤΖΟΥΚΑΚ|ΚΟΤΟΠΟΥΛ|BURGER|PIZZA|ΠΙΤΣΑ|CHICKEN`)],
   ['flowers', /(^|[^Α-Ω])ΑΝΘ[ΗΟ]|ΛΟΥΛΟΥΔ|FLOWER|ΦΥΤΑ/],
   ['bakery', /ΦΟΥΡΝ|ΑΡΤΟ|ΖΑΧΑΡΟΠ|ΓΛΥΚ|ΠΑΤΙΣΕΡΙ|ΠΑΓΩΤ|GELATO|ΛΟΥΚΟΥΜ|ΤΥΡΟΠΙΤ|ΜΠΟΥΓΑΤΣ|ΚΟΥΛΟΥΡ|ICE CREAM|BAKER|PATISS|SWEET|CAKE|CHOCO|ΣΟΚΟΛΑΤ/],
   ['fruit', /ΟΠΩΡ|ΦΡΟΥΤ|ΜΑΝΑΒ|ΛΑΧΑΝ/],
