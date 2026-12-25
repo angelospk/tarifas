@@ -36,7 +36,7 @@ let looks;
 /** set: the game's (main.js). clip: see arrive in fares.js. note(what, more) writes it down; what was said is never in it. paper: the page with the receipt. */
 export async function page(set, clip, { note, paper }) {
   looks ??= document.head.appendChild(Object.assign(document.createElement('style'), { textContent: LOOKS }));
-  const film = plan(clip), off = new AbortController(), { signal } = off, { hud, config, weather, car } = set, codec = config.codec.startsWith('avc') ? 'avc' : 'vp9';
+  const film = plan(clip), off = new AbortController(), { signal } = off, { hud, sizes, weather, car } = set;
   const phone = sends(new File([], 'tarifas.mp4', { type: 'video/mp4' })), url = { now: '' };
   let file = null, made = null, awake = null, turn = 0, busy = true;
   const text = caption(clip.paper.story?.el);
@@ -77,7 +77,7 @@ export async function page(set, clip, { note, paper }) {
   };
   /** The sound may be another one, and the pictures stay. */
   const finish = async () => {
-    const mark = ++turn, sound = await mix(film, new Road(clip.road), { mine: mine.checked, rain: weather.rain, wet: weather.wet, tune: car.tune }), whole = await join(made.packets, sound, codec);
+    const mark = ++turn, sound = await mix(film, new Road(clip.road), { mine: mine.checked, rain: weather.rain, wet: weather.wet, tune: car.tune }), whole = await join(made.packets, sound, made.config.codec.startsWith('avc') ? 'avc' : 'vp9');
     if (signal.aborted || mark !== turn) return;
     file = whole;
     URL.revokeObjectURL(url.now);
@@ -104,11 +104,11 @@ export async function page(set, clip, { note, paper }) {
   set.hold(true);
   try {
     awake = await navigator.wakeLock?.request('screen').catch(() => null); // nobody touches the phone meanwhile
-    made = await shoot(set, film, clip, { config, signal, show: (canvas) => card.figure.replaceChildren(canvas), done: (share) => (name.textContent = `Φτιάχνεται, ${Math.floor(share * 99)}%`) });
+    made = await shoot(set, film, clip, { sizes, signal, show: (canvas) => card.figure.replaceChildren(canvas), done: (share) => (name.textContent = `Φτιάχνεται, ${Math.floor(share * 99)}%`) });
     busy = false;
     const from = performance.now();
     await finish();
-    if (!signal.aborted) note('clip', { ms: made.ms, sound: Math.round(performance.now() - from), secs: +film.secs.toFixed(1), pictures: made.pictures, size: `${config.width}x${config.height}`, mb: +(file.size / 1e6).toFixed(1), codec: config.codec });
+    if (!signal.aborted) note('clip', { ms: made.ms, sound: Math.round(performance.now() - from), secs: +film.secs.toFixed(1), pictures: made.pictures, size: `${made.config.width}x${made.config.height}`, fine: made.fine, each: made.each, waited: made.waited, mb: +(file.size / 1e6).toFixed(1), codec: made.config.codec });
   } catch (e) {
     broken(e);
   }
