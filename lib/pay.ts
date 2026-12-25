@@ -10,6 +10,7 @@ import { db } from './db';
 import { seal, today, type Paid } from './guard';
 import { FINER, HOUR, alone, lay, main, own, put, row } from './hours';
 import { key } from './keys';
+import { post, type Bought } from './mail';
 import { OLD, type Pass } from './passes';
 import { NAME, SITE } from './site';
 
@@ -66,23 +67,27 @@ export async function checkout(player: string, { hours, cents, fine }: Pass, her
   return open && secret ? { id, secret, key: open } : { url: url! };
 }
 
-type Session = Pick<Stripe.Checkout.Session, 'id' | 'payment_status' | 'client_reference_id' | 'metadata' | 'amount_total' | 'payment_intent'>;
+type Session = Pick<Stripe.Checkout.Session, 'id' | 'payment_status' | 'client_reference_id' | 'metadata' | 'amount_total' | 'payment_intent' | 'customer_details'>;
 const name = (o: string | { id: string } | null) => (typeof o === 'string' ? o : o?.id || null);
 
 const BACK = 'refund:'; // and the number of a payment, among the counts by day
 
 /** Somebody has paid: writes it down, once, however often and from however many sides we hear of it. Which pass it was, and for how long, says the session, as we have made it. They can play that many hours more (lib/hours.ts). False if there is nothing to write down (yet).
-    The money may have gone back before we heard that it came: then it is only written down. */
+    The money may have gone back before we heard that it came: then it is only written down. If not, the code goes to them by email as well, and nobody waits for that. */
 export async function grant(s: Session) {
   if (s.metadata?.what !== WHAT || s.payment_status === 'unpaid') return false;
   const who = s.client_reference_id, fine = s.metadata.pass === PASS, hours = +(s.metadata.hours || 0) || OLD[fine ? 'fine' : 'plain'], payment = name(s.payment_intent);
-  await alone(async (t, now) => {
+  const made = await alone(async (t, now): Promise<Bought | null> => {
     const has = await row(t, who, now), [back] = payment ? await t.select({ n: usage.n }).from(usage).where(eq(usage.key, BACK + payment)) : [];
     const [p] = await t.insert(passes).values({
       id: s.id, code: make(), kind: 'paid', fine, hours, playerId: who, cents: s.amount_total ?? 0, payment, until: new Date(now + (back ? 0 : hours * HOUR)), refundedAt: back ? new Date(now) : null,
     }).onConflictDoNothing({ target: passes.id }).returning(); // the same code twice is an error, and Stripe tells us again
-    if (p && !back) await lay(t, who, put(has, own(p, hours * HOUR)), now, has);
+    if (!p || back) return null;
+    await lay(t, who, put(has, own(p, hours * HOUR)), now, has);
+    const [{ until }] = await t.select({ until: passes.until }).from(passes).where(eq(passes.id, p.id)); // behind what they had
+    return { id: p.id, code: p.code!, fine, hours, until: until! };
   });
+  if (made) void post(s.customer_details?.email, made);
   return true;
 }
 /** The money went back, or the bank took it back. Also when it was only some of it: who changes their mind gets the hours that are left, and those are over (app/(text)/oroi). */
