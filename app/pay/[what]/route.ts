@@ -38,8 +38,8 @@ export async function POST(req: Request, { params }: RouteContext<'/pay/[what]'>
     if (!player) jar.set(PLAYER, seal((player = randomUUID()), 'player'), { ...cookie, maxAge: 365 * 86400 });
     if (what === 'start') {
       if (!sells() || (dry() && !testing())) return json({ error: 'closed' }, 503); // nor for passengers who cannot talk
-      const { fine = false, hours, here } = z.object({ fine: z.literal(true).optional(), hours: z.number().optional(), here: z.literal(true).optional() }).safeParse(await req.json().catch(() => null)).data || {}, pass = wanted(fine, hours);
-      if (!pass || (fine && !(await settled()).fine)) return json({ error: 'gone' }, 410);
+      const { here, ...asked } = z.object({ fine: z.literal(true).optional(), hours: z.number().optional(), cents: z.number().optional(), here: z.literal(true).optional() }).safeParse(await req.json().catch(() => null)).data || {}, pass = wanted(asked);
+      if (!pass || (pass.fine && !(await settled()).fine)) return json({ error: 'gone' }, 410);
       if (await crowded(req.headers, 'till')) return json({ error: 'enough' }, 429); // each is a page at Stripe, and a place kept in the city
       const room = await reserve(player);
       if (!room) return json({ error: room === false ? 'full' : 'closed' }, 503); // nobody pays for a city that has no room for them

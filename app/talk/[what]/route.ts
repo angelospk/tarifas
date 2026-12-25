@@ -72,7 +72,7 @@ export async function GET(_: Request, { params }: RouteContext<'/talk/[what]'>) 
     const pass = paid && { until: paid.until, free: paid.free, ...(paid.fine && { fine: paid.fine, name: FINE.NAME }), ...(paid.code && { code: shown(paid.code), link: link(paid.code) }) };
     /** What is for sale. Whoever has a plain pass can still have the finer one; while an admin has it closed there is not a word about it. */
     const till = (open: boolean) => open && sells() ? {
-      ...(!paid && { passes: PLAIN, cents: wanted(false)!.cents }), // cents: for pages that were opened before one could choose
+      ...(!paid && { passes: PLAIN, cents: wanted({})?.cents }), // cents: for pages that were opened before one could choose
       ...(fine && !paid?.fine && { fine: { cents: DEAR.cents, hours: DEAR.hours, name: FINE.NAME, more: FINE.WITH, brief: FINE.BRIEF } }),
     } : {};
     if (S) return json({ ...S.can(), ...air, own: true, paid: pass, ...till(true) });
