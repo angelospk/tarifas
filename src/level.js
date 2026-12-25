@@ -87,12 +87,10 @@ export const SMALL = LEVEL === 'phone' || LIGHT;
 export const APPLE = /^Apple/.test(globalThis.navigator?.vendor) || (SMALL && /iP(hone|ad|od)|Mac/.test(globalThis.navigator?.platform));
 /** The start waits only for the shaders of the first picture, and the rest comes while one drives. All of them take an iPhone half a minute on a first
     visit. Half of the iPhones tried it on 24 Dec 2026: ready after 22 s and not 38, and none lost its graphics. */
-// Macs with Chrome wait for them longest of all computers: 9 s and not 14. On Windows it made no difference as long as all shaders were asked for ahead all the same (24 Dec 2026).
-// Now ahead() leaves out those that can wait, and half of the other computers and of the Android phones try it
-export const FEW = APPLE || /Mac/.test(globalThis.navigator?.platform) || Math.random() < 0.5;
-/** An iPhone waits 9 to 20 s for its shaders after all else is there. Half of them get those of the cab made while the map is on its way, two at a time and not all at once as others do:
-    is it ready sooner, and does it keep its graphics (24 Dec 2026)? One that has lost them before is not asked again. */
-export const SOON = APPLE && LEVEL === 'phone' && Math.random() < 0.5;
+// Macs with Chrome wait for them longest of all computers: 9 s and not 14. Half of those with Windows tried it that night, too, and were ready after 14 s with it and without (21 first visits each).
+// Android phones could not: their browsers do not say when a shader is ready (KHR_parallel_shader_compile, see main.js)
+// To have an iPhone make the shaders of the cab while the map is on its way, two at a time, gained nothing either: 18.2 s and not 18.8 (96 and 92 first visits), and three lost their graphics later on, none without
+export const FEW = APPLE || /Mac/.test(globalThis.navigator?.platform);
 // No iPhone kept 60 pictures a second for more than a minute. Half of them are held to 30 from the start and half at the first sign (picture/pace.js), to see which does them more good (24 Dec 2026)
 export const HELD = SMALL && /iPhone|iPod/.test(globalThis.navigator?.platform) && Math.random() < 0.5;
 /** Half of the phones line up with the street by themselves, and slow down without gas (cab/help.js), to see whether they crash less (24 Dec 2026). The same every time, so
