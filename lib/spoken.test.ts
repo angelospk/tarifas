@@ -6,6 +6,7 @@ import { ABROAD, ASK, OPENERS, OPENERS_EN, REACT } from '../src/game/tales.js';
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '', ELEVENLABS_API_KEY: '' });
 const { db, rows } = await import('./db'), { LATER, playing, voiced } = await import('./prompts'), { heard, sound, trouble } = await import('./spoken'), { prompts } = await import('../db/schema'), { eq, sql } = await import('drizzle-orm');
 
+const PLACES = (await import('./asked-made.json')).default as unknown as Record<string, Record<string, [string, number]>>;
 const HOUR = 3600e3, start = Date.now();
 type Asked = { who: string; text: string; english: boolean };
 let asked: Asked[] = [];
@@ -121,8 +122,9 @@ test('the streets of the southern suburbs came with the game, in every voice, an
   assert.deepEqual(SOUTHERN.map((l) => l.aloud ?? (l.el || l.en)).filter((t) => /[&΄'\d]|(^| )\p{Lu}\p{L}{0,2}\. |[α-ω][a-z]|[a-z][α-ω]/u.test(t)), []);
   assert.ok(SOUTHERN.length > 1000 && !SOUTHERN.some((l) => STREETS.some((s) => s.el === l.el && s.en === l.en))); // the server would pay for those
   // whoever adds a street brings its recordings along (tools/street-voices.ts), and leaves none that nobody hears
-  const ids = wanted.map((w) => w.id).sort();
-  assert.deepEqual([Object.keys(made).sort(), readdirSync(folder).sort()], [ids, ids.map((id) => id + '.mp3')]);
+  const ids = wanted.map((w) => w.id).sort(), names = new Set(ids.map((id) => id + '.mp3')), places = Object.values(PLACES).flatMap((o) => Object.values(o).map(([id]) => id + '.mp3'));
+  assert.deepEqual(Object.keys(made).sort(), ids);
+  assert.deepEqual(readdirSync(folder).sort(), [...names, ...places].sort());
   assert.deepEqual(wanted.filter((w) => !(made[w.id] > 0.9 && made[w.id] < 1 + w.text.length * 0.09 && Math.abs(statSync(new URL(w.id + '.mp3', folder)).size / 5000 - made[w.id]) < 0.3)).map((w) => `${w.who}: ${w.text} ${made[w.id]}`), []); // 40 kbit/s
   for (const who of ['anna', 'sloane']) {
     const [centre, all] = [await streets(who), await streets(who, true)], more = all.slice(centre.length);
@@ -130,6 +132,15 @@ test('the streets of the southern suburbs came with the game, in every voice, an
     assert.ok(more.every(([text, plain, file, secs]) => (plain || /^Συνεχίζει|^Staying/.test(text)) && made[file.slice(0, -4)] === secs));
   }
   assert.deepEqual(await streets('nobody', true), []);
+});
+test('where passengers want to go is recorded: every landmark in two voices, and enough addresses in each', async () => {
+  const { asked: list } = await import('../tools/asked'), { ways } = await import('./spoken'), { statSync } = await import('node:fs'), wanted = (await list()).flatMap(ways), folder = new URL('../public/spoken/', import.meta.url);
+  // whoever changes the map or the words brings its recordings along (tools/street-voices.ts): a place without one is not asked for any more
+  assert.deepEqual(wanted.filter((w) => PLACES[w.who]?.[w.text]?.[0] !== w.id).map((w) => `${w.who}: ${w.text}`), []);
+  const far = wanted.filter((w) => { const secs = PLACES[w.who][w.text][1]; return !(secs > 0.7 && secs < 1.6 + w.text.length * 0.09 && Math.abs(statSync(new URL(w.id + '.mp3', folder)).size / 5000 - secs) < 0.3); });
+  assert.deepEqual(far.map((w) => `${w.who}: ${w.text} ${PLACES[w.who][w.text][1]}`), []);
+  assert.deepEqual(Object.keys(PLACES).sort(), ['anna', 'chrysa', 'miltiadis', 'stavros']);
+  for (const [who, o] of Object.entries(PLACES)) assert.ok(Object.keys(o).filter((t) => /\d/.test(t)).length > 250, who);
 });
 test('a recording that goes on long after the words is not kept', async () => {
   const { STREETS } = await import('./streets'), now = start + 510 * HOUR, one = STREETS.filter((l) => l.el === 'Δεξιά στη Σταδίου.');

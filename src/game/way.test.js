@@ -23,7 +23,7 @@ test('without a recording of it, what a street is called is left out, and the re
   assert.equal(heard('Στο δεύτερο φανάρι, σε διακόσια μέτρα, δεξιά στην Πανεπιστημίου.', 'anna'), 'στο δεύτερο φανάρι σε διακόσια μέτρα δεξιά');
   assert.equal(heard('Όλο ευθεία στην Κηφισίας, γύρω στα χίλια πεντακόσια μέτρα.', 'anna'), 'όλο ευθεία γύρω στα χίλια πεντακόσια μέτρα');
   assert.equal(heard('Straight on along Kifisias, about 2 kilometres.', 'sloane'), 'straight on about 2 kilometres');
-  assert.deepEqual(s.clips('Κάτι που δεν το έχει πει κανείς.', 'anna'), []);
+  assert.equal(s.clips('Κάτι που δεν το έχει πει κανείς.', 'anna').length, 0);
 });
 
 test('from anywhere to anywhere, all that a passenger says about the way is recorded', () => {
