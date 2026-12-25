@@ -496,14 +496,15 @@ export const TOOLS: Record<string, Tool> = {
   }),
   try_moderation: tool({
     title: 'Try the referee of the radio', reads: true, world: true,
-    about: `Asks the AI that listens to the radio between drivers what it would say to made-up lines. Nobody gets a strike and nothing is written down. doubt: what Jev says, from 0 to 1; from ${DOUBT} on Claude is asked, first the small one (claude), and if that one thinks it is a strike, or the doubt is ${SURE} or more, the large one, whose verdict counts (last_word). Here the small one is always asked, so that they can be compared. No last_word: it would not have been asked, and it is no strike.`,
+    about: `Asks the AI that listens to the radio between drivers what it would say to made-up lines. Nobody gets a strike and nothing is written down. doubt: what Jev says, from 0 to 1; from ${DOUBT} on Claude is asked, first the small one (claude), and if that one thinks it is a strike, or the doubt is ${SURE} or more, the large one, whose verdict counts (last_word). Here both are always asked, so that they can be compared. reaches_last_word false: in the game the large one would not have been asked, and it is no strike whatever it says here.`,
     takes: z.strictObject({ lines: z.array(z.string().min(1).max(500)).min(1).max(40), before: z.array(z.string().min(1).max(500)).max(6).default([]).describe('What another driver has said just before each of them') }),
     async run({ lines, before }) {
       const S = services(key, (what, n) => void use({ ['used:' + what]: n }).catch(() => {})), timed = async <T,>(work: Promise<T>) => { const from = Date.now(); return work.then((v) => ({ ...v, ms: Date.now() - from }), (e) => ({ error: why(e) })); };
       return { tried: await Promise.all(lines.map(async (text) => {
-        const [doubt, claude] = await Promise.all([timed(S.doubt(text, true)), timed(S.referee({ licence: 7, text }, before.map((t) => ({ licence: 12, text: t }))))]);
-        const most = 'error' in doubt ? null : Math.max(...Object.values(doubt.doubt)), last = (most === null || most >= DOUBT) && grave(most, 'error' in claude ? null : claude.verdict) ? await timed(S.appeal({ licence: 7, text }, text, before.map((t) => ({ licence: 12, text: t })))) : null;
-        return { line: text, ...(last && { last_word: last }), doubt: 'error' in doubt ? doubt : { attack: n1(doubt.doubt.attack, 2), hate: n1(doubt.doubt.hate, 2), filth: n1(doubt.doubt.filth, 2), ms: doubt.ms }, claude };
+        const said = { licence: 7, text }, earlier = before.map((t) => ({ licence: 12, text: t }));
+        const [doubt, claude, last] = await Promise.all([timed(S.doubt(text, true)), timed(S.referee(said, earlier)), timed(S.appeal(said, text, earlier))]);
+        const most = 'error' in doubt ? null : Math.max(...Object.values(doubt.doubt)), reaches = (most === null || most >= DOUBT) && grave(most, 'error' in claude ? null : claude.verdict);
+        return { line: text, last_word: last, reaches_last_word: reaches, doubt: 'error' in doubt ? doubt : { attack: n1(doubt.doubt.attack, 2), hate: n1(doubt.doubt.hate, 2), filth: n1(doubt.doubt.filth, 2), ms: doubt.ms }, claude };
       })) };
     },
   }),
