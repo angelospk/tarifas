@@ -70,7 +70,7 @@ const root = document.getElementById('ui');
 let stage = 'pictures'; // what the start is waiting for ...
 const took = { ...(MBPS < 1e6 && { mbps: +MBPS.toFixed(1) }) }; // ... and how many ms each of them has taken
 let since = performance.now();
-const next = (to) => ((took[stage] = Math.round(performance.now() - since)), (since = performance.now()), (stage = to));
+const next = (to) => ((took[stage] = Math.round(performance.now() - since)), (since = performance.now()), (stage = to), record.alive());
 const silent = () => arriving.turns && { silent: arriving.turns };
 record.look = () => ({ stage, ...silent() }); // whoever leaves before there is a game: where it stood
 const hud = new Hud(root);
@@ -150,6 +150,8 @@ canvas.addEventListener('webglcontextlost', () => {
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.info.autoReset = false;
+const onCard = () => ({ ...renderer.info.memory, shaders: renderer.info.programs.length }); // how many of each the graphics card holds
+record.full = onCard;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(56, innerWidth / innerHeight, 0.35, 40000);
@@ -240,6 +242,7 @@ const map = new PaperMap(root, nav, pieces);
 const game = { record, city, nav, pieces, car, traffic, others, people, weather, cabin, sound, hud, clock, map, touch: TOUCH };
 const known = (game.streets = map.known = new Streets(game));
 const fares = (game.fares = new Fares(game));
+record.full = () => ({ ...onCard(), squares: city.chunks.size, cars: traffic.cars.length, others: others.near.length, x: Math.round(car.x), z: Math.round(car.z) });
 record.look = () => ({ ...fares.now, ...(began === Infinity && { stage, ...silent() }) });
 const street = (game.street = new Street({ scene, camera, mats, vehicles, sky, ...game }, LEVEL));
 shaders();
