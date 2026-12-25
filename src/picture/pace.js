@@ -121,12 +121,12 @@ export class Pace {
 
   /** A phone that draws as fast as it can does not keep that up. On 24 Dec 2026 iPhones went from 60 pictures a second to between 15 and 25 within a
       minute, wherever they were, most likely from the heat, and those that never show more than 30 kept their 30 for the whole shift. So at the first
-      sign of it, or from the start where q.held says so, an even 30 or so until the page closes, which leaves time to rest in between. */
+      sign of it an even 30 or so until the page closes, which leaves time to rest in between. To begin with 30 did them no more good: half of the iPhones tried it that night. */
   cools(mean) {
     const n = Math.floor(34 / this.screen);
     if (this.every === 1) {
       this.tired = mean > 19 ? this.tired + 1 : 0;
-      if (n > 1 && (this.tired === 4 || this.q.held)) Object.assign(this, { every: n, good: 0, bad: 0, tried: 0 });
+      if (n > 1 && this.tired === 4) Object.assign(this, { every: n, good: 0, bad: 0, tried: 0 });
       return;
     }
     this.every = Math.max(2, n); // the screen may have been taken for a slower one
