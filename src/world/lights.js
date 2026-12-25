@@ -1,12 +1,12 @@
 // The lights of the street: where they hang, and how bright they are. For the light that they throw (lamplight.js), for a wet street that mirrors them (gleam.js) and for how they look from afar (glints.js).
 export const LAMP = 6; // metres of reach: what has more is a street lamp, and the rest is a window or a kiosk
 export const SHOWN = [[0.08, 5, 1.5], [6, 2.4, 0.05], [7, 0.1, 0.04]]; // green, amber, red
-const AMBER = [6.6, 3.3, 1.15], WHITE = [4.9, 4.3, 3.4];
+const WARM = [4.8, 3.7, 2.45], WHITE = [4.9, 4.3, 3.4]; // the new lamps of the municipality, 3000 K, and older ones
 
 /** How far a street lamp on a post reaches, and its colour. x, z: where it stands in its piece of the city. big: on an avenue. Elsewhere one corner in nine has white ones. */
-export const streetLight = (x, z, big) => [big ? 8.8 : 7, ...(big || Math.abs(Math.floor(x * 0.05) + Math.floor(z * 0.05)) % 9 === 0 ? WHITE : AMBER)];
+export const streetLight = (x, z, big) => [big ? 8.8 : 7, ...(big || Math.abs(Math.floor(x * 0.05) + Math.floor(z * 0.05)) % 9 === 0 ? WHITE : WARM)];
 /** The same for a lamp on the wall of a narrow street. */
-export const WALL_LIGHT = [6.2, ...AMBER];
+export const WALL_LIGHT = [6.2, ...WARM];
 
 /** How high a light hangs over the pavement, from how far it reaches (see glows in chunk.worker.js). The highest ones are the masts in the port (quay.js). */
 export const height = (reach) => (reach > 20 ? 23.6 : reach > 8 ? 8.6 : reach > 6.5 ? 7 : reach > LAMP ? 5.6 : 1.9);
