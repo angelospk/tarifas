@@ -37,6 +37,7 @@ export class Trail {
     for (let k = t.length - 1; k >= 0; k--) {
       const { e, dir } = t[k], { n, hi } = flow.lanes(e, dir);
       if (need < 0 && n && e.cls < 5 && !nav.shut.has(e)) {
+        if (!flow.mine(e, dir)) return null; // whoever looks after that street has been asked as well
         const L = flow.lane(e, dir, hi), c = place(flow, L, Math.min(Math.max(-need, 2), L.len - 1), { look: BLACK, eager: 1.3, tail: true });
         if (c) this.tails.add(c);
         return c;
@@ -99,7 +100,7 @@ export class Round {
     if (!hit) return;
     const e = hit.e, dir = e.one || Math.random() < 0.5 ? 1 : -1;
     const { n, lo } = flow.lanes(e, dir);
-    if (!n) return;
+    if (!n || !flow.mine(e, dir)) return;
     const L = flow.lane(e, dir, lo), [x, z] = L.at(L.len / 2, [0, 0, 0, 0]);
     if (!drivers.some((p) => flow.seen(x, z, p))) this.truck = place(flow, L, L.len / 2, { kind: TRUCK, look: Math.floor(Math.random() * 3), eager: 0.42 });
   }

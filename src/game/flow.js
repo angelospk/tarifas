@@ -102,6 +102,8 @@ export class Flow {
     this.beat = this.born = 0;
     this.cars = [];
     this.cabs = []; // driven by people: everybody here has to mind them
+    this.part = null; // { mine(e, dir), holds(z), mark(p) }: the streets that this one looks after, if several share the city, see server/quarter.ts
+    this.guests = []; // the cars of the others that are near ours: ours mind them, and somebody else drives them
     this.halts = []; // who stops at the kerb, or is about to
     this.called = []; // the buses that stand at a stop
     this.solid = []; // what one has to go round if it stands: the cabs, and those at the kerb
@@ -131,11 +133,20 @@ export class Flow {
     }
     return this.grid.query(x0, z0, x1, z1);
   }
+  /** Is it up to us who drives towards the end of this street, and who may cross the junction there? */
+  mine(e, dir) {
+    return !this.part || this.part.mine(e, dir);
+  }
+  /** Is it up to us what happens around this driver now and then? */
+  home(p) {
+    return !this.part || this.part.holds(p.z);
+  }
   /** Notes where everybody is. */
   sort() {
     this.cells.clear();
     this.nine.clear();
     for (const c of this.cars) this.cells.put(c);
+    for (const c of this.guests) this.cells.put(c);
     this.sorted = true;
   }
   /** Calls f with every car that may be within r metres of a place, as they were noted last. */
@@ -530,23 +541,24 @@ export class Flow {
     for (const t of [0.5, 0.35, 0.65, 0.22, 0.8]) if (!this.nav.nearest(p.x + (x - p.x) * t, p.z + (z - p.z) * t, 17, (e) => e.cls < 6)) return true;
     return false;
   }
-  /** The lanes around a driver, each as often as it is long and busy, and how much that is altogether. */
+  /** The lanes around a driver, each as often as it is long and busy, and how much that is altogether. all: with those that others look after. */
   survey(p) {
-    const { shut, checks } = this.nav, turn = shut.turn + checks.turn;
-    if (p.streets && p.streets.turn === turn && Math.abs(p.x - p.streets.x) < 40 && Math.abs(p.z - p.streets.z) < 40) return p.streets;
+    const { shut, checks } = this.nav, turn = shut.turn + checks.turn, mark = this.part?.mark(p);
+    if (p.streets && p.streets.turn === turn && p.streets.mark === mark && Math.abs(p.x - p.streets.x) < 40 && Math.abs(p.z - p.streets.z) < 40) return p.streets;
     const R = FAR - 40, list = [], cum = [];
-    let sum = 0;
+    let sum = 0, theirs = 0;
     for (const e of this.mains(p.x - R, p.z - R, p.x + R, p.z + R)) {
       if (shut.has(e)) continue;
       const [x, z] = this.nav.at(e, e.len / 2);
       if (Math.hypot(x - p.x, z - p.z) > R + e.len / 2) continue;
       for (const dir of e.one ? [1] : [1, -1]) {
         const { n } = this.lanes(e, dir), o = checks.lines.get(id(e, dir));
-        if (o) list.push({ e, dir, long: o.s }), cum.push((sum += Math.max(o.s * CROWD[e.cls], DRAW) * n)); // there is a queue, also where hardly anybody comes by at night
+        if (!this.mine(e, dir)) theirs += o ? Math.max(o.s * CROWD[e.cls], DRAW) * n : e.len * n * CROWD[e.cls];
+        else if (o) list.push({ e, dir, long: o.s }), cum.push((sum += Math.max(o.s * CROWD[e.cls], DRAW) * n)); // there is a queue, also where hardly anybody comes by at night
         else list.push({ e, dir }), cum.push((sum += e.len * n * CROWD[e.cls]));
       }
     }
-    return (p.streets = { x: p.x, z: p.z, turn, list, cum, sum });
+    return (p.streets = { x: p.x, z: p.z, turn, mark, list, cum, sum, all: sum + theirs });
   }
   /** The lanes just beyond what somebody who drives fast can see. */
   rim(p) {
@@ -559,7 +571,7 @@ export class Flow {
       for (let l = 0; l < e.len; l += STEP) {
         const long = Math.min(STEP, e.len - l), [x, z] = this.nav.at(e, l + long / 2), dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz);
         if (d < SIGHT || d > RIM || dx * c + dz * s < d * 0.35) continue;
-        for (const dir of e.one ? [1] : [1, -1]) list.push({ e, dir, from: dir > 0 ? l : e.len - l - long, long }), cum.push((sum += long * this.lanes(e, dir).n * CROWD[e.cls]));
+        for (const dir of e.one ? [1] : [1, -1]) if (this.mine(e, dir)) list.push({ e, dir, from: dir > 0 ? l : e.len - l - long, long }), cum.push((sum += long * this.lanes(e, dir).n * CROWD[e.cls]));
       }
     }
     return { list, cum, sum };
@@ -573,7 +585,7 @@ export class Flow {
     let n = (p.want / Math.max(this.survey(p).sum, 1)) * spots.sum;
     this.eachNear(p.x, p.z, RIM, (o) => {
       const dx = o.x - p.x, dz = o.z - p.z, d = dx * dx + dz * dz;
-      if (d > SIGHT * SIGHT && d < RIM * RIM && dx * c + dz * s > Math.sqrt(d) * 0.35) n--;
+      if (!o.guest && d > SIGHT * SIGHT && d < RIM * RIM && dx * c + dz * s > Math.sqrt(d) * 0.35) n--;
     });
     n = Math.floor(n + Math.random());
     for (let k = n * 2; k > 0 && n > 0 && p.has < p.want * MORE; k--) if (this.spawn(p, drivers, false, hour, spots)) p.has++, n--;
@@ -583,12 +595,14 @@ export class Flow {
     const share = this.usual * busy(hour) * this.thin;
     this.sort();
     for (const p of drivers) {
-      p.want = Math.round(share * clamp(this.survey(p).sum / CENTRE, 0.4, 1.05) * this.nav.shut.share(p.x, p.z) * (1 - (p.jam || 0)));
+      const { sum, all } = this.survey(p);
+      if (!sum && all) { p.want = p.has = 0, p.fresh = false; continue; } // others look after everything there
+      p.want = Math.round(share * clamp(all / CENTRE, 0.4, 1.05) * this.nav.shut.share(p.x, p.z) * (1 - (p.jam || 0)) * (sum === all ? 1 : sum / all));
       if (p.fresh || !(p.due-- > 0)) {
         (p.has = p.long = 0), (p.due = 5);
         let fed = 0;
         this.eachNear(p.x, p.z, NEAR, (c) => {
-          if ((c.x - p.x) ** 2 + (c.z - p.z) ** 2 < NEAR * NEAR) p.has++, long(c.kind) && p.long++, c.fed > 45 && fed++;
+          if (!c.guest && (c.x - p.x) ** 2 + (c.z - p.z) ** 2 < NEAR * NEAR) p.has++, long(c.kind) && p.long++, c.fed > 45 && fed++;
         });
         p.jam = clamp(1.5 * (fed / Math.max(p.has, 20) - 0.12), 0, 0.45); // where many have waited for longer than one red light, fewer come after them until it moves again
       }
@@ -665,7 +679,7 @@ export class Flow {
     const kind = o.kind || 0, c = {
       route: [L], i: 0, s, v: 0, kind, look: 0, len: LENS[kind], hw: HALF[kind], eager: 1, n: this.born++, late: 0,
       halt: 0, spot: 0, berth: 0, left: 0, heard: -99, before: -99, reply: 0, temper: 0, got: 0, asked: -99, past: false, pace: 99, quay: null, last: null, rails: null, side: 0, pass: null, slip: null, wait: 0, spin: 0, brake: 0, blink: 0, stuck: 0, struck: 0, fed: 0, think: 0, x: 0, z: 0, h: 0, way: 0, slope: 0, a: 0, roll: 0, front: null, ahead: 0, beat: 0, queued: 0, since: undefined, pd: undefined, id: undefined, honk: 0, clear: 0, tested: 0,
-      boxes: null, slipOn: null, pass0: 0, round: null, why: '', no: '', done: false, atLight: false, honked: false, free: false, end: false, ...o, // all of them from the start: the same kind of object is what makes this fast
+      boxes: null, slipOn: null, pass0: 0, round: null, why: '', no: '', guest: false, done: false, atLight: false, honked: false, free: false, end: false, ...o, // all of them from the start: the same kind of object is what makes this fast
     };
     c.side ||= this.shy(c, L);
     this.pose(c, true);
@@ -798,6 +812,7 @@ export class Flow {
     if (box.has(c)) return true;
     if (this.nav.shut.on.length && !this.nav.shut.has(T.from.e) && this.nav.shut.over(node)) return (c.no = 'march'), false; // people are walking over it. Whoever is still among them has to get out
     if (N.deg <= 2 && !T.merge) return true;
+    if (!this.mine(T.from.e, T.from.dir)) return (c.no = 'border'), false; // whoever looks after that junction takes it over in a moment
     // whoever has waited long enough goes next, or a steady stream would keep them there for ever. Where one has to cross two junctions at once, being next at the first will do if one has waited longer than whoever is next at the second, and whoever stands in one already has to get out
     const first = box.first;
     if (!chain) (c.since ??= this.time), (c.queued = (c.queued || 0) + this.dt) > 9 && (next ||= 1);
@@ -941,26 +956,28 @@ export class Flow {
   /** Every few minutes somebody ahead of a driver stops at the kerb. */
   halting(dt, drivers) {
     this.halts = this.halts.filter((c) => c.halt);
+    const { guests } = this, theirs = guests.filter((c) => c.halt && !long(c.kind)), near = (o, p) => Math.hypot(o.x - p.x, o.z - p.z) < APART;
     for (const p of drivers) {
-      if (p.here === false || (p.rest = (p.rest ?? 15 + Math.random() * 45) - dt) > 0) continue;
+      if (p.here === false || !this.home(p) || (p.rest = (p.rest ?? 15 + Math.random() * 45) - dt) > 0) continue;
       p.rest = 0.5;
-      const c = this.halts.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < APART) ? null : this.idler(p, drivers);
+      const c = this.halts.some((o) => near(o, p)) || theirs.some((o) => near(o, p)) ? null : this.idler(p, drivers, theirs);
       if (!c) continue;
       (c.halt = PULL), (c.left = 20);
       this.halts.push(c);
-      for (const q of drivers) if (Math.hypot(c.x - q.x, c.z - q.z) < APART) q.rest = 100 + Math.random() * 120;
+      for (const q of drivers) if (near(c, q)) q.rest = 100 + Math.random() * 120;
     }
     this.called = this.called.filter((c) => c.halt > PULL);
-    this.solid = [...this.cabs, ...this.halts.filter((c) => c.halt > PULL), ...this.called];
+    this.solid = [...this.cabs, ...this.halts.filter((c) => c.halt > PULL), ...this.called, ...guests.filter((c) => c.halt > PULL)];
   }
   /** Who does it: rather somebody in front of this driver, in the same street. */
-  idler(p, drivers) {
+  idler(p, drivers, theirs) {
     const cs = Math.cos(p.h), sn = Math.sin(p.h);
     let best = null, least = 1e9;
     this.eachNear(p.x, p.z, 230, (c) => { // 210 metres ahead and 90 to the side
       const dx = c.x - p.x, dz = c.z - p.z, u = dx * cs + dz * sn, w = Math.abs(dz * cs - dx * sn), far = u + 4 * w + (Math.cos(c.h - p.h) < 0.7 ? 300 : 0);
-      if (u < 35 || u > 210 || w > 90 || far > least || (c.kind > 2 && c.kind !== VAN) || c.look === BLACK || c.look === POLICE || c.halt || c.pass !== null || c.v < 3 || Math.abs(c.side) > 0.2) return;
-      if (!this.halts.some((o) => Math.hypot(o.x - c.x, o.z - c.z) < APART) && this.kerb(c, drivers)) (best = c), (least = far);
+      if (u < 35 || u > 210 || w > 90 || far > least || (c.kind > 2 && c.kind !== VAN) || c.look === BLACK || c.look === POLICE || c.guest || c.halt || c.pass !== null || c.v < 3 || Math.abs(c.side) > 0.2) return;
+      const near = (o) => Math.hypot(o.x - c.x, o.z - c.z) < APART;
+      if (!this.halts.some(near) && !theirs.some(near) && this.kerb(c, drivers)) (best = c), (least = far);
     });
     return best;
   }
@@ -1102,17 +1119,17 @@ export class Flow {
   /** Somewhere else altogether: everybody new. */
   clear() {
     for (const c of this.cars) this.leave(c, true);
-    this.cars.length = this.halts.length = this.called.length = 0;
+    this.cars.length = this.guests.length = this.halts.length = this.called.length = 0;
     this.sort(), (this.sorted = false);
   }
   /** drivers: who might see a car vanish. The cars mind this.cabs. */
   step(tick, drivers, wet) {
-    const cars = this.cars, beat = ++this.beat;
+    const { cars, guests } = this, beat = ++this.beat;
     // who is on which piece, tails included
     for (const p of this.touched) p.cars.length = p.on.length = 0;
     this.touched.length = 0;
     const put = (p, c, s) => (p.cars.length || this.touched.push(p), p.cars.push(c), p.on.push(s));
-    for (const c of cars) {
+    for (const all of [cars, guests]) for (const c of all) {
       put(c.route[c.i], c, c.s);
       for (let i = c.i - 1, s = c.s; i >= 0 && s < c.len / 2 + 0.5; i--) (s += c.route[i].len), put(c.route[i], c, s);
     }
@@ -1125,8 +1142,9 @@ export class Flow {
 
     this.eyes.spread(drivers);
     this.wary.spread(this.cabs);
-    this.odd.spread(cars.filter((c) => Math.abs(c.side) > 0.7));
-    this.still.spread(cars.filter((c) => c.halt > PULL));
+    const some = (which) => (guests.length ? [...cars.filter(which), ...guests.filter(which)] : cars.filter(which));
+    this.odd.spread(some((c) => Math.abs(c.side) > 0.7));
+    this.still.spread(some((c) => c.halt > PULL));
     for (let n = cars.length - 1; n >= 0; n--) {
       const c = cars[n];
       if ((beat + c.n) % 5 === 0 || c.pd === undefined) {
@@ -1158,7 +1176,7 @@ export class Flow {
       this.drive(c, this.dt, wet, walkers);
     }
     if (this.pieces.size > this.many) {
-      const keep = new Set(cars.flatMap((c) => c.route));
+      const keep = new Set([...cars, ...guests].flatMap((c) => c.route));
       for (const [k, p] of this.pieces) if (!keep.has(p)) this.pieces.delete(k);
       for (const p of keep) p.hits?.clear();
       this.many = Math.max(MANY, this.pieces.size * 1.5); // with a hundred drivers that many are in use, and to look through them at every step would double the work
