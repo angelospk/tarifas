@@ -2,14 +2,14 @@
 // Only what one would not find out alone, or miss: a button that is in sight needs no line, and every key is in the list under «?».
 // Whatever the driver already uses is never explained, and nothing is said twice.
 
-// el: with a keyboard, touch: with thumbs (without a line there is no tip for them), when: only if it is of use now, first: also on the first ride of all, which has its own signs
+// el: with a keyboard, touch: with thumbs (without a line there is no tip for them), pad: with a controller, its button (ui/pad.js) and the line, when: only if it is of use now, first: also on the first ride of all, which has its own signs
 const TIPS = [
   { id: 'sideways', touch: 'Με το κινητό στο πλάι βλέπετε περισσότερο δρόμο', when: () => innerHeight > innerWidth }, // an iPhone does not turn the page by itself
-  { id: 'look', key: 'Κλικ', el: 'Κοιτάτε γύρω με το ποντίκι', touch: 'Σύρετε το δάχτυλο για να κοιτάξετε γύρω' },
-  { id: 'way', key: 'Space', el: 'Ρωτήστε τον πελάτη «από πού πάμε;»', touch: 'Πατήστε «Μιλήστε» και ρωτήστε «από πού πάμε;»', first: true, when: ({ fares: { ride, talk } }) => talk.on && !talk.plain && ride?.t > 25 && !ride.asks },
-  { id: 'address', key: 'R', el: 'Ακούτε ξανά πού πάτε', touch: 'Πατήστε το χαρτάκι για να ακούσετε ξανά πού πάτε', when: (g) => g.fares.ride?.t > 25 },
-  { id: 'radio', key: 'N', el: 'Ραδιόφωνο' },
-  { id: 'map', key: 'M', el: 'Χάρτης' },
+  { id: 'look', key: 'Κλικ', el: 'Κοιτάτε γύρω με το ποντίκι', touch: 'Σύρετε το δάχτυλο για να κοιτάξετε γύρω', pad: ['rs', 'Κοιτάτε γύρω'] },
+  { id: 'way', key: 'Space', el: 'Ρωτήστε τον πελάτη «από πού πάμε;»', touch: 'Πατήστε «Μιλήστε» και ρωτήστε «από πού πάμε;»', pad: ['lb', 'Ρωτήστε τον πελάτη «από πού πάμε;»'], first: true, when: ({ fares: { ride, talk } }) => talk.on && !talk.plain && ride?.t > 25 && !ride.asks },
+  { id: 'address', key: 'R', el: 'Ακούτε ξανά πού πάτε', touch: 'Πατήστε το χαρτάκι για να ακούσετε ξανά πού πάτε', pad: ['down', 'Ακούτε ξανά πού πάτε'], when: (g) => g.fares.ride?.t > 25 },
+  { id: 'radio', key: 'N', el: 'Ραδιόφωνο', pad: ['right', 'Ραδιόφωνο'] },
+  { id: 'map', key: 'M', el: 'Χάρτης', pad: ['view', 'Χάρτης'] },
 ];
 const KEYS = { KeyN: 'radio', ShiftLeft: 'hand', ShiftRight: 'hand', KeyQ: 'glance', KeyE: 'glance', KeyR: 'address', KeyM: 'map', KeyH: 'horn', KeyZ: 'flash', KeyX: 'flash' }; // also those without a tip: the log counts them
 const COUNTED = [...new Set([...Object.values(KEYS), ...TIPS.map((t) => t.id), 'volume', 'smoke'])];
@@ -51,7 +51,11 @@ export class Tips {
     this.seen[tip.id] = (this.seen[tip.id] || 0) + 1;
     this.save();
     this.wait = EVERY + Math.random() * 40;
-    hud.tip(tip.key, tip.el);
+    this.say(tip.key, tip.el, tip.pad);
+  }
+  say(key, text, [button, line] = []) {
+    if (this.g.pad?.on && button) this.g.hud.tip('', line, button);
+    else this.g.hud.tip(key, text);
   }
   /** Whether the nose is against a tree or a wall while the driver steps on the gas, from 0 to 1. Newcomers used to give up there: nothing said that the brake also goes backwards. */
   blocked(dt, gas) {
@@ -67,7 +71,7 @@ export class Tips {
       if (say) {
         this.seen.back = (this.seen.back || 0) + 1;
         this.save();
-        hud.tip(!this.touch && 'S', this.touch ? 'Κολλήσατε; Κρατήστε το «Όπισθεν»' : 'Κολλήσατε; Με αυτό πάτε όπισθεν');
+        this.say(!this.touch && 'S', this.touch ? 'Κολλήσατε; Κρατήστε το «Όπισθεν»' : 'Κολλήσατε; Με αυτό πάτε όπισθεν', ['lt', 'Κολλήσατε; Με αυτό πάτε όπισθεν']);
       }
     }
     return true;

@@ -3,6 +3,7 @@
 import { Coder, Gate, Queue, RATE, Stretch, decode } from './adpcm.js';
 import { Line } from './line.js';
 import { BASE } from './wire.js';
+import { cap } from '../ui/bits.js';
 
 const STORE = 'tarifas-air-2'; // { since, on }: what they chose, and which time that it was switched on this was about
 const SOFT = 0.008; // seconds in which a sound comes and goes where nothing joins it: cut in the middle of a word it would click
@@ -233,12 +234,12 @@ export default class Wireless {
     this.css = document.head.appendChild(Object.assign(document.createElement('style'), { textContent: LOOKS }));
     const e = (this.e = document.createElement('div'));
     e.className = 'air';
-    e.innerHTML = '<button class="mute" hidden></button><button class="key"><kbd>C</kbd><p><span></span><small></small></p><i></i></button><button class="off" aria-label="Κλείστε τον ασύρματο">✕</button>';
+    e.innerHTML = `<button class="mute" hidden></button><button class="key">${cap('y', 'C')}<p><span></span><small></small></p><i></i></button><button class="off" aria-label="Κλείστε τον ασύρματο">✕</button>`;
     this.g.hud.root.append(e);
     this.key = e.querySelector('.key');
     this.help = document.createElement('div');
     this.help.style.display = 'contents';
-    this.help.innerHTML = '<span><kbd>C</kbd>Ασύρματος, σας ακούν όλοι</span><span><kbd>L</kbd>Ασύρματος, ανοιχτός ή κλειστός</span>';
+    this.help.innerHTML = `<div class="for-keys"><span><kbd>C</kbd>Ασύρματος, σας ακούν όλοι</span><span><kbd>L</kbd>Ασύρματος, ανοιχτός ή κλειστός</span></div><div class="for-pad"><span>${cap('y')}Ασύρματος, σας ακούν όλοι</span></div>`;
     this.g.hud.hp.append(this.help);
     this.life = new AbortController();
     const listen = (what, f, on = window) => on.addEventListener(what, f, { signal: this.life.signal });
@@ -268,7 +269,7 @@ export default class Wireless {
 
   // ---- before one starts: nobody is on the air without having read this
   get page() {
-    const how = this.g.touch ? 'κρατάτε το κουμπί του ασυρμάτου' : 'κρατάτε το C';
+    const { touch, pad } = this.g, how = pad?.on ? `κρατάτε το ${pad.names.y}` : touch ? 'κρατάτε το κουμπί του ασυρμάτου' : 'κρατάτε το C';
     return {
       sign: 'ΣΤΟΝ ΑΕΡΑ', head: 'Στον ασύρματο σας ακούνε αληθινοί άνθρωποι.',
       says: [`Όσο ${how}, <b>η φωνή σας μεταδίδεται ζωντανά</b> σε όλους τους οδηγούς της πόλης, σε όσους περιμένουν στην ουρά και σε όποιον τον ανοίξει από την αρχική σελίδα.`, 'Μην πείτε ονόματα, τηλέφωνα ή διευθύνσεις. Δεν ξέρουμε ποιος ακούει.', `Όποιον δεν θέλετε να ακούτε τον βάζετε σε σίγαση. Τον ασύρματο τον κλείνετε εντελώς όποτε θέλετε${this.g.touch ? '' : ', με το L'}.`],

@@ -36,6 +36,7 @@ import { Door } from './ui/door.js';
 import { APPLE, BELOW, FEW, LEAN, LEVEL, LEVELS, lower, restart, restarted, SMALL } from './level.js';
 import { lighter } from './world/lean.js';
 import { TOUCH, Touch, hold } from './ui/touch.js';
+import { Pad } from './ui/pad.js';
 import { buy } from './ui/pay.js';
 import { Clock } from './game/clock.js';
 import { Licence } from './game/licence.js';
@@ -79,6 +80,7 @@ const next = (to) => ((took[stage] = Math.round(performance.now() - since)), (si
 const silent = () => arriving.turns && { silent: arriving.turns };
 record.look = () => ({ stage, ...silent() }); // whoever leaves before there is a game: where it stood
 const hud = new Hud(root);
+const pad = (hud.pad = new Pad({ used: () => (record.input = performance.now()), first: (what) => record.note('pad', what) })); // it works in the menu already
 const was = recall(); // the shift to go back to, if there is one
 hud.onUse = (what) => record.use(what);
 hud.onPress = (fit) => record.note('press', { early: !fit });
@@ -253,7 +255,7 @@ const sound = new Sound();
 sound.report = (what, more) => (what === 'fault' ? record.fault(more.where, more.why) : record.note(what, more));
 const map = new PaperMap(root, nav, pieces, car);
 
-const game = { record, city, nav, pieces, car, traffic, others, people, weather, cabin, sound, hud, clock, map, metro, touch: TOUCH };
+const game = { record, city, nav, pieces, car, traffic, others, people, weather, cabin, sound, hud, clock, map, metro, touch: TOUCH, pad };
 const known = (game.streets = map.known = new Streets(game));
 const fares = (game.fares = new Fares(game));
 record.full = () => ({ ...onCard(), squares: city.chunks.size, cars: traffic.cars.length, others: others.near.length, x: Math.round(car.x), z: Math.round(car.z) });
@@ -447,6 +449,9 @@ const last = new Last(game);
 hud.onVisit = () => onair.opened();
 hud.note.onclick = () => (tips.used('address'), fares.repeat());
 const input = { gas: 0, brake: 0, steer: 0, hand: false };
+pad.map = map;
+// the one for talking opens the page about the pass when that is what stands there, as with thumbs: nobody brakes with it
+pad.now = (id) => (id === 'lb' && hud.shop ? 'Enter' : id === 'b' && fares.answers.now && !map.open ? 'Digit2' : null);
 const gaze = { yaw: 0, pitch: -0.06, ty: 0, tp: -0.06, glance: 0 };
 let playing = false, wasReady = false;
 addEventListener('keydown', (e) => {
@@ -520,15 +525,9 @@ addEventListener('resize', () => view.resize());
 const pedals = (stuck) => touch && (touch.back(car.v, stuck), touch.go(first.still && !input.gas));
 function readInput(dt) {
   const on = (...k) => k.some((c) => keys.has(c));
-  const pad = navigator.getGamepads?.()[0];
   let gas = on('KeyW', 'ArrowUp') ? 1 : 0, brake = on('KeyS', 'ArrowDown') ? 1 : 0;
   let steer = (on('KeyD', 'ArrowRight') ? 1 : 0) - (on('KeyA', 'ArrowLeft') ? 1 : 0);
-  if (pad) {
-    gas = Math.max(gas, pad.buttons[7]?.value || 0);
-    brake = Math.max(brake, pad.buttons[6]?.value || 0);
-    if (Math.abs(pad.axes[0]) > 0.12) steer = pad.axes[0];
-    if (gas || brake || steer) record.input = performance.now();
-  }
+  (gas = Math.max(gas, pad.gas)), (brake = Math.max(brake, pad.brake)), (steer = pad.steer || steer);
   if (touch) (gas = Math.max(gas, touch.gas)), (brake = Math.max(brake, touch.brake)), (steer = touch.steer || steer);
   if (map.open) map.free(gas > 0.5 || Math.abs(steer) > 0.5);
   if (hud.card) hud.card.free(gas > 0.5 || Math.abs(steer) > 0.5);
@@ -539,10 +538,14 @@ function readInput(dt) {
   if (input.gas < 0.02) input.gas = 0;
   input.steer = steer;
   input.stay = fares.state === 'boarding' || fares.state === 'paying'; // nobody rolls back while somebody is getting in or out
-  input.hand = on('ShiftLeft', 'ShiftRight') || !!pad?.buttons[0]?.pressed || !!hud.card?.holds;
-  const talk = !!pad?.buttons[4]?.pressed;
-  if (talk !== !!input.talk) (input.talk = talk) ? fares.talk.press() : fares.talk.release(true);
+  input.hand = on('ShiftLeft', 'ShiftRight') || !!hud.card?.holds;
   gaze.glance = (on('KeyQ') ? 1 : 0) - (on('KeyE') ? 1 : 0);
+  if (pad.look) {
+    if (!gaze.stick) tips.used('look');
+    gaze.ty = -pad.look[0] * 2.1; // as far as the window behind the driver
+    gaze.tp = -0.06 - pad.look[1] * 0.6;
+  } else if (gaze.stick) rest();
+  gaze.stick = !!pad.look;
 }
 
 // From the menu one goes to the city for a licence, and from there to the street.
@@ -605,6 +608,8 @@ function begin(again) {
   if (!touch) void sound.relay?.load(); // the indicators have keys only
   if (again && was.spot) goOn();
   fares.whereabouts();
+  // not every browser takes a button of a controller for a wish to hear something
+  if (pad.on) setTimeout(() => sound.ctx?.state !== 'running' && hud.toast(touch ? 'Για να ακούσετε ήχο, αγγίξτε μία φορά την οθόνη' : 'Για να ακούσετε ήχο, κάντε ένα κλικ ή πατήστε ένα πλήκτρο', 8), 1200);
 }
 function goOn() {
   last.kept = true;
@@ -741,8 +746,8 @@ function tick(dt, now) {
   else input.gas = input.brake = input.steer = 0;
 
   car.update(dt, input, weather.wet, [...traffic.cars, ...others.solid, ...trams.solid, ...street.closed.solid, ...street.police.solid]);
-  if (playing) for (const h of car.hits) sound.crash(h.force), record.hit(h, car, input), h.by && licence.ran(h);
-  if (car.kerb) sound.kerb(car.kerb), (car.kerb = 0);
+  if (playing) for (const h of car.hits) sound.crash(h.force), pad.shake(h.force / 9), record.hit(h, car, input), h.by && licence.ran(h);
+  if (car.kerb) sound.kerb(car.kerb), pad.shake(car.kerb * 0.3, 70), (car.kerb = 0);
   city.update(car.x, car.z, dt, playing ? 1 : 3);
   if (wasReady && playing) south.update(dt, car, fares);
   if (wasReady) pieces.update(car, !playing || fares.ride || fares.bound);
@@ -797,8 +802,8 @@ function tick(dt, now) {
   const turnIn = THREE.MathUtils.clamp(-car.steer * 0.42, -0.24, 0.24);
   // eyes drift back to the road once the car moves and the mouse rests
   if (gaze.free && (idle += dt) > 2.2 && Math.abs(car.v) > 4) (gaze.ty -= gaze.ty * Math.min(1, dt * 1.6)), (gaze.tp += (-0.06 - gaze.tp) * Math.min(1, dt * 1.6));
-  const byHand = drag || gaze.free, wantYaw = gaze.glance ? gaze.glance * 1.2 : byHand ? gaze.ty + turnIn * Math.max(0, 1 - Math.abs(gaze.ty) * 3) : turnIn + towards(street.shows);
-  gaze.yaw += (wantYaw - gaze.yaw) * Math.min(1, dt * (gaze.free ? 22 : gaze.glance || drag ? 9 : 4));
+  const byHand = drag || gaze.free || gaze.stick, wantYaw = gaze.glance ? gaze.glance * 1.2 : byHand ? gaze.ty + turnIn * Math.max(0, 1 - Math.abs(gaze.ty) * 3) : turnIn + towards(street.shows);
+  gaze.yaw += (wantYaw - gaze.yaw) * Math.min(1, dt * (gaze.free ? 22 : gaze.glance || drag || gaze.stick ? 9 : 4));
   gaze.pitch += (gaze.tp - gaze.pitch) * Math.min(1, dt * (gaze.free ? 22 : 9));
   look(dt, now, car, gaze);
   better.update(dt, hud.mn?.shown === 'fine');
