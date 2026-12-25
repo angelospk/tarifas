@@ -23,6 +23,15 @@ export async function state(): Promise<State | null> {
     return null;
   }
 }
+/** The street that each cab is in, by its number. Null when the city does not answer, or is one from before it could tell. */
+export async function streets(): Promise<Record<number, string> | null> {
+  try {
+    const r = await ask('/city/streets');
+    return r.ok ? await r.json() : null;
+  } catch {
+    return null;
+  }
+}
 /** Somebody wants to pay to be in at once: whether there is room, which is kept for them for as long as they can pay. Null when the city does not answer. */
 export async function reserve(id: string): Promise<boolean | null> {
   try {
