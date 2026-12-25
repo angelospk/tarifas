@@ -24,6 +24,7 @@ import { fir } from './fir.js';
 import { evzone, Evzones } from './evzones.js';
 import { checkModels, Police } from './check.js';
 import { guardModels, Guards } from './guards.js';
+import { doorLamp, Night } from './night.js';
 export { STREET_LINES } from './lines.js';
 
 const SHARE = { high: 1, medium: 0.75, low: 0.45, phone: 0.4, light: 0.25, least: 0.2 };
@@ -44,7 +45,7 @@ export class Street {
     this.today();
     const print = printSheet();
     yield;
-    this.things = new Things(g.scene, streetMaterial(g.mats, print), { ...(yield* models(g.city.lamp.head)), fir: fir(), ...(yield* guardModels()), ...(yield* checkModels()), tray: tray(), cone: cone(), bottle: bottle(), mop: mop(), flatcap: flatcap() }, Math.round(1100 * this.k), g.vehicles.blobMat, g.city);
+    this.things = new Things(g.scene, streetMaterial(g.mats, print), { ...(yield* models(g.city.lamp.head)), fir: fir(), ...(yield* guardModels()), ...(yield* checkModels()), tray: tray(), cone: cone(), doorLamp: doorLamp(), bottle: bottle(), mop: mop(), flatcap: flatcap() }, Math.round(1100 * this.k), g.vehicles.blobMat, g.city);
     yield;
     this.puffs = new Puffs(g.scene, g.sky, 150);
     this.folk = new Folk(g.scene, g.people, this.k);
@@ -65,6 +66,7 @@ export class Street {
     yield* this.closed.build();
     this.guards = new Guards(this);
     this.police = new Police(this);
+    this.night = new Night(this);
     this.seller = new Seller(this);
     this.nuts = new Chestnuts(this);
     this.washer = new Washer(this);
@@ -105,7 +107,7 @@ export class Street {
     this.sounds.update(dt, car);
     this.places.update(dt, playing ? 0.7 : 4);
     this.xmas?.update(this.frame, playing);
-    for (const c of [this.kalanta, this.seller, this.washer].filter(Boolean).sort((a, b) => a.came - b.came)) c.update(dt, playing); // whoever has not been there for longest may come first
+    for (const c of [this.kalanta, this.washer, this.seller].filter(Boolean).sort((a, b) => a.came - b.came)) c.update(dt, playing); // whoever has not been there for longest may come first, and of those who have not been there at all the washer before the seller: most shifts have one long red light and no more
     this.nuts.update(dt, playing);
     this.fireworks?.update(playing);
     this.wheels.update(playing ? dt : 0);
@@ -115,6 +117,7 @@ export class Street {
     this.guards.update();
     this.police.update(playing ? dt : 0, playing);
     this.evzones.update();
+    this.night.update(playing ? dt : 0, playing);
     this.pigeons.update(dt, car, !!sound.h, this.t, 150);
     this.dusk.update(dt, car, sky, clock.hour, city.H.bind(city), this.month);
     if (this.frame % 2) this.folk.update(this.t, car.x, car.z, 1);

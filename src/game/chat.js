@@ -1,6 +1,6 @@
 // What passengers talk about. A line is [Greek, English]. A talk may end in a question the driver answers.
 // `old` talks need a passenger who is not young.
-// when(c): c = { hour, rain, hot, speed, stopped, tourist, near(regex): metres to a famous place }
+// when(c): c = { hour, rain, hot, speed, stopped, tourist, gps, near(regex): metres to a famous place }
 const near = (re, d = 260) => (c) => c.near(re) < d;
 
 export const TALKS = [
@@ -51,7 +51,7 @@ export const TALKS = [
   { id: 'date', say: [['Πάω σε πρώτο ραντεβού. Πώς σας φαίνομαι;', "I'm going on a first date. How do I look?"]], ask: [
     [['Άψογα! Σκέτη ζωγραφιά.', 'Flawless! Pretty as a picture.'], [['Θα σας καλέσω στον γάμο.', "I'll invite you to the wedding."]], 1],
     [['Έχετε κάτι στα δόντια.', 'You have something in your teeth.'], [['Ποπό! Με σώσατε!', 'Oh no! You saved me!']], 1]] },
-  { id: 'app', say: [['Χωρίς GPS οδηγείτε; Σεβασμός.', "You drive without a GPS? Respect."], ['Εμένα με έστειλε μια φορά μέσα σε σκάλες.', 'Mine once sent me down a flight of stairs.']] },
+  { id: 'app', when: (c) => !c.gps, say: [['Χωρίς GPS οδηγείτε; Σεβασμός.', "You drive without a GPS? Respect."], ['Εμένα με έστειλε μια φορά μέσα σε σκάλες.', 'Mine once sent me down a flight of stairs.']] },
   { id: 'horn', say: [['Ξέρετε ποιος είναι ο μικρότερος χρόνος στον κόσμο;', 'Do you know the shortest unit of time in the world?'], ['Από το πράσινο φανάρι μέχρι την πρώτη κόρνα στην Αθήνα.', 'From the green light to the first horn in Athens.']] },
   { id: 'oranges', say: [['Βλέπετε τις νεραντζιές; Μην τα φάτε τα νεράντζια, είναι πικρά.', "See the bitter orange trees? Don't eat the fruit, it's bitter."], ['Τα κάνει γλυκό η γιαγιά μου. Έτσι τρώγονται.', 'My grandmother makes spoon sweets from them. That way they are good.']] },
   { id: 'laundry', say: [['Τώρα θυμήθηκα ότι άφησα τη μπουγάδα έξω.', 'I just remembered I left the laundry out.']], when: (c) => c.rain > 0.1 },

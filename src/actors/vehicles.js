@@ -320,6 +320,9 @@ export class Vehicles {
             float glyph = step(.35, fract((q.x + .2) / .054)) * step(abs(q.x - .02), .2) * step(abs(q.y), .03) * step(.3, fract(q.x * 91. + q.y * 37.));
             vec3 pl = mix(vec3(.74), vec3(.03), glyph * .85); pl = mix(pl, vec3(.01, .06, .4), step(q.x, -.225));
             base = mix(base, pl, plate); fCoat *= 1. - plate; fR = mix(fR, .5, plate);
+            #if NUM_SPOT_LIGHTS > 0
+              fThrown = 1. + 1.4 * plate + 5. * tail; // the headlights of the cab come back from them
+            #endif
             // rear bumper reflector and step
             base *= 1. - .6 * ink(p.y - .52, .003) * max(front, rear) * step(az, .8);
           }

@@ -55,17 +55,17 @@ test('the finer copy goes out only if the city asks for it, and never at the cos
 });
 test('an admin is «Κέντρο» wherever the number of a cab would be, and cannot be muted', () => {
   const look = (theirs) => {
-    const parts = {}, part = (q) => (parts[q] ??= {}), w = { e: { dataset: {}, querySelector: part }, on: true, theirs, key: { querySelector: part }, hush() {}, seat: { queued() {} }, g: { fares: { done: 1 } } };
+    const parts = {}, part = (q) => (parts[q] ??= {}), w = { e: { dataset: {}, querySelector: part }, on: true, theirs, key: { querySelector: part }, hush() {}, seat: { air() {} }, g: { fares: { done: 1 } } };
     Object.setPrototypeOf(w, Wireless.prototype);
     w.show();
-    return [parts.span.textContent, parts['.mute'].hidden, w.waiting.says];
+    return [parts.span.textContent, parts['.mute'].hidden, w.waiting.live];
   };
-  assert.deepEqual(look(7), ['Ταξί 7', false, 'Στον ασύρματο μιλάει το ταξί 7.']);
-  assert.deepEqual(look(BASE), ['Κέντρο', true, 'Στον ασύρματο μιλάει το κέντρο.']);
+  assert.deepEqual(look(7), ['Ταξί 7', false, 'Μιλάει το ταξί 7']);
+  assert.deepEqual(look(BASE), ['Κέντρο', true, 'Μιλάει το κέντρο']);
 });
 test('the button says how many would hear it, and nothing as long as nobody knows', () => {
   const look = (ears, more = {}) => {
-    const parts = {}, part = (q) => (parts[q] ??= {}), w = { e: { dataset: {}, querySelector: part }, on: true, key: { querySelector: part }, hush() {}, seat: { ears, queued() {} }, g: { fares: { done: 1 } }, ...more };
+    const parts = {}, part = (q) => (parts[q] ??= {}), w = { e: { dataset: {}, querySelector: part }, on: true, key: { querySelector: part }, hush() {}, seat: { ears, air() {} }, g: { fares: { done: 1 } }, ...more };
     Object.setPrototypeOf(w, Wireless.prototype);
     w.show();
     return [parts.span.textContent, parts.small.textContent].join('|');
@@ -77,7 +77,7 @@ test('the button says how many would hear it, and nothing as long as nobody know
 });
 test('whoever has closed it can open it again, with thumbs too', () => {
   const look = (touch, on, asked, done) => {
-    const parts = {}, part = (q) => (parts[q] ??= {}), e = { dataset: {}, querySelector: part }, w = { e, on, asked, key: { querySelector: part }, hush() {}, seat: { queued() {} }, g: { touch, fares: { done } } };
+    const parts = {}, part = (q) => (parts[q] ??= {}), e = { dataset: {}, querySelector: part }, w = { e, on, asked, key: { querySelector: part }, hush() {}, seat: { air() {} }, g: { touch, fares: { done } } };
     Object.setPrototypeOf(w, Wireless.prototype);
     w.show();
     return [!e.hidden, !parts['.off'].hidden, w.key.ariaLabel];

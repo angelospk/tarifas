@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 /** As much of a page as the black screen needs. */
-const part = () => ({ dataset: {}, style: { setProperty() {}, removeProperty() {} }, classList: { add() {}, remove() {}, contains: () => false }, setAttribute() {}, append() {}, before() {}, focus() {}, addEventListener() {}, appendChild: (e) => e, querySelector: () => part(), querySelectorAll: () => [] });
+const part = () => ({ dataset: {}, style: { setProperty() {}, removeProperty() {} }, classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, setAttribute() {}, append() {}, before() {}, focus() {}, addEventListener() {}, appendChild: (e) => e, querySelector: () => part(), querySelectorAll: () => [] });
 globalThis.document = { title: 'Ταρίφας', body: part(), createElement: part };
 const { Door } = await import('./door.js');
 
@@ -32,4 +32,18 @@ test('whoever presses a price asks for just that, also if it has changed by then
   assert.deepEqual(asked, passes);
   door.buy({ passes, busy: { hours: 48, cents: 270 } });
   assert.match(door.now.innerHTML, /1,80\u00a0€.*Ανοίγει…/);
+});
+test('what is on the wireless stands in its button, and nothing else on the page is touched when it changes', () => {
+  const door = new Door(part()), on = [], look = () => [door.also.hidden, door.other.textContent, door.live.textContent, on.at(-1)], extra = { button: 'Κλείστε', live: 'Δεν μιλάει κανείς', on: false };
+  door.also.classList.toggle = (_, yes) => on.push(yes);
+  door.waiting({ place: 2, of: 5 }, 20, extra);
+  assert.deepEqual(look(), [false, 'Κλείστε', 'Δεν μιλάει κανείς', false]);
+  assert.doesNotMatch(door.text.innerHTML, /μιλάει/);
+  door.text = door.now = null; // whoever is about to press a price does not find another button there
+  door.air({ ...extra, live: 'Μιλάει το ταξί 5', on: true });
+  assert.deepEqual(look(), [false, 'Κλείστε', 'Μιλάει το ταξί 5', true]);
+  door.air(undefined); // an admin has switched it off
+  assert.deepEqual(look(), [true, '', '', false]);
+  door.e.dataset.look = 'choice', door.also.hidden = false, door.air(extra);
+  assert.deepEqual(look(), [false, '', '', false]);
 });
