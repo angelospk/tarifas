@@ -945,6 +945,7 @@ export class Fares {
     const c = Math.cos(car.h), s = Math.sin(car.h);
     const p = Object.assign(R.p, { x: car.x - c * 0.75 - s * 1.45, z: car.z - s * 0.75 + c * 1.45, h: car.h + Math.PI / 2, wave: 0, stride: 0, phase: 0, t: 3 });
     // to the door of the house if the way there is known; if that is on the other side of the road, round behind the cab
+    if (to && this.g.city?.barred(car.x, car.z, ...to[0])) to = null; // not through the rail of an avenue
     const over = to && (to[0][1] - car.z) * c - (to[0][0] - car.x) * s < 1.5;
     // or on to the pavement by the door, and away like anybody else
     const near = !to && this.g.nav.nearest(p.x, p.z, 30, (e) => e.cls < 5 && (people.path(e, 1) || people.path(e, -1)));
