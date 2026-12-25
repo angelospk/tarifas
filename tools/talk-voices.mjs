@@ -29,7 +29,7 @@ const book = JSON.parse(readFileSync(out + 'voices.json', 'utf8'));
 // a recording keeps its number when lines come and go, so that nothing is paid for twice
 const wanted = new Set(Object.values(SETS).flat());
 for (const set in SETS) SETS[set] = uniq([...(book.lines[set] || []), ...SETS[set]]);
-const jobs = [...Object.entries(WHO).flatMap(([who, set]) => SETS[set].map((text, i) => ({ who, set, i, text }))), ...cries.map(([, [text, who]], i) => ({ who, set: 'out', i, text }))].filter((j) => wanted.has(j.text) && !(book.lines[j.set]?.[j.i] === j.text && book.secs[j.who][j.set]?.[j.i]));
+const jobs = [...Object.entries(WHO).flatMap(([who, set]) => SETS[set].map((text, i) => ({ who, set, i, text }))), ...cries.map(([, [text, who]]) => ({ who, set: 'out', i: SETS.out.indexOf(text), text }))].filter((j) => wanted.has(j.text) && !(book.lines[j.set]?.[j.i] === j.text && book.secs[j.who][j.set]?.[j.i]));
 console.log(jobs.length, 'clips to record,', jobs.reduce((s, j) => s + spoken(j.text).length, 0), 'letters');
 if (!process.argv.includes('--record')) process.exit();
 
