@@ -301,6 +301,7 @@ const KINDS = {
   smoke: { n: 12, how: [4.2, 0.62, 2.7, 0.9], hue: [0.62, 0.65, 0.72, 0.34] },
   wisp: { n: 6, how: [2.6, 0.16, 0.8, 0.2], hue: [0.8, 0.82, 0.86, 0.3] },
   steam: { n: 12, how: [3, 0.5, 1.7, 0.5], hue: [0.95, 0.97, 1, 0.42] },
+  flare: { n: 18, how: [6.5, 1.5, 3.4, 2.1], hue: [1.15, 0.13, 0.1, 0.66] }, // red smoke, at a march
   under: { n: 12, how: [2.6, 0.42, 1.5, 0.35], hue: [0.95, 0.95, 0.95, 1.46] }, // lit from below
 };
 /** Puffs live in the shader alone: an emitter costs nothing once it is set down. */

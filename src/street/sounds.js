@@ -1,5 +1,6 @@
-// Small noises from the pavement, all synthesised but the scrap collector: near ones louder, on their own side, and none while the driver talks.
+// Small noises from the pavement, all synthesised but the scrap collector and the marches: near ones louder, on their own side, and none while the driver talks.
 import { load } from '../files.js';
+import { Rally } from './rally.js';
 
 const CALLS = 10, LOUD = 12; // recordings of a real scrap collector, and how much louder than his hum they are
 
@@ -8,6 +9,7 @@ export class Sounds {
     this.s = sound;
     this.loops = {};
     this.want = {};
+    this.rally = new Rally(this);
   }
   /** Audio exists only after the first click, so everything here is made when first needed. */
   get A() {
@@ -29,12 +31,12 @@ export class Sounds {
     if (quiet !== this.quiet) this.bus.gain.setTargetAtTime((this.quiet = quiet), this.A.currentTime, 0.06);
     if ((this.wait = (this.wait ?? 0) - dt) > 0) return;
     this.wait = 0.15;
+    this.rally.update(this.A);
     for (const k in this.want) {
       const w = this.want[k], l = w.v > 0.002 ? this.loop(k) : this.loops[k];
       if (!l) continue;
       l.g.gain.setTargetAtTime(w.v, this.A.currentTime, 0.2);
       l.p.pan.setTargetAtTime(w.p, this.A.currentTime, 0.2);
-      if (k === 'march' && w.v > 0.002 && this.A.currentTime > this.next - 0.9) this.beat();
       w.v = 0;
     }
   }
@@ -42,7 +44,7 @@ export class Sounds {
     const dx = x - this.car.x, dz = z - this.car.z, d = Math.hypot(dx, dz), side = Math.sin(Math.atan2(dz, dx) - (this.car.gaze ?? this.car.h));
     return [vol / (1 + (d / reach) ** 1.6), side * Math.min(0.85, d / 6)];
   }
-  /** Something that goes on for as long as it is asked for: crowd, sizzle, march, market, scrap. */
+  /** Something that goes on for as long as it is asked for: crowd, sizzle, market, scrap. */
   keep(name, x, z, vol, reach) {
     if (!this.car) return;
     const [v, p] = this.where(x, z, vol, reach), w = (this.want[name] ??= { v: 0, p: 0 });
@@ -78,17 +80,6 @@ export class Sounds {
         wobble(n.v.gain, hz, vol * 0.9), wobble(n.v.gain, hz * 0.23, vol * 0.4), wobble(n.f.frequency, hz * 0.41, f * 0.2);
       }
       noise(3600, 0.7, 0.05);
-    }
-    if (name === 'march') {
-      // a drum, and many people who agree with it
-      const drum = noise(95, 1.6, 0, 'lowpass'), roar = [[noise(560, 3.4, 0, 'bandpass', 0.8), 1.5], [noise(1050, 4, 0, 'bandpass', 0.9), 0.7]];
-      this.next = 0;
-      this.beat = () => {
-        const t = Math.max(A.currentTime + 0.02, this.next);
-        for (const [k, v] of [[0, 3.4], [0.44, 2.2], [0.88, 3.4], [1.1, 2], [1.32, 3]]) drum.v.gain.setValueAtTime(v, t + k), drum.v.gain.exponentialRampToValueAtTime(0.01, t + k + 0.17);
-        for (const [n, v] of roar) for (const k of [0, 0.44, 0.88, 1.32]) n.v.gain.setTargetAtTime(v, t + k, 0.04), n.v.gain.setTargetAtTime(0.12, t + k + 0.26, 0.05);
-        this.next = t + 1.76;
-      };
     }
     if (name === 'scrap') {
       noise(3100, 2, 0.05); // the loudspeaker hums between the calls as well
@@ -172,15 +163,6 @@ export class Sounds {
       [[0, 262, 460, 820, 0.12], [0.18, 262, 700, 1200, 0.12], [0.36, 262, 420, 1900, 0.12], [0.54, 330, 720, 1250, 0.5], [1.12, 262, 480, 1700, 0.3]],
     ];
     this.once(x, z, 0.12, (A, t, o) => this.voice(A, t, o, CALLS[n % 4], pitch), 12);
-  }
-  /** The loudhailer of a march says half a verse, and the rest of them the other half. */
-  hail(x, z, n) {
-    const HALVES = [[0, 0.22, 0.44, 0.88], [0, 0.44, 0.66, 0.88, 1.1], [0, 0.22, 0.44, 0.66, 0.88], [0, 0.44, 0.88]], b = HALVES[n % 4];
-    this.once(x, z, 0.1, (A, t, o) => {
-      this.puff(A, t, o, 3100, 3, 0.05, 0.4); // the button
-      this.voice(A, t + 0.08, o, b.map((k, i) => [k, i === b.length - 1 ? 175 : 208, i % 2 ? 480 : 700, i % 3 ? 1150 : 1700, 0.15]), 1, 8);
-      for (const k of b) for (const f of [520, 780, 1150]) this.puff(A, t + 1.76 + k, o, f, 4, 0.2, 2.6);
-    }, 20);
   }
   boo(x, z) { this.once(x, z, 0.04, (A, t, o) => { this.note(A, t, o, 420, 1.1, 0.6, 'sine', 300, 0.25), this.note(A, t, o, 424, 1.1, 0.4, 'triangle', 298, 0.25); }, 14); }
 }

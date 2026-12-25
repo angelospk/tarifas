@@ -45,7 +45,7 @@ const about = ([el, en]) => [`γύρω στα ${{ 'ένα χιλιόμετρο':
 // ---------------------------------------------------------------- phrases
 const SIDES = [['δεξιά', 'right'], ['αριστερά', 'left']];
 /** What to do, by kind of turn: to the right, to the left. */
-const ACTS = {
+export const ACTS = {
   turn: SIDES.map(([el, en]) => [el, 'turn ' + en]), slant: SIDES.map(([el, en]) => ['λοξά ' + el, 'slightly ' + en]), sharp: SIDES.map(([el, en]) => ['κλειστή στροφή ' + el, 'sharp ' + en]), keep: SIDES.map(([el, en]) => ['κρατήστε ' + el, 'keep ' + en]),
   over: Array(2).fill(['απέναντι', 'straight across']), under: Array(2).fill(['πάρτε την υπόγεια διάβαση', 'take the underpass']), bridge: Array(2).fill(['ανεβείτε στη γέφυρα', 'go up the bridge']), back: Array(2).fill(['κάντε αναστροφή', 'make a U-turn']),
 };

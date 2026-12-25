@@ -50,7 +50,7 @@ test('a march stays between the two ends, and walks no faster than people do', (
     let was = o.span(o.set);
     for (let t = o.set; t <= o.open; t += 5000) {
       const [a, b] = o.span(t);
-      assert.ok(a > 5 && b < o.len - 5 && Math.abs(b - a - CROWD) < 1e-6 && b >= was[1] && b - was[1] < 7, `${o.where}: ${a} to ${b} of ${o.len}`);
+      assert.ok(a > 5 && b < o.len - 5 && Math.abs(b - a - o.tail) < 1e-6 && o.tail > 60 && o.tail <= CROWD && b >= was[1] && b - was[1] < 7, `${o.where}: ${a} to ${b} of ${o.len}`);
       was = [a, b];
     }
     for (const [n, s] of o.nodes) if (s > 0 && s < o.len) { let secs = 0; for (let t = o.set; t < o.open; t += 1000) if (o.over(n, t)) secs++; assert.ok(secs < 110, `a crossing is blocked for ${secs} s`); }
