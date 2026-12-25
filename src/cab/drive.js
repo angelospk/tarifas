@@ -1,11 +1,13 @@
 // Arcade-real driving: a bicycle model with grip limits, plus body movement and collisions.
 import * as THREE from 'three';
 import { apart, ROOM } from '../game/decks.js';
+import { HALF, Springs } from './springs.js';
 
 const G = 9.81;
 export const WHEELBASE = 2.7;
 const EASE = 2; // metres a second every second that a cab loses when nobody gives gas, see help.js
 const TALL = 1.6; // metres
+const KERB = 0.14;
 /** How far the front wheels turn at full lock, in radians: less and less with speed. */
 export const lockAt = (v) => 0.6 / (1 + v * v * 0.011);
 const clamp = THREE.MathUtils.clamp;
@@ -33,9 +35,11 @@ export class Car {
     this.quat = new THREE.Quaternion();
     this.pos = new THREE.Vector3();
     this.up = new THREE.Vector3(0, 1, 0);
-    this.lean = { p: 0, vp: 0, r: 0, vr: 0, y: 0, vy: 0 };
+    this.lean = { p: 0, vp: 0, r: 0, vr: 0, y: 0, vy: 0 }; // from braking, turning and the asphalt
+    this.springs = new Springs(); // and from the bumps
     this.travel = 0;
-    this.lift = 0;
+    this.lift = 0; // on the pavement: how high that is
+    this.kerbs = [0, 0]; // the same under the front wheels and under the rear ones
     this.gear = 1;
     this.rpm = 0.8;
     this.hits = [];
@@ -218,21 +222,24 @@ export class Car {
   settle(dt) {
     const c = Math.cos(this.h), s = Math.sin(this.h);
     this.deck = this.nav?.decks ? this.nav.decks.follow(this) : 0;
-    const off = this.nav ? this.nav.offRoad(this.x, this.z) : 0;
-    const lift = off ? 0.14 : 0;
-    if (Math.abs(lift - this.lift) > 0.1 && Math.abs(this.v) > 1.5) {
-      this.lean.vy += (lift > this.lift ? 0.7 : -0.5) * Math.min(1.4, Math.abs(this.v) * 0.12);
-      this.lean.vp += (Math.random() - 0.5) * 0.5;
-      this.kerb = Math.min(1, Math.abs(this.v) / 10);
-    }
-    this.lift = lift;
+    const v = Math.abs(this.v), step = [1, -1].map((k, i) => {
+      const up = this.nav?.offRoad(this.x + c * HALF * k, this.z + s * HALF * k) ? KERB : 0, by = up - this.kerbs[i];
+      if (by && v > 1.5) this.kerb = Math.max(this.kerb || 0, Math.min(1, v / 10) * (i ? 0.7 : 1));
+      this.kerbs[i] = up;
+      return by;
+    });
+    this.lift = (this.kerbs[0] + this.kerbs[1]) / 2;
     const at = (f, r) => this.road(this.x + c * f - s * r, this.z + s * f + c * r);
-    const f = at(1.35, 0), b = at(-1.35, 0), l = at(0, -0.8), r = at(0, 0.8);
-    const ty = (f + b + l + r) / 4 + lift;
+    const f = at(HALF, 0), b = at(-HALF, 0), l = at(0, -0.8), r = at(0, 0.8);
+    const ty = (f + b + l + r) / 4 + this.lift;
     this.y = dt >= 1 || this.y === undefined ? ty : this.y + (ty - this.y) * Math.min(1, dt * 16);
+    const side = Math.atan2(r - l, 1.6), S = this.springs;
+    const [x, z, h] = this.was || [this.x, this.z, this.h];
+    S.update(dt, f, b, side, step, Math.hypot(this.x - x, this.z - z) + 2 * HALF * Math.abs(Math.sin((this.h - h) / 2)));
+    this.was = [this.x, this.z, this.h];
+    if (S.thud > 0.8) this.kerb = Math.max(this.kerb || 0, Math.min(1, S.thud / 3));
     const L = this.lean;
     // small constant chatter from the road surface
-    const v = Math.abs(this.v);
     if (v > 1) {
       const t = this.travel;
       L.vy += (Math.sin(t * 2.7) * 0.5 + Math.sin(t * 6.1 + 1) * 0.3 + Math.sin(t * 0.9) * 0.7) * 0.016 * Math.min(v, 16) * dt * 6;
@@ -244,14 +251,14 @@ export class Car {
     L.p += L.vp * d;
     L.r += L.vr * d;
     L.y += L.vy * d;
-    const pitch = Math.atan2(f - b, 2.7) + L.p;
-    const roll = Math.atan2(r - l, 1.6) - L.r;
+    const pitch = Math.atan2(f + this.kerbs[0] - b - this.kerbs[1], 2 * HALF) + L.p + S.nod;
+    const roll = side - L.r + S.sway;
     const fx = new THREE.Vector3(c * Math.cos(pitch), Math.sin(pitch), s * Math.cos(pitch));
     const rt = new THREE.Vector3(-s * Math.cos(roll), Math.sin(roll), c * Math.cos(roll));
     const up = new THREE.Vector3().crossVectors(rt, fx).normalize();
     rt.crossVectors(fx, up);
     this.quat.setFromRotationMatrix(new THREE.Matrix4().makeBasis(fx, up, rt));
-    this.pos.set(this.x, this.y + L.y * 0.5, this.z);
+    this.pos.set(this.x, (f + b) / 2 + this.lift + S.up + L.y * 0.5, this.z);
   }
 
   /** Is it under a street? */
