@@ -273,6 +273,12 @@ test('what drivers said on the radio, and what came of it', async () => {
   assert.deepEqual((await good('try_hearing', { recording: { base64 }, copy: 'microphone', expected: ['ταξί'] })).heard, [{ secs: 1, said: 'ένα ταξί' }, { secs: 0.5, said: 'ένα ταξί' }]);
   await bad('try_hearing', { recording: { base64: 'AAAA' } }, /WAV/);
 });
+test('a passenger answers in a made-up conversation, once for each model, and it is known what that cost', async () => {
+  const scene = { name: 'Νίκος', about: 'works in an office', ride: '21:10, dry, minute 3 of the ride to Thissio', talk: ['Τι γίνεται εκεί έξω;', 'Τίποτα, κίνηση.'] }, { tried } = await good('try_passenger', { scenes: [scene, scene] });
+  assert.deepEqual([tried.length, tried[0].driver_said, Object.keys(tried[0]).slice(1)], [2, 'Τίποτα, κίνηση.', ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5']]);
+  assert.deepEqual(Object.values(tried[1]).slice(1).map((l) => (l as Got).dollars), [0.008, 0.004, 0.0002]); // 1000 tokens in and 200 out
+  await bad('try_passenger', { scenes: [] }, /mall/), await bad('try_passenger', { scenes: [scene], models: ['gpt'] }, /nvalid/);
+});
 test('news of the game wait as a draft, go out, are corrected and taken back', async () => {
   const { id, ok } = await good('save_update', { title: ' Άνοιξε  ο Πειραιάς ', text: 'Από [εδώ](/odigos).' }), list = async () => (await good('list_updates')).updates;
   assert.deepEqual([ok, (await list())[0]], ['Αποθηκεύτηκε, πρόχειρο.', { id, title: 'Άνοιξε ο Πειραιάς', text: 'Από [εδώ](/odigos).', state: 'draft', at: null, reload: false, pinned: false, address: `${HOME}/nea#${id}` }]);
