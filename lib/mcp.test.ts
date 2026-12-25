@@ -265,7 +265,7 @@ test('what drivers said on the radio, and what came of it', async () => {
 });
 test('news of the game wait as a draft, go out, are corrected and taken back', async () => {
   const { id, ok } = await good('save_update', { title: ' Άνοιξε  ο Πειραιάς ', text: 'Από [εδώ](/odigos).' }), list = async () => (await good('list_updates')).updates;
-  assert.deepEqual([ok, (await list())[0]], ['Αποθηκεύτηκε, πρόχειρο.', { id, title: 'Άνοιξε ο Πειραιάς', text: 'Από [εδώ](/odigos).', state: 'draft', at: null, reload: false, address: `${HOME}/nea#${id}` }]);
+  assert.deepEqual([ok, (await list())[0]], ['Αποθηκεύτηκε, πρόχειρο.', { id, title: 'Άνοιξε ο Πειραιάς', text: 'Από [εδώ](/odigos).', state: 'draft', at: null, reload: false, pinned: false, address: `${HOME}/nea#${id}` }]);
   assert.equal((await good('save_update', { id, reload: 'true', out: true })).ok, 'Δημοσιεύτηκε.');
   const [is] = await list();
   assert.deepEqual([is.state, is.reload, is.title, /^\d{4}-\d\d-\d\d \d\d:\d\d/.test(is.at)], ['out', true, 'Άνοιξε ο Πειραιάς', true]);
@@ -273,6 +273,11 @@ test('news of the game wait as a draft, go out, are corrected and taken back', a
   await good('save_update', { id, at: '2099-01-01 12:00' });
   assert.equal((await list())[0].state, 'goes out at its time');
   await bad('save_update', { id, at: 'αύριο' }, /Η ώρα/), await bad('save_update', { text: 'x' }, /τίτλο/), await bad('save_update', { id: 'nothing', title: 'x' }, /Δεν υπάρχει/);
+  await good('pin_update', { id });
+  assert.equal((await list())[0].pinned, true);
+  await good('pin_update', { id, pinned: false });
+  assert.equal((await list())[0].pinned, false);
+  await bad('pin_update', { id: 'nothing' }, /Δεν υπάρχει/);
   await good('delete_update', { id });
   await bad('delete_update', { id }, /Δεν υπάρχει/);
   assert.deepEqual(await list(), []);

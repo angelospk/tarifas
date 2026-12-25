@@ -10,7 +10,7 @@ import { housePictures } from './pictures.js';
 import { foot, statue, STATUES } from './statues.js';
 
 const read = (f) => JSON.parse(readFileSync(new URL(`../../public/map/${f}.json`, import.meta.url), 'utf8')), nav = new Nav().read(read('graph'), read('places'));
-const pieces = [17, 18, 19, 20].flatMap((i) => [26, 27, 28, 29].map((j) => [i, j]));
+const pieces = [...[17, 18, 19, 20].flatMap((i) => [26, 27, 28, 29].map((j) => [i, j])), ...[21, 22].flatMap((i) => [24, 25].map((j) => [i, j]))];
 const LAYERS = ['asphalt', 'walk', 'ped', 'grass', 'forest', 'pitch', 'water', 'rock', 'ground'];
 /** A piece of the map as the worker has it before it is changed. */
 function piece(i, j) {

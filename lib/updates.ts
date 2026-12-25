@@ -1,7 +1,7 @@
 // What is new in the game, in our own words. The page /nea has all of it, the menu names the last one, and whoever is driving hears of it within half a minute, once the cab is empty (src/game/updates.js).
 // Not the news of the day, which passengers bring up: those are in lib/news.ts.
 import { randomBytes } from 'node:crypto';
-import { desc, eq, sql } from 'drizzle-orm';
+import { type SQL, desc, eq, sql } from 'drizzle-orm';
 import { updates } from '../db/schema';
 import { moment } from './crowd';
 import { db } from './db';
@@ -15,16 +15,18 @@ const LAST = 3; // and never of more than these
 /** For the admin: also the drafts, which come first. */
 export const everyUpdate = async (): Promise<Update[]> => (await db()).select().from(updates).orderBy(sql`${updates.at} desc nulls first`, desc(updates.createdAt));
 /** Those that are out, the last one first. */
-export const out = async (most = 200): Promise<Update[]> => (await db()).select().from(updates).where(sql`${updates.at} <= now()`).orderBy(desc(updates.at), desc(updates.createdAt)).limit(most);
+export const out = async (most = 200, ...first: SQL[]): Promise<Update[]> => (await db()).select().from(updates).where(sql`${updates.at} <= now()`).orderBy(...first, desc(updates.at), desc(updates.createdAt)).limit(most);
+/** The same as the page has them: the pinned one before the others. */
+export const shown = (most?: number) => out(most, desc(updates.pinned));
 
-const last = handy('updates', () => out(LAST), []);
-/** The last one, for the menu. fresh: it is still new. Null: there has never been one. */
+const last = handy('updates', async () => ({ list: await out(LAST), pin: (await shown(1)).find((u) => u.pinned) }), { list: [], pin: undefined });
+/** The one that the menu names: the pinned one for as long as it is pinned, otherwise the last one. fresh: it is still new, or pinned. Null: there has never been one. */
 export async function latest(): Promise<{ title: string; fresh: boolean } | null> {
-  const [u] = await last();
-  return u ? { title: u.title, fresh: Date.now() - +u.at! < NEW } : null;
+  const { list, pin } = await last(), u = pin || list[0];
+  return u ? { title: u.title, fresh: !!pin || Date.now() - +u.at! < NEW } : null;
 }
 /** What whoever is driving hears of. ago: milliseconds since it went out, because no two clocks agree. */
-export const told = async () => (await last()).flatMap(({ id, title, reload, at }) => { const ago = Date.now() - +at!; return ago < NEW ? [{ id, title, reload, ago }] : []; });
+export const told = async () => (await last()).list.flatMap(({ id, title, reload, at }) => { const ago = Date.now() - +at!; return ago < NEW ? [{ id, title, reload, ago }] : []; });
 
 /** out: true lets it go, false takes it back. at: when it went out or will, in Athens; an empty one is no answer. What is left out stays as it is. */
 export type Change = { id?: string; title?: string; text?: string; reload?: boolean; out?: boolean; at?: string };
@@ -43,6 +45,12 @@ export async function saveUpdate({ id, title, text, reload, out, at }: Change): 
   const is = (t?: Date | null) => (!t ? 'draft' : +t > Date.now() ? 'later' : 'out'), now = is(goes);
   return { id: made, ok: now === 'draft' ? (is(was?.at) === 'draft' ? 'Αποθηκεύτηκε, πρόχειρο.' : 'Βγήκε από τα νέα.') : now === 'later' ? 'Αποθηκεύτηκε. Θα βγει στην ώρα του.' : is(was?.at) === 'out' ? 'Αποθηκεύτηκε.' : 'Δημοσιεύτηκε.' };
 }
+/** One at a time: whichever was pinned before is no longer. A draft can be pinned as well, and counts once it is out. Says whether there is one. */
+export async function pinUpdate(id: string, pinned = true): Promise<boolean> {
+  const d = await db(), [is] = await d.select({ id: updates.id }).from(updates).where(eq(updates.id, id));
+  if (is) await d.update(updates).set({ pinned: pinned ? sql`${updates.id} = ${id}` : false }).where(pinned ? sql`${updates.pinned} or ${updates.id} = ${id}` : eq(updates.id, id));
+  return !!is;
+}
 /** Says whether there was one. */
 export const dropUpdate = async (id: string) => (await (await db()).delete(updates).where(eq(updates.id, id)).returning({ id: updates.id })).length > 0;
 
@@ -52,5 +60,5 @@ const link = (to: string, words: string) => `<a href="${to}"${to.startsWith('/')
 export const html = (text: string) => text.split(/\n\s*\n/).filter((p) => p.trim()).map((p) => `<p>${esc(p.trim())
   .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+|\/(?!\/)[^\s)]*)\)|(https?:\/\/[^\s<]*[^\s<.,;:!?)])/g, (_, words, to, bare) => (bare ? link(bare, bare.replace(/^https?:\/\/(www\.)?|\/$/g, '')) : link(to, words)))
   .replace(/\n/g, '<br>')}</p>`).join('');
-/** Its day, as the page says it: 25 Δεκεμβρίου 2026. */
-export const day = (at: Date) => at.toLocaleDateString('el', { timeZone: 'Europe/Athens', day: 'numeric', month: 'long', year: 'numeric' });
+/** When it went out, as the page says it: 25 Δεκεμβρίου 2026, 10:30. */
+export const when = ({ at, pinned }: Update) => `${pinned ? 'Καρφιτσωμένο, ' : ''}${at!.toLocaleDateString('el', { timeZone: 'Europe/Athens', day: 'numeric', month: 'long', year: 'numeric' })}, ${at!.toLocaleTimeString('el', { timeZone: 'Europe/Athens', hour: '2-digit', minute: '2-digit', hour12: false })}`;

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { requireAdmin } from '@/lib/admin';
 import { everyUpdate, html, type Update } from '@/lib/updates';
-import { dropUpdate, sendUpdate } from '../../actions';
+import { dropUpdate, pinUpdate, sendUpdate } from '../../actions';
 import { Sure } from '../stories/sure';
 import { Write } from './forms';
 
@@ -18,10 +18,11 @@ function Item({ u }: { u: Update }) {
       <div>
         <p className="q">{u.title}</p>
         <div className="told" dangerouslySetInnerHTML={{ __html: html(u.text) }} />
-        <p className="soft small">{[!u.at ? 'Πρόχειρο' : later ? `Θα βγει ${when(u.at)}` : when(u.at), u.reload && 'χρειάζεται ανανέωση της σελίδας'].filter(Boolean).join(', ')}</p>
+        <p className="soft small">{[u.pinned && 'Καρφιτσωμένο', !u.at ? 'Πρόχειρο' : later ? `Θα βγει ${when(u.at)}` : when(u.at), u.reload && 'χρειάζεται ανανέωση της σελίδας'].filter(Boolean).join(', ')}</p>
       </div>
       <div className="act">
         <form action={sendUpdate}><input type="hidden" name="id" value={u.id} /><input type="hidden" name="to" value={u.at && !later ? 'off' : 'on'} /><button className="plain">{!u.at ? 'Δημοσιεύστε το' : later ? 'Δημοσιεύστε το τώρα' : 'Βγάλτε το'}</button></form>
+        <form action={pinUpdate}><input type="hidden" name="id" value={u.id} /><input type="hidden" name="to" value={u.pinned ? 'off' : 'on'} /><button className="plain">{u.pinned ? 'Ξεκαρφιτσώστε το' : 'Καρφιτσώστε το'}</button></form>
         <form action={dropUpdate}><input type="hidden" name="id" value={u.id} /><Sure ask={`Να σβηστεί οριστικά το «${u.title}»;`}>Σβήστε το</Sure></form>
       </div>
       <details><summary>Διορθώστε το</summary><Write key={typed(u.at)} u={{ id: u.id, title: u.title, text: u.text, reload: u.reload, at: typed(u.at) }} /></details>
@@ -36,7 +37,7 @@ export default async function Page() {
     <>
       <div className="head">
         <h1>Νέα του παιχνιδιού</h1>
-        <p className="soft" style={{ maxWidth: '66ch' }}>Μπαίνουν στη σελίδα <a href="/nea" target="_blank">/nea</a>, και το τελευταίο στην αρχική. Όποιος οδηγεί το μαθαίνει μέσα σε μισό λεπτό, με μία γραμμή, μόλις αδειάσει το ταξί του. Όποιος λείπει το μαθαίνει όταν ξαναπαίξει, ως μία εβδομάδα μετά.</p>
+        <p className="soft" style={{ maxWidth: '66ch' }}>Μπαίνουν στη σελίδα <a href="/nea" target="_blank">/nea</a>, και το τελευταίο στην αρχική, ή αυτό που καρφιτσώσατε. Όποιος οδηγεί το μαθαίνει μέσα σε μισό λεπτό, με μία γραμμή, μόλις αδειάσει το ταξί του. Όποιος λείπει το μαθαίνει όταν ξαναπαίξει, ως μία εβδομάδα μετά.</p>
       </div>
       <Write />
       {all.length > 0 && <section><ul className="list">{all.map((u) => <Item key={u.id} u={u} />)}</ul></section>}

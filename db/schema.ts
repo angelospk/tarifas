@@ -172,6 +172,7 @@ export const updates = pgTable('updates', {
   text: text().notNull().default(''), // a link as [words](https://…)
   reload: boolean().notNull().default(false), // a page that was open before it only has it once it is loaded again
   at: timestamp({ withTimezone: true }), // when it went out, or will. null: a draft
+  pinned: boolean().notNull().default(false), // the menu names it instead of the last one. One at a time
   createdAt: now('created_at'),
   updatedAt: now('updated_at'),
 }, (t) => [index('updates_at').on(t.at)]);

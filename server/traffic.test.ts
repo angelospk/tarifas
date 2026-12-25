@@ -248,6 +248,10 @@ test('the black saloon follows, and is reported to the one who asked', () => {
   drive(1);
   assert.ok((s.flow.cars as any[]).filter((c) => c.look === 1001).every((c) => !c.tail));
 });
+test('two who meet in Glyfada have the same cars around them', () => {
+  const { pages: [a, b] } = run([driver('a', 1712, 12628), driver('b', 1650, 12700)], 20), same = [...a.cars.keys()].filter((id) => b.cars.has(id));
+  assert.ok(a.cars.size > 15 && same.length > 10, `${a.cars.size} cars, ${same.length} of them for both`);
+});
 test('in the south everybody reads the same line on a bus, and it is one of those down there', () => {
   const { pages: [a] } = run([driver('a', -7900, 3300)], 60), buses = [...a.cars.values()].filter((c) => c.kind === BUS || c.kind === BUS + 1);
   assert.ok(buses.length > 2, `${buses.length} buses in Piraeus`);
