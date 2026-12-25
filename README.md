@@ -47,7 +47,7 @@ One conversation in three opens with today's news. Every three hours the web ser
 
 Every such line, and every question that you write or change in `/admin/questions`, is recorded once, in each voice that may say it, and kept in the database: about half a dollar a day for the news. So nobody pays when it is heard, and those without conversations hear one on every ride too: they just cannot answer. Only a line that has no recording yet is read by a live voice, to those who talk to the passengers.
 
-**When something changes that players will notice, they are told.** In `/admin/updates` you, or Claude, write a title and a few short sentences, with links if need be. They go to the page `/nea` and the last title to the menu, and whoever is driving hears of it within half a minute: one line over the street, once, when the cab is empty, and never before a new player's first fare. Publish it when the change itself is online, not before.
+**When something changes that players will notice, they are told.** In `/admin/updates` you, or Claude, write a title and a few short sentences, with links if need be. They go to the page `/nea` and the last title, or the pinned one, to the menu, and whoever is driving hears of it within half a minute: one line over the street, once, when the cab is empty, and never before a new player's first fare. Publish it when the change itself is online, not before.
 
 Tick «Χρειάζεται ανανέωση της σελίδας» when a page that is open already does not have the change: anything in `src/`, and opening the south. Those people, and only those, are offered to load the page again, and their shift goes on. Leave it empty for what the server decides alone: questions, adverts, prices.
 
