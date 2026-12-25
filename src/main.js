@@ -4,6 +4,7 @@ import { ambient } from './world/ambient.js';
 import { makeMaterials, U } from './world/materials.js';
 import { Sky } from './world/sky.js';
 import { City } from './world/city.js';
+import { Headlights } from './world/headlights.js';
 import { Weather } from './world/weather.js';
 import { Signals } from './world/signals.js';
 import { Gleam } from './world/gleam.js';
@@ -176,9 +177,7 @@ const view = new View(renderer, scene, camera, Q, mats.csm);
 if (view.eyes) view.eyes.onBlind = () => record.fault('picture', 'not a number'); // one such dot spreads, and the picture stays black
 const sky = new Sky(renderer, scene, mats.csm);
 view.sky = sky;
-// headlights
-const beam = new THREE.SpotLight(0xffecd0, 0, 70, 0.52, 0.7, 0.9);
-scene.add(beam, beam.target);
+const headlights = new Headlights(scene);
 const cabin = new Cabin(view);
 await inSteps(cabin.build());
 const lean = LEAN && lighter(cabin.scene, 0.0007); // less than a pixel, at arm's length
@@ -727,10 +726,7 @@ function look(dt, now, car, gaze) {
     const h = Math.floor(clock.hour), m = Math.floor((clock.hour % 1) * 60);
     cabin.drawDials(Math.abs(car.v) * 3.6, car.rpm, 0.7, { gear: car.v < -0.3 ? 'R' : 'D' + car.gear, clock: `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`, lights, brake: input.hand });
   }
-  const c = Math.cos(car.h), s = Math.sin(car.h);
-  beam.intensity = lights ? 15 * Math.max(U.night.value, 0.1) : 0;
-  beam.position.set(car.x + c * 0.4, car.y + 0.85, car.z + s * 0.4);
-  beam.target.position.set(car.x + c * 20, car.y - 0.4 + (car.road(car.x + c * 20, car.z + s * 20) - car.road(car.x, car.z)) + 20 * car.springs.nod, car.z + s * 20); // the headlights nod with the cab
+  headlights.update(car, lights ? Math.max(U.night.value, 0.1) : 0);
 }
 function sunlight() {
   mats.csm.update();
