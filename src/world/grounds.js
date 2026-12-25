@@ -8,6 +8,7 @@ import { foot, statue, STATUES } from './statues.js';
 const Q = 1 / 50, KERB = 0.14, hyp = Math.hypot;
 const PLAIN = 0, BARS = 1, GLOBE = 14;
 const PIC = { spears: -1, hedge: -2, ashlar: -3 }; // ours: `layer` says which they are in the end
+export const HEDGE = PIC.hedge;
 /** They come after those of houses.js, and weak machines have fewer of these. */
 export const layer = (p, fine) => (p < 0 ? (fine ? PICTURES.scaffold : PICTURES.advert) - p : p);
 const GROUND = 8, GRASS = 3, FOREST = 4, WALK = 1, PED = 2, LAYERS = ['asphalt', 'walk', 'ped', 'grass', 'forest', 'pitch', 'water', 'rock', 'ground'];
@@ -203,11 +204,12 @@ export function along(line, step, f) {
 }
 
 /** Cuts a convex piece out of the ground and lays something else there. */
-function lay(c, ox, oz, to, from, poly) {
+export function lay(c, ox, oz, to, from, poly) {
   const flip = poly.reduce((s, v, i, p) => (i % 2 ? s : s + v * p[(i + 3) % p.length] - p[(i + 2) % p.length] * p[i + 1]), 0) < 0, R = [];
   for (let i = 0; i < poly.length; i += 2) R.push([(poly[i] - ox) / Q, (poly[i + 1] - oz) / Q]);
   if (flip) R.reverse();
   const b = bound(R.flat()), add = [];
+  if (b[2] < 0 || b[3] < 0 || b[0] > CHUNK / Q || b[1] > CHUNK / Q) return;
   for (const l of from) {
     const P = c.s[LAYERS[l] + 'P'], I = c.s[LAYERS[l] + 'I'];
     if (!P) continue;

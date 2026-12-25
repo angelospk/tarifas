@@ -13,9 +13,11 @@ import { BOARD } from './signs.mjs';
 import { fitted, place } from './rail.mjs';
 import { keepsClear, stand } from './stops.mjs';
 import { EARTH, GRASS } from './wild.mjs';
+import { liftAt, onStreet } from '../src/game/decks.js';
 import { ZEBRA } from '../src/game/nav.js';
 
 const Q = 50; // stored units per metre
+const FOOT = 25, FLAT = 0.3; // metres before a ramp where nobody parks, and how much higher or lower the street has to be to count as one
 const FIELDS = { forest: EARTH, grass: GRASS }; // what is drawn where nothing was built
 const gridSlice = (polys) =>
   slice(slice(slice(polys, (p) => p[0], G.CELL), (p) => p[1], G.CELL), (p) => p[0] + p[1], G.CELL);
@@ -432,8 +434,14 @@ function build(c) {
         }
     }
   }
-  // nobody parks where the bus pulls in
-  for (let k = cars.length - 4; k >= 0; k -= 4) if (c.halts.some((s) => Math.hypot(s.x - ox - cars[k] / Q, s.z - oz - cars[k + 1] / Q) < 9)) cars.splice(k, 4);
+  // nobody parks where the bus pulls in, nor just before a street goes up or down: whoever comes off the ramp would see the car too late
+  const ramps = decks ? c.edges.filter((e) => e.up) : [], foot = (x, z) => ramps.some((e) => {
+    const [off, s] = onStreet(e, x, z), end = s < 0.1 || s > e.len - 0.1, reach = FOOT - (end ? off : 0); // on the street before it as well
+    if (!end && off > e.hw + 1.6) return false;
+    for (let d = -reach; d <= reach; d += 5) if (Math.abs(liftAt(e, s + d)) >= FLAT) return true;
+    return false;
+  });
+  for (let k = cars.length - 4; k >= 0; k -= 4) { const x = ox + cars[k] / Q, z = oz + cars[k + 1] / Q; if (c.halts.some((s) => Math.hypot(s.x - x, s.z - z) < 9) || foot(x, z)) cars.splice(k, 4); }
   for (const { x, z, dx, dz, hw } of c.crossings)
     for (let l = -hw + 0.5; l <= hw - 0.4; l += 1) line(x - dz * l - dx * 1.5, z + dx * l - dz * 1.5, x - dz * l + dx * 1.5, z + dx * l + dz * 1.5, 0.5, 0);
   for (const l of c.stopLines) line(...l, 0.4, 0, decks?.across(l));

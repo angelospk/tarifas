@@ -14,6 +14,11 @@ const LAST = { x: G.toX(23.6855), z: G.toZ(37.9475) };
 export const ours = (i, j) => i >= G.SOUTH.i0 && i < G.SOUTH.i0 + G.SOUTH.ni && j >= G.SOUTH.j0 && j < G.SOUTH.j0 + G.SOUTH.nj && (i <= 0 || j >= G.NCZ - 1);
 export const chunkOf = (x, z) => [Math.floor((x - G.X0) / G.CHUNK), Math.floor((z - G.Z0) / G.CHUNK)];
 export const isOurs = (x, z) => ours(...chunkOf(x, z));
+/** Whether there is any map at a place: the data reaches further out than the chunks. */
+export function drawn(x, z) {
+  const [i, j] = chunkOf(x, z);
+  return (i >= 0 && i < G.CENTRE.ni && j >= 0 && j < G.CENTRE.nj) || ours(i, j);
+}
 /** Is that a place the centre's data knew about. */
 export const known = (x, z) => x > LAST.x && z < LAST.z;
 
