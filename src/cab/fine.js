@@ -231,6 +231,7 @@ export class Extras {
     return this;
   }
   show(on) {
+    this.cabin.make(on);
     for (const o of this.old) o.visible = !on;
     this.seat.visible = this.all.visible = this.star.visible = on;
     for (const [m, to, was] of this.dyed) m.color.copy((on ? to : was).color), (m.roughness = (on ? to : was).roughness);
