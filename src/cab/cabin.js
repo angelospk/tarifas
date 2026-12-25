@@ -5,6 +5,7 @@ import { U } from '../world/materials.js';
 import { buildBack } from './back.js';
 import { buildBody } from './body.js';
 import { WIPE } from './glass.js';
+import { drink } from './cup.js';
 import { buildHands, FOREARM, WRIST } from './hands.js';
 import { BARE, curve, felt, frame, hide, lerp, oval, pane, panel, puff, rbox, sheer, skin, sm, sown, stuff, sweep, textured, tube, V, weave } from './kit.js';
 import { packing } from './pack.js';
@@ -479,16 +480,20 @@ export class Cabin {
     add(new THREE.CylinderGeometry(0.006, 0.006, 0.07, 14), M.chrome, 0, 0.12, 0, gear);
     add(puff(0.022, 0.029, 0.021, 0.8, 0.9), M.leather, 0, 0.17, 0, gear);
     add(new THREE.CylinderGeometry(0.0125, 0.0135, 0.004, 28), M.chrome, 0, 0.197, 0, gear);
-    const cup = new THREE.Group();
+    const cup = (this.cup = new THREE.Group());
     cup.position.set(0.4, 0.522, 0.045);
     S.add(cup);
-    const freddo = canvas(8, 256);
-    const gr = freddo.g.createLinearGradient(0, 0, 0, 256);
-    [[0, '#efe3cf'], [0.26, '#e3cda9'], [0.36, '#9c6b41'], [0.55, '#4a2814'], [1, '#2a140a']].forEach(([o, c0]) => gr.addColorStop(o, c0));
-    freddo.g.fillStyle = gr;
-    freddo.g.fillRect(0, 0, 8, 256);
-    add(new THREE.CylinderGeometry(0.0375, 0.027, 0.11, 40), stuff({ map: freddo.t, roughness: 0.18, clearcoat: 1 }), 0, 0.06, 0, cup);
+    const frappe = canvas(8, 256);
+    const gr = frappe.g.createLinearGradient(0, 0, 0, 256);
+    [[0, '#dcb887'], [0.24, '#c89a62'], [0.33, '#94592c'], [0.5, '#5c2f14'], [1, '#3a1a0a']].forEach(([o, c0]) => gr.addColorStop(o, c0));
+    frappe.g.fillStyle = gr;
+    frappe.g.fillRect(0, 0, 8, 256);
+    cup.liquid = drink(frappe.t);
+    cup.liquid.position.y = 0.006;
+    cup.liquid.castShadow = cup.liquid.receiveShadow = cup.liquid.userData.loose = true;
+    cup.add(cup.liquid);
     const clear = pane({ color: 0xffffff, opacity: 0.2, roughness: 0.08, clearcoat: 1, side: THREE.DoubleSide });
+    add(new THREE.CylinderGeometry(0.0378, 0.0273, 0.111, 40, 1, true), pane({ color: 0xffffff, opacity: 0.04, roughness: 0.08, clearcoat: 1, side: THREE.DoubleSide }), 0, 0.0605, 0, cup).castShadow = false;
     add(new THREE.SphereGeometry(0.0385, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.72, 1), clear, 0, 0.116, 0, cup).castShadow = false;
     add(new THREE.TorusGeometry(0.0392, 0.0018, 8, 40).rotateX(Math.PI / 2), clear, 0, 0.116, 0, cup).castShadow = false;
     add(new THREE.CylinderGeometry(0.003, 0.003, 0.17, 12), M.rubber, 0.004, 0.125, 0.006, cup).rotation.z = -0.1;
@@ -580,7 +585,7 @@ export class Cabin {
     this.swing = { a: 0, va: 0, b: 0, vb: 0 };
 
     this.sew(M);
-    yield* packing([S, col, wheel, grip, ...this.hands, ...this.needles, mir, this.charm, ...this.hideRear.filter((o) => o.isGroup && o !== mir && o !== this.charm)]);
+    yield* packing([S, col, wheel, grip, cup, ...this.hands, ...this.needles, mir, this.charm, ...this.hideRear.filter((o) => o.isGroup && o !== mir && o !== this.charm)]);
     S.traverse((m) => (m.material === M.chrome || m.material === M.thread) && (m.castShadow = false)); // too thin for a shadow anyone sees
     // half of the dashboard's corners were worked out for the mirror, which looks the other way
     const room = new THREE.Box3();
