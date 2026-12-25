@@ -21,11 +21,13 @@ function double(car) {
 
 /**
  * The pictures of a film. set: the game's (main.js). film: see plan.js. clip: { road, way, mark, paper, who, mood, meter }. sizes: for the encoder, the largest first (able.js).
- * show(canvas) gets the canvas it is painted on, done(share) hears how far it is. Returns { packets, config, ms, ... }: config is the size that was taken.
+ * show(canvas) gets the canvas it is painted on, done(share) hears how far it is. rest: { on, over() }: once it is on, the game gets its cab back after the picture that is being drawn, and the film goes on
+ * from there when over() is. Returns { packets, config, ms, ... }: config is the size that was taken, and ms is without the rests.
  */
-export async function shoot(set, film, clip, { sizes, show, done, signal }) {
+export async function shoot(set, film, clip, { sizes, show, done, rest, signal }) {
   const { view, people, city, cabin, weather, sky, U } = set, { camera } = view, passenger = people.passenger, gl = view.renderer.getContext();
-  const from = performance.now(), road = new Road(clip.road), open = lips(film), cab = double(set.car), page = document.createElement('canvas');
+  let from = performance.now(), there = false;
+  const road = new Road(clip.road), open = lips(film), cab = double(set.car), page = document.createElement('canvas');
   const { nav, pieces } = set.fares.g, route = film.map !== null && new Route(clip), packets = [];
   let broken = null, clock = from, shot = null, talks = null, waited = 0;
   const video = new VideoEncoder({ output: (chunk, meta) => packets.push([EncodedPacket.fromEncodedChunk(chunk), meta]), error: (e) => (broken = e) });
@@ -94,12 +96,12 @@ export async function shoot(set, film, clip, { sizes, show, done, signal }) {
   };
   // the streets on the map at the end: they come while the rest is drawn, and without some of them it is still a map
   const streets = route && Promise.all([pieces.hold('film', route.streets).catch(() => {}), import('../ui/coast.js').catch(() => {})]);
-  try {
-    shot = film.shots[0], size({ config: sizes[0], fine: 1 });
-    await letters();
+  /** The cab in the streets where it is at t, with the passenger, who has got out by now. */
+  const stage = async (t, way) => {
+    there = true;
+    size(way);
     cabin.drawMeter(clip.meter[0] ?? 1.8, clip.meter[1], true);
-    // the streets where it begins, and the passenger, who has got out by now
-    place(0), cab.settle(1);
+    place(t), cab.settle(1);
     people.setRider(clip.who, 0, set.winter);
     let stand = false; // the famous buildings there: they go when the cab has gone
     city.landmarks.stand(cab, city.q.skyline).then(() => (stand = true));
@@ -109,13 +111,37 @@ export async function shoot(set, film, clip, { sizes, show, done, signal }) {
       passenger.update(0, {});
       if (!passenger.work && city.pending < 3 && stand) break;
     }
-    turns(0, 1, true); // eyes get used to the light at once
-    const { config, fine, each } = await fit(), { width: W, height: H } = config, paint = new Paint([W, H], clip.paper), g = Object.assign(page, { width: W, height: H }).getContext('2d', { alpha: false });
-    video.configure(config);
+    turns(t, 1, true); // eyes get used to the light at once
+  };
+  /** All as the game had it. */
+  const leave = () => {
+    if (!there) return;
+    there = false;
+    people.setRider(set.fares.ride?.p ?? null);
+    if (!set.fares.ride) cabin.drawMeter(0, 1, false);
+    view.shoot(null);
+  };
+  try {
+    shot = film.shots[0];
+    await letters();
+    await stage(0, { config: sizes[0], fine: 1 });
+    const g = Object.assign(page, { width: 360, height: 640 }).getContext('2d', { alpha: false });
+    g.drawImage(set.canvas, 0, 0, 360, 640); // something to look at while it finds out how large the film can be
     show(page);
+    const way = await fit(), { config, fine, each } = way, { width: W, height: H } = config, paint = new Paint([W, H], clip.paper);
+    Object.assign(page, { width: W, height: H });
+    video.configure(config);
     for (let i = 0, n = Math.round(film.secs * FPS); i < n; i++) {
-      const t = i / FPS, next = film.shots.findLast((s) => s.from <= t);
-      if (t < (film.map ?? film.end)) {
+      const t = i / FPS, next = film.shots.findLast((s) => s.from <= t), street = t < (film.map ?? film.end);
+      if (rest.on) {
+        const since = performance.now();
+        leave();
+        await rest.over();
+        check();
+        if (street) await stage(t, way);
+        from += performance.now() - since;
+      }
+      if (street) {
         talks = film.says.find((s) => t >= s.from && t < s.to);
         if (next !== shot) {
           (shot = next), lens();
@@ -141,9 +167,7 @@ export async function shoot(set, film, clip, { sizes, show, done, signal }) {
     return { packets, config, fine, each: Math.round(each), waited: Math.round(waited), ms: Math.round(performance.now() - from), pictures: Math.round(film.secs * FPS) };
   } finally {
     if (video.state !== 'closed') video.close();
-    people.setRider(set.fares.ride?.p ?? null);
-    if (!set.fares.ride) cabin.drawMeter(0, 1, false);
-    view.shoot(null);
+    leave();
     if (route) pieces.hold('film', null);
   }
 }
