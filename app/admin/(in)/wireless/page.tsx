@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { requireAdmin } from '@/lib/admin';
 import { KEEP, OFF, SPAN, STRIKES, type Kind, type Talk, wireless } from '@/lib/moderate';
 import { forgive, moderate, silence } from '../../actions';
+import { Fresh } from '../fresh';
 import { CLOCK, at } from '../say';
 
 export const metadata: Metadata = { title: 'Ασύρματος' };
@@ -31,6 +32,7 @@ export default async function Page({ searchParams }: PageProps<'/admin/wireless'
   const w = await wireless({ page, player }), to = (o: Record<string, string>) => `/admin/wireless?${new URLSearchParams(Object.entries({ player, page: '', ...o }).filter(([, v]) => v))}#said`;
   return (
     <>
+      {w.on && !page && <Fresh every={10} />}
       <div className="head">
         <h1>Ασύρματος</h1>
         <p className={w.on ? 'live' : 'live none'} role="status">{!w.radio ? 'Ο ασύρματος είναι κλειστός' : w.on ? 'Ελέγχεται' : 'Δεν ελέγχεται'}</p>
