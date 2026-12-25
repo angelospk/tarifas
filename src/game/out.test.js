@@ -147,7 +147,7 @@ test('crashes come off the tip and the story, as a line of their own', async () 
 });
 test('after one crash too many they get out where the cab stands, and pay nothing', async () => {
   const r = ride({ x: 700 });
-  for (const v of [14, 14, 14]) await crash(r, v, 10);
+  for (const v of [14, 14, 14, 14]) await crash(r, v, 10);
   assert.ok(r.f.ride?.quits && r.said.at(-1) === STOP[0], 'they want to, but the cab still moves');
   await r.go(13, { v: 10 });
   assert.equal(r.said.filter((l) => l === STOP[0]).length, 2, 'and say so again');
@@ -176,7 +176,7 @@ test('what they promised to a driver who refused is not cut by crashes, but goes
   assert.ok(Math.abs(r.ends[0][1].tip - r.ends[0][1].cut - (p.tip + extra - p.bumps)) < 1e-9, 'and the same goes to the server');
 
   const late = (await haggle(8)).r;
-  for (const v of [14, 14, 14]) await crash(late, v, 10);
+  for (const v of [14, 14, 14, 14]) await crash(late, v, 10);
   await late.go(5, { until: late.left });
   assert.deepEqual([late.ends, late.f.money], [[['left', undefined]], 10]);
 
@@ -190,7 +190,7 @@ test('nearly there, or on the first ride, they stay in and pay', async () => {
   for (const [x, first] of [[130, false], [700, true]]) {
     const r = ride({ x });
     r.f.ride.first = first;
-    for (const v of [14, 14, 14, 14]) await crash(r, v, 10);
+    for (const v of [14, 14, 14, 14, 14]) await crash(r, v, 10);
     r.car.x = 0;
     await r.go(5, { until: r.left });
     assert.ok(paid(r), `${x}`);
