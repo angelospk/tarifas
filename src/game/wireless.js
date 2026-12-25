@@ -33,7 +33,7 @@ body:not(.touch) .playing:has(> .air:not([hidden])) > .toast { bottom: 84px; } /
 .air .key i { position: absolute; left: 0; bottom: 0; height: 3px; width: calc(var(--left, 0) * 100%); background: #fff; }
 .air kbd { font: inherit; padding: 0 7px; border-radius: 3px; background: rgba(255,255,255,.2); }
 .air:is([data-now=theirs], [data-now=mine]) .key { min-width: var(--wide, 0); } /* as wide as it was: whoever reaches for it when somebody comes on finds it, and neither ✕ nor «Σίγαση» */
-.air .mute { order: -1; }
+.air .mute { order: -1; white-space: nowrap; }
 .touch .air { right: auto; left: 24px; bottom: 100px; }
 .touch .air .mute { position: absolute; left: calc(100% + 12px); height: 100%; } /* before the others it would push them away from under the thumb */
 .touch .air .off { margin-left: 6px; }
@@ -243,7 +243,7 @@ export default class Wireless {
     this.css = document.head.appendChild(Object.assign(document.createElement('style'), { textContent: LOOKS }));
     const e = (this.e = document.createElement('div'));
     e.className = 'air';
-    e.innerHTML = `<button class="key">${cap('y', 'C')}<p><span></span><small></small></p><i></i></button><button class="off" aria-label="Κλείστε τον ασύρματο">✕</button><button class="mute" hidden>Σίγαση</button>`;
+    e.innerHTML = `<button class="key">${cap('y', 'C')}<p><span></span><small></small></p><i></i></button><button class="off" aria-label="Κλείστε τον ασύρματο">✕</button><button class="mute" hidden></button>`;
     this.g.hud.root.append(e);
     this.key = e.querySelector('.key');
     this.help = document.createElement('div');
@@ -406,9 +406,11 @@ export default class Wireless {
     const { sound } = this.g;
     setTimeout(() => this.on && !sound.listening && sound.burst(2100, 1.1, secs, 0.12), later * 1000);
   }
+  /** Asks once more: the button comes up under fingers that want something else, and most of the mutes were made by accident. */
   mute() {
     const licence = this.theirs;
     if (!licence) return;
+    if (this.sure !== licence) return (this.sure = licence), this.show();
     this.seat.line.say({ t: 'mute', licence, on: true });
     this.g.record.use('air mute');
     this.theirs = null;
@@ -493,16 +495,18 @@ export default class Wireless {
   /** What the button says. In the queue a button of the black screen says it. «Ποιο ταξί είμαι;» is what they asked on it: whoever speaks reads there what the others read. */
   show() {
     this.hush();
-    const shut = !this.on && !this.asked, { ears } = this.seat, now = shut ? 'shut' : this.mine ? 'mine' : this.theirs ? 'theirs' : 'free', { e } = this, mute = e.querySelector('.mute');
+    const shut = !this.on && !this.asked, { ears, number } = this.seat, now = shut ? 'shut' : this.mine ? 'mine' : this.theirs ? 'theirs' : 'free', { e } = this, mute = e.querySelector('.mute');
     // One thing at a time: somebody new first learns to drive. Whoever has closed it finds it with the L key, and with thumbs there is only this button to open it again
     e.hidden = shut ? !this.g.touch : !this.on && !this.g.fares.done;
     if (e.dataset.now === 'free' && now !== 'free') e.style.setProperty('--wide', `${this.key.offsetWidth}px`);
     e.dataset.now = now;
-    this.key.querySelector('span').textContent = { mine: `Είστε το ταξί ${this.seat.number}`, theirs: this.theirs === BASE ? BASE : `Ταξί ${this.theirs}`, free: 'Ασύρματος', shut: 'Ασύρματος' }[now];
-    this.key.querySelector('small').textContent = now === 'free' ? hearing(ears) : now === 'mine' ? (ears ? `σας ${ears === 1 ? 'ακούει' : 'ακούν'} ${ears}` : 'στον αέρα') : '';
+    this.key.querySelector('span').textContent = { mine: `Είστε το ταξί ${number}`, theirs: this.theirs === BASE ? BASE : `Ταξί ${this.theirs}`, free: 'Ασύρματος', shut: 'Ασύρματος' }[now];
+    this.key.querySelector('small').textContent = now === 'free' ? [number && `ταξί ${number}`, hearing(ears)].filter(Boolean).join(' · ') : now === 'mine' ? (ears ? `σας ${ears === 1 ? 'ακούει' : 'ακούν'} ${ears}` : 'στον αέρα') : '';
     this.key.ariaLabel = shut ? 'Ανοίξτε τον ασύρματο' : null;
     e.querySelector('.off').hidden = this.asked || shut || now === 'mine';
     mute.hidden = now !== 'theirs' || this.theirs === BASE;
+    if (this.sure !== this.theirs) this.sure = null;
+    mute.textContent = this.sure ? `Σίγαση στο ${this.sure};` : 'Σίγαση';
     this.seat.air();
   }
   update() {
