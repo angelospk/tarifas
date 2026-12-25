@@ -232,11 +232,16 @@ test('when passengers answer again, those with a pass who drive hear of it, and 
 test('after the 24 hours they drive on, in one of the free places', () => {
   const c = open(1);
   c.city.join('p', undefined, { until: c.t + 60_000, which: 'x' }), c.city.take('p');
-  c.wait(100);
-  assert.equal(c.state('p'), 'drive');
+  const backs = () => c.got.p.filter((m) => m.t === 'back').length;
+  c.wait(70);
+  assert.equal(backs(), 0); // who is talking has heard it first
+  c.wait(30);
+  assert.deepEqual([c.state('p'), backs()], ['drive', 1]); // the page is told to ask what it has now, once
   c.city.join('b'), c.city.join('d'), c.wait(1);
   assert.deepEqual([c.state('b'), c.last('b', 'wait')?.place], ['wait', 1]);
-  c.wait(112); // away for three and a half minutes in all while others wait, like anybody
+  c.wait(100); // the three minutes begin when the pass is over
+  assert.equal(c.state('p'), 'drive');
+  c.wait(90);
   assert.deepEqual([c.last('p', 'out')?.why, c.state('b'), c.state('d')], ['idle', 'offer', 'wait']);
 });
 test('whoever types in a code while driving leaves the free place to the next one', () => {

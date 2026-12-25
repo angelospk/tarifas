@@ -17,6 +17,8 @@ import { OWNERS } from './workshop.js';
 const RATE = 24000; // of the live voice, as in lib/talk/voices.ts
 const LONGEST = 45; // seconds of holding the key
 const SHY = 2, SEEN = 2; // questions left without an answer before a passenger leaves the driver in peace, until spoken to, and odd sights they remark on in one ride
+const SOON = 5; // minutes before a pass is over: who has a story to tell should not be cut off without a word
+const AGAIN = 25; // seconds that the way to another one stands there when it is
 const ASKED = 15; // seconds, from when the passenger brings something up, in which somebody without a pass is shown how one would answer
 const NEAR = 600; // metres before the end where the passenger comes back to what the driver told them, or the last third of the way
 const NEWS = 1 / 3, FRESH = 600e3, KEEP = 60; // how many questions are about today's news, milliseconds until we ask for new ones, and how many we remember
@@ -440,11 +442,24 @@ export class Talk {
   /** Passengers have stopped answering, and ENOUGH says why. The driver drives on without. */
   enough(e) {
     if (e.message !== 'enough' || !this.on) return;
-    this.g.record.note('enough', e.who);
-    this.leave();
     this.can = { ...this.can, hear: false, speak: false, quick: false, think: false, plain: true };
+    this.over(e.who);
+    if (e.who === 'off') void this.look(true).then(() => this.offers(AGAIN)); // as long as they had a pass there was none for sale to them
+  }
+  over(who) {
+    this.g.record.note('enough', who);
+    this.leave();
     this.g.hud.plain(true);
-    this.g.hud.toast(`${ENOUGH[e.who === 'dry' && this.can.paid ? 'waits' : e.who] || ENOUGH.off} Η βάρδιά σας συνεχίζεται.`, 9);
+    this.g.hud.toast(`${ENOUGH[who === 'dry' && this.can.paid ? 'waits' : who] || ENOUGH.off} Η βάρδιά σας συνεχίζεται.`, 9);
+  }
+  /** The city says that what they have may have changed, in the middle of a shift: most often their pass is over. Whoever is talking finishes first. */
+  async changed() {
+    if (this.asking) return;
+    this.asking = true;
+    while (this.busy) await wait(300);
+    const had = this.can.paid, { paid } = await this.look(true);
+    this.asking = false;
+    if (had && !paid && this.plain) this.over('off'), this.offers(AGAIN);
   }
 
   // ---- a ride
@@ -502,7 +517,8 @@ export class Talk {
   }
 
   update(dt, d) {
-    const R = this.f.ride, { hud } = this.g;
+    const R = this.f.ride, { hud } = this.g, { until } = this.can.paid || {}, left = (until - this.g.clock?.now) / 60e3;
+    if (left > 1 && left < SOON && this.warned !== until) (this.warned = until), hud.toast(`Το πάσο σας τελειώνει σε ${Math.ceil(left)} λεπτά.`, 6);
     if (this.chance > 0 && (this.chance -= dt) <= 0 && this.plain) hud.offers(null);
     if (this.g.touch && !(this.chance > 0) && R?.person && this.price) hud.mic('unpaid', 'Tap'); // a phone has no key to try: without the button nobody finds out that one can talk
     if (this.quiet && this.can.think && this.near) hud.mic('quiet', this.g.touch ? 'Tap' : 'Space');
