@@ -10,8 +10,9 @@ const LOUD = 1.35; // like the passenger, or a little more: whoever speaks here 
 const LONGEST = 15; // seconds at a time, as in server/city.ts
 const WRONG = { attack: 'επίθεση σε άλλον παίκτη', hate: 'μίσος για ανθρώπους', filth: 'χυδαιότητες' }; // what a warning can be for (lib/moderate.ts)
 const LOOKS = `
-.air { position: absolute; right: 22px; bottom: 84px; display: flex; align-items: stretch; gap: 6px; font-size: 15px; font-weight: 700; }
+.air { position: absolute; right: 22px; bottom: 34px; display: flex; align-items: stretch; gap: 6px; font-size: 15px; font-weight: 700; }
 .air[hidden], .air [hidden] { display: none; }
+body:not(.touch) .playing:has(> .air:not([hidden])) > .toast { bottom: 84px; } /* a message, or the car radio with its volume: above the button, never over it */
 :not(.playing) > .air { visibility: hidden; }
 .air button { font: inherit; color: #fff; background: var(--panel); border: 0; border-radius: 4px; padding: 9px 13px; cursor: pointer; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
 .air button:hover { background: #0a0e16; }
