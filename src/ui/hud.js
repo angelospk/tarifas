@@ -2,6 +2,7 @@ import { SIDES, bare, el, esc, euro, keyList, sideOf } from './bits.js';
 import { Menu } from './menu.js';
 import { hold } from './touch.js';
 import { SYSTEM } from './where.js';
+import { signed } from '../game/doors.js';
 import { PAGE } from '../game/follow.js';
 import { brief } from '../game/onair.js';
 
@@ -341,10 +342,14 @@ export class Hud {
   }
 }
 
-const SMALL = 0.17; // pixels to a metre: with fewer the map has no side streets
+const SMALL = 0.17, TINY = 0.05; // pixels to a metre: with fewer the map has no side streets, and with fewer than that only the avenues and the main streets
 /** A fold-out paper map. It shows where the others are, and the two ends of a ride. Where you are it says only once, when a shift begins.
     from: { x, z, el }, mark: { x, z, el } where the passenger goes, here: { x, z, h } you, as long as the first page is open. */
 export class PaperMap {
+  /** Pixels to a metre: nobody can take it further away than that. The whole map fits on a screen then, also with the southern suburbs. */
+  get least() {
+    return this.nav.towns ? 0.02 : 0.07;
+  }
   constructor(root, nav, pieces) {
     this.nav = nav;
     this.pieces = pieces; // who has the whole map, as the one in /admin does, has none
@@ -370,7 +375,7 @@ export class PaperMap {
       const [u, v, now] = grip(), { view } = this, box = this.c.getBoundingClientRect(), cx = box.x + box.width / 2, cy = box.y + box.height / 2;
       // what was under the fingers stays under them
       const wx = view.x + (x - cx) / view.k, wz = view.z + (y - cy) / view.k;
-      if (far > 20 && now > 20) view.k = Math.min(1.6, Math.max(0.07, (view.k * now) / far));
+      if (far > 20 && now > 20) view.k = Math.min(1.6, Math.max(this.least, (view.k * now) / far));
       view.x = wx - (u - cx) / view.k;
       view.z = wz - (v - cy) / view.k;
       this.moved();
@@ -378,7 +383,7 @@ export class PaperMap {
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) this.c.addEventListener(n, (e) => down.delete(e.pointerId));
     this.c.addEventListener('wheel', (e) => {
       e.preventDefault();
-      this.view.k = Math.min(1.6, Math.max(0.07, this.view.k * Math.exp(-e.deltaY * 0.0014)));
+      this.view.k = Math.min(1.6, Math.max(this.least, this.view.k * Math.exp(-e.deltaY * 0.0014)));
       this.moved();
     }, { passive: false });
   }
@@ -421,6 +426,13 @@ export class PaperMap {
     const { nav } = this, was = nav.grown, W = this.c.clientWidth || innerWidth * 0.86, H = this.c.clientHeight || innerHeight * 0.86;
     return this.pieces.hold('map', [{ x, z, w: W / 2 / k, h: H / 2 / k, wide: 60, ...(k > SMALL && { side: 60 }) }]).catch(() => {}).then(() => nav.grown !== was); // also when one square does not come
   }
+  /** The sea comes the first time that the map is drawn: only the southern suburbs have one. */
+  async shore() {
+    const { SEA } = await (this.coming ??= import('./coast.js')).catch(() => ({ SEA: (this.coming = null) })); // the next time it is drawn it tries again
+    if (!SEA || this.sea) return;
+    this.sea = SEA;
+    if (this.open) this.draw();
+  }
   /** Where the shift began, unless there is a ride on it already. */
   start({ x, z, h }) {
     this.from ||= { x, z, h, el: 'Ξεκινήσατε εδώ' };
@@ -444,7 +456,8 @@ export class PaperMap {
   }
   both() {
     const { from: a, mark: b } = this, W = (this.c.clientWidth || innerWidth * 0.86) - 150, H = (this.c.clientHeight || innerHeight * 0.86) - 150;
-    return { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, k: Math.min(0.7, Math.max(0.07, Math.min(W / Math.abs(a.x - b.x || 1), H / Math.abs(a.z - b.z || 1)))) };
+    const k = Math.min(0.7, Math.max(this.least, Math.min(W / Math.abs(a.x - b.x || 1), H / Math.abs(a.z - b.z || 1))));
+    return { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 - 28 / k, k }; // a little lower than the middle: the button that closes the map is at the top
   }
   /** A word on the map that has to be read before the street names around it. */
   label(g, t, a, b, ink) {
@@ -495,6 +508,15 @@ export class PaperMap {
     g.fillStyle = '#efe6cf';
     g.fillRect(0, 0, W, H);
     const X = (a) => (a - x) * k + W / 2, Z = (b) => (b - z) * k + H / 2;
+    if (this.sea) {
+      g.beginPath();
+      for (const ring of this.sea) for (let i = 0; i < ring.length; i += 2) i ? g.lineTo(X(ring[i]), Z(ring[i + 1])) : g.moveTo(X(ring[i]), Z(ring[i + 1]));
+      g.fillStyle = '#c9dbd9';
+      g.fill('evenodd');
+      g.strokeStyle = '#93b3b3';
+      g.lineWidth = 1.2;
+      g.stroke();
+    } else if (this.nav.towns) void this.shore();
     g.beginPath();
     this.nav.boundary.forEach(([a, b], i) => (i ? g.lineTo(X(a), Z(b)) : g.moveTo(X(a), Z(b))));
     g.closePath();
@@ -506,7 +528,7 @@ export class PaperMap {
     g.stroke();
     g.setLineDash([]);
     g.lineJoin = g.lineCap = 'round';
-    const max = k > 0.55 ? 6 : k > SMALL ? 5 : 4;
+    const max = k > 0.55 ? 6 : k > SMALL ? 5 : k > TINY ? 4 : 3;
     const seen = (e) => e.pts.some(([a, b]) => X(a) > -80 && X(a) < W + 80 && Z(b) > -80 && Z(b) < H + 80);
     const list = this.nav.edges.filter((e) => e && e.cls < max && seen(e)).sort((a, b) => b.cls - a.cls);
     const width = (e) => Math.max([5.5, 5, 3.8, 2.8, 1.1, 0.8, 0.6][e.cls], e.hw * 2 * k * 0.8);
@@ -550,7 +572,7 @@ export class PaperMap {
     g.textBaseline = 'middle';
     g.font = `700 13px ${FONT}`;
     for (const f of this.nav.places.famous) {
-      const a = X(f[5] / 10), b = Z(f[6] / 10), t = f[0].replace(/^(στ[ηο]ν?|στους|στα) /, '').split(',')[0], w = g.measureText(t).width;
+      const a = X(f[5] / 10), b = Z(f[6] / 10), t = signed(f[0]), w = g.measureText(t).width;
       if (a < 0 || a > W || b < 0 || b > H || !free(a, b, w * 0.42)) continue;
       g.fillStyle = '#a02c22';
       g.beginPath();

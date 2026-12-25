@@ -59,8 +59,8 @@ function Cab({ d, now, street, radio, show }: { d: Cabbie; now: Taxi; street: st
   );
 }
 
-/** Everything that goes on in the city right now, on the map of the game, and under it everybody who drives. drivers: who they are, as the server last said; the map asks more often where they are. */
-export function City({ drivers, radio }: { drivers: Cabbie[]; radio: boolean }) {
+/** Everything that goes on in the city right now, on the map of the game, and under it everybody who drives. drivers: who they are, as the server last said; the map asks more often where they are. south: with the streets of the southern suburbs, while they are open. */
+export function City({ drivers, radio, south }: { drivers: Cabbie[]; radio: boolean; south: boolean }) {
   const box = useRef<HTMLDivElement>(null), map = useRef<Overview | null>(null);
   const [state, setState] = useState<'' | 'ready' | 'broken'>(''), [taxis, setTaxis] = useState<Taxi[] | null>([]), [picked, setPicked] = useState<Picked>(null);
   useEffect(() => {
@@ -74,7 +74,7 @@ export function City({ drivers, radio }: { drivers: Cabbie[]; radio: boolean }) 
       setTaxis(said.taxis);
     }
     (async () => {
-      const [{ Overview }, { Nav }] = await Promise.all([import('@/src/ui/overview.js'), import('@/src/game/nav.js')]), nav = await new Nav().load();
+      const { Overview, streets } = await import('@/src/ui/overview.js'), nav = await streets(south);
       if (gone) return;
       map.current = new Overview(box.current!, nav, setPicked);
       setState('ready');
@@ -89,8 +89,9 @@ export function City({ drivers, radio }: { drivers: Cabbie[]; radio: boolean }) 
       map.current?.stop();
       map.current = null;
       box.current?.replaceChildren();
+      setState('');
     };
-  }, []);
+  }, [south]);
   const m = map.current;
   if (m) m.picked = picked;
   const now = m?.now || 0, events: Event[] = m?.events || [], driving = taxis?.filter((d) => !d.idle && !d.away) || [];
