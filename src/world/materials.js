@@ -805,7 +805,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
               if (vLayer == 4 && vTurn > .5 && vTurn < 1.) { // the old airport: bare earth, winter grass where nobody drives, and pale trodden tracks
                 float wide = texture2D(tNoise, p.yx * .0031 + .17).g, lum = dot(t.rgb, vec3(1.)), way = step(.85, vTurn);
                 float works = 1. - min(min(smoothstep(.7, 1.15, length((p - vec2(-790., 8290.)) / vec2(250., 230.))), smoothstep(.75, 1.2, length((p - vec2(-1010., 8900.)) / vec2(210., 180.)))), smoothstep(.75, 1.2, length((p - vec2(880., 8710.)) / vec2(150., 190.)))); // where lorries drive about
-                float green = smoothstep(.47, .56, wide * .55 + a.r * .3 + b.g * .15 + (m.w - .5) * .22 - works * .16) * (1. - way), straw = smoothstep(.40, .52, wide * .5 + a.b * .3 + b.r * .2) * (1. - way);
+                float green = .92 * smoothstep(.43, .63, wide * .55 + a.r * .3 + b.g * .15 + (m.w - .5) * .22 - works * .16) * (1. - way), straw = smoothstep(.40, .52, wide * .5 + a.b * .3 + b.r * .2) * (1. - way);
                 vec3 soil = mix(vec3(.36, .275, .18), vec3(.47, .385, .28), smoothstep(.35, .65, a.g * .6 + b.b * .4)); soil = mix(soil, vec3(.50, .43, .335), way * .8);
                 soil = mix(soil, vec3(.41, .36, .20), straw * .6); soil = mix(soil, vec3(.155, .195, .065), green * .9);
                 t.rgb = soil * (.70 + .85 * lum) * (.9 + .2 * b.g); m = vec4(mix(vec2(.5), m.xy, .8), .96, m.a);
