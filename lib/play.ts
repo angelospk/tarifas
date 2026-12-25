@@ -17,7 +17,7 @@ const words = (max: number) => z.string().transform((s) => s.slice(0, max)), num
 const metres = z.number().transform((n) => Math.round(Math.min(EDGE, Math.max(-EDGE, n)))).optional();
 const place = { x: metres, z: metres };
 /** Forty-five seconds of a fast talker are about 850 letters. */
-export const line = z.object({ who: z.enum(['d', 'p']), text: words(1200), prompt: words(40).optional() });
+export const line = z.object({ who: z.enum(['d', 'p']), text: words(1200), prompt: z.string().regex(/^[\w-]{1,40}$/).optional().catch(undefined) });
 const ride = { session: z.uuid(), ride: z.uuid() };
 
 export const Start = z.object({ touch: z.boolean(), quality: words(10), hour: num(24), weather: words(10), loadMs: num(600_000), visit: z.uuid().optional(), ...place });
@@ -37,9 +37,9 @@ export const Turn = z.object({
 });
 export type Turn = z.infer<typeof Turn>;
 
-export async function start(player: string | null, country: string | null, s: z.infer<typeof Start>) {
+export async function start(player: string | null, s: z.infer<typeof Start>) {
   const d = await db(), id = player || randomUUID();
-  await d.insert(players).values({ id, country }).onConflictDoUpdate({ target: players.id, set: { seenAt: sql`now()`, country } });
+  await d.insert(players).values({ id }).onConflictDoUpdate({ target: players.id, set: { seenAt: sql`now()` } });
   const [{ session }] = await d.insert(sessions).values({ playerId: id, ...s, loadMs: Math.round(s.loadMs) }).returning({ session: sessions.id });
   return { player: id, session };
 }

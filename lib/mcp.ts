@@ -100,7 +100,7 @@ export const TOOLS: Record<string, Tool> = {
   // ---- reading
   get_stats: tool({
     title: 'Statistics', reads: true,
-    about: 'The numbers of the panel: players, new players, hours, rides, stories and answers in the last 7, 14, 30 or 90 days next to the same time before; how far players get; when and how long they play; devices and countries; how much of the time was played on each level of picture quality; how fast the game loaded and ran in each of the last 24 hours; the 15 questions with the best stories; what came in and what was left of it each day, in euros; what today has cost in dollars; whether drivers talk to each other on the wireless; how many met the small things that happen on the road, such as children with carols and alcohol tests, and what they made of them; and how many were driving and waiting over the last 1, 7 or 30 days. To see who is driving right now use get_city.',
+    about: 'The numbers of the panel: players, new players, hours, rides, stories and answers in the last 7, 14, 30 or 90 days next to the same time before; how far players get; when and how long they play; devices; how much of the time was played on each level of picture quality; how fast the game loaded and ran in each of the last 24 hours; the 15 questions with the best stories; what came in and what was left of it each day, in euros; what today has cost in dollars; whether drivers talk to each other on the wireless; how many met the small things that happen on the road, such as children with carols and alcohol tests, and what they made of them; and how many were driving and waiting over the last 1, 7 or 30 days. To see who is driving right now use get_city.',
     takes: z.strictObject({ days: z.union([z.literal(7), z.literal(14), z.literal(30), z.literal(90)]).default(30), crowd_days: z.union([z.literal(1), z.literal(7), z.literal(30)]).default(1).describe('How far back the list of how many were in the city goes') }),
     async run({ days, crowd_days }) {
       const [s, now, crowd, hours, small, cash, air] = await Promise.all([stats(days), live(), history(crowd_days as Range), hourly(), met(days), money(days), talk(days)]), top = s.asked.slice(0, 15), known = cash.list.filter((d) => cash.since && d.day >= cash.since);
@@ -121,7 +121,6 @@ export const TOOLS: Record<string, Tool> = {
           columns: ['from', 'device', 'shifts', 'median minutes', 'seconds to load', 'seconds to load for the slowest quarter', 'frames per second'],
           rows: hours.map((h) => [h.at, h.touch ? 'phone or tablet' : 'computer', h.shifts, n1(h.minutes), n1(h.load), n1(h.slow), h.ms ? Math.round(1000 / h.ms) : null]),
         },
-        countries: s.countries.map((c) => [c.country || 'unknown', c.players]),
         questions: top.map((q) => ({ id: q.id, question: names.get(q.id) || '(deleted)', ...did(q) })),
         today: { answers: s.today.answers, answers_of_friends: s.today.friends, answers_with_own_keys: s.today.own, claude_dollars: n1(s.today.claude, 2), voice_dollars: n1(s.today.voice, 2), dollars_per_answer: n1(s.today.each, 4) },
         money: {
