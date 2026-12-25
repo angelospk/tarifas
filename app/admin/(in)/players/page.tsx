@@ -73,9 +73,9 @@ export default async function Page({ searchParams }: PageProps<'/admin/players'>
           <div><dt>Παίκτες</dt><dd>{n1(now.players)}</dd>{was(before.players)}</div>
           <div><dt>Καινούργιοι</dt><dd>{n1(now.fresh)}</dd>{was(before.fresh)}</div>
           <div><dt>Ώρες παιχνιδιού</dt><dd>{n1(now.hours)}</dd>{was(before.hours)}</div>
+          <div><dt>Ολοκληρωμένες κούρσες</dt><dd>{n1(now.paid)}</dd>{was(before.paid)}</div>
           <div><dt>Λεπτά ανά βάρδια</dt><dd>{n1(now.median)}</dd><small>η μεσαία από {n1(now.shifts)}</small></div>
           <div><dt>Ξανάρθαν άλλη μέρα</dt><dd>{now.back === null ? '–' : Math.round(now.back * 100) + '%'}</dd><small>των παικτών</small></div>
-          <div><dt>Πληρωμένες κούρσες</dt><dd>{n1(now.paid)}</dd>{was(before.paid)}</div>
           <div><dt>Απαντήσεις οδηγών</dt><dd>{n1(now.answers)}</dd>{was(before.answers)}</div>
           <div><dt>Μέση ιστορία</dt><dd>{now.score === null ? '–' : '×' + n1(now.score)}</dd><small>με άριστα το ×3</small></div>
         </dl>
@@ -84,6 +84,7 @@ export default async function Page({ searchParams }: PageProps<'/admin/players'>
         <Columns title="Παίκτες την ημέρα" data={s.daily.map((d) => ({ at: dayName(d.day), n: d.players }))} unit={['παίκτης', 'παίκτες']} ends={ends} />
         <Columns title="Λεπτά παιχνιδιού την ημέρα" sub="Μετράει μόνο όσο κάποιος οδηγεί" data={s.daily.map((d) => ({ at: dayName(d.day), n: d.minutes }))} unit={['λεπτό', 'λεπτά']} ends={ends} />
       </div>
+      <Columns title="Ολοκληρωμένες κούρσες την ημέρα" sub="Ο πελάτης έφτασε και πλήρωσε" data={s.daily.map((d) => ({ at: dayName(d.day), n: d.rides, more: d.rides ? `${n1(d.rides / d.players)} ανά παίκτη` : undefined }))} unit={['κούρσα', 'κούρσες']} ends={ends} last />
       <div className="two">
         <section>
           <h3 style={{ marginBottom: 14 }}>Πόσο μακριά φτάνουν</h3>

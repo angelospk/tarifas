@@ -61,10 +61,10 @@ export default async function Page({ searchParams }: PageProps<'/admin'>) {
         <div className="tiles">
           <Tile name="Παίκτες σήμερα" now={now.players} was={before.players} to="/admin/players" />
           <Tile name="Ώρες παιχνιδιού" now={now.minutes / 60} was={before.minutes / 60} to="/admin/players" />
+          <Tile name="Ολοκληρωμένες κούρσες" now={now.rides} was={before.rides} to="/admin/players" />
+          <Tile name="Μίλησαν στον ασύρματο" now={said.people} was={heard(saidBefore) ? saidBefore.people : null} to="/admin/city" />
           <Tile name="Έσοδα σήμερα" now={paid.paid} was={paidBefore.paid} how={euro} to="/admin/money" />
           <Tile name="Κέρδος σήμερα, περίπου" now={paid.profit} was={paidBefore.profit} how={euro} to="/admin/money" />
-          <Tile name="Μίλησαν στον ασύρματο" now={said.people} was={heard(saidBefore) ? saidBefore.people : null} to="/admin/city" />
-          <Tile name="Λεπτά με διάλογο εκεί" now={said.minutes} was={heard(saidBefore) ? saidBefore.minutes : null} to="/admin/city" />
         </div>
       </div>
       <section>
@@ -75,7 +75,7 @@ export default async function Page({ searchParams }: PageProps<'/admin'>) {
       <section>
         <div className="head"><h2>Παίκτες</h2><Link href="/admin/players">Όλα τα στατιστικά</Link></div>
         <div className="two">
-          <Columns title="Παίκτες την ημέρα" data={played.map((d) => ({ at: dayName(d.day), n: d.players, more: d.minutes ? `${n1(d.minutes / 60)} ώρες παιχνιδιού` : undefined }))} unit={['παίκτης', 'παίκτες']} ends={ends} last />
+          <Columns title="Παίκτες την ημέρα" data={played.map((d) => ({ at: dayName(d.day), n: d.players, more: d.minutes ? `${n1(d.minutes / 60)} ώρες παιχνιδιού, ${n1(d.rides)} ${d.rides === 1 ? 'ολοκληρωμένη κούρσα' : 'ολοκληρωμένες κούρσες'}` : undefined }))} unit={['παίκτης', 'παίκτες']} ends={ends} last />
           <Columns title="Πόσοι οδηγούσαν μαζί, τις τελευταίες 24 ώρες" sub={most.online ? `Οι πιο πολλοί: ${most.online}, ${at(most.from, CLOCK)}–${at(most.to, CLOCK)}` : undefined} data={crowd.list.map((m) => ({ at: `${at(m.from, CLOCK)}–${at(m.to, CLOCK)}`, n: m.online }))} unit={['οδηγός', 'οδηγοί']} ends={[0, 1, 2, 3, 4].map((i) => at(crowd.list[Math.round((i * (crowd.list.length - 1)) / 4)].from, CLOCK))} />
         </div>
       </section>
