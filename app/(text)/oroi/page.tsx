@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { PAYING } from '@/lib/guard';
 import { key } from '@/lib/keys';
+import { KEEP, OFF, SPAN, STRIKES } from '@/lib/moderate';
 import { DEAR, PLAIN } from '@/lib/passes';
 import { sells } from '@/lib/pay';
 import { settled } from '@/lib/settings';
@@ -19,7 +20,7 @@ export default async function Page() {
   await connection(); // the keys may have come after the last build
   const seller = key('SELLER');
   if (!sells() && !seller) notFound(); // Stripe wants to read them before it lets anybody pay
-  const { fine } = await settled().catch(() => ({ fine: false })); // while an admin has it closed there is not a word about it
+  const { fine, radio, moderate } = await settled().catch(() => ({ fine: false, radio: 0, moderate: false })); // while an admin has it closed there is not a word about it
   return (
     <main>
       <h1>Τι παίρνετε με {PRICES} ευρώ</h1>
@@ -35,6 +36,10 @@ export default async function Page() {
       <p>Οι ώρες αρχίζουν μόλις πληρώσετε, ή μόλις τελειώσουν όσες έχετε ήδη. Πληρώνοντας ζητάτε να αρχίσουν αμέσως.</p>
       <h2>Σε άλλη συσκευή</h2>
       <p>Δεν έχουμε λογαριασμούς. Μόλις πληρώσετε παίρνετε έναν κωδικό, που τον βλέπετε στο μενού του παιχνιδιού. Για να παίξετε από άλλη συσκευή, πατήστε εκεί «Έχω κωδικό» και γράψτε τον. Ισχύει σε έναν browser κάθε φορά.</p>
+      {!!radio && moderate && <>
+        <h2>Στον ασύρματο</h2>
+        <p>Όσα λέτε στους άλλους οδηγούς γράφονται σε κείμενο, τα ελέγχει τεχνητή νοημοσύνη και σβήνονται σε {KEEP} ώρες. Για επίθεση σε παίκτη, μίσος ή ακραίες χυδαιότητες παίρνετε προειδοποίηση. Με {STRIKES} μέσα σε {SPAN} μέρες δεν μιλάτε στον ασύρματο για {OFF} μέρες, και με πάσο. Στους πελάτες μιλάτε όπως πριν. <a href="/aporrito">Τι κρατάμε</a></p>
+      </>}
       <h2>Επιστροφή χρημάτων</h2>
       <p>Αν δεν μπορέσατε να παίξετε από δικό μας λάθος, παίρνετε πίσω όλα τα χρήματα. Αν αλλάξατε γνώμη πριν περάσουν οι ώρες σας, παίρνετε πίσω το μέρος για τις ώρες που απομένουν. Αφού περάσουν, η υπηρεσία έχει δοθεί ολόκληρη και δεν γίνεται υπαναχώρηση. Τα χρήματα τα ζητάτε από την υποστήριξη του Link, που είναι στην απόδειξή σας, ή από εμάς.</p>
       <h2>Ποιος πουλάει</h2>

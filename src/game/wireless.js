@@ -2,8 +2,9 @@
 // nothing on the page knows about it.
 import { Coder, Gate, Queue, RATE, Stretch, decode } from './adpcm.js';
 import { Line } from './line.js';
+import { BASE } from './wire.js';
 
-const STORE = 'tarifas-air-2'; // { since, on, checked }: what they chose, which time that it was switched on this was about, and whether they have read that what they say is checked
+const STORE = 'tarifas-air-2'; // { since, on }: what they chose, and which time that it was switched on this was about
 const SOFT = 0.008; // seconds in which a sound comes and goes where nothing joins it: cut in the middle of a word it would click
 const LOUD = 1.35; // like the passenger, or a little more: whoever speaks here is only heard once
 const LONGEST = 15; // seconds at a time, as in server/city.ts
@@ -64,6 +65,9 @@ const saved = () => {
     return {};
   }
 };
+
+/** Who speaks, in a sentence. */
+export const whom = (licence) => (licence === BASE ? 'το κέντρο' : `το ταξί ${licence}`);
 
 /** A small loudspeaker in a dashboard. */
 class Speaker {
@@ -188,7 +192,7 @@ export class Ear extends Listener {
   }
   show() {
     const { e, on } = this, b = e.firstChild, says = b.firstChild;
-    const now = !on ? this.why || 'Ακούστε τον ασύρματο' : !this.up ? 'Συνδεόμαστε…' : this.theirs ? `Μιλάει το ταξί ${this.theirs}` : 'Τώρα δεν μιλάει κανείς';
+    const now = !on ? this.why || 'Ακούστε τον ασύρματο' : !this.up ? 'Συνδεόμαστε…' : this.theirs ? `Μιλάει ${whom(this.theirs)}` : 'Τώρα δεν μιλάει κανείς';
     e.dataset.now = !on ? 'off' : this.theirs ? 'theirs' : 'on';
     b.title = on ? 'Κλείστε τον ασύρματο' : 'Οι οδηγοί μεταξύ τους, ζωντανά';
     if (says.textContent !== now) says.textContent = now;
@@ -200,7 +204,7 @@ export default class Wireless {
   constructor(seat, since) {
     Object.assign(this, { seat, g: seat.g, since, on: false, asked: true, sign: null });
     const was = saved();
-    if (was.since === since) (this.asked = false), (this.want = was.on), (this.told = !!was.checked);
+    if (was.since === since) (this.asked = false), (this.want = was.on);
     this.css = document.head.appendChild(Object.assign(document.createElement('style'), { textContent: LOOKS }));
     const e = (this.e = document.createElement('div'));
     e.className = 'air';
@@ -242,25 +246,16 @@ export default class Wireless {
     const how = this.g.touch ? 'κρατάτε το κουμπί του ασυρμάτου' : 'κρατάτε το C';
     return {
       sign: 'ΣΤΟΝ ΑΕΡΑ', head: 'Στον ασύρματο σας ακούνε αληθινοί άνθρωποι.',
-      says: [`Όσο ${how}, <b>η φωνή σας μεταδίδεται ζωντανά</b> σε όλους τους οδηγούς της πόλης, σε όσους περιμένουν στην ουρά και σε όποιον τον ανοίξει από την αρχική σελίδα.`, `Μην πείτε ονόματα, τηλέφωνα ή διευθύνσεις. Δεν ηχογραφούμε, αλλά δεν ξέρουμε ποιος ακούει.${this.seat.checked ? ' Όσα λέτε γράφονται σε κείμενο, τα ελέγχει AI για επιθέσεις και χυδαιότητες, και σβήνονται σε 48 ώρες.' : ''}`, `Όποιον δεν θέλετε να ακούτε τον βάζετε σε σίγαση. Τον ασύρματο τον κλείνετε εντελώς όποτε θέλετε${this.g.touch ? '' : ', με το L'}.`],
+      says: [`Όσο ${how}, <b>η φωνή σας μεταδίδεται ζωντανά</b> σε όλους τους οδηγούς της πόλης, σε όσους περιμένουν στην ουρά και σε όποιον τον ανοίξει από την αρχική σελίδα.`, 'Μην πείτε ονόματα, τηλέφωνα ή διευθύνσεις. Δεν ξέρουμε ποιος ακούει.', `Όποιον δεν θέλετε να ακούτε τον βάζετε σε σίγαση. Τον ασύρματο τον κλείνετε εντελώς όποτε θέλετε${this.g.touch ? '' : ', με το L'}.`],
       go: 'Με ασύρματο', also: 'Χωρίς ασύρματο',
     };
   }
   choose(on) {
     this.want = on;
-    if (this.asked) this.told = this.seat.checked; // they have just read the page
     this.asked = false;
     try {
-      localStorage.setItem(STORE, JSON.stringify({ since: this.since, on, checked: this.told }));
+      localStorage.setItem(STORE, JSON.stringify({ since: this.since, on }));
     } catch {}
-  }
-  /** Whoever chose before what is said was checked reads it once, instead of speaking. */
-  warned() {
-    if (!this.seat.checked || this.told) return true;
-    this.told = true;
-    this.choose(this.on);
-    this.g.hud.toast('Όσα λέτε στον ασύρματο γράφονται πλέον σε κείμενο και τα ελέγχει AI. Σβήνονται σε 48 ώρες. Πατήστε ξανά για να μιλήσετε.', 9);
-    return false;
   }
   /** The shift begins, or goes on after the line was cut. */
   begin() {
@@ -288,7 +283,7 @@ export default class Wireless {
   }
   /** In the queue: only to hear, and only if they ask for it. */
   get waiting() {
-    return { says: this.on ? (this.theirs ? `Στον ασύρματο μιλάει το ταξί ${this.theirs}.` : 'Ακούτε τον ασύρματο. Τώρα δεν μιλάει κανείς.') : 'Οι οδηγοί μιλούν μεταξύ τους στον ασύρματο.', button: this.on ? 'Κλείστε τον ασύρματο' : 'Ακούστε τον' };
+    return { says: this.on ? (this.theirs ? `Στον ασύρματο μιλάει ${whom(this.theirs)}.` : 'Ακούτε τον ασύρματο. Τώρα δεν μιλάει κανείς.') : 'Οι οδηγοί μιλούν μεταξύ τους στον ασύρματο.', button: this.on ? 'Κλείστε τον ασύρματο' : 'Ακούστε τον' };
   }
 
   // ---- what the city says
@@ -377,7 +372,6 @@ export default class Wireless {
     if (this.asked) return this.seat.explain();
     if (!this.on) return this.turn(true);
     if (this.mine || this.asking || talk.state === 'listening') return;
-    if (!this.warned()) return;
     if (this.theirs || this.left) return this.hear({ t: 'busy' }); // their last words would go into this microphone
     if (!talk.mic.node) {
       try {
@@ -451,10 +445,10 @@ export default class Wireless {
     // One thing at a time: somebody new first learns to drive. Whoever has closed it finds it with the L key, and with thumbs there is only this button to open it again
     e.hidden = shut ? !this.g.touch : !this.on && !this.g.fares.done;
     e.dataset.now = now;
-    this.key.querySelector('span').textContent = { mine: 'Σας ακούν όλοι', theirs: `Ταξί ${this.theirs}`, free: 'Ασύρματος', shut: 'Ασύρματος' }[now];
+    this.key.querySelector('span').textContent = { mine: 'Σας ακούν όλοι', theirs: this.theirs === BASE ? BASE : `Ταξί ${this.theirs}`, free: 'Ασύρματος', shut: 'Ασύρματος' }[now];
     this.key.ariaLabel = shut ? 'Ανοίξτε τον ασύρματο' : null;
     e.querySelector('.off').hidden = this.asked || shut || now === 'mine';
-    mute.hidden = now !== 'theirs';
+    mute.hidden = now !== 'theirs' || this.theirs === BASE;
     mute.textContent = 'Σίγαση';
     this.seat.queued();
   }

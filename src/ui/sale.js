@@ -173,7 +173,7 @@ export function sale(kind, from, sheets, can, use, buy) {
     for (const o of all) o.disabled = true;
     wrong.textContent = '';
     b.firstChild.textContent = all.length > 1 ? 'Ανοίγει…' : 'Ανοίγει η πληρωμή…';
-    wrong.textContent = await buy(fine ? 'fine' : +hours, b);
+    wrong.textContent = await buy(fine ? 'fine' : can.passes.find((p) => p.hours === +hours), b);
     if (!wrong.textContent) return; // they have paid, or thought better of it, and this page is gone
     for (const o of all) o.disabled = false;
     b.firstChild.textContent = was;

@@ -1,0 +1,98 @@
+// The base of the wireless: an admin speaks to all drivers, over the line on which they listen to them (app/admin/(in)/listen.tsx). No player downloads this.
+import { Coder } from './adpcm.js';
+import { Mic } from './talk.js';
+import { Listener } from './wireless.js';
+
+const KEPT = 30; // pieces of a tenth of a second that wait until the city lets them through
+const LONGEST = 58_000; // milliseconds: about when the city ends it (`base` in server/city.ts). Sooner than that it was something else
+const NO = { NotFoundError: 'Δεν βρέθηκε μικρόφωνο', NotReadableError: 'Το μικρόφωνο το κρατάει άλλο πρόγραμμα' };
+
+export class Desk extends Listener {
+  /** voice(): what the city wants to see before an admin may speak, or null if whoever is here is none any more. */
+  constructor(voice) {
+    super();
+    Object.assign(this, { voice, mic: new Mic(), held: false, asking: false, mine: false, ears: 0, note: '' });
+  }
+  turn(on, why) {
+    if (on === this.on) return;
+    if (!on) this.drop(), this.mic.drop();
+    this.note = '';
+    super.turn(on, why);
+  }
+  hear(m) {
+    if (m.t === 'busy') return this.drop('Μιλάει ήδη άλλος από το κέντρο');
+    if (m.t === 'mine') return this.go(m.ears);
+    if (m.t === 'down' && (this.mine || this.asking)) this.drop('Η γραμμή κόπηκε. Πατήστε ξανά');
+    if (m.t === 'air' && m.licence === null && this.mine) this.drop(performance.now() - this.mine > LONGEST ? 'Ως ένα λεπτό τη φορά. Πατήστε ξανά' : 'Η γραμμή κόπηκε. Πατήστε ξανά'); // the city has ended it
+    super.hear(m);
+    if (m.t === 'up' && this.asking) void this.ask();
+  }
+
+  // ---- hold to talk
+  async press() {
+    this.held = true;
+    this.note = '';
+    if (!this.on) this.turn(true); // in the press itself, or it stays silent
+    if (this.mine || this.asking) return;
+    if (!this.mic.node) {
+      try {
+        await this.mic.allow(this.A);
+      } catch (e) {
+        return this.say(NO[e.name] || 'Δώστε άδεια για το μικρόφωνο από τις ρυθμίσεις του browser');
+      }
+      if (!this.held) return this.say('Έτοιμο. Κρατήστε το κουμπί και μιλήστε'); // the browser has asked them, and that took the finger away
+      if (!this.on || this.mine || this.asking) return;
+    }
+    const coder = new Coder();
+    this.asking = true;
+    this.kept = [];
+    this.mic.air = ({ pcm }) => {
+      if (!pcm.length) return;
+      const piece = coder.code(pcm);
+      if (this.mine) this.line.send(piece);
+      else this.kept = [...this.kept, piece].slice(-KEPT);
+    };
+    this.mic.open(true);
+    if (this.up) void this.ask(); // or as soon as we are through to the city
+  }
+  async ask() {
+    const voice = await this.voice().catch(() => null);
+    if (!this.asking) return;
+    if (!voice) return this.drop('Δεν γίνεται τώρα. Φορτώστε ξανά τη σελίδα');
+    this.line.say({ t: 'talk', voice });
+  }
+  /** Everybody hears us from here on, and what was said while we asked. */
+  go(ears) {
+    if (!this.asking) return this.line.say({ t: 'over' });
+    Object.assign(this, { asking: false, mine: performance.now(), ears, theirs: null });
+    this.speaker.cut(); // not into this microphone
+    for (const piece of this.kept.splice(0)) this.line.send(piece);
+    this.show();
+    if (!this.held) void this.release(); // they had let go already
+  }
+  async release() {
+    this.held = false;
+    if (this.asking && !this.up) return this.drop();
+    if (!this.mine || this.ending) return;
+    this.ending = true;
+    await new Promise((ok) => setTimeout(ok, 150)); // the last syllable often comes after the finger
+    if (this.mic.node) await this.mic.flush();
+    this.ending = false;
+    if (!this.mine) return;
+    this.line.say({ t: 'over' });
+    this.drop();
+    if (this.held) void this.press(); // and have pressed again meanwhile
+  }
+  /** Off the air, whoever ended it. */
+  drop(note = '') {
+    this.mine = this.asking = false;
+    this.kept = [];
+    this.mic.air = null;
+    this.mic.open(false);
+    this.say(note);
+  }
+  say(note) {
+    this.note = note;
+    this.show();
+  }
+}

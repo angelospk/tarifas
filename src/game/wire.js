@@ -2,6 +2,7 @@
 import { LENS } from './flow.js';
 
 export const SOUND = 1, CARS = 2; // the first byte of everything from the city that is not words
+export const BASE = 'Κέντρο'; // who speaks on the wireless when it is an admin, from /admin: in place of the number of a cab, and what the drivers read
 export const LIT = { brake: 1, left: 2, right: 4, horn: 8 }; // and in the four bits above them which road it is on, where one runs over another (decks.js)
 export const DECK = 4;
 const FINE = 80; // steps in a metre: 16 bits reach 409 m to either side
