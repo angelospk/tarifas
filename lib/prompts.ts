@@ -7,6 +7,8 @@ import { QUEUE, SAY, VOICES } from '../src/game/check.js';
 import { DOORS, PLACES, SOUTHERN, asks, asksEn } from '../src/game/doors.js';
 import { HALT, PUTOUT } from '../src/game/out.js';
 import { LINES } from '../src/game/refuse.js';
+import { SAY as SOLD, VOICES as SELLERS } from '../src/game/seller.js';
+import { LINES as REPAIRS } from '../src/game/workshop.js';
 import { ABROAD, REACT } from '../src/game/tales.js';
 import { PIECES } from '../src/game/way.js';
 import { db } from './db';
@@ -26,6 +28,8 @@ export const LATER: Line[] = [
     .flatMap(([el, en, her]) => [...(her ? [greek(el, HIS), greek(her, HER)] : [greek(el)]), english(en)]),
   ...Object.values(SAY).flat().map((el) => greek(el, VOICES)), // the police, at an alcohol test
   ...LINES.flatMap(([el, en]) => [greek(el), english(en)]), // to a driver who will not go there
+  ...REPAIRS.map(([el]) => greek(el)), // a passenger who owns a workshop, and is no tourist
+  ...Object.values(SOLD).flat().map((el) => greek(el, SELLERS)), // the street seller
 ];
 
 /** What passengers may bring up now: today's news first, then the questions that are switched on. */

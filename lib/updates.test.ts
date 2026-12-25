@@ -30,7 +30,7 @@ test('the pinned one is named in the menu, however old, and only one is', async 
   const asked = async () => { t.mock.timers.tick(6e3); await latest(); await new Promise((r) => setImmediate(r)); return latest(); }, ids = (await everyUpdate()).map((u) => u.id), pinned = async () => (await everyUpdate()).filter((u) => u.pinned).map((u) => u.id);
   const [a, b] = (await out()).slice(-2), draft = (await everyUpdate()).find((u) => !u.at)!;
   await pinUpdate(a.id), assert.deepEqual([await asked(), await pinned()], [{ title: a.title, fresh: true }, [a.id]]);
-  assert.deepEqual([(await shown())[0].id, when((await shown())[0]).startsWith('Καρφιτσωμένο, ')], [a.id, true]);
+  assert.deepEqual((await shown()).slice(0, 2).map((u) => [u.id === a.id, u.pinned]), [[true, true], [false, false]]);
   await pinUpdate(b.id), assert.deepEqual([await asked(), await pinned()], [{ title: b.title, fresh: true }, [b.id]]);
   await pinUpdate(draft.id), assert.deepEqual([(await asked())!.fresh, await pinned()], [false, [draft.id]]); // nobody hears of a draft
   await pinUpdate(draft.id, false), assert.deepEqual([(await asked())!.fresh, await pinned()], [false, []]);

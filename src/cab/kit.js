@@ -272,6 +272,23 @@ export const sown = (g, places) => Object.assign(mergeGeometries(places.map((m) 
 /** And for a pane one looks through. The first picture of the drive can do without it, see BEHIND in warm.js. */
 export const pane = (o) => Object.assign(stuff({ transparent: true, ...o }), { customProgramCacheKey: () => 'cab-pane' });
 
+/** A part of the cab that comes later than the rest. */
+export function mesh(geo, mat, parent, shade = true) {
+  const m = new THREE.Mesh(geo, mat);
+  m.castShadow = shade;
+  m.receiveShadow = true;
+  parent.add(m);
+  return m;
+}
+/** Hands such parts to the graphics card, out of sight and without holding up the picture. */
+export async function compiled({ renderer, cab }, cabin, parts) {
+  const was = renderer.getRenderTarget();
+  renderer.setRenderTarget(cab);
+  const done = Promise.all(parts.map((o) => renderer.compileAsync(o, cabin.camera, cabin.scene)));
+  renderer.setRenderTarget(was);
+  await done;
+}
+
 // the trim band and the buttons wear one shader
 const FIGURE = `
         if (gMix.z > 0.) {

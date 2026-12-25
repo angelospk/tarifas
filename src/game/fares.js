@@ -1,4 +1,5 @@
 // People hail you, tell you where they are going, and you have to know the way.
+import { bought, PRICES } from './bought.js';
 import { called } from './driver.js';
 import { walk } from '../actors/gait.js';
 import { look } from '../actors/people.js';
@@ -18,6 +19,7 @@ import { PARTING, PAYING, worth } from './tales.js';
 import { raised } from './decks.js';
 import { away, border } from './south.js';
 import { FINE, PASSED, WRONG, Way, bare, bareEn, metres } from './way.js';
+import { Workshop } from './workshop.js';
 import { dressed, quarter } from '../world/quarters.js';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -105,6 +107,7 @@ export class Fares {
     this.ways = new Way(game.nav, this.known, game.city);
     this.tape = new Tape();
     this.refusal = new Refusal(this);
+    this.workshop = new Workshop(this);
     this.talk = new Talk(this);
   }
   save() {
@@ -118,7 +121,19 @@ export class Fares {
     this.money = this.done = this.good = 0;
     this.stars = [];
     this.talk.forget();
+    bought.clear();
     this.save();
+  }
+  /** Pays for something out of what has been earned. The city's books hold rides only, so nothing there has to be put right. False if there is not enough. */
+  buy(id, name) {
+    const { hud } = this.g, euros = PRICES[id];
+    if (this.money < euros) return false;
+    this.money -= euros;
+    this.save();
+    bought.add(id);
+    hud.stats(this);
+    hud.toast(`${name}: −${euros} €`, 4);
+    return true;
   }
   /** The first two passengers speak Greek: there is enough to learn already. */
   get fresh() {
@@ -226,10 +241,11 @@ export class Fares {
     this.asking = null;
     this.g.hud.choices(null);
     if (i === null || !ask[i] || !this.ride) return;
-    const [mine, reply, mood] = ask[i];
+    const [mine, reply, mood, then] = ask[i];
     this.say(...mine, 'me');
     this.tell(reply);
     this.ride.mood += mood;
+    then?.();
   }
   converse(dt) {
     this.hush -= dt;
@@ -569,6 +585,7 @@ export class Fares {
     hud.prompt('');
     const from = (this.ride.start = was?.start || { x: car.x, z: car.z });
     this.g.map.ride(from, { x: dest.px, z: dest.pz });
+    if (!was) this.workshop.board(this.ride);
     this.talk.board(this.ride, was);
     if (was?.quits) (this.queue.length = 0), (this.ride.out = this.t || 0.01); // they were about to get out, and still are
     if (!this.ride.first && !was) this.refusal.begin(); // the first of all is a lesson
@@ -635,8 +652,9 @@ export class Fares {
     if (speed < 1 && this.stuck()) R.held += dt;
     this.bump(R, dt);
     if (R.quits) return;
+    this.workshop.update(R, d);
     // the driver has nothing to say: first the passenger brings something up, after that it is only small talk
-    if (R.chats < SMALL.length && this.hush < -1.5 && !this.asking && !this.queue.length && !this.talk.on && (R.chat -= dt) < 0 && !this.turning && !this.refusal.step && !R.quits && !this.g.onair?.soon) {
+    if (R.chats < SMALL.length && this.hush < -1.5 && !this.asking && !this.queue.length && !this.talk.on && (R.chat -= dt) < 0 && !this.turning && !this.refusal.step && !R.quits && !this.g.onair?.soon && !this.workshop.waits(R, d)) {
       if (d > 260) {
         if (R.chats || !this.talk.bring(R)) this.startTalk();
         R.chats++;
@@ -971,7 +989,8 @@ export class Fares {
     this.stars.push(stars);
     this.save();
     this.g.streets?.settle();
-    this.say(...(times >= 0.8 && R.hurt > 0.6 ? KEPT : times >= 2 ? pick(PARTING.great) : times >= 0.8 ? pick(PARTING.good) : stars >= 4.5 ? pick([['Ευχαριστώ πολύ, κρατήστε τα ρέστα!', 'Thank you, keep the change!'], ...(R.arrow ? [] : [['Τέλεια, ούτε GPS δεν χρειαστήκατε!', "Perfect, you didn't even need GPS!"]])]) : stars >= 3 ? [['Ευχαριστώ, καλή συνέχεια.', 'Thanks, have a good one.']][0] : [['Επιτέλους. Αντίο.', 'Finally. Goodbye.']][0]));
+    const done = this.workshop.arrive(R);
+    this.say(...(done ? done : times >= 0.8 && R.hurt > 0.6 ? KEPT : times >= 2 ? pick(PARTING.great) : times >= 0.8 ? pick(PARTING.good) : stars >= 4.5 ? pick([['Ευχαριστώ πολύ, κρατήστε τα ρέστα!', 'Thank you, keep the change!'], ...(R.arrow ? [] : [['Τέλεια, ούτε GPS δεν χρειαστήκατε!', "Perfect, you didn't even need GPS!"]])]) : stars >= 3 ? [['Ευχαριστώ, καλή συνέχεια.', 'Thanks, have a good one.']][0] : [['Επιτέλους. Αντίο.', 'Finally. Goodbye.']][0]));
     // what the passenger writes on it when no story was told, and the ride by its name on the server, for whoever wants to send it to a friend
     const line = remark({ hits: R.hits, tour, late, lost: R.lost, arrow: R.arrow, asks: R.asks, wet: R.wet, tourist: R.tourist, stars, talked: !!R.turns }, this.wrote);
     this.wrote = [...(this.wrote || []), line].slice(-6);
@@ -1010,6 +1029,7 @@ export class Fares {
     R.ask = null;
     this.answer(null);
     this.refusal.end();
+    this.workshop.end(R);
     this.g.map.ride(null, null);
     hud.job(null);
     this.empty = this.unseen = 0;

@@ -23,4 +23,7 @@ kbd { display: inline-block; min-width: 28px; padding: 1px 7px; border: 1px soli
 article { margin-top: 38px; padding-top: 18px; border-top: 1px solid #dedbd0; overflow-wrap: anywhere; }
 article h2 { margin: 0; font-size: 23px; line-height: 1.25; }
 time { display: block; margin: 3px 0 10px; font-size: 15px; color: #6a675d; }
+.pinned { padding: 18px 20px 6px; border: 0; border-radius: 3px; background: #f2b008; } /* the one that the start page names for now */
+.pinned > b { display: block; width: max-content; margin-bottom: 9px; padding: 1px 8px 2px; background: #1b1a17; color: #f2b008; font-size: 14px; }
+.pinned :is(time, a) { color: inherit; }
 footer { display: flex; flex-wrap: wrap; gap: 4px 20px; max-width: 640px; margin: 0 auto; padding: 0 22px 40px; font-size: 15px; }

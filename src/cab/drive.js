@@ -17,11 +17,16 @@ export const TUNES = {
   fine: { pull: 1.14, drag: 0.8, brake: 1.12, grip: 1.1, most: 46, revs: 0.88, noise: 0.72 },
 };
 
+/** What a workshop does to any cab (game/workshop.js): brakes as good as those of the finer one, and no better than them on it, and tyres that lose only half as much on a wet road. */
+export const PARTS = { brakes: TUNES.fine.brake, tyres: 0.5 };
+const DRY = 0.95, WET = 0.34; // how well the tyres hold on to a dry road, and how much of that the rain takes
+
 export class Car {
   constructor(city, nav) {
     this.city = city;
     this.nav = nav;
     this.tune = TUNES.plain;
+    this.brakes = this.tyres = false; // from the workshop
     this.x = this.z = 0;
     this.h = 0; // heading: angle in the x,z plane, 0 = east, PI/2 = south
     this.v = 0; // forward speed m/s
@@ -65,7 +70,7 @@ export class Car {
 
   step(dt, input, wet, movers) {
     const c = Math.cos(this.h), s = Math.sin(this.h);
-    const mu = 0.95 - 0.34 * wet, T = this.tune;
+    const mu = DRY - WET * wet * (this.tyres ? PARTS.tyres : 1), T = this.tune, bite = this.brakes ? Math.max(T.brake, PARTS.brakes) : T.brake;
     const speed = Math.abs(this.v);
 
     // steering eases in, and full lock shrinks with speed
@@ -83,7 +88,7 @@ export class Car {
     let brake = 0;
     if (input.brake > 0) {
       // whoever brakes to a stop wants to stand there: it takes a second press, or patience, to go backwards
-      if (this.v > 0.4) (brake = input.brake * 9.2 * mu * T.brake), (this.hold = 1.2);
+      if (this.v > 0.4) (brake = input.brake * 9.2 * mu * bite), (this.hold = 1.2);
       else if (input.stay || (this.hold -= dt) > 0) brake = 9;
       else if (this.v > -7) a -= input.brake * 2.6; // reverse
     } else this.hold = 0;
@@ -109,7 +114,7 @@ export class Car {
     this.yaw += (yaw - this.yaw) * Math.min(1, dt * 11);
     const slip = Math.abs(latAcc) > grip * 0.92 ? clamp((Math.abs(latAcc) - grip * 0.92) * 0.18, 0, 2.6) : 0;
     this.side += (-Math.sign(this.steer * this.v) * slip - this.side) * Math.min(1, dt * (5 - 3.4 * this.drift));
-    this.slip = Math.abs(this.side) + (brake > 7.5 * mu * T.brake && speed > 7 ? 1 : 0);
+    this.slip = Math.abs(this.side) + (brake > 7.5 * mu * bite && speed > 7 ? 1 : 0);
     this.h += this.yaw * dt;
     // and while it slides it keeps going where it was going
     const turn = this.yaw * dt * this.drift, ct = Math.cos(turn), st = Math.sin(turn);
