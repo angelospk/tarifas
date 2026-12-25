@@ -26,6 +26,7 @@ body:not(.touch) .playing:has(> .air:not([hidden])) > .toast { bottom: 84px; } /
 .air[data-now=theirs] .key::before { background: #16150f; }
 .air[data-now=mine] .key { background: #c8261b; }
 .air[data-now=mine] .key::before { background: #fff; }
+.air[data-now=mine] small { color: #fff; font-weight: 500; }
 .air[data-now=shut] .key { opacity: .7; }
 .air[data-now=shut] .key span { text-decoration: line-through; } /* in words it would lie over the brake of a small phone */
 .air .key i { position: absolute; left: 0; bottom: 0; height: 3px; width: calc(var(--left, 0) * 100%); background: #fff; }
@@ -324,7 +325,7 @@ export default class Wireless {
   hear(m) {
     const { hud } = this.g;
     if (m.t === 'busy') return this.drop(), this.click(0.12), hud.toast('Μιλάει άλλος. Περιμένετε να τελειώσει.', 2.2);
-    if (m.t === 'quiet') return this.drop(), this.sign || hud.toast(`Σας έκλεισαν τον ασύρματο${m.secs > 366 * 86400 ? '' : ` για ${m.secs > 129600 ? `${Math.round(m.secs / 86400)} μέρες` : m.secs > 5400 ? `${Math.round(m.secs / 3600)} ώρες` : m.secs > 90 ? `${Math.ceil(m.secs / 60)} λεπτά` : 'ένα λεπτό'}`}. Ακούτε, αλλά δεν μιλάτε.`, 7);
+    if (m.t === 'quiet') return this.drop(), this.sign || hud.toast(`${m.mutes ? 'Δέκα συνάδελφοι σας έβαλαν σε σίγαση' : 'Σας έκλεισαν τον ασύρματο'}${m.secs > 366 * 86400 ? '' : ` για ${m.secs > 129600 ? `${Math.round(m.secs / 86400)} μέρες` : m.secs > 5400 ? `${Math.round(m.secs / 3600)} ώρες` : m.secs > 90 ? `${Math.ceil(m.secs / 60)} λεπτά` : 'ένα λεπτό'}`}. Ακούτε, αλλά δεν μιλάτε.`, 7);
     if (m.t === 'strike') return this.scold(strike(m));
     if (m.licence === null) {
       if (this.mine) this.drop(true);
@@ -488,7 +489,7 @@ export default class Wireless {
     else sound.wireless(false);
   }
 
-  /** What the button says. In the queue a button of the black screen says it. */
+  /** What the button says. In the queue a button of the black screen says it. «Ποιο ταξί είμαι;» is what they asked on it: whoever speaks reads there what the others read. */
   show() {
     this.hush();
     const shut = !this.on && !this.asked, { ears } = this.seat, now = shut ? 'shut' : this.mine ? 'mine' : this.theirs ? 'theirs' : 'free', { e } = this, mute = e.querySelector('.mute');
@@ -496,8 +497,8 @@ export default class Wireless {
     e.hidden = shut ? !this.g.touch : !this.on && !this.g.fares.done;
     if (e.dataset.now === 'free' && now !== 'free') e.style.setProperty('--wide', `${this.key.offsetWidth}px`);
     e.dataset.now = now;
-    this.key.querySelector('span').textContent = { mine: ears ? `Σας ${ears === 1 ? 'ακούει' : 'ακούν'} ${ears}` : 'Είστε στον αέρα', theirs: this.theirs === BASE ? BASE : `Ταξί ${this.theirs}`, free: 'Ασύρματος', shut: 'Ασύρματος' }[now];
-    this.key.querySelector('small').textContent = now === 'free' ? hearing(ears) : '';
+    this.key.querySelector('span').textContent = { mine: `Είστε το ταξί ${this.seat.number}`, theirs: this.theirs === BASE ? BASE : `Ταξί ${this.theirs}`, free: 'Ασύρματος', shut: 'Ασύρματος' }[now];
+    this.key.querySelector('small').textContent = now === 'free' ? hearing(ears) : now === 'mine' ? (ears ? `σας ${ears === 1 ? 'ακούει' : 'ακούν'} ${ears}` : 'στον αέρα') : '';
     this.key.ariaLabel = shut ? 'Ανοίξτε τον ασύρματο' : null;
     e.querySelector('.off').hidden = this.asked || shut || now === 'mine';
     mute.hidden = now !== 'theirs' || this.theirs === BASE;
