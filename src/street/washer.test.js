@@ -94,13 +94,13 @@ test('he comes only at a light that is red for long enough, to somebody with a e
   for (const s of [street({ money: 0 }), street({ red: 5 }), street({ done: 0 }), street({ state: 'boarding' })]) s.go(30), assert.equal(s.washer.who.length, 0);
   for (const change of [(g) => (g.weather.rain = 0.4), (g) => (g.clock.hour = 3)]) { const s = street(); change(s.g), s.go(20), assert.equal(s.washer.who.length, 0); }
 });
-test('he does not wait until the passenger is silent, as the others do, but he asks when they are', () => {
-  const far = { x: 100, z: 250, px: 100, pz: 250 }, s = street({ state: 'ride', ride: { t: 12, dest: far, p: {} } }), seller = (s.st.seller = new Seller(s.st));
-  seller.shift = 500, (s.g.hud.busy = true); // a hint in the corner
+test('he does not wait until the passenger is silent, but he asks when they are', () => {
+  const far = { x: 100, z: 250, px: 100, pz: 250 }, s = street({ state: 'ride', ride: { t: 12, dest: far, p: {} } });
+  s.g.hud.busy = true; // a hint in the corner
   Object.defineProperty(s.f, 'turning', { value: true }); // a turn is near, as at most lights
-  const talks = (secs) => { for (let i = 0; i < secs * 20; i++) (s.f.hush = 2), s.go(0.05), seller.update(0.05, true); };
+  const talks = (secs) => { for (let i = 0; i < secs * 20; i++) (s.f.hush = 2), s.go(0.05); };
   talks(8);
-  assert.deepEqual([s.washer.step, seller.step], ['wash', null]);
+  assert.equal(s.washer.step, 'wash');
   talks(DONE - 3 - s.washer.t + 1.5);
   assert.deepEqual([s.heard, s.seen], [[], []], 'not into their words');
   s.go(1.6);

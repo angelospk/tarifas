@@ -8,8 +8,8 @@ Object.assign(globalThis, { matchMedia: () => ({ matches: false, addEventListene
 globalThis.location = { search: '?q=high', href: 'http://x/', protocol: 'http:', host: 'x' };
 const { Seller, tray } = await import('./seller.js'), { bought } = await import('../game/bought.js'), { Fares } = await import('../game/fares.js'), { driver } = await import('../game/driver.js'), { Chestnuts, cone } = await import('./chestnuts.js'), { SHOUTS } = await import('./lines.js'), { look } = await import('../actors/people.js'), { Answers } = await import('../game/answers.js');
 
-/** An empty street with a cab in its right lane, at a red light. */
-function street({ money = 20, red = true, ...fares } = {}) {
+/** An empty street with a cab in its right lane, at a light that stays red for so many seconds. */
+function street({ money = 20, red = 1e4, ...fares } = {}) {
   bought.clear();
   const car = { x: 100, z: 50, h: 0.7, v: 0, len: 4.6 }, notes = [], heard = [], seen = [], toasts = [], put = new Set();
   const right = (x, z) => (z - car.z) * Math.cos(car.h) - (x - car.x) * Math.sin(car.h), f = Object.create(Fares.prototype);
@@ -18,10 +18,10 @@ function street({ money = 20, red = true, ...fares } = {}) {
     nav: { shut: { on: [] }, nearest: nothing, offRoad: (x, z) => right(x, z) > 2 || right(x, z) < -5 }, record: { note: (...n) => n[0] !== 'reply' && notes.push(n) },
     hud: { choices: (l) => seen.push(l), runs() {}, subtitle: (line, who) => heard.push(`${who}: ${line}`), toast: (t) => toasts.push(t), stats() {} }, sound: { say: (line, voice) => heard.push(voice), preload() {} }, fares: f,
   };
-  Object.assign(f, { g, money, done: 3, state: 'free', hush: -5, queue: [], hail: [], talk: {}, stars: [], stuck: () => red, ride: null, answers: new Answers(f), ...fares });
-  Object.defineProperty(f, 'turning', { value: false });
-  const st = { g, things: { put: (name) => { const t = { name, id: put.size }; return put.add(t), t; }, set() {}, drop: (t) => put.delete(t) }, places: { clear: () => true }, folk: { hold: { who: new Set() } }, sounds: { once() {} } }, seller = (st.seller = new Seller(st));
-  const go = (secs, v = 0) => { for (let i = 0; i < secs * 20; i++) (car.v = v), (g.clock.now += 50), (f.hush -= 0.05), f.answers.update(0.05), seller.update(0.05, true); };
+  Object.assign(f, { g, money, done: 3, state: 'free', hush: -5, queue: [], hail: [], talk: {}, stars: [], red: (secs = 0) => red > secs, stuck: () => red > 0, ride: null, answers: new Answers(f), ...fares });
+  Object.defineProperty(f, 'turning', { value: false, configurable: true });
+  const st = { t: 1e3, g, things: { put: (name) => { const t = { name, id: put.size }; return put.add(t), t; }, set() {}, drop: (t) => put.delete(t) }, places: { clear: () => true }, folk: { hold: { who: new Set() } }, sounds: { once() {} } }, seller = (st.seller = new Seller(st));
+  const go = (secs, v = 0) => { for (let i = 0; i < secs * 20; i++) (car.v = v), (g.clock.now += 50), (st.t += 0.05), (f.hush -= 0.05), f.answers.update(0.05), seller.update(0.05, true); };
   seller.shift = 500;
   return { st, g, f, car, seller, notes, heard, seen, toasts, put, go };
 }
@@ -37,14 +37,14 @@ test('he walks up to the window, says what it costs, and a yes takes the money a
   assert.deepEqual([s.f.money, bought.has.has('tree'), s.toasts, s.notes, s.seen.at(-1), s.f.answers.give(0, 'key')], [17, true, ['Δεντράκι: −3 €'], [['seller', { ware: 'tree', yes: true }]], null, false]);
   s.go(60);
   assert.deepEqual([s.seller.who, s.seller.step, [...s.put], s.g.people.actors, s.st.folk.hold.who.size], [[], null, [], [], 0], 'and he is gone with his tray');
-  s.go(200);
+  s.go(380);
   assert.equal(s.notes.length, 1, 'not again so soon');
   s.go(60);
   assert.equal(s.seller.ware, 'magnet', 'but later, with something else');
   assert.ok(s.seller.step);
 });
 test('he stays away from a cab that has no money for it, that only stands there, or that has it all', () => {
-  for (const s of [street({ money: 2 }), street({ red: false }), street({ done: 0 }), street({ ride: { repair: { part: 'brakes', yes: true }, t: 60, dest: { x: 9e3, z: 0, px: 9e3, pz: 0 } }, state: 'ride' })]) s.go(30), assert.equal(s.seller.who.length, 0);
+  for (const s of [street({ money: 2 }), street({ red: 0 }), street({ red: 5 }), street({ done: 0 }), street({ ride: { repair: { part: 'brakes', yes: true }, t: 60, dest: { x: 9e3, z: 0, px: 9e3, pz: 0 } }, state: 'ride' })]) s.go(30), assert.equal(s.seller.who.length, 0);
   const all = street();
   for (const id of ['tree', 'magnet', 'dog']) bought.add(id);
   all.go(30), assert.equal(all.seller.who.length, 0);
@@ -69,6 +69,27 @@ test('a no, no answer, and driving off cost nothing and are told apart', () => {
   left.go(12), left.go(1, 5);
   assert.deepEqual([left.f.money, left.notes, left.seen.at(-1), left.seller.step], [20, [['seller', { ware: 'tree', left: true }]], null, 'go']);
 });
+test('he sets out while the passenger talks and a turn is near, and waits at the window until they are silent', () => {
+  const far = { x: 100, z: 250, px: 100, pz: 250 }, s = street({ state: 'ride', ride: { t: 12, dest: far, p: {} } }), talks = (secs) => { for (let i = 0; i < secs * 20; i++) (s.f.hush = 2), s.go(0.05); };
+  s.g.hud.busy = true; // a hint in the corner
+  Object.defineProperty(s.f, 'turning', { value: true });
+  talks(9);
+  assert.deepEqual([s.seller.who[0].way.length, s.seller.step, s.heard, s.seen], [0, 'come', [], []], 'he is there and says nothing');
+  s.f.asking = {}, s.go(2.5), assert.deepEqual(s.seen, [], 'nor while they wait for an answer');
+  s.f.asking = null, s.go(0.1);
+  assert.deepEqual([s.seller.step, s.seen.at(-1)], ['ask', ['Το παίρνω, 3 €', 'Όχι, ευχαριστώ']]);
+});
+test('whoever has not been asked yet may see him again sooner, but never within two minutes', () => {
+  const s = street();
+  s.go(4), assert.equal(s.seller.step, 'come');
+  s.go(1, 5), s.go(100);
+  assert.deepEqual([s.seller.step, s.notes, s.heard], [null, [], []]);
+  s.go(60), assert.equal(s.notes.length + s.heard.length > 0, true);
+  // and if the passenger never stops he goes again
+  const long = street();
+  for (let i = 0; i < 400; i++) (long.f.hush = 2), long.go(0.05);
+  assert.deepEqual([long.seller.step === 'come', long.heard, long.notes], [false, [], []]);
+});
 test('the magnet is for whoever sits at the wheel, and his voice is not that of the passenger', () => {
   const s = street({ money: 5, ride: { t: 60, p: { voice: 'stavros' }, dest: { x: 9e3, z: 0, px: 9e3, pz: 0 } }, state: 'ride' });
   bought.add('tree'), (driver.woman = true);
@@ -86,7 +107,7 @@ test('cars stop for him as for anybody else on the road', () => {
 });
 /** The same street with a fire on its right pavement, u metres ahead of the cab, and the man behind it. */
 function pavement(more, u = 1.5) {
-  const s = street({ red: false, ...more }), { car, st } = s, c = Math.cos(car.h), n = Math.sin(car.h), at = (a, b) => ({ x: car.x + c * a - n * b, z: car.z + n * a + c * b });
+  const s = street({ red: 0, ...more }), { car, st } = s, c = Math.cos(car.h), n = Math.sin(car.h), at = (a, b) => ({ x: car.x + c * a - n * b, z: car.z + n * a + c * b });
   const fire = { ...at(u, 3.1), h: car.h - Math.PI / 2, man: { ...at(u - 0.1, 3.82), h: car.h - Math.PI / 2, look: look(), off: false } };
   st.places = { fires: [fire], clear: (x, z, r) => Math.hypot(x - fire.x, z - fire.z) > 0.95 + r };
   s.seller = st.nuts = new Chestnuts(st), (s.seller.shift = 500);

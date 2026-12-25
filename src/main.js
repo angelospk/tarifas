@@ -4,6 +4,7 @@ import { ambient } from './world/ambient.js';
 import { makeMaterials, U } from './world/materials.js';
 import { Sky } from './world/sky.js';
 import { City } from './world/city.js';
+import { Headlights } from './world/headlights.js';
 import { Weather } from './world/weather.js';
 import { Signals } from './world/signals.js';
 import { Gleam } from './world/gleam.js';
@@ -69,7 +70,7 @@ const SET = params.get('notia') !== '0' && (OPENED || params.has('notia')) ? NOT
 const Q = LEVELS[LEVEL];
 
 // all at once, and not each when its turn comes: first what the most has to be made of, and last what one can drive without
-early([`pieces/${SET}first.json`, `pieces/${SET}landmarks.json`, ...['height.bin', 'index.json', 'cover.bin', 'rail.json', 'backdrop.bin'].map((f) => 'map/' + f), ...(NEW ? PHOTOS : []), 'pieces/far.json', 'pieces/far.bin']);
+early([`pieces/${SET}first.json`, `pieces/${SET}landmarks.json`, ...['height.bin', 'index.json', 'cover.bin', 'rail.json'].map((f) => 'map/' + f), ...(NEW ? PHOTOS : []), 'pieces/far.json', 'pieces/far.bin']);
 
 const stats = { ms: 16, page: 0, draw: 0, calls: 0, triangles: 0 }, record = new Record(stats, !!SET); // first of all, so that it hears of it when the rest does not start
 const root = document.getElementById('ui');
@@ -176,9 +177,7 @@ const view = new View(renderer, scene, camera, Q, mats.csm);
 if (view.eyes) view.eyes.onBlind = () => record.fault('picture', 'not a number'); // one such dot spreads, and the picture stays black
 const sky = new Sky(renderer, scene, mats.csm);
 view.sky = sky;
-// headlights
-const beam = new THREE.SpotLight(0xffecd0, 0, 70, 0.52, 0.7, 0.9);
-scene.add(beam, beam.target);
+const headlights = new Headlights(scene);
 const cabin = new Cabin(view);
 await inSteps(cabin.build());
 const lean = LEAN && lighter(cabin.scene, 0.0007); // less than a pixel, at arm's length
@@ -192,7 +191,7 @@ const behind = few && (was?.spot ? [] : BEHIND), later = behind && (was?.spot ? 
 const shaders = () => APPLE || (ahead(renderer, view.cab, cabin.scene, cabin.camera, later), ahead(renderer, view.current, scene, camera, later));
 shaders();
 
-const city = new City(scene, mats, Q);
+const city = new City(scene, mats, Q, clock.moment);
 city.sky = sky;
 city.onMissed = (e) => record.fault('loading', e.split('\n')[0]);
 next('map');
@@ -427,12 +426,13 @@ async function send(paper) {
   }
   const kit = await import('./ui/share.js').catch((e) => console.warn('[share]', e.message));
   if (!kit) return hud.toast('Δεν έγινε. Δοκιμάστε ξανά σε λίγο.');
+  if (fares.slip !== slip) return; // it took so long that they are on their way: once it came two minutes later, in the middle of a ride
   if (!hud.card) return kit.receipt(hud, slip, (what, more) => record.note(what, more));
 }
 hud.onSend = () => send();
 const shop = new Shop(game, root);
-/** With thumbs the page to pay takes all of the screen, and the bank's app what memory there is. */
-const covered = () => TOUCH && [shop.sheets, hud.mn?.sheets].some((s) => s?.e && s.kind === 'till');
+/** With thumbs the page to pay takes all of the screen, and the bank's app what memory there is. And a phone's own list of apps, over a receipt that is being sent, gets what the picture would take. */
+const covered = () => TOUCH && (hud.card?.away || [shop.sheets, hud.mn?.sheets].some((s) => s?.e && s.kind === 'till'));
 /** The page about the pass, over the street. */
 function browse(from) {
   if (!playing || door.open || hud.card) return;
@@ -727,10 +727,7 @@ function look(dt, now, car, gaze) {
     const h = Math.floor(clock.hour), m = Math.floor((clock.hour % 1) * 60);
     cabin.drawDials(Math.abs(car.v) * 3.6, car.rpm, 0.7, { gear: car.v < -0.3 ? 'R' : 'D' + car.gear, clock: `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`, lights, brake: input.hand });
   }
-  const c = Math.cos(car.h), s = Math.sin(car.h);
-  beam.intensity = lights ? 15 * Math.max(U.night.value, 0.1) : 0;
-  beam.position.set(car.x + c * 0.4, car.y + 0.85, car.z + s * 0.4);
-  beam.target.position.set(car.x + c * 20, car.y - 0.4 + (car.road(car.x + c * 20, car.z + s * 20) - car.road(car.x, car.z)) + 20 * car.springs.nod, car.z + s * 20); // the headlights nod with the cab
+  headlights.update(car, lights ? Math.max(U.night.value, 0.1) : 0);
 }
 function sunlight() {
   mats.csm.update();

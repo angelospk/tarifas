@@ -255,6 +255,9 @@ export function heavyMaterial(mats) {
           base = mix(base, base * (.35 + .5 * step(.4, fract(p.y / .06))), grille);
           float plate = fill(rr(vec2(p.z, p.y - .62), vec2(.27, .06), .01)) * max(front, rear), glyph = step(.35, fract((face.x + .2) / .054)) * step(abs(face.x - .02), .2) * step(abs(p.y - .62), .032) * step(.3, fract(face.x * 91. + p.y * 37.));
           base = mix(base, mix(vec3(.74), vec3(.03), glyph * .85), plate); fCoat *= 1. - plate;
+          #if NUM_SPOT_LIGHTS > 0
+            fThrown = 1. + 1.4 * plate + 5. * tail; // as on the cars
+          #endif
           // the flaps over the wheels and the engine
           fCoat *= 1. - .7 * rear; // or whoever drives behind it is dazzled by their own lamps
           base *= 1. - .5 * side * step(p.y, 1.16) * (ink(mod(p.x + .4, 1.9) - .95, .004) * step(.45, p.y) + ink(p.y - 1.16, .004)) * (1. - inDoor);

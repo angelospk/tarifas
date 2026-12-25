@@ -9,7 +9,8 @@ import { may, SAY, VOICES, WARES } from '../game/seller.js';
 import { Caller } from './caller.js';
 import { Kit } from './kit.js';
 
-const PACE = 2, SLOW = 16; // m/s; seconds that he may take to get there
+const PACE = 2, SLOW = 16; // m/s; seconds that he may take until he asks: to get there, and to wait at the window while the passenger talks
+const LONG = 8; // seconds that the light has to stay red from when he sets out
 const TAKE = /(^| )(παιρνω|παρω|δωσ\S*|φερ\S*)( |$)/; // said to him that is a yes
 const HANDS = [0.5, 1.13]; // metres before him and above the ground: where the tray is
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -31,6 +32,7 @@ export function tray() {
 
 /** says: his lines, who: what stands above them, take: the button that buys. chestnuts.js has another of them. */
 export class Seller extends Caller {
+  from = [-5, -7, -10]; // the light does not stay red for long
   constructor(street, { pace = PACE, says = SAY, who = 'Πλανόδιος', take = 'Το παίρνω' } = {}) {
     super(street, pace);
     Object.assign(this, { ware: null, says, name: who, take });
@@ -38,14 +40,13 @@ export class Seller extends Caller {
   may() {
     const { fares, clock } = this.g;
     this.ware = bought.next(WARES, fares.money);
-    return this.ware && !fares.ride?.repair && !may({ ...this.facts, ware: this.ware, since: bought.since('seller', clock.now), refused: bought.refused(WARES) }) && fares.stuck();
+    return this.ware && !fares.ride?.repair && !may({ ...this.facts, busy: this.engaged, ware: this.ware, since: bought.since('seller', clock.now), refused: bought.refused(WARES), red: fares.red(LONG) });
   }
   come() {
     const found = this.way();
     this.wait = found ? 0 : 0.25; // no room now
     if (!found) return;
-    const { way, to: [slot] } = found, [x, z] = way[0], l = look(), { fares, clock, sound } = this.g;
-    bought.call('seller', clock.now);
+    const { way, to: [slot] } = found, [x, z] = way[0], l = look(), { fares, sound } = this.g;
     l.size = 0.98 + 0.04 * Math.random();
     l.kind[0] = 1.02 + 0.05 * Math.random(), l.kind[1] = l.kind[2] = l.kind[3] = 0; // a man in a jumper, with both hands free
     const him = { x, z, h: 0, look: l, phase: 0, stride: 0, wave: 0, umbrella: false, v: 0, on: false, way: [...way.slice(1), slot], home: [...way].reverse() };
@@ -73,6 +74,8 @@ export class Seller extends Caller {
     }
     if (S === 'come' && (!this.who[0].way.length || this.t > SLOW)) {
       if (this.t > SLOW || fares.talk.busy) return this.leave();
+      if (fares.hush > 0.6 || fares.asking) return; // not into the words of the passenger
+      this.met();
       this.asks('seller', [`${this.take}, ${PRICES[this.ware]} €`, 'Όχι, ευχαριστώ'], () => this.say(this.offer), TAKE);
     } else if (S === 'ask') fares.hush = Math.max(fares.hush, 0.6); // the passenger listens as well
     else if (S === 'bye' && this.t > 2.6 && (this.t > 10 || v > 0.9 || this.calm(this.who[0].home))) this.leave();
@@ -89,6 +92,8 @@ export class Seller extends Caller {
     this.go('bye');
   }
   sold() {}
+  /** From now on it counts as a visit: whoever drives off before he has said a word may see him again sooner. */
+  met() { bought.call('seller', this.g.clock.now); }
   note(what) { this.g.record.note('seller', { ware: this.ware, ...what }); }
   say(what) {
     if (!this.says[what]) return;

@@ -757,28 +757,6 @@ fs.writeFileSync(path.join(OUT, 'places.json'), JSON.stringify({ addresses, land
   if (wet) wet.forEach((w, k) => w && (cover[k] = 7)); // the sea
   fs.writeFileSync(path.join(OUT, 'cover.bin'), part(cover));
 }
-// The mountains and sea around the city: a coarse 60 km grid.
-if (!SOUTH) {
-  const z10 = new Map();
-  for (const f of fs.readdirSync(path.join(RAW, 'dem'))) {
-    const m = f.match(/^10_(\d+)_(\d+)\.png$/);
-    if (m) z10.set(m[1] + '_' + m[2], pngjs.PNG.sync.read(fs.readFileSync(path.join(RAW, 'dem', f))));
-  }
-  const n = 121, step = 500, half = ((n - 1) / 2) * step;
-  const far = new Int16Array(n * n);
-  for (let j = 0; j < n; j++)
-    for (let i = 0; i < n; i++) {
-      const lon = G.toLon(i * step - half), lat = G.toLat(j * step - half);
-      const k = 256 * 1024, r = (lat * Math.PI) / 180;
-      const px = Math.floor(((lon + 180) / 360) * k), py = Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * k);
-      const t = z10.get((px >> 8) + '_' + (py >> 8));
-      if (!t) continue;
-      const o = ((py & 255) * 256 + (px & 255)) * 4;
-      const h = t.data[o] * 256 + t.data[o + 1] + t.data[o + 2] / 256 - 32768;
-      far[j * n + i] = h > 1500 ? 0 : Math.max(-5, Math.round(h)); // Parnitha tops out at 1413 m; anything higher is a data void
-    }
-  fs.writeFileSync(path.join(OUT, 'backdrop.bin'), Buffer.from(far.buffer));
-}
 
 // ---------------------------------------------------------------- chunks (parallel)
 const M = 30; // margin around a chunk so shapes match across seams

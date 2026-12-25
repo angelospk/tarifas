@@ -1,5 +1,5 @@
 // The receipt of a ride, to send to a friend: a link with a page and a picture of its own (app/r). Only downloaded when somebody asks for one.
-import { TOUCH, sends } from './touch.js';
+import { TOUCH, Touch, sends } from './touch.js';
 import { el, esc } from './bits.js';
 
 const LOOKS = `
@@ -24,19 +24,52 @@ const LOOKS = `
 @media (max-height: 520px) { .send { padding: 8px; } .send > div { grid-template-columns: minmax(0, 1fr) 236px; gap: 16px; padding: 12px; } .send h2 { font-size: 21px; } .send p { font-size: 12.5px; } .send .do { gap: 7px; } .send .do p { margin-bottom: 3px; } .send .do button { min-height: 42px; font-size: 14.5px; } .send .do button:first-of-type { min-height: 48px; font-size: 17px; } }
 @media (prefers-reduced-motion: reduce) { .send { animation: none; } }
 `;
-let looks;
+const TURNS = 300, STUCK = 600; // milliseconds that a phone gets to turn back upright once the page no longer fills the screen, and after which nobody waits for it to say so
+const nap = (ms) => new Promise((ok) => setTimeout(ok, ms));
+let looks, now = null; // the page that is there
+/** The phone's own way back closes the page, and not the game. The step in the history stays for the next page: to take it out would come too late for one that opens at once. */
+const step = () => {
+  if (!history.state?.card) history.pushState({ card: true }, '');
+};
+globalThis.addEventListener?.('popstate', () => !history.state?.card && now?.close());
 
 /** The page over the street. While it is open the cab drives itself nowhere: whoever steps on the gas has seen enough of it. todo: [label, what it does, how it is counted, { signs: drawn after the label, half: two of them side by side }], the first one is the one that is meant. */
 export function lay(hud, { head, says, alt, shape, todo }, note) {
   looks ??= document.head.appendChild(Object.assign(document.createElement('style'), { textContent: LOOKS }));
   const e = el('div', 'send', `<div role="dialog" tabindex="-1" aria-modal="true" aria-label="${esc(head)}"><button class="shut" aria-label="Κλείσιμο">×</button><figure style="--shape:${shape}"><span>Τυπώνεται…</span></figure><div class="do"><h2>${esc(head)}</h2><p>${esc(says)}</p></div></div>`);
+  let narrow = false; // it filled the screen before
   const figure = e.querySelector('figure'), box = e.querySelector('.do'), card = {
     rested: false,
+    away: false, // the phone's list is over us: nothing is drawn (main.js)
     close() {
       if (hud.card !== card) return;
-      hud.card = null;
+      hud.card = now = null;
+      card.away = false;
       e.remove();
       card.onClose?.();
+      if (narrow) void Touch.wide();
+    },
+    /** what: for the phone's own list of apps and people. On Android it does not go together with a page that fills the screen: both who pressed there on 24 Dec 2026 had to leave the game, 7 and 15 seconds
+        later. So the page gets smaller first, and larger again once this one is closed: before that the next tap would be spent on it, and the list wants a tap of its own. Some phones never say how it
+        went. Nothing waits for that: one touch and we are back. */
+    async hand(what) {
+      if (document.fullscreenElement) {
+        narrow = true;
+        await Promise.race([document.exitFullscreen().catch(() => {}), nap(STUCK)]);
+        await nap(TURNS);
+      }
+      const from = performance.now(), back = () => (card.away = false), told = (how) => (back(), note('handed', { how, secs: Math.round((performance.now() - from) / 100) / 10 }));
+      if (hud.card === card) card.away = true;
+      addEventListener('pointerdown', back, { once: true, capture: true });
+      try {
+        await navigator.share(what);
+        told('sent');
+      } catch (err) {
+        told(err.name === 'AbortError' ? 'shut' : err.name);
+        throw err;
+      } finally {
+        removeEventListener('pointerdown', back, { capture: true });
+      }
     },
     /** What was held down when it opened does not count. */
     free(driving) {
@@ -68,7 +101,8 @@ export function lay(hud, { head, says, alt, shape, todo }, note) {
   });
   e.onclick = (ev) => void (ev.target === e && card.close()); // false would undo the click on a switch inside
   e.querySelector('.shut').onclick = card.close;
-  hud.root.append((hud.card = card).e = e);
+  hud.root.append((hud.card = now = card).e = e);
+  if (TOUCH) step();
   e.firstChild.focus({ preventScroll: true });
   return card;
 }
@@ -92,11 +126,12 @@ export async function receipt(hud, { ride, line }, note) {
   let link, tall;
   const copied = async () => ((await copy(link)) ? 'Αντιγράφηκε' : (prompt('Ο σύνδεσμος:', link), ''));
   const post = (at, what) => async () => void open(`${at}?${new URLSearchParams(what())}`, '_blank', 'noopener');
-  const story = async () => void (await navigator.share({ files: [tall] }));
+  const story = () => card.hand({ files: [tall] }).then(card.close);
+  const friend = () => card.hand({ text, url: link }).then(card.close, (err) => (err.name === 'AbortError' ? '' : copied())); // closed the list, or there was none
   const card = lay(hud, {
     head: 'Στείλτε την σε φίλο', says: 'Όποιος έχει τον σύνδεσμο βλέπει αυτή την εικόνα και τίποτε άλλο.', alt: 'Η απόδειξη της κούρσας', shape: '1200 / 630',
     todo: TOUCH
-      ? [[navigator.share ? 'Στείλτε την' : 'Αντιγραφή συνδέσμου', () => (navigator.share ? navigator.share({ text, url: link }).then(() => '') : copied()), navigator.share ? 'share' : 'link'], ...(whole ? [['Εικόνα για story', story, 'story']] : [])]
+      ? [[navigator.share ? 'Στείλτε την' : 'Αντιγραφή συνδέσμου', navigator.share ? friend : copied, navigator.share ? 'share' : 'link'], ...(whole ? [['Εικόνα για story', story, 'story']] : [])]
       : [['Αντιγραφή συνδέσμου', copied, 'link'], ['Στο Facebook', post('https://www.facebook.com/sharer/sharer.php', () => ({ u: link })), 'facebook'], ['Στο X', post('https://x.com/intent/post', () => ({ text, url: link })), 'x']],
   }, note);
   const from = performance.now();
