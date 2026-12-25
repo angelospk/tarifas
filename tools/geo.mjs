@@ -85,6 +85,20 @@ export function ringArea(r) {
   return a / 2;
 }
 
+/** A ring without corners that are on top of each other or on the line between their neighbours. */
+export function cleanRing(r) {
+  let out = r.filter((p, i) => {
+    const q = r[(i + r.length - 1) % r.length];
+    return Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.25;
+  });
+  out = out.filter((p, i) => {
+    const a = out[(i + out.length - 1) % out.length], b = out[(i + 1) % out.length];
+    const cross = (p[0] - a[0]) * (b[1] - a[1]) - (p[1] - a[1]) * (b[0] - a[0]);
+    return Math.abs(cross) / (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1) > 0.12;
+  });
+  return out;
+}
+
 /** Uniform-grid spatial hash. */
 export class Hash {
   /** order: a number for everything in it, by which each square is sorted, whatever comes first. */

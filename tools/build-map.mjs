@@ -21,7 +21,9 @@ import { BERTHS, SEASIDE } from './seaside.mjs';
 import { boats } from './boats.mjs';
 import { busLanes, treeKind, treeOf } from './streets.mjs';
 import { corrected, sort } from './known.mjs';
+import { floors, old as ancient, tall } from './floors.mjs';
 import { lights } from './lights.mjs';
+import { unmapped } from './unmapped.mjs';
 import { churches } from './churches.mjs';
 import { signs } from './signs.mjs';
 import { COURT, walls } from './cemetery.mjs';
@@ -188,18 +190,6 @@ log('terrain: Syntagma', H(0, 0).toFixed(0), 'm; Lycabettus', H(G.toX(23.7437), 
 
 // ---------------------------------------------------------------- buildings
 const NO_WALLS = new Set(['roof', 'column', 'ruins', 'construction', 'greenhouse', 'no', 'carport', 'canopy', 'ship', 'submarine']);
-function cleanRing(r) {
-  let out = r.filter((p, i) => {
-    const q = r[(i + r.length - 1) % r.length];
-    return Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.25;
-  });
-  out = out.filter((p, i) => {
-    const a = out[(i + out.length - 1) % out.length], b = out[(i + 1) % out.length];
-    const cross = (p[0] - a[0]) * (b[1] - a[1]) - (p[1] - a[1]) * (b[0] - a[0]);
-    return Math.abs(cross) / (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1) > 0.12;
-  });
-  return out;
-}
 const buildings = [], kiosks = [];
 const acropolis = [G.toX(23.7266), G.toZ(37.9715)];
 const plaka = [G.toX(23.7305), G.toZ(37.9727)];
@@ -219,7 +209,7 @@ for (const e of els.values()) {
     outer.sort((a, b) => Math.abs(G.ringArea(b)) - Math.abs(G.ringArea(a)));
     rings = [outer[0], ...inner.filter((r) => G.pointInRing(r[0][0], r[0][1], outer[0]))];
   }
-  rings = rings.map(cleanRing).filter((r) => r.length >= 3);
+  rings = rings.map(G.cleanRing).filter((r) => r.length >= 3);
   if (!rings.length) continue;
   const area = Math.abs(G.ringArea(rings[0]));
   if (area < 9 || rings[0].length > 400) continue;
@@ -241,7 +231,7 @@ for (const e of els.values()) {
   cx /= rings[0].length;
   cz /= rings[0].length;
   const seed = Number(e.id % 32749);
-  const r1 = G.rnd(seed, 1), r2 = G.rnd(seed, 2);
+  const r1 = G.rnd(seed, 1);
   // style: 0 apartment block, 1 neoclassical / old house, 2 office, 3 industrial, 4 church, 5 public
   const b = t.building;
   let style = 0;
@@ -250,7 +240,7 @@ for (const e of els.values()) {
   else if (/^(office|commercial|hotel|retail)$/.test(b) || t.tourism === 'hotel' || t.office) style = 2;
   else if (/^(school|university|hospital|public|civic|government|museum|college)$/.test(b) || t.tourism === 'museum') style = 5;
   const dPlaka = Math.hypot(cx - plaka[0], cz - plaka[1]);
-  const old = dPlaka < 430 || t.historic || (G.noise(cx, cz, 260, 5) > 0.62 && r1 < 0.35) || r1 < 0.045;
+  const old = dPlaka < 430 || t.historic || ancient(cx, cz, seed);
   if (style === 0 && old && area < 420) style = 1;
   // stone-fronted hotels, banks and offices of the old centre
   const dCentre = Math.hypot(cx + 330, cz + 330);
@@ -258,25 +248,10 @@ for (const e of els.values()) {
   else if ((style === 0 || style === 2) && area > 260 && dCentre < 640 && r1 > 0.8) style = 7;
   let levels = parseFloat(t['building:levels']);
   let height = parseFloat(t.height);
-  if (!(levels > 0 && levels < 40)) {
-    if (style === 1) levels = 2 + (r2 > 0.72 ? 1 : 0) - (area < 60 ? 1 : 0);
-    else if (style === 3) levels = area > 300 ? 2 : 1;
-    else if (style === 4) levels = area > 260 ? 3 : 2;
-    else if (style === 5) levels = 3 + (r2 > 0.6 ? 1 : 0);
-    else if (area < 32) levels = 1;
-    else {
-      const centre = Math.max(0, 1 - Math.hypot(cx, cz) / 4200);
-      const local = G.noise(cx, cz, 330, 9);
-      levels = 3.4 + 2.4 * centre + 1.6 * local + (r2 - 0.5) * 2.6;
-      if (area > 180) levels += 0.7;
-      if (area < 70) levels -= 1.6;
-      if (area > 1800 && !/apartments|office|hotel/.test(b)) levels = Math.min(levels, 4);
-      levels = Math.min(Math.max(Math.round(levels), 1), 8);
-    }
-  }
+  if (!(levels > 0 && levels < 40)) levels = floors({ cx, cz, area, seed, style, flats: /apartments|office|hotel/.test(b) });
   levels = Math.max(1, Math.round(levels));
   if (Math.hypot(cx - acropolis[0], cz - acropolis[1]) < 190 || Math.hypot(cx - 757, cz + 700) < 130) (levels = 1), (height = NaN);
-  if (!(height > 2 && height < 130)) height = levels * 3.1 + (levels > 1 || style !== 0 ? 1.0 : 0.3);
+  if (!(height > 2 && height < 130)) height = tall(levels, style);
   // what known.mjs corrects in the centre, whose map was out already
   const said = SOUTH && sort(t, area, seed);
   if (said) {
@@ -656,6 +631,18 @@ for (const e of els.values()) {
   pois.push({ x: p[0], z: p[1], name: t.name.slice(0, 26), kind });
 }
 pois.push(...kiosks);
+// the houses that OpenStreetMap does not have, now that the streets are as wide as they are going to be
+const houses = path.join(RAW, 'south/houses.json');
+if (SOUTH && fs.existsSync(houses)) {
+  const spot = ([x, z]) => [[x, z], [x + 0.1, z]];
+  const more = unmapped(houses, {
+    houses: bHash, streets: eHash, ours: (x, z) => S.isOurs(x, z) && !G.central(x, z),
+    ways: [...peds.filter((p) => !p.area).map((p) => [p.pts, 1.5]), ...railLines.map((r) => [r, 5]), ...trams.strips.map((r) => [r, 2]), ...[coast.ring, ...coast.islands].map((r) => [r, 6]), ...[...trees, ...pois.filter((p) => p.kind === 3).map((p) => [p.x, p.z])].map((p) => [spot(p), 1.5]), ...rails.filter((e) => e.type === 'node' && /entrance/.test(e.tags?.railway)).map((e) => [spot(P(e)), 6])],
+    grounds: [...parks.map((p) => p.ring), ...peds.filter((p) => p.area).map((p) => p.pts), ...coast.beaches],
+  });
+  for (const b of more.houses) buildings.push(b), bHash.insert(...b.bb, b);
+  log('houses from Microsoft', more.houses.length, 'left out:', JSON.stringify(more.count));
+}
 // where the map says nothing and nothing stands: only in the south, the centre has no such places. It reaches a little under the pavements, which are cut out of it later
 let fields = [];
 if (SOUTH) {
