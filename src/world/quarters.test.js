@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { EXARCHIA, KASTELLA, KOLONAKI, MIKROLIMANO, PASALIMANI, PLAKA, PORT, RIVIERA, SMYRNI, FRONTS, OLD, SHEETS, dressed, paint, plant, quarter } from './quarters.js';
+import { EXARCHIA, KASTELLA, KOLONAKI, KOUKAKI, MIKROLIMANO, PASALIMANI, PLAKA, PORT, RIVIERA, SMYRNI, FRONTS, OLD, SHEETS, dressed, paint, plant, quarter } from './quarters.js';
 import { quarterPictures } from './quarter-pictures.js';
 import { bayOf, trade } from './signs.js';
 
-const ALL = [EXARCHIA, KOLONAKI, PLAKA, PORT, PASALIMANI, MIKROLIMANO, KASTELLA, SMYRNI, RIVIERA];
+const ALL = [EXARCHIA, KOLONAKI, PLAKA, PORT, PASALIMANI, MIKROLIMANO, KASTELLA, SMYRNI, RIVIERA, KOUKAKI];
 const glsl = fs.readFileSync(new URL('./materials.js', import.meta.url), 'utf8');
 
 test('one is in Εξάρχεια, Πλάκα or Μικρολίμανο where somebody from there would say so, and nowhere else', () => {
@@ -13,6 +13,7 @@ test('one is in Εξάρχεια, Πλάκα or Μικρολίμανο where som
     ['Πλατεία Εξαρχείων', 0, -1130, EXARCHIA], ['Καλλιδρομίου', 330, -1184, EXARCHIA], ['Πλατεία Κολωνακίου', 560, -230, KOLONAKI], ['Σκουφά', 349, -449, KOLONAKI], ['Αδριανού', -551, 110, PLAKA], ['Κυδαθηναίων', -290, 330, PLAKA],
     ['Σύνταγμα', 0, 0, 0], ['Ζάππειο', 100, 600, 0], ['Ηρώδου Αττικού', 560, 330, 0], ['Παγκράτι', 1500, 1300, 0], ['Πατησίων', -420, -1500, 0],
     ['Ακτή Μιαούλη', -8000, 3500, PORT], ['Πασαλιμάνι', -7560, 4300, PASALIMANI], ['Μικρολίμανο', -6620, 4170, MIKROLIMANO], ['Προφήτης Ηλίας', -6950, 3950, KASTELLA], ['Πλατεία Νέας Σμύρνης', -1600, 3400, SMYRNI], ['Γλυφάδα, Μεταξά', 1450, 12850, RIVIERA],
+    ['Βεΐκου', -866, 1101, KOUKAKI], ['Δράκου', -894, 998, KOUKAKI], ['Γεωργάκη Ολυμπίου', -1066, 1472, KOUKAKI], ['Συγγρού', -669, 1182, 0], ['Λόφος Φιλοπάππου', -1150, 850, 0], ['Μουσείο Ακρόπολης', -480, 730, 0],
     ['Φάληρο, ο σταθμός', -5900, 3500, 0], ['Αργυρούπολη', 2900, 8300, 0],
   ]) assert.equal(quarter(x, z), q, name);
 });

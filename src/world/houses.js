@@ -95,7 +95,7 @@ export function lived(P, S, f, y, homes) {
     if (home && !smart && h(10) < 0.09) put(h(11) < 0.5 ? u0 : u1, D + 0.06, yr + 0.72, 0.95, 0.95, X.things, 3);
     // pots, and boxes of flowers along the rail
     const g = h(12);
-    if (g < (smart ? 0.28 : b.q === 3 || b.q === 6 || b.q === 7 ? 0.7 : 0.16)) {
+    if (g < (smart ? 0.28 : b.q === 3 || b.q === 6 || b.q === 7 ? 0.7 : b.q === 10 ? 0.45 : 0.16)) {
       const a = u0 + 0.25 + h(13) * l * 0.3, m = Math.min(l - 0.5, 1.4 + 2 * h(14)), z = Math.min(u1 - 0.1, a + m), o = D + 0.02;
       for (let k = 0, n = Math.max(1, Math.round((z - a) / 1.1)); k < n; k++) P.quad(at(a + ((z - a) * k) / n, o, yr + 0.66), at(a + ((z - a) * (k + 1)) / n, o, yr + 0.66), at(a + ((z - a) * (k + 1)) / n, o, yr + 1.24), at(a + ((z - a) * k) / n, o, yr + 1.24), N3, PLANT, k % 2 ? 0xffffff : 0xdfe6cf).part(k % 2 ? 0.2 : 0.16, 0.3, 0.64, 0.6);
     }

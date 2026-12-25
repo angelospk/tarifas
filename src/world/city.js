@@ -538,6 +538,7 @@ export class City {
         g.setAttribute('info', gone(r.bld.info, 4));
         g.setAttribute('bal', gone(r.bld.bal, 4));
         g.setAttribute('tint', gone(r.bld.tint, 4, true));
+        g.setAttribute('ware', gone(r.bld.ware, 4));
         g.setIndex(gone(r.bld.idx, 1));
         mirrored(mk(g, this.m.building, true));
       }

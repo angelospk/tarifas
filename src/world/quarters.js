@@ -26,9 +26,11 @@ const RINGS = [
   // the Riviera: Ποσειδώνος from Παλαιό Φάληρο on, both sides, and the middle of Γλυφάδα
   [[-3560, 4440], [-4080, 4800], [-4280, 5190], [-3930, 5620], [-3540, 6020], [-3060, 6370], [-2600, 6730], [-2310, 7090], [-1890, 7440], [-1680, 7760], [-1440, 8080], [-1440, 8400], [-1350, 8790], [-1260, 9160], [-1060, 9540], [-840, 9920], [-650, 10310], [-480, 10680], [-380, 11050], [-30, 11440], [330, 11840], [630, 12190], [980, 12540], [1340, 12880], [1390, 13200], [1390, 13520],
     [1900, 13520], [1980, 12900], [2050, 12600], [1850, 12250], [1250, 12120], [900, 11960], [620, 11600], [260, 11200], [-60, 10850], [-180, 10500], [-330, 10130], [-520, 9750], [-740, 9380], [-920, 9030], [-1010, 8700], [-1080, 8380], [-1080, 7980], [-1340, 7560], [-1580, 7180], [-2020, 6800], [-2330, 6440], [-2800, 6080], [-3270, 5720], [-3620, 5350], [-3860, 5110], [-3780, 4960], [-3350, 4640]],
+  // Κουκάκι: Ροβέρτου Γκάλλι, Μακρυγιάννη, behind the offices of Συγγρού, Καλλιρρόης, and back along the foot of Φιλοπάππου
+  [[-920, 690], [-770, 745], [-645, 800], [-500, 845], [-470, 920], [-690, 1150], [-925, 1368], [-1075, 1515], [-1215, 1650], [-1450, 1560], [-1480, 1150], [-1200, 1090], [-1145, 1045], [-1031, 935], [-970, 875], [-925, 800]],
 ];
 export const HOMELY = 100; // a wall whose ground floor is flats (`homely` in houses.js) has that much added to the number of its door
-export const EXARCHIA = 1, KOLONAKI = 2, PLAKA = 3, PORT = 4, PASALIMANI = 5, MIKROLIMANO = 6, KASTELLA = 7, SMYRNI = 8, RIVIERA = 9;
+export const EXARCHIA = 1, KOLONAKI = 2, PLAKA = 3, PORT = 4, PASALIMANI = 5, MIKROLIMANO = 6, KASTELLA = 7, SMYRNI = 8, RIVIERA = 9, KOUKAKI = 10;
 const BOXES = RINGS.map((r) => [Math.min(...r.map((p) => p[0])), Math.min(...r.map((p) => p[1])), Math.max(...r.map((p) => p[0])), Math.max(...r.map((p) => p[1]))]);
 
 /** Which of them a place is in; 0 for the rest of Athens. */
@@ -55,6 +57,7 @@ const PAINT = [
   [0xf1e3c0, 0xe4b878, 0xd88e6a, 0xf4eee0, 0xc96f54, 0xe9cf9c, 0xbccdd2, 0xe3a796, 0xf0e8d8, 0xd9b26a], // captains' houses, each in another colour
   [0xe6dcc6, 0xdccdb0, 0xefe6d4, 0xd9c7a6, 0xe8d6b8, 0xcfc7b6, 0xe2c7a2],
   [0xf7f5f0, 0xf1eee6, 0xfaf8f4, 0xe9e5dc, 0xf3ede1, 0xe4e6e6, 0xf5f2ea], // white, whiter, broken white
+  [0xeadfc6, 0xf0e8d6, 0xe0cba0, 0xd8cdb8, 0xe6bf8c, 0xf2ead9, 0xdb9f80, 0xc9cfc4, 0xe9d3b4, 0xd9b48e], // cream and ochre of the sixties, a pink or a pale green in between
 ];
 /** What colour a house has there, or nothing if it is as anywhere. */
 export const paint = (b) => (b.q && b.style < 3 ? pick(PAINT[b.q], rnd(b.seed, 46)) : undefined);
@@ -63,15 +66,15 @@ const AGED = { [MIKROLIMANO]: 6, [KASTELLA]: 7 };
 export const aged = (b) => b.style === 0 && b.levels < 4 && !b.kept && rnd(b.seed, 47) * 10 < (AGED[b.q] || 0);
 
 /** How far up the dice go for a shop window, a timber front, a painted shutter and a shutter in the ground floor of a block of flats; what is left are big panes. For the wall shader and for bayOf in signs.js alike. */
-export const FRONTS = [[0.34, 0.54, 0.63, 0.88], [0.22, 0.38, 0.62, 0.95], [0.5, 0.62, 0.62, 0.66], [0.4, 0.8, 0.8, 0.86], [0.46, 0.56, 0.6, 0.76], [0.42, 0.74, 0.74, 0.78], [0.42, 0.74, 0.74, 0.78], [0.34, 0.54, 0.63, 0.88], [0.46, 0.64, 0.66, 0.84], [0.5, 0.62, 0.62, 0.66]];
+export const FRONTS = [[0.34, 0.54, 0.63, 0.88], [0.22, 0.38, 0.62, 0.95], [0.5, 0.62, 0.62, 0.66], [0.4, 0.8, 0.8, 0.86], [0.46, 0.56, 0.6, 0.76], [0.42, 0.74, 0.74, 0.78], [0.42, 0.74, 0.74, 0.78], [0.34, 0.54, 0.63, 0.88], [0.46, 0.64, 0.66, 0.84], [0.5, 0.62, 0.62, 0.66], [0.36, 0.7, 0.75, 0.9]];
 /** The old houses of Πλάκα and Μικρολίμανο have shops too: of ten this many, and then so many of their bays. */
 export const OLD = { in: [PLAKA, MIKROLIMANO], houses: 7, timber: 0.45, window: 0.7 };
 
 /** Awnings over the shops: how many bays have one, their colours, whether some are striped. */
 export const AWNINGS = [null, null, [0.55, [0xf0eadc, 0x22262a, 0x274436, 0x5a1f2b, 0xe6dcc6, 0x24324a], false], [0.5, [0xf1ebdd, 0xe0c9a0, 0x2f5c86, 0xf1ebdd, 0xb9573c], true],
-  [0.34, [0x2f5c86, 0x1f4a78, 0xc9782f, 0xd8cbb0], true], [0.62, [0xf3efe4, 0x24324a, 0x2f6f8f, 0xe6dcc6, 0x8a2f33], true], [0.8, [0xf6f3ea, 0x2b6a9b, 0xf6f3ea, 0x2f7f86], true], null, [0.5, [0xefe6d2, 0x5a1f2b, 0x2f6b4a, 0xd9b25c], true], [0.62, [0xf6f3ec, 0x1f2a3a, 0xf0e9da, 0x3a3f42, 0xe8dcc4], false]];
+  [0.34, [0x2f5c86, 0x1f4a78, 0xc9782f, 0xd8cbb0], true], [0.62, [0xf3efe4, 0x24324a, 0x2f6f8f, 0xe6dcc6, 0x8a2f33], true], [0.8, [0xf6f3ea, 0x2b6a9b, 0xf6f3ea, 0x2f7f86], true], null, [0.5, [0xefe6d2, 0x5a1f2b, 0x2f6b4a, 0xd9b25c], true], [0.62, [0xf6f3ec, 0x1f2a3a, 0xf0e9da, 0x3a3f42, 0xe8dcc4], false], [0.5, [0x39563f, 0xf0e6d0, 0xb9573c, 0xd9a441, 0x2f5c86, 0xf0e6d0], true]];
 /** And over the balconies. */
-export const CLOTH = [null, null, [0xefe9da, 0xe6dcc6, 0xd9cdb4, 0x365446, 0xf3efe6], null, null, [0xf3efe6, 0x2f5c86, 0xe6dcc6, 0x2f6f8f], [0xf3efe6, 0x2f5c86, 0xe6dcc6], null, null, [0xf3efe6, 0xe9e2d2, 0xcfd8dc, 0x2f4a66, 0xf3efe6]];
+export const CLOTH = [null, null, [0xefe9da, 0xe6dcc6, 0xd9cdb4, 0x365446, 0xf3efe6], null, null, [0xf3efe6, 0x2f5c86, 0xe6dcc6, 0x2f6f8f], [0xf3efe6, 0x2f5c86, 0xe6dcc6], null, null, [0xf3efe6, 0xe9e2d2, 0xcfd8dc, 0x2f4a66, 0xf3efe6], [0x2f6b4a, 0xc9782f, 0xe6dcc6, 0xd9b25c, 0x4a7a56, 0xb9573c]];
 
 const PLAIN = 0, ORNATE = 2, PLANT = 7, GLOBE = 14;
 /** Ours, after those of grounds.js: `layer` there says which they are in the end. */
@@ -141,7 +144,7 @@ export function local(P, b, S) {
     P.quad(at(u - s, o, y + 0.2), at(u + s, o, y + 0.2), at(u + s, o, y + 0.78), at(u - s, o, y + 0.78), N3, PLANT, 0xffffff);
   }
   // a lantern on an iron arm beside the door
-  if (b.levels > 1 && r(6) < 0.6) {
+  if (b.levels > 1 && (b.q !== KOUKAKI || b.style === 1) && r(6) < 0.6) {
     const u = door >= 0 ? Math.max(0.2, door * bay + 0.1) : len / 2, y = b.y + 2.75;
     P.quad(at(u, 0, y + 0.34), at(u, 0.42, y + 0.34), at(u, 0.42, y + 0.4), at(u, 0, y + 0.4), R3, PLAIN, 0x1c1f21);
     P.quad(at(u, 0, y + 0.02), at(u, 0.3, y + 0.34), at(u, 0.34, y + 0.34), at(u, 0, y - 0.03), R3, PLAIN, 0x1c1f21);
@@ -201,7 +204,8 @@ const WEAR = [
   { top: [0x24324a, 0x3f73a8, 0xd9604a, 0x2a2c33, 0x4c5a3c, 0xe6c14e, 0x8d8a84, 0xf2efe8], legs: [0x2b3a57, 0x23262b, 0xbfae8a, 0x5d7ba3], bag: 0.92, coat: 0.12 },
 ];
 WEAR[RIVIERA] = WEAR[MIKROLIMANO] = WEAR[PASALIMANI] = { top: [0xf5f3ee, 0x24324a, 0xe9e2d2, 0x8fb3c9, 0xf5f3ee, 0xc9b594, 0x15161a, 0xe3b7a6], legs: [0xefeae0, 0xd8cfbd, 0x2b3a57, 0x15161a, 0x9db0c4], bag: 0.4, coat: 0.12 };
-/** Dresses somebody (`look` in people.js) as they do there: black in Εξάρχεια, a good coat in Κολωνάκι, everything from the suitcase in Πλάκα, all of it on their backs in the port, white by the sea. */
+WEAR[KOUKAKI] = { top: [0xd9b25c, 0x4c5a3c, 0x5d7ba3, 0xe9e2d2, 0xb9573c, 0x2a2d3a, 0x86b38f, 0x8d8a84, 0xf2efe8], legs: [0x2b3a57, 0x5d7ba3, 0xbfae8a, 0x23262b, 0x3d3f35], bag: 0.7, coat: 0.2 };
+/** Dresses somebody (`look` in people.js) as they do there: black in Εξάρχεια, a good coat in Κολωνάκι, everything from the suitcase in Πλάκα, all of it on their backs in the port, white by the sea, denim and a rucksack in Κουκάκι. */
 export function dressed(who, q, r = Math.random) {
   const W = WEAR[q];
   if (!W || r() < 0.2) return who; // they live there and have other things to think about

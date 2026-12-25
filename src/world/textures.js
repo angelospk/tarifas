@@ -5,6 +5,7 @@ import { housePictures } from './pictures.js';
 import { cold, press } from './kiosk.js';
 import { groundPictures } from './grounds.js';
 import { quarterPictures } from './quarter-pictures.js';
+import { LAYERS as SHOPS, paintShops } from './shop-pictures.js';
 import { breathe } from '../breathe.js';
 import { spent } from './photo.js';
 
@@ -560,9 +561,19 @@ function arrayTex(data, layers, srgb, half = false) {
 }
 
 /** Lets the page breathe between two pictures, so that the menu answers and the photographs unpack. */
+/** Gives what is clear the colour of what is not, or everything would have a black edge from further away. */
+function edged(dots) {
+  let n = 0, r = 0, g = 0, b = 0;
+  for (let i = 0; i < dots.length; i += 7) if (dots[i] >>> 24 > 200) n++, (r += dots[i] & 255), (g += (dots[i] >> 8) & 255), (b += (dots[i] >> 16) & 255);
+  const mean = n ? Math.round(r / n) | (Math.round(g / n) << 8) | (Math.round(b / n) << 16) : 0;
+  for (let i = 0; i < dots.length; i++) if (!(dots[i] >>> 24)) dots[i] = mean;
+}
+
+/** Where the shops begin in the colours: they have no other picture. */
+export const SHOP = FACADE.length;
 export async function facadeTextures() {
   const L = FACADE.length, S = N * N * 4;
-  const col = new Uint8Array(L * S), mat = new Uint8Array(L * S);
+  const col = new Uint8Array((L + SHOPS) * S), mat = new Uint8Array(L * S);
   for (const [l, make] of FACADE.entries()) {
     await breathe();
     const p = make();
@@ -586,7 +597,16 @@ export async function facadeTextures() {
         mat[o + 3] = h[i];
       }
   }
-  return { map: arrayTex(col, L, true, SMALL), mat: arrayTex(mat, L, false, SMALL) };
+  for (let l = 0; l < SHOPS; l++) {
+    await breathe();
+    const g = layerCanvas();
+    paintShops(g, l, N, lattice);
+    await breathe();
+    const c = new Uint32Array(g.getImageData(0, 0, N, N).data.buffer), out = new Uint32Array(col.buffer, (L + l) * S, N * N);
+    for (let y = 0; y < N; y++) out.set(c.subarray((N - 1 - y) * N, (N - y) * N), y * N);
+    if (l >= SHOPS / 2) edged(out);
+  }
+  return { map: arrayTex(col, L + SHOPS, true, SMALL), mat: arrayTex(mat, L, false, SMALL) };
 }
 
 export const SURF = { asphalt: 0, walk: 1, ped: 2, grass: 3, forest: 4, pitch: 5, water: 6, rock: 7, ground: 8, kerb: 9 };

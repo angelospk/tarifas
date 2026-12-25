@@ -3,7 +3,7 @@ import { watchRings } from './rings.js';
 import { oneSun, RINGS } from './sun.js';
 import { CSM } from 'three/examples/jsm/csm/CSM.js';
 import { LampLight } from './lamplight.js';
-import { noises, facadeTextures, surfaceTextures, propTextures, leafTexture, noiseTexture, SURF_SCALE } from './textures.js';
+import { noises, facadeTextures, surfaceTextures, propTextures, leafTexture, noiseTexture, SURF_SCALE, SHOP } from './textures.js';
 import { NEW } from '../look.js';
 import { layer } from './grounds.js';
 import { loadPhotos, photographed, streetSheet, leafPhotos, FACED, GROUND_SIZE, WALL_SIZE } from './photo.js';
@@ -13,6 +13,7 @@ import { roads, ROAD_GLSL } from './roads.js';
 import { SHELTERS, STEP } from './posters.js';
 import { FRONTS, HOMELY, OLD, PIC } from './quarters.js';
 import { adverts, hangAdverts } from './ads.js';
+import { COLD } from './rooms.js';
 import { roundU, ROUND_GLSL } from './round.js';
 import { grain, grainTexture, BARK, CAST, METAL, PEEL, STONE } from './grain.js';
 
@@ -203,9 +204,9 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
     if (photo) Object.assign(s.uniforms, wallUniforms, { tSheet: { value: sheet } });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
-        attribute vec4 info; attribute vec4 bal; attribute vec4 tint;
+        attribute vec4 info; attribute vec4 bal; attribute vec4 tint; attribute vec4 ware;
         varying vec2 vB; varying vec3 vWP; varying vec3 vWN;
-        flat varying vec4 vInfo; flat varying vec4 vBal, vTint;
+        flat varying vec4 vInfo; flat varying vec4 vBal, vTint, vWare;
         float round_(vec2 p, float x, float z, float r) { return smoothstep(r, r * .4, distance(p, vec2(x, z))); }
         /** How little is spent on the walls here, 0 to 1: least in Kolonaki, by the gardens and along Kifisias, most round Omonia, Metaxourgio, Exarchia and Acharnon. */
         float rough_(vec2 p) {
@@ -214,16 +215,16 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
           return clamp(.45 + .55 * poor - .45 * rich, 0., 1.);
         }`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vB = uv; vInfo = info; vBal = bal; vTint = vec4(pow(tint.rgb, vec3(2.2)), 0.);
+        vB = uv; vInfo = info; vBal = bal; vWare = ware; vTint = vec4(pow(tint.rgb, vec3(2.2)), 0.);
         vWP = (modelMatrix * vec4(position, 1.)).xyz; vWN = normal;
         float part = tint.w > .5 ? 0. : floor(tint.w * 255. + .5); // of town, see quarters.js
-        vTint.w = part * 4. + 1. + (part < .5 ? rough_(vWP.xz) : part < 1.5 ? 1.2 : part < 2.5 ? -.8 : part < 3.5 ? .15 : part < 4.5 ? .75 : part < 8.5 ? .1 : -.55);`);
+        vTint.w = part * 4. + 1. + (part < .5 ? rough_(vWP.xz) : part < 1.5 ? 1.2 : part < 2.5 ? -.8 : part < 3.5 ? .15 : part < 4.5 ? .75 : part < 8.5 ? .1 : part < 9.5 ? -.55 : .2);`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
         precision highp sampler2DArray;
         uniform sampler2DArray tFacade, tFacadeMat; uniform sampler2D tNoise; uniform float uNight, uWet, uDay, uAwake; uniform vec3 uSun;
         varying vec2 vB; varying vec3 vWP; varying vec3 vWN;
-        flat varying vec4 vInfo; flat varying vec4 vBal, vTint;
+        flat varying vec4 vInfo; flat varying vec4 vBal, vTint, vWare;
         ${GLSL_HASH}
         vec3 fNormal; float fRough; vec3 fGlow; float fPane = 0., fCave = 1., fLit = 1., fId = 0.;
         #ifdef PHOTO
@@ -286,8 +287,8 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
           return cell < .42 ? 1 : 2;
         }
         /** What you see through a window: a box of a room, traced per pixel. */
-        vec4 room(vec2 f, vec3 v, float id, bool shop, bool office, bool lobby) {
-          float D = shop ? 1.7 : lobby ? 1.6 : office ? 2.4 : 1.15;
+        vec4 room(vec2 f, vec3 v, float id, bool office, bool lobby) {
+          float D = lobby ? 1.6 : office ? 2.4 : 1.15;
           vec2 side = step(0., v.xy);
           vec2 txy = (side - f) / (v.xy + (side * 2. - 1.) * 1e-4);
           float tz = D / max(v.z, .02), t = min(tz, min(txy.x, txy.y));
@@ -311,26 +312,46 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
             return vec4(c, p.z);
           }
           if (t >= txy.y) c = side.y > .5 ? vec3(.8, .78, .74) + (office ? 1.6 * step(.72, fract(p.x * 3.)) * step(.3, fract(p.z * 2.)) : 0.) : mix(vec3(.30, .2, .13), vec3(.5, .47, .42), step(.5, h21(vec2(id, 6.))));
-          else if (shop) {
-            // shelves of goods, a counter below, posters above
-            float kindOf = h21(vec2(id, 8.));
-            vec2 g = kindOf < .4 ? vec2(q.x * 46., q.y * 3.2) : kindOf < .7 ? vec2(q.x * 30., q.y * 9.) : vec2(q.x * 60., q.y * 7.);
-            vec2 cellG = floor(g); float h = h21(cellG + id), k = h21(cellG + id + 3.), pack = h21(vec2(floor(g.x * .25), cellG.y) + id);
-            // clothes on rails, boxes, bottles: quiet colours with the odd bright one
-            vec3 hue = .5 + .5 * cos(6.283 * (vec3(0., .33, .67) + pack * .9 + kindOf));
-            vec3 goods = mix(vec3(.08 + .5 * h), hue * (.2 + .5 * k), kindOf < .4 ? .2 : .3) * vec3(1., .95, .86);
-            float item = step(fract(g.y), (kindOf < .4 ? .66 : .5) + .3 * h) * smoothstep(.0, .14, fract(g.x)) * smoothstep(1., .86, fract(g.x));
-            // each thing is lit from above and rounded a little, the shelf throws its shadow on what stands behind
-            float round_ = fract(g.x) - .5, up = fract(g.y);
-            goods *= (1.12 - 2.4 * round_ * round_) * (.62 + .5 * up) * mix(1., .55, step(abs(up - .30), .07) * step(.6, k)) * (.8 + .4 * pack);
-            c = mix(wall * .24 * (.5 + .5 * smoothstep(1., .55, up)), goods, item * step(.28, q.y) * step(q.y, .74));
-            c = mix(c, vec3(.34, .31, .27), step(up, .055) * step(.28, q.y) * step(q.y, .74)); // the shelf's edge
-            c *= .55 + .6 * smoothstep(.2, .8, q.y);
-            c = mix(c, vec3(.26, .19, .13) * (.8 + .4 * step(.5, fract(q.x * 9.))), step(q.y, .28));
-          } else if (t >= tz) {
+          else if (t >= tz) {
             float a = h21(vec2(id, 5.));
             c = mix(c, vec3(h21(vec2(id, 11.)), h21(vec2(id, 12.)), h21(vec2(id, 13.))) * .55, step(abs(q.x - .25 - .45 * a), .1) * step(abs(q.y - .64), .09));
             c = mix(c, vec3(.17, .11, .075), step(q.y, .30 + .4 * step(.6, a)) * step(abs(q.x - .68 + .4 * a), .17));
+          }
+          return vec4(c, p.z);
+        }
+        /** Which shop is in bay x of this wall: rooms.js. */
+        int wareAt(float x) {
+          int k = int(x + .5) & 7, two = int((k < 2 ? vWare.x : k < 4 ? vWare.y : k < 6 ? vWare.z : vWare.w) + .5);
+          return (k & 1) == 0 ? two & 15 : two >> 4;
+        }
+        /** Its picture at q, from the floor up. first: of the four layers it is in. */
+        vec4 wares(int w, int first, vec2 q, vec2 gx, vec2 gy) {
+          return textureGrad(tFacade, vec3((vec2(w & 1, (w >> 1) & 1) + clamp(q, .012, .988)) * .5, float(first + (w >> 2))), gx * .5, gy * .5);
+        }
+        /** The same for a shop. What it has hangs and stands along its walls, and in the window before them. away: how far off the wall is, in bays. A shop of several bays is one room. */
+        vec4 shopRoom(vec2 f, vec3 v, float x, int w, float away, vec2 gx, vec2 gy) {
+          const float D = 1.45, TOP = .8, FOOT = .035, SHOW = .17;
+          v.y *= .76; // a bay is less wide than high
+          int k = int(x + .5) & 7; bool some = w > 0;
+          float lo = some && k > 0 && wareAt(x - 1.) == w ? -1. : 0., hi = some && k < 7 && wareAt(x + 1.) == w ? 2. : 1.;
+          float tx = ((v.x > 0. ? hi : lo) - f.x) / (v.x + (v.x > 0. ? 1e-4 : -1e-4)), ty = ((v.y > 0. ? TOP : FOOT) - f.y) / (v.y + (v.y > 0. ? 1e-4 : -1e-4)), tz = D / v.z, t = min(tz, min(tx, ty));
+          vec3 p = vec3(f, 0.) + v * t, c; vec2 hang = vec2(1., 1. / (TOP - FOOT));
+          if (t == ty) {
+            vec2 g = vec2(p.x + x, p.z) * vec2(3., 4.);
+            c = v.y > 0. ? vec3(.74, .73, .70) * (1. + 1.4 * step(abs(fract(g.x * .5) - .5), .12) * step(.3, fract(g.y * .5)))
+              : mix(mix(vec3(.30, .19, .11), vec3(.42, .40, .36), step(.5, h21(vec2(float(w), 6.)))) * (.86 + .22 * h21(floor(g))), vec3(.12), step(.94, max(fract(g.x), fract(g.y))) * .5);
+          } else {
+            // every second bay the other way round, so that one shelf goes on into the next
+            float u = t == tx ? p.z / D : p.x, n = floor(u + x); u = fract(u + x); if (mod(n, 2.) > .5) u = 1. - u;
+            float far = (1. + p.z / away);
+            c = wares(w, ${SHOP}, (vec2(u, p.y - FOOT)) * hang, gx * far * hang, gy * far * hang).rgb * (t == tx ? .72 : 1.);
+          }
+          float ts = SHOW / v.z; vec2 s = f + v.xy * ts;
+          if (ts < t && s.y > FOOT && s.y < TOP) {
+            float n = floor(s.x + x), u = fract(s.x + x); if (mod(n, 2.) > .5) u = 1. - u;
+            float far = 1. + SHOW / away;
+            vec4 a = wares(w, ${SHOP + 4}, vec2(u, s.y - FOOT) * hang, gx * far * hang, gy * far * hang);
+            c = mix(c, a.rgb, a.a); p.z = mix(p.z, SHOW, a.a);
           }
           return vec4(c, p.z);
         }`)
@@ -488,7 +509,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
           #endif
           #ifdef PHOTO
             // tags, pieces and posters, thickest round Exarchia
-            float hood = part == 1 ? 2.3 : part == 2 ? .04 : part == 3 ? .16 : part == 4 ? .62 : part == 9 ? .05 : part > 4 ? .15 : mix(.28, 1., smoothstep(1300., 350., length(vWP.xz - vec2(250., -950.)))), inky = 0.;
+            float hood = part == 1 ? 2.3 : part == 2 ? .04 : part == 3 ? .16 : part == 4 ? .62 : part == 9 ? .05 : part == 10 ? .34 : part > 4 ? .15 : mix(.28, 1., smoothstep(1300., 350., length(vWP.xz - vec2(250., -950.)))), inky = 0.;
             if (vB.y > 0. && vB.y < 1. && vInfo.w > 1. && style != 7 && style != 3 && style != 4 && fPane < .5 && (layer == 14 || layer == 8 || layer == 0 || flag == 0 || part == 1)) {
               vec2 wx = vec2(dot(dpx, T), dpx.y), wy = vec2(dot(dpy, T), dpy.y);
               float wide = clamp((length(vec2(wx.x, wy.x)) + 1e-6) / (length(vec2(dbx.x, dby.x)) + 1e-6), 1.5, 6.);
@@ -542,18 +563,21 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
           #endif
           fNormal = normalize(vWN + T * nn.x * 1.2 + vec3(0., 1., 0.) * nn.y * 1.2);
           float lit = h21(cell * 3.17 + seed * 2.3);
-          bool shop = layer == 7 || layer == 15, hall = layer == 9 || layer == 22, office = layer == 6 || layer == 18 || layer == 21 || layer == 12, lobby = layer == 17 || layer == 21;
+          int ware = vB.y < 1. && flag == 1 ? wareAt(cell.x) : 0;
+          bool shop = layer == 7 || layer == 15 || layer == 21 && ware > 0, hall = layer == 9 || layer == 22, office = layer == 6 || layer == 18 || layer == 21 && !shop || layer == 12, lobby = layer == 17 || layer == 21 && !shop;
+          vec2 whose = shop ? vec2(seed, float(ware) + .5) : cell; // all the windows of one shop have the same light
+          if (shop) lit = ware > 0 ? h21(whose + 3.) : 1.;
           float on = step(lit, hall ? .85 : shop ? .8 : layer == 17 || layer == 21 ? .7 : office ? .3 : uAwake); // 17, 21: the big panes of banks and showrooms
-          vec3 lamp = shop ? mix(vec3(1., .76, .48), vec3(.86, .95, 1.), step(.55, h21(cell + 9.))) * .8 : office ? mix(vec3(1., .84, .62), vec3(.86, .95, 1.), step(.45, h21(cell.yy + 5.))) * .6 : mix(vec3(1., .6, .26), vec3(1., .86, .64), h21(cell + 4.)) * 1.2;
+          vec3 lamp = shop ? mix(vec3(1., .82, .58), vec3(.90, .96, 1.), float((${COLD} >> ware) & 1)) * .8 : office ? mix(vec3(1., .84, .62), vec3(.86, .95, 1.), step(.45, h21(cell.yy + 5.))) * .6 : mix(vec3(1., .6, .26), vec3(1., .86, .64), h21(cell + 4.)) * 1.2;
           float kind = h21(cell * 2.3 + seed + 40.); // kitchens have a white tube, and now and then only the television is on
           if (!shop && !office && !hall) lamp = kind < .2 ? vec3(.92, 1., .94) : kind > .93 ? vec3(.36, .52, 1.) * .8 : lamp;
-          lamp *= hall ? .7 : mix(shop || office ? .18 : .4, 1., pow(h21(cell * 1.7 + 21.), 1.5));
+          lamp *= hall ? .7 : mix(shop ? .5 : office ? .18 : .4, 1., pow(h21(whose * 1.7 + 21.), 1.5));
           if (fPane > .01) {
-            vec4 in3 = near > 0. ? room(f, normalize(v), fId * 97., shop, office, lobby) : vec4(.42, .36, .29, .7);
+            vec4 in3 = near > 0. ? shop ? shopRoom(f, v, cell.x, ware, max(-dot(toP, vWN), .4) / 3.1, gx, gy) : room(f, normalize(v), fId * 97., office, lobby) : vec4(.42, .36, .29, .7);
             #ifdef PHOTO
               // rooms are lit by what comes in at the window; shops keep their lamps on all day
               vec3 dayIn = ambK > .5 ? ambientE(vWN) * .3183 * (shop ? .5 : .6) : vec3((shop ? .15 : .26) * uDay);
-              vec3 seen = in3.rgb * (exp(-in3.w * 2.2) * dayIn + on * lamp * max(uNight, shop ? .07 : 0.) * exp(-in3.w * .35));
+              vec3 seen = in3.rgb * (exp(-in3.w * 2.2) * dayIn + on * lamp * max(uNight, shop ? .16 : 0.) * exp(-in3.w * .35));
             #else
             vec3 seen = in3.rgb * (exp(-in3.w * 2.2) * (shop ? .15 : .26) * uDay + on * lamp * uNight * exp(-in3.w * .35));
             #endif
