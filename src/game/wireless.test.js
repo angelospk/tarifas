@@ -146,11 +146,15 @@ test('the page before the first word promises nothing about recording: an admin 
   const page = (touch) => Object.setPrototypeOf({ g: { touch } }, Wireless.prototype).page.says.join(' ');
   for (const touch of [null, {}]) assert.match(page(touch), /ζωντανά/), assert.doesNotMatch(page(touch), /ηχογραφ|κείμενο|AI/);
 });
-test('a strike says what it was for and what the last one brings', () => {
+test('a strike says for how long, what it was for and what the next one brings', () => {
   const said = [], signs = [], w = { drop() {}, scold: (text) => signs.push(text), g: { record: { use() {} }, hud: { toast: (text) => said.push(text) } } };
   w.hear = Wireless.prototype.hear;
-  for (const n of [1, 3]) w.hear({ t: 'strike', n, of: 3, days: 7, kind: 'attack' });
-  assert.match(signs[0], /^Προειδοποίηση 1 από 3 .*: επίθεση σε άλλον παίκτη\. Στην 3η .* 7 μέρες/), assert.match(signs[1], /^3η προειδοποίηση .* Για 7 μέρες ακούτε/);
+  for (const [secs, next] of [[300, 3600], [3600, 86400], [86400, 86400]]) w.hear({ t: 'quiet', secs, next, kind: 'attack' });
+  assert.deepEqual([signs, said], [[
+    'Για 5 λεπτά ακούτε τον ασύρματο, αλλά δεν μιλάτε. Λόγος: επίθεση σε άλλον παίκτη. Την επόμενη φορά: μία ώρα.',
+    'Για μία ώρα ακούτε τον ασύρματο, αλλά δεν μιλάτε. Λόγος: επίθεση σε άλλον παίκτη. Την επόμενη φορά: 24 ώρες.',
+    'Για 24 ώρες ακούτε τον ασύρματο, αλλά δεν μιλάτε. Λόγος: επίθεση σε άλλον παίκτη.',
+  ], []]);
   w.hear({ t: 'quiet', secs: 7 * 86400 }), w.hear({ t: 'quiet', secs: 86400 }), w.hear({ t: 'quiet', secs: 600 });
   assert.deepEqual(said.map((s) => s.match(/για ([^.]+)\./)[1]), ['7 μέρες', '24 ώρες', '10 λεπτά']);
   w.hear({ t: 'quiet', secs: 600, mutes: true });

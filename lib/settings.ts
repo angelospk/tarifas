@@ -17,7 +17,7 @@ export const Settings = z.object({
   moderate: z.boolean().catch(false), // whether what is said on it is written down and checked (lib/moderate.ts)
   thanks: z.enum(['off', 'on']).catch('on'), // whether drivers who talk like cabbies on it are thanked (lib/thanks.ts), which needs the check
   breaks: z.number().int().min(EVERY[0]).max(EVERY[1]).catch(15), // minutes of music between two breaks on the cars' radios (server/adverts.ts)
-  quiet: z.record(z.string(), z.number()).catch({}), // players that an admin, or the third strike, has taken off the air, and until when
+  quiet: z.record(z.string(), z.number()).catch({}), // players that an admin, or a strike, has taken off the air, and until when
   banned: z.record(z.string(), z.number()).catch({}), // and those that an admin keeps out of the city
 });
 export type Settings = z.infer<typeof Settings>;
@@ -36,6 +36,11 @@ export async function settle(change: Partial<Settings>) {
 }
 /** Puts a player on one of the two lists until then, or with 0 takes them off it. Whose time is over goes with them. */
 export async function hold(list: 'quiet' | 'banned', who: string, until: number) {
-  const now = Date.now(), { [who]: _, ...others } = Object.fromEntries(Object.entries((await settled())[list]).filter(([, t]) => t > now));
-  await settle({ [list]: until > now ? { ...others, [who]: until } : others });
+  const now = Date.now(), one = JSON.stringify(until > now ? { [who]: until } : {});
+  // in one step: two at the same moment, an admin and the AI for example, would each write down a list without the other's
+  await rows(sql`
+    insert into settings as s (key, value) values (${list}, ${one}::jsonb)
+    on conflict (key) do update set value = coalesce((select jsonb_object_agg(k, t) from jsonb_each(s.value) as l (k, t) where k <> ${who} and t > to_jsonb(${now}::float8)), '{}'::jsonb) || excluded.value, updated_at = now()
+    returning key`);
+  await rows(sql`select pg_notify('city', '')`);
 }

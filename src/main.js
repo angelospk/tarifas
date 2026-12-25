@@ -490,6 +490,7 @@ const input = { gas: 0, brake: 0, steer: 0, hand: false };
 pad.map = map;
 // the one for talking opens the page about the pass when that is what stands there, as with thumbs: nobody brakes with it
 pad.now = (id) => (id === 'lb' && hud.shop ? 'Enter' : id === 'b' && !map.open ? (fares.answers.now ? 'Digit2' : hud.tuner ? 'Digit0' : null) : null);
+const OVER = -Math.PI; // over the right shoulder: the driver sits on the left
 const gaze = { yaw: 0, pitch: -0.06, ty: 0, tp: -0.06, glance: 0 };
 let playing = false, wasReady = false;
 addEventListener('keydown', (e) => {
@@ -598,7 +599,7 @@ function readInput(dt) {
   input.steer = steer;
   input.stay = fares.state === 'boarding' || fares.state === 'paying'; // nobody rolls back while somebody is getting in or out
   input.hand = on('ShiftLeft', 'ShiftRight') || !!hud.card?.holds;
-  gaze.glance = (on('KeyQ') ? 1 : 0) - (on('KeyE') ? 1 : 0);
+  gaze.glance = on('KeyB') ? OVER : ((on('KeyQ') ? 1 : 0) - (on('KeyE') ? 1 : 0)) * 1.2;
   if (pad.look) {
     if (!gaze.stick) tips.used('look');
     gaze.ty = -pad.look[0] * 2.1; // as far as the window behind the driver
@@ -863,7 +864,7 @@ function tick(dt, now) {
   const turnIn = THREE.MathUtils.clamp(-car.steer * 0.42, -0.24, 0.24);
   // eyes drift back to the road once the car moves and the mouse rests
   if (gaze.free && (idle += dt) > 2.2 && Math.abs(car.v) > 4) (gaze.ty -= gaze.ty * Math.min(1, dt * 1.6)), (gaze.tp += (-0.06 - gaze.tp) * Math.min(1, dt * 1.6));
-  const byHand = drag || gaze.free || gaze.stick, wantYaw = gaze.glance ? gaze.glance * 1.2 : byHand ? gaze.ty + turnIn * Math.max(0, 1 - Math.abs(gaze.ty) * 3) : turnIn + towards(street.shows);
+  const byHand = drag || gaze.free || gaze.stick, wantYaw = gaze.glance ? gaze.glance : byHand ? gaze.ty + turnIn * Math.max(0, 1 - Math.abs(gaze.ty) * 3) : turnIn + towards(street.shows);
   gaze.yaw += (wantYaw - gaze.yaw) * Math.min(1, dt * (gaze.free ? 22 : gaze.glance || drag || gaze.stick ? 9 : 4));
   gaze.pitch += (gaze.tp - gaze.pitch) * Math.min(1, dt * (gaze.free ? 22 : 9));
   look(dt, now, car, gaze);

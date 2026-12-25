@@ -108,10 +108,10 @@ test('an answer may be spoken', () => {
   for (const yes of ["Απ' όλα παρακαλώ", 'Τύλιξέ το', 'Βάλε ένα']) assert.equal(means(YES)(yes, [TAKE, REFUSE]), true, yes);
   for (const no of [REFUSE, 'Κάνω δίαιτα σήμερα', 'Δεν πεινάω']) assert.equal(means(YES)(no, [TAKE, REFUSE]), false, no);
 });
-test('he comes over to who has stopped, can pay and has none, from eleven until four', () => {
-  const now = { hour: 14, rain: 0, still: 3, done: 3, state: 'free', hailer: 1e9, money: 10, since: Infinity, red: false }, has = { bites: 0 };
-  assert.equal(may(now, has), '');
-  for (const [more, why] of [[{ money: PRICES.souvlaki - 1 }, 'no money'], [{ hour: 9 }, 'closed'], [{ red: true }, 'red'], [{ since: 60 }, 'too soon'], [{ still: 1 }, 'moving'], [{ hailer: 20 }, 'somebody waits'], [{ done: 0 }, 'first ride']]) assert.equal(may({ ...now, ...more }, has), why);
+test('he comes over to who has stopped, can pay and has none, at any hour; the spit is outside from eleven until four', () => {
+  const now = { hour: 14, rain: 0, still: 3, done: 3, state: 'free', hailer: 1e9, money: 10, since: Infinity }, has = { bites: 0 };
+  for (const hour of [3, 9, 14, 23]) assert.equal(may({ ...now, hour }, has), '');
+  for (const [more, why] of [[{ money: PRICES.souvlaki - 1 }, 'no money'], [{ since: 60 }, 'too soon'], [{ still: 1 }, 'moving'], [{ hailer: 20 }, 'somebody waits'], [{ done: 0 }, 'first ride']]) assert.equal(may({ ...now, ...more }, has), why);
   assert.equal(may(now, { bites: 2 }), 'has one');
   assert.deepEqual([10.9, 11, 23, 3.9, 4, 8].map(turning), [false, true, true, true, false, false]);
 });

@@ -5,7 +5,7 @@ import { arriving, load as fetched } from '../files.js';
 import { FACES, openLetters, type } from './letters.js';
 import { bayOf, trade, lookOf, pick, paintBoard, paintBlade, paintCross, paintPlate, paintWay, PLATES, lift, shine } from './signs.js';
 import { BAYS, known, SEATS } from './rooms.js';
-import { spits } from './grills.js';
+import { hatches, sells, spits } from './grills.js';
 import { cafes } from './cafes.js';
 import { busStops } from './stops.js';
 import { GONE } from './gone.js';
@@ -1066,6 +1066,7 @@ function fronts(c, ox, oz) {
     if (s.t.menu) (s.W.b.menus ??= new Set()).add(s.W.i * 50 + s.from);
     before = s.word;
   }
+  for (const s of out) if (sells(s)) s.lit = true;
   for (const { b, i, rooms } of walls) if (rooms.some(Boolean)) (b.rooms ??= [])[i] = rooms;
   return out;
 }
@@ -1607,11 +1608,12 @@ function detail(c, i, j) {
     matrix(brackets, n * 16, x, H(ox + x, oz + z) + KERB - less, z, a, 1);
     glows.push(px, H(ox + px, oz + pz), pz, ...WALL_LIGHT);
   });
+  const places = (of) => Float32Array.from(NEW ? of(shops).flatMap(([x, z, ...n]) => [ox + x, oz + z, ...n]) : []);
   const litter = NEW ? streetLitter(c, ox, oz, P, solid.map((v, k) => v - (k % 3 === 0 ? ox : k % 3 === 1 ? oz : 0)), shops) : null;
   return {
     litter,
     props: P.mesh(),
-    glows, spots: Float32Array.from(spots), scooters, wires, signs, stops, cars, lamps, brackets, signals: signalsOf(c, ox, oz), solid: Float32Array.from(solid), doors: Float32Array.from(P.doors), seats: Float32Array.from(P.seats), grills: Float32Array.from(grills), cafes: Float32Array.from(NEW ? cafes(shops).flatMap(([x, z, ...n]) => [ox + x, oz + z, ...n]) : []),
+    glows, spots: Float32Array.from(spots), scooters, wires, signs, stops, cars, lamps, brackets, signals: signalsOf(c, ox, oz), solid: Float32Array.from(solid), doors: Float32Array.from(P.doors), seats: Float32Array.from(P.seats), grills: Float32Array.from(grills), cafes: places(cafes), hatches: places(hatches),
   };
 }
 

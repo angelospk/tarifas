@@ -30,6 +30,10 @@ test('a scrape and the wall behind it are one crash, by the harder of the two', 
   const late = drive([[1, 2], [3, 14]]); // the wall comes later: the rest is paid then
   assert.deepEqual([late.said, late.R.hits], [['light', 'heavy'], 1]), near(late.R.hurt, 0.4);
 });
+test('they know whether it was a car, by the harder of two blows that come together', () => {
+  const car = (own) => ({ own, force: own, kind: 'car' }), one = (...hits) => { const R = { t: 0, hits: 0 }; feel(R, hits, 0.05); R.t = 1; return feel(R, [], 0.05); };
+  assert.deepEqual([one(car(14)), one(wall(14)), one(car(14), wall(3)), one(car(3), wall(14))].map((b) => [b.says, !!b.car]), [['heavy', true], ['heavy', false], ['heavy', true], ['heavy', false]]);
+});
 test('they warn once before they get out, however hard it was', () => {
   assert.deepEqual(drive([[1, 30], [10, 30], [20, 30], [30, 30]]).said, ['heavy', 'heavy', 'last', 'enough']);
 });
