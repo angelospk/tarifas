@@ -11,7 +11,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { MAYBE } from '../../src/game/out.js';
 import { JUDGE, MARKS, PASSENGER, WHICH, court, noAsk, outAsk, quickAsk, scene, type Person, type Question, type Said } from './ask';
-import { APPEAL, DOUBTS, GAME, OFTEN, REFEREE, ROLE, RULING, asked, type Heard, type Ruling } from './referee';
+import { APPEAL, DOUBTS, GAME, OFTEN, ROLE, RULING, SIEVE, asked, type Heard, type Ruling } from './referee';
 import { RATE, VOICE } from './voices';
 
 export const MODEL = 'claude-opus-5-6';
@@ -181,7 +181,7 @@ export function services(key: (name: string) => string, spent: (what: string, n:
       return { doubt: { attack: a.attack.noul, hate: a.hate.noul, filth: a.filth.noul }, role: a.role && a.game ? (a.role.noul + 1 - a.game.noul) / 2 : null };
     },
     /** Whether it could be a strike. before: what was said just before it. */
-    referee: (said: Heard, before: Heard[]) => small<Ruling>({ rules: REFEREE, content: asked(said, before), schema: RULING, what: 'ruling' }),
+    referee: (said: Heard, before: Heard[]) => small<Ruling>({ rules: SIEVE, content: asked(said, before), schema: RULING, what: 'ruling' }),
     /** Whether it is one: the large one has the last word. again: the same recording, written down once more. If the large one does not answer the small one has to do. */
     appeal(said: Heard, again: string, before: Heard[]) {
       const f = { rules: APPEAL, content: asked(said, before, again), schema: RULING, what: 'ruling' };
