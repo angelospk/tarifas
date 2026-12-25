@@ -594,8 +594,8 @@ export class Fares {
       this.cut(`Εδώ είμαστε! ${side[0]}. Σταματήστε όπου μπορείτε.`, `Here we are! ${side[1]}. Stop anywhere you can.`);
     } else if (d > R.dest.radius * 2.2) R.told = false;
     if (d < 200) this.talk.weigh(); // so that the verdict is there when the cab stops
-    if (R.out && this.t - R.out > ORDER) R.out = 0;
-    if (R.out && this.stopFor > 0.2 && d > this.close(R)) return this.putOut();
+    if (R.out && !R.quits && this.t - R.out > ORDER) R.out = 0;
+    if (R.out && this.stopFor > 0.2 && (R.quits || d > this.close(R))) return this.putOut();
     const short = d > R.dest.radius && d < R.dest.radius + SHORT;
     if (R.out ? this.stopFor > 0.2 : d < R.dest.radius ? this.stopFor > 0.9 : short && this.stopFor > 2 && !this.stuck()) {
       hud.prompt('');
@@ -669,27 +669,39 @@ export class Fares {
   out() {
     const R = this.ride;
     if (!R || (this.state !== 'ride' && this.state !== 'paying')) return;
+    this.g.record.note('out', { near: this.here, left: Math.round(R.left) });
+    this.leaving(R, !this.here);
+  }
+  /** The passenger wants to get out, whatever the driver says: as soon as the cab stands, wherever that is, and without paying. It is never forgotten.
+      line: what they say as they go, what: its name in the log, toast: what the driver reads then, if anything. */
+  quit(line, what, toast) {
+    const R = this.ride;
+    if (!R || this.state !== 'ride' || R.quits) return;
+    R.quits = { line, what, toast };
+    this.leaving(R, !!toast);
+  }
+  /** Nothing else is said or done any more, except that they ask for the cab to stop. unpaid: and the driver reads what that means. */
+  leaving(R, unpaid) {
     this.talk.stop();
     this.hold();
     this.g.sound.hushNow();
     this.queue.length = 0;
     this.hush = 0;
     R.out = this.t || 0.01;
-    this.g.record.note('out', { near: this.here, left: Math.round(R.left) });
     if (this.stopFor > 0.2) return;
     this.say(...HALT, undefined, true);
-    if (!this.here) this.g.hud.toast('Μόλις σταματήσετε, ο πελάτης κατεβαίνει χωρίς να πληρώσει', 5);
+    if (unpaid) this.g.hud.toast('Μόλις σταματήσετε, ο πελάτης κατεβαίνει χωρίς να πληρώσει', 5);
   }
   /** Far from where they wanted to go: they leave, and keep their money. */
   putOut() {
-    const R = this.ride, { hud, record } = this.g;
-    record.note('put out', this.progress(R));
+    const R = this.ride, { hud, record } = this.g, { line, what, toast } = R.quits || { line: pick(PUTOUT), what: 'put out', toast: 'Ο πελάτης κατέβηκε χωρίς να πληρώσει' };
+    record.note(what, this.progress(R));
     this.freeAt = this.t;
     record.end(R, 'left');
-    this.say(...pick(PUTOUT));
+    this.say(...line);
     hud.prompt('');
     this.signFor = 0;
-    hud.toast('Ο πελάτης κατέβηκε χωρίς να πληρώσει', 5);
+    if (toast) hud.toast(toast, 5);
     this.goodbye(R);
     this.wait = 4;
   }

@@ -110,3 +110,16 @@ test('told so on the way they wait until the cab stands, and forget it after a m
   await later.go(62, { v: 10 });
   assert.equal(await later.go(5, { until: later.left }), null);
 });
+test('a passenger who quits is out at the first stop, also at the destination, and never forgets it', async () => {
+  const line = ['Φτάνει. Κατεβαίνω.', 'Enough. I am getting out.'];
+  const far = ride({ x: 700 });
+  await far.go(1);
+  far.f.quit(line, 'had enough', 'Δεν πλήρωσε');
+  assert.ok((await far.go(5, { until: far.left })) <= 0.3);
+  assert.deepEqual([far.ends, far.f.money, far.f.stars, far.said.at(-1), far.notes.at(-1)[0], far.toasts], [[['left', undefined]], 10, [], line[0], 'had enough', ['Δεν πλήρωσε']]);
+  const there = ride({ x: 10 });
+  there.f.quit(line, 'had enough');
+  assert.equal(there.said[0], HALT[0]);
+  assert.equal(await there.go(90, { v: 10, until: there.left }), null);
+  assert.ok((await there.go(5, { until: there.left })) <= 0.5 && there.ends[0][0] === 'left' && !there.toasts.length);
+});
