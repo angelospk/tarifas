@@ -445,6 +445,7 @@ async function send(paper) {
   if (!hud.card) return kit.receipt(hud, slip, (what, more) => record.note(what, more));
 }
 hud.onSend = () => send();
+hud.onClip = () => void import('./clip/page.js').catch(() => {}); // there already when they press
 const shop = new Shop(game, root);
 /** With thumbs the page to pay takes all of the screen, and the bank's app what memory there is. And a phone's own list of apps, over a receipt that is being sent, gets what the picture would take. */
 const covered = () => TOUCH && (hud.card?.away || [shop.sheets, hud.mn?.sheets].some((s) => s?.e && s.kind === 'till'));
@@ -687,6 +688,7 @@ let film = false;
 // Where it cannot be made nobody hears of it. Whoever opens /?clip gets one of any talk, however dull
 if (params.get('clip') !== '0') able(...(DEBUG && params.get('clip') === 'test' ? [{ 360: ['vp09.00.31.08'] }] : [])).then((sizes) => Object.assign(fares.tape, { on: !!(set.sizes = sizes) }, params.has('clip') && { good: 0 }));
 function frame(now) {
+  if (gone) return; // the card may be back before the page has started over, but what we have let go of cannot be sent to it again
   if (film) return licence.update(), readInput(0); // the city still hears where we stand, and whoever steps on the gas wants to drive
   if (!view.due(now) || (!wasReady && (hushed() || now - then < 70))) return; // while it loads the menu comes first
   const dt = Math.min((now - then) / 1000, 0.06);
