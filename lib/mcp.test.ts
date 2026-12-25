@@ -111,6 +111,8 @@ test('the pages that only show something', async () => {
   assert.deepEqual([rest.length + 4, payments, paid, Math.abs(rest.reduce((left, n) => left - n, paid) - profit) < 0.05], [st.money.columns.length, 1, 3, true]);
   assert.deepEqual([st.money.all_days_together.length, st.money.all_days_together[1], st.on_the_road.nobody_yet.includes('carols'), later.on_the_road.nobody_yet.includes('carols')], [st.money.columns.length - 1, 3, true, false]);
   assert.deepEqual([st.on_the_road.list, carols.what, carols.players, carols.times, carols.what_they_did.rows, carols.by_day.rows[0].slice(1)], [[], 'carols', 1, 3, [['coin', 1, 2], ['no', 1, 1]], [1, 3]]);
+  const { columns, rows: levels, after_going_down } = st.picture_quality;
+  assert.deepEqual([columns.length, levels.length, levels.every((r: unknown[]) => r.length === columns.length), after_going_down.length], [4, 6, true, 3]);
   const now = await good('get_city');
   assert.deepEqual(now.other_cars, { now: 900, percent_of_the_usual_number: 80 });
   assert.deepEqual(now.last_new_version, { at: '2026-12-25 12:00', were_driving: 4, back_within_3_seconds: 2, half_of_them_after_ms: 500, back_later: 1 });

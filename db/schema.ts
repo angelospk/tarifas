@@ -21,7 +21,8 @@ export const sessions = pgTable('sessions', {
   seconds: integer().notNull().default(0), // of actual play: the page in view and somebody driving
   km: real().notNull().default(0),
   touch: boolean().notNull().default(false),
-  quality: text(), // of the picture: high, medium, low or phone
+  quality: text(), // of the picture when the shift began, one of LEVELS in src/level.js
+  thinned: jsonb().$type<Partial<Record<string, number>>>(), // of the seconds above, those with less in the picture than that, because it was too slow: how many on which level
   frameMs: real('frame_ms'),
   loadMs: integer('load_ms'),
   hour: real(), // in the game
