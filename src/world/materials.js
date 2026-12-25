@@ -592,6 +592,12 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
             fGlow = fPane * mix(t.rgb * on * lamp * uNight * .62, seen, clear);
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.004), clear);
           }
+          if (layer < 6 && layer != 0 && layer != 3 || layer == 10 || layer == 20) {
+            // whoever is at home behind closed blinds: some of the light comes out between the slats. How much of the picture is gaps follows from its height as it is,
+            // without any threshold, so that from afar it turns into an even glimmer and never into dots
+            float gap = clamp(((layer < 6 ? .44 : .5) - m.a) / .07, 0., 1.) * smoothstep(.47, .54, m.b);
+            fGlow += (1. - fPane) * gap * on * lamp * uNight * .75 * smoothstep(.2, .8, h21(cell * 5.1 + seed));
+          }
           // light from the street washes over the lower floors
           fLampK = fCave;
         }`)
