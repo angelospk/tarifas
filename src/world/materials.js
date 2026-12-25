@@ -586,7 +586,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
             fGlow = fPane * mix(t.rgb * on * lamp * uNight * .62, seen, clear);
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.004), clear);
           }
-          // sodium light from the street washes over the lower floors
+          // light from the street washes over the lower floors
           fLampK = fCave;
         }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = fRough;')

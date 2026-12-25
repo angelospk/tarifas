@@ -19,6 +19,7 @@ import { boards, build as seafront, walls as fenced } from './seafront.js';
 import * as yards from './yards.js';
 import * as airfield from './airfield.js';
 import { paving, turns } from './paving.js';
+import { bin, free, own } from './bins.js';
 import { MAST, masts, pave } from './quay.js';
 import { PICTURES, within, beside, forsaken, homely, works, flats, lived, rooftop, sideWalls, scaffold, recess, church } from './houses.js';
 
@@ -1284,16 +1285,12 @@ function orange(P, x, z, y) {
     }
 }
 
-function furniture(P, type, x, y, z, a, q, ox, oz) {
+function furniture(P, type, x, y, z, a, q, ox, oz, sides) {
   const r = [Math.cos(a), Math.sin(a)], n = [-r[1], r[0]];
   const at = (u, v, h) => [x + r[0] * u + n[0] * v, y + h, z + r[1] * u + n[1] * v];
   const box = (u, v, h, hu, hv, hh, layer, col, fl, fc) => P.box(at(u, v, h), r, n, hu, hv, hh, layer, col, fl, fc);
   if (type === 1) {
-    // wheelie bins: green for rubbish, blue for recycling
-    const c = q < 0.62 ? 0x2f5a35 : 0x2c5c9a;
-    box(0, 0, 0.16, 0.6, 0.42, 0.86, L.plain, c), box(0, 0.02, 1.02, 0.64, 0.46, 0.08, L.plain, c), box(0, -0.12, 1.1, 0.58, 0.3, 0.09, L.plain, c);
-    box(0, 0.43, 0.86, 0.66, 0.03, 0.1, L.plain, 0x24282a);
-    for (const u of [-0.48, 0.48]) for (const v of [-0.3, 0.3]) box(u, v, 0, 0.05, 0.08, 0.16, L.plain, 0x141414);
+    bin(P, at, r, n, q >= 0.62, own(x, z), sides, FINE);
   } else if (type === 2) {
     box(0, 0, 0, 0.55, 0.42, 0.55, L.plain, 0xbdb5a6), box(0, 0, 0.5, 0.48, 0.35, 0.06, L.plain, 0x3a2c1f);
     // a shrub: sprays leaning every way
@@ -1442,7 +1439,7 @@ function detail(c, i, j) {
   for (let k = 0; k < S0.length; k += 4) {
     const x = S0[k] * Q, z = S0[k + 1] * Q, a = S0[k + 2] / 1000, type = S0[k + 3], y = H(ox + x, oz + z) + KERB;
     if (type === 0) scoot.push([x, y, z, a, k]);
-    else furniture(P, type, x, y, z, a, rnd(S0[k], S0[k + 1], 3), ox, oz);
+    else furniture(P, type, x, y, z, a, rnd(S0[k], S0[k + 1], 3), ox, oz, type === 1 && free(S0, k));
   }
   const scooters = new Float32Array(scoot.length * 16);
   scoot.forEach(([x, y, z, a, k], n) => matrix(scooters, n * 16, x, y, z, a + (k % 8 < 4 ? 0 : Math.PI), 1, groundNormal(ox + x, oz + z)));
