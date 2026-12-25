@@ -657,7 +657,7 @@ function terminal(S, [b]) {
 function nameplate(S) {
   const y = (v) => v - S.y, ship = [-8562, 3055], white = 0xf4f3ee, side = S.face([-8575.12, 2976], [-8574.2, 3102], ship), stern = S.face([-8574.9, 2972.55], [-8549.1, 2972.75], ship);
   side.sign('ΑΓΟΝΗ ΓΡΑΜΜΗ', 58, 0.1, y(5.1), 4.3, white, { glow: 0.5 });
-  stern.sign('ΑΡΓΩ', 12.9, 0.15, y(8.4), 1.15, white, { glow: 0.6 }), stern.sign('ΠΕΙΡΑΙΑΣ', 12.9, 0.15, y(1.5), 0.5, white, { glow: 0.4 });
+  stern.sign('ΑΡΓΩ', 12.9, 0.15, y(7.5), 0.85, white, { glow: 0.6 }), stern.sign('ΠΕΙΡΑΙΑΣ', 12.9, 0.15, y(6.5), 0.42, white, { glow: 0.6 });
   for (const u of [6.9, 18.9]) stern.box(u - 4.4, u + 4.4, 0.13, 0.2, y(2.3), y(7), 0x565b5c, { flood: 0.9, pat: [GLASS, 2.2, 2.3], from: y(2.3), lit: 1 });
 }
 
