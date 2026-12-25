@@ -430,7 +430,15 @@ export class View {
     this.sharpen.material.uniforms.lift.value = film ? 0.28 : 0;
     this.resize();
   }
+  /** Nobody sees the picture and something else needs the memory: all that it is made in goes, up to a dot, and is there again before the next one. */
+  rest(on) {
+    if (on === !!this.rests) return;
+    this.rests = on;
+    if (on) this.renderer.setPixelRatio(1), this.renderer.setSize(8, 8, false), this.targets(8, 8, 8, 8);
+    else this.resize();
+  }
   resize() {
+    if (this.rests) return; // a keyboard has come up: rest() sees to it afterwards
     // the canvas has every pixel of the screen; the street may be drawn smaller and enlarged at the end
     const { film } = this, [w, h, scale = this.scale] = film ?? [innerWidth, innerHeight], upTo = (n) => Math.sqrt((n || Infinity) / (w * h)), full = film ? 1 : Math.min(devicePixelRatio, 2, upTo(this.q.screen));
     const base = Math.min(full, upTo(this.q.most), film ? 1 : Math.max(this.q.pixelRatio, Math.sqrt((this.q.pixels || 0) / (w * h))));
@@ -441,9 +449,20 @@ export class View {
     this.renderer.setSize(w, h, false);
     // the more it is enlarged, the less, or edges break into dashes; edges put together from many pictures hold
     this.sharpen.material.uniforms.k.value = this.rebuild ? 1 : THREE.MathUtils.clamp(1.15 - 0.4 * out / pr, 0.35, 0.7);
-    // Made afresh each time: resizing a target that owns a depth texture leaves it broken.
     // Above what the level says the street itself has no more pixels than there: it is put together finer. Down to the last of them, as the canvas is counted, or it is enlarged for nothing.
     const W = Math.floor(w * pr + 1e-6), H = Math.floor(h * pr + 1e-6), fine = (this.fine = this.q.fine ? Math.min(0.96, this.q.fine / scale ** (sharp ? 1 : 0.6)) : 1), w2 = Math.round(W * fine), h2 = Math.round(H * fine);
+    this.targets(W, H, w2, h2, scale > 1.2 ? Math.min(2, this.q.msaa) : this.q.msaa); // finer pixels, half as many samples in each: about as many in all
+    for (const cam of [this.camera, this.cabinCamera]) {
+      if (!cam) continue;
+      cam.aspect = w / h;
+      // narrow windows get a taller lens so the mirror and pillar stay in sight
+      cam.fov = Math.min(90, Math.max(54, THREE.MathUtils.radToDeg(2 * Math.atan(0.74 / cam.aspect))));
+      cam.updateProjectionMatrix();
+    }
+  }
+  /** What a picture is made in: W by H, and the street in it w2 by h2. samples: of the cab.
+      Made afresh each time: resizing a target that owns a depth texture leaves it broken. */
+  targets(W, H, w2, h2, samples = this.q.msaa) {
     const target = (mips, W, H, samples) => {
       const t = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples, depthTexture: new THREE.DepthTexture(W, H, THREE.UnsignedIntType) });
       if (mips) (t.texture.generateMipmaps = true), (t.texture.minFilter = THREE.LinearMipmapLinearFilter);
@@ -452,7 +471,7 @@ export class View {
     for (const t of [...this.pair, this.cab]) t?.depthTexture.dispose(), t?.dispose();
     this.pair = [0, 1].map(() => target(true, w2, h2, this.rebuild ? 0 : this.q.msaa));
     this.current = this.pair[0];
-    this.cab = target(false, W, H, scale > 1.2 ? Math.min(2, this.q.msaa) : this.q.msaa); // finer pixels, half as many samples in each: about as many in all
+    this.cab = target(false, W, H, samples);
     this.air.setSize(w2, h2);
     this.motion?.setSize(w2, h2);
     this.rebuild?.setSize(W, H, w2);
@@ -463,13 +482,6 @@ export class View {
     this.flat.setSize(W, H);
     this.exact = W === this.renderer.domElement.width && H === this.renderer.domElement.height;
     this.big.setSize(...(this.exact ? [1, 1] : [this.renderer.domElement.width, this.renderer.domElement.height]));
-    for (const cam of [this.camera, this.cabinCamera]) {
-      if (!cam) continue;
-      cam.aspect = w / h;
-      // narrow windows get a taller lens so the mirror and pillar stay in sight
-      cam.fov = Math.min(90, Math.max(54, THREE.MathUtils.radToDeg(2 * Math.atan(0.74 / cam.aspect))));
-      cam.updateProjectionMatrix();
-    }
   }
 
   /** The machine cannot follow: whatever is only nice to have goes, and main.js sees to what stands in the street. */

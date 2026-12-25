@@ -61,3 +61,15 @@ test('what the start does not wait for is not asked for ahead of it', async () =
   await ahead(renderer, null, scene, null);
   assert.deepEqual(asked, ['house', 'cab', 'hill'], 'whoever waits for all of them gets them all');
 });
+
+test('while nobody sees the picture there is nothing of it but a dot, whatever the window does', async () => {
+  const { View } = await import('../view.js'), made = [], renderer = { setPixelRatio() {}, setSize: (...a) => made.push(a.slice(0, 2)) };
+  Object.assign(globalThis, { innerWidth: 390, innerHeight: 844, devicePixelRatio: 3 });
+  const v = Object.assign(Object.create(View.prototype), { renderer, q: { pixelRatio: 1, msaa: 2 }, pace: { scale: 1, upTo() {} }, sharpen: { material: { uniforms: { k: {} } } }, targets: (...a) => made.push(a) });
+  v.resize();
+  const whole = made.splice(0);
+  v.rest(false), v.resize(), assert.deepEqual(made.splice(0), whole);
+  v.rest(true), v.rest(true), v.resize();
+  assert.deepEqual(made.splice(0), [[8, 8], [8, 8, 8, 8]]);
+  v.rest(false), assert.deepEqual(made, whole, 'and then all of it again');
+});

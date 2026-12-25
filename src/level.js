@@ -68,6 +68,8 @@ export const killed = (() => {
     return null;
   }
 })();
+/** And that over Stripe's form, before anybody had paid (ui/till.js). */
+export const fell = /^till (open|ready|slow)$/.test(killed?.last);
 /** What was too much a moment ago is too much again: a phone begins with less then, from now on. On a computer that was closed with the browser open, the mark says nothing. */
 export const after = (level, killed) => (killed?.ago < 120 && /phone|light/.test(level) && BELOW[level]) || level;
 function first() {
