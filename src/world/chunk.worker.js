@@ -18,9 +18,8 @@ import { aged, AWNINGS, CLOTH, dishes, EXARCHIA, HOMELY, KOLONAKI, KOUKAKI, loca
 import { boards, build as seafront, walls as fenced } from './seafront.js';
 import * as yards from './yards.js';
 import * as airfield from './airfield.js';
-import { arrows } from './arrows.js';
-import { OVER } from './arrows-map.js';
-import { topped } from './tops.js';
+import { arrows, gantry, hangs, POINT } from './avenues.js';
+import { roofNames } from './roofnames.js';
 import { paving, turns } from './paving.js';
 import { MAST, masts, pave } from './quay.js';
 import { PICTURES, within, beside, forsaken, homely, works, flats, lived, rooftop, sideWalls, scaffold, recess, church } from './houses.js';
@@ -44,8 +43,7 @@ async function load(i, j, from = 'map') {
     palms(c, i, j);
     pave(c, c.ox, c.oz, FINE);
     airfield.tend(c, i, j, FINE);
-    arrows(c, c.ox, c.oz, CHUNK);
-    c.at = k;
+    arrows(c, c.ox, c.oz);
   files.set(name, c);
   if (files.size > 120) files.delete(files.keys().next().value);
   return c;
@@ -177,7 +175,7 @@ function markings(c, ox, oz) {
     const ax = M[o] * Q, az = M[o + 1] * Q, bx = M[o + 2] * Q, bz = M[o + 3] * Q, w = M[o + 4] / 200;
     const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1;
     const nx = (-dz / l) * w, nz = (dx / l) * w;
-    const tip = M[o + 5] & 2 ? 0.02 : 1; // an arrow ends in a point
+    const tip = M[o + 5] & POINT ? 0.02 : 1; // an arrow ends in one
     [[ax - nx, az - nz], [bx - nx * tip, bz - nz * tip], [bx + nx * tip, bz + nz * tip], [ax + nx, az + nz]].forEach(([x, z], i) => {
       const v = k * 4 + i;
       pos[v * 3] = x;
@@ -1077,24 +1075,18 @@ function signsMesh(c, ox, oz, P, shops) {
     else both(want('b' + s.word + s.col + out + s.face, 64, 64, (g) => paintBlade(g, 64, s)), bx, by, bz, n, v, v, s.lit ? shine(s.col) : 0, SQUARE, 0.05);
   }
   for (const b of eachBuilding(c)) if (b.q === EXARCHIA) sheets(b, c, want, flat);
-  for (const b of eachBuilding(c)) topped(b, c, want, flat, P, L, layout, wallPlan);
   // traffic signs: on thin posts by the kerb, facing whoever comes along
   const back = () => want('back', 8, 8, (g) => ((g.fillStyle = '#8d9193'), g.fillRect(0, 0, 8, 8)));
-  for (const [nth, [sx, sz, a, on]] of (c.traffic || []).entries()) {
+  for (const [sx, sz, a, on] of c.traffic || []) {
     const x = sx * Q, z = sz * Q, u = Math.cos(a / 1000), v = Math.sin(a / 1000), r = [-v, u], f = [-u, -v], y = H(ox + x, oz + z) + KERB, away = [v, -u];
     const plate = (j, h, hw, hh, pts, lit) => flat(j, x + f[0] * 0.045, h, z + f[1] * 0.045, r, hw, hh, lit, pts), rear = (h, hw, hh, pts) => flat(back(), x + f[0] * 0.038, h, z + f[1] * 0.038, away, hw, hh, 0, pts);
     if (on[0][0] === 10) {
-      const wide = OVER[c.at + '_' + nth];
-      if (wide) {
-        // on an avenue it hangs over the lanes, from one tall post at the kerb
-        const [mid, hw] = wide, reach = mid + hw * 0.25, IRON = 0x9a9fa1, at = (s, up, o = 0) => [x - r[0] * s + f[0] * o, y + up, z - r[1] * s + f[1] * o];
-        P.box([x, y - 0.1, z], r, f, 0.13, 0.13, 7.5, L.plain, IRON);
-        for (const up of [6.35, 7.15]) P.box(at(reach / 2, up), r, f, reach / 2, 0.055, 0.11, L.plain, IRON);
-        for (let s = 1.2; s < reach; s += 1.5) P.box(at(s, 6.4), r, f, 0.03, 0.03, 0.8, L.plain, IRON);
-        const on_ = on[0][1].filter(([d]) => d !== 'r'), off = on[0][1].filter(([d]) => d === 'r');
-        const hang = (lines, s, hw) => { const rows = lines.length * 80 + 10, hh = hw * rows / 280, [px, , pz] = at(s, 0, 0.12), j = want('w' + lines, 280, rows, (g) => paintWay(g, 280, rows, lines)); flat(j, px, y + 6.75, pz, r, hw, hh, 0.3), flat(back(), px - f[0] * 0.03, y + 6.75, pz - f[1] * 0.03, away, hw, hh, 0); };
-        if (on_.length) hang(on_, mid, 2.15);
-        if (off.length) hang(off, Math.max(1.6, mid - hw * 0.8), 1.45);
+      const over = hangs(ox + x, oz + z);
+      if (over) {
+        gantry(P, L, [x, y, z], r, f, over, on[0][1], (lines, [px, py, pz], hw) => {
+          const rows = lines.length * 80 + 10, hh = (hw * rows) / 280;
+          flat(want('w' + lines, 280, rows, (g) => paintWay(g, 280, rows, lines)), px, py, pz, r, hw, hh, 0.3), flat(back(), px - f[0] * 0.03, py, pz - f[1] * 0.03, away, hw, hh);
+        });
         continue;
       }
       const lines = on[0][1], h = 0.2 + 0.62 * lines.length, hw = 1.1, rows = lines.length * 80 + 10;
@@ -1488,6 +1480,7 @@ function detail(c, i, j) {
     wires[k + 1] = H(ox + WR[k] * Q, oz + WR[k + 1] * Q) + WR[k + 2] / 10;
     wires[k + 2] = WR[k + 1] * Q;
   }
+  roofNames(P, c.list, L);
   const signs = signsMesh(c, ox, oz, P, shops);
   const S = roomy(c.s.cars || NONE);
   const kinds = [[], [], []];

@@ -1027,7 +1027,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
       s.uniforms.uFresh = U.fresh;
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform float uNight; varying vec2 vGlow;')
-        .replace('#include <alphatest_fragment>', 'if (diffuseColor.a < .45) discard;\n' + (PLAIN ? '' : DOTS('vGlow.y')))
+        .replace('#include <alphatest_fragment>', PLAIN ? '' : DOTS('vGlow.y'))
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * uNight * (.16 + vGlow.x * 1.25);');
     }, { relief: [PEEL, 0.35, 0.1, 0.3] });
 
@@ -1051,7 +1051,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform vec3 uSun; uniform float uDay, uNight, uWet; varying vec3 vWP; varying vec2 vTint;')
         .replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\n' + DOTS('vTint.y'))
-        .replace('#include <color_fragment>', '#include <color_fragment>\nfloat fruit = step(diffuseColor.g * 2.2, diffuseColor.r); diffuseColor.rgb *= mix(vTint.x, 1., fruit) * (1. - .25 * uWet);')
+        .replace('#include <color_fragment>', '#include <color_fragment>\nfloat fruit = step(diffuseColor.g * 1.35, diffuseColor.r); diffuseColor.rgb *= mix(vTint.x, 1., fruit) * (1. - .25 * uWet);')
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .28, max(uWet, fruit * .6));')
         .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
           vec3 leafN = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
