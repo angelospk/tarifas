@@ -624,6 +624,9 @@ button.chrome { width: 100%; border: 0; text-align: left; cursor: pointer; } /* 
   .more { margin-top: 4px; }
   .more :is(a, button) { padding: 6px 0; }
 }
+@media (max-width: 374px) and (min-height: 521px) { /* 360 across: the whole address on one line with the rest */
+  .foot { gap: 0 9px; }
+}
 @media (max-width: 359px) and (min-height: 521px) { /* 320 across */
   .about .lead > span + span { display: none; }
   .start { font-size: 22px; }
@@ -632,7 +635,10 @@ button.chrome { width: 100%; border: 0; text-align: left; cursor: pointer; } /* 
   .tick strong { font-size: 19px; }
   .more { gap: 0 14px; }
   .more :is(a, button) { font-size: 13px; }
-  .foot { font-size: 11.5px; }
+  .foot { gap: 0 8px; font-size: 10.5px; }
+}
+@media (max-width: 700px) and (max-height: 520px) {
+  .foot { gap: 0 8px; font-size: 11px; }
 }
 @media (max-height: 940px) and (min-height: 521px) and (min-width: 721px) {
   .menu:has(.pass:not([hidden])) { --title: min(14vw, 16vh); }
