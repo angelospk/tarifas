@@ -229,6 +229,8 @@ button.chrome { width: 100%; border: 0; text-align: left; cursor: pointer; } /* 
 .news time { font-size: 13.5px; font-weight: 600; opacity: .75; }
 .news h3 { margin: 2px 0 5px; font-size: 21px; line-height: 1.2; font-weight: 900; letter-spacing: -.02em; text-wrap: balance; }
 .news article p + p { margin-top: 9px; }
+.news .pinned { padding: 15px 18px 17px; background: var(--cab); color: var(--ink); } /* the one that the menu names for now */
+.news .pinned > b { display: block; width: max-content; margin-bottom: 7px; padding: 1px 7px 2px; background: var(--ink); color: var(--cab); font-size: 13.5px; font-weight: 800; }
 .news .small[hidden] { display: none; }
 .sheet .own { display: block; margin-top: 14px; max-width: 460px; font-size: 15px; line-height: 1.42; font-weight: 500; }
 .own label { display: inline-block; margin-top: 18px; font-weight: 800; }
