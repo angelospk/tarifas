@@ -29,8 +29,8 @@ export async function done(gl) {
 }
 
 const wears = (o) => [o.material].flat();
-/** How soon it is missed: what stands behind something at the start, by name, comes last. Then what moves about. */
-const rank = (m, behind) => (behind.includes(m.customProgramCacheKey()) ? 0 : m.userData.moves ? 1 : 2);
+/** How soon it is needed: 2 for the first picture, 1 for what moves about, and less for what a list names, from its first name on. */
+const rank = (m, behind) => { const i = behind.indexOf(m.customProgramCacheKey()); return i >= 0 ? i - behind.length : m.userData.moves ? 1 : 2; };
 const known = new WeakSet();
 /** Has the card make the shaders for all that is in a scene by now, and waits for nothing: that takes many seconds, and it does it by itself while the map is still on its way.
     What they depend on has to be there, or they are made twice: every light, and the reflections.
@@ -56,8 +56,10 @@ function within(sight, o) {
   if (boundingSphere === null) o.boundingSphere = null;
   return seen;
 }
-/** By name, what stands behind the houses of Syntagma, where everybody starts. And the panes in the cab, over the dials and on the cup of coffee. To see what belongs here, leave one after the other out of the first picture: none of these changes a thousandth of it. */
-export const BEHIND = ['terrain-near', 'terrain', 'rock', 'skyline', 'lettering', 'basin', 'rim', 'cab-pane'];
+/** By name, what the first picture hardly shows, first of all what one would miss first. Paint on the road, what lies about there, shop signs and the walls of the metro are one or two dots in a thousand of it on a
+    phone, and took a fifth of the time for all the shaders. The rest stands behind the houses of Syntagma, where everybody starts, except for the panes in the cab, over the dials and on the cup of coffee.
+    To see what belongs here, leave one after the other out of the first picture: none of the others changes a thousandth of it. */
+export const BEHIND = ['paint', 'litter', 'sign', 'built', 'terrain-near', 'terrain', 'rock', 'skyline', 'lettering', 'basin', 'rim', 'cab-pane', ...(globalThis.innerHeight > globalThis.innerWidth ? ['dressing'] : [])]; // the fountain is to the right of what an upright phone shows
 /** And what is out of sight there, for ahead(): nobody stands in the camera's place yet to look. One of them that is in sight after all is asked for when the wait begins. */
 export const AWAY = ['people', 'evzone', 'pigeon', 'stone', 'marble', 'pond', 'flag', 'pane'];
 /** The materials that the first picture can do without: they stand behind something, move about or are not in sight. In that order, because the first are missed most once the cab drives off. */
@@ -79,6 +81,8 @@ export function spare(worlds, behind = []) {
 export async function warmUp(renderer, worlds, draw, late, next = () => {}, photos, few) {
   const hidden = new Set(few ? spare(worlds, few) : []), here = (o) => DRAWN(o) && !wears(o).every((m) => hidden.has(m));
   for (const m of hidden) m.visible = false;
+  /** The city goes on arriving, and each square of it brings shop signs of its own. */
+  const more = () => few && worlds.forEach(([, scene]) => scene.traverse((o) => DRAWN(o) && wears(o).forEach((m) => m.visible && rank(m, few) < 0 && (hidden.add(m), (m.visible = false)))));
   const end = breath(LONG).then(() => true); // it may never say so. Then we draw all the same: at worst the page stands still until they are
   const lots = [[worlds[0][0], quads.filter((q) => !q.userData.screen), worlds[0][2]], [null, quads.filter((q) => q.userData.screen), worlds[0][2]]];
   for (const [target, scene, camera] of worlds) {
@@ -110,6 +114,7 @@ export async function warmUp(renderer, worlds, draw, late, next = () => {}, phot
   }
   next('textures');
   await photos;
+  more();
   // pictures by themselves: they would come with the first thing that wears them, several at once
   for (const [, scene] of worlds) {
     const all = new Set();
@@ -120,6 +125,7 @@ export async function warmUp(renderer, worlds, draw, late, next = () => {}, phot
     }
   }
   next('first');
+  more();
   // cards finish a shader the first time it draws: a few at a time, in sight or not, and more of them as long as that goes quickly.
   // Materials that share a shader and all that the card builds into it need it only once between them: the cabin has sixty, and twenty shaders
   const by = new Map();
@@ -149,9 +155,15 @@ export async function warmUp(renderer, worlds, draw, late, next = () => {}, phot
   }
   next('handover');
   await handOver(renderer, worlds, here);
+  more();
   return few ? (worlds) => bring(renderer, worlds, hidden) : undefined;
 }
 
+/** From nothing to what it is, in under half a second. */
+async function softly(m, steps = 12) {
+  const full = m.opacity;
+  for (let i = 0; i <= steps; i++) (m.opacity = full * (i / steps)), await breath(33);
+}
 /** What was hidden comes into the picture, three at a time, each as soon as its shaders are made and its pictures are there. */
 async function bring(renderer, worlds, hidden) {
   const worn = new Map(), queue = hidden.values();
@@ -171,6 +183,7 @@ async function bring(renderer, worlds, hidden) {
         await Promise.race([made, breath(LONG / 3)]);
         for (const t of pictures(renderer, m)) await breathe(), await give(renderer, t);
       } catch {} // then its first picture does it
+      if (m.transparent) void softly(m); // paint and leaves on the road, and glass
       m.visible = true;
       await breath(100); // its first picture takes the card a moment
     }
