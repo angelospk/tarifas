@@ -1,7 +1,8 @@
 'use client';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type FormEvent, type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import type { Driver } from '@/lib/city';
 import type { Done } from '@/lib/stats';
 import { NAME } from '@/src/game/fine.js';
@@ -19,6 +20,8 @@ type Picked = { taxi?: string; licence?: number; event?: number; x?: number; z?:
 type Event = { id: number; kind: 'market' | 'march'; title: string; where: string; shut: number; open: number; mid: { x: number; z: number } };
 
 const mins = (ms: number) => { const m = Math.max(1, Math.round(ms / 60_000)); return m === 1 ? '1 λεπτό' : `${m} λεπτά`; };
+/** The same for what may take hours. */
+const long = (ms: number) => { const m = Math.round(ms / 60_000), h = Math.floor(m / 60); return h ? `${h === 1 ? '1 ώρα' : `${h} ώρες`}${m % 60 ? ` ${m % 60}΄` : ''}` : mins(ms); };
 /** How many rides, and how many of them today. */
 const rode = ({ all, today }: Done) => [!all ? 'Καμία κούρσα ακόμα' : all === 1 ? '1 κούρσα' : `${n1(all)} κούρσες`, !all ? '' : today < all ? `, ${today ? n1(today) : 'καμία'} σήμερα` : all === 1 ? ' σήμερα' : ', όλες σήμερα'];
 const clock = (h: number) => `${Math.floor(h)}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`;
@@ -51,7 +54,7 @@ const Said = ({ id }: { id: string }) => <Link href={`/admin/wireless?player=${i
 /** Everything that goes on in the city right now, on the map of the game, and beside it everybody who drives. What is picked, on either of them, is blue on both, and its line in the list opens: there is what one can do about it. drivers: who they are, as the server last said; the map asks more often where they are. */
 export function City({ drivers, radio }: { drivers: Cabbie[]; radio: boolean }) {
   const router = useRouter(), paper = useRef<HTMLDivElement>(null), box = useRef<HTMLDivElement>(null), card = useRef<HTMLElement>(null), list = useRef<HTMLUListElement>(null), map = useRef<Overview | null>(null), stood = useRef<number | null>(null);
-  const [state, setState] = useState<'' | 'ready' | 'broken'>(''), [said, setSaid] = useState<Driver[] | null | undefined>(), [picked, setPicked] = useState<Picked>(null), [mouse, setMouse] = useState<string | null>(null), [held, setHeld] = useState(true);
+  const [state, setState] = useState<'' | 'ready' | 'broken'>(''), [said, setSaid] = useState<Driver[] | null | undefined>(), [picked, setPicked] = useState<Picked>(null), [mouse, setMouse] = useState<string | null>(null), [held, setHeld] = useState(true), [asked, ask] = useState(''), field = useRef<HTMLInputElement>(null);
   const known = useRef(new Set<string>()), taxis = said === undefined ? drivers : said || [], now = useRef(taxis);
   now.current = taxis;
   for (const d of drivers) known.current.add(d.id);
@@ -92,10 +95,11 @@ export function City({ drivers, radio }: { drivers: Cabbie[]; radio: boolean }) 
 
   /** Somebody has picked something on the map. */
   function choose(what: Picked) {
+    ask('');
     setPicked(what?.taxi ? { ...what, licence: now.current.find((d) => d.id === what.taxi)?.licence } : what);
   }
   /** Or in the list, or by a link: the map has to be in sight for that. */
-  const pick = (d: Driver) => (setPicked({ taxi: d.id, licence: d.licence }), scrolls(list.current!) && paper.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+  const pick = (d: Driver) => (ask(''), setPicked({ taxi: d.id, licence: d.licence }), scrolls(list.current!) && paper.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
   const line = (id = picked?.taxi) => list.current?.querySelector<HTMLElement>(`[data-id="${id}"]`);
 
   useEffect(() => { // a link to a cab, as in what is on every page about the radio. The same page does not hear of it: Next only changes the address
@@ -105,7 +109,10 @@ export function City({ drivers, radio }: { drivers: Cabbie[]; radio: boolean }) 
       else if (licence) setPicked({ taxi: '', licence });
     };
     const click = (e: MouseEvent) => { const a = (e.target as Element).closest<HTMLAnchorElement>('a[href*="#taxi-"]'); if (a) to(a.hash); };
-    const key = (e: globalThis.KeyboardEvent) => e.key === 'Escape' && setPicked(null);
+    const key = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) setPicked(null);
+      if (/^\d$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target as Element).closest('input, textarea, select')) field.current?.focus({ preventScroll: true }); // who hears a number on the radio only has to type it: it goes into the search
+    };
     to(location.hash);
     document.addEventListener('click', click);
     document.addEventListener('keydown', key);
@@ -121,22 +128,29 @@ export function City({ drivers, radio }: { drivers: Cabbie[]; radio: boolean }) 
       if (top < l.scrollTop || low > l.scrollTop) l.scrollTo({ top: Math.min(top, Math.max(low, stood.current === null ? top - UNDER : 0)), behavior: 'smooth' });
     }
     stood.current = null;
-  }, [on]);
+  }, [on, !asked]);
   useEffect(() => { // on a phone it comes right under the map, which stays at the top
     if (picked && !scrolls(list.current!)) (card.current || line(picked.taxi))?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   }, [picked]);
 
+  const shown = taxis.filter((t) => String(t.licence).startsWith(asked)).sort((a, b) => +(String(b.licence) === asked) - +(String(a.licence) === asked) || a.since - b.since), found = asked && shown[0]?.id; // whoever has been driving the longest first, and before them the one with just this number
   const m = map.current;
-  if (m) (m.picked = picked), (m.mouse = mouse);
+  if (m) (m.picked = picked), (m.mouse = mouse || found || null);
   const time = m?.now || 0, events: Event[] = m?.events || [], info = new Map(drivers.map((d) => [d.id, d])), driving = taxis.filter((d) => !d.idle && !d.away).length, payers = drivers.filter((d) => d.bought).length;
-  const street = (t: Driver) => (!t.at ? 'Μόλις ξεκινάει' : (m && m.street(...t.at)) || 'Στον δρόμο'), sorted = [...taxis].sort((a, b) => +!!info.get(b.id)?.bought - +!!info.get(a.id)?.bought || a.licence - b.licence);
+  const street = (t: Driver) => (!t.at ? 'Μόλις ξεκινάει' : (m && m.street(...t.at)) || 'Στον δρόμο');
   const taxi = on ? taxis.find((d) => d.id === on) : null, event = picked?.event !== undefined ? events.find((e) => e.id === picked.event) : null;
   const move = (e: KeyboardEvent) => { // up and down in the list
-    const by = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0, next = by && sorted[sorted.findIndex((d) => d.id === on) + by];
+    const by = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0, next = by && shown[shown.findIndex((d) => d.id === on) + by];
     if (!next) return;
     e.preventDefault();
     pick(next);
     line(next.id)?.querySelector('button')?.focus({ preventScroll: true });
+  };
+  const search = (e: FormEvent) => {
+    e.preventDefault();
+    if (!asked || !shown[0]) return;
+    flushSync(() => pick(shown[0]));
+    line(shown[0].id)?.querySelector('button')?.focus({ preventScroll: true }); // and out of the field: C is for the radio again, and up and down for the list
   };
   const shut = <button className="plain close" aria-label="Κλείσιμο" title="Esc" onClick={() => setPicked(null)}>✕</button>;
   return (
@@ -177,15 +191,21 @@ export function City({ drivers, radio }: { drivers: Cabbie[]; radio: boolean }) 
             )}
           </section>
         )}
-        <h2 className={driving ? 'live' : 'live none'} role="status">{said === null ? 'Ο διακομιστής της πόλης δεν απαντάει' : driving === 1 ? 'Οδηγεί 1' : `Οδηγούν ${driving}`}{payers > 0 && <span className="soft">{payers === 1 ? 'έχει πληρώσει 1' : `έχουν πληρώσει ${payers}`}</span>}</h2>
+        <div className="top">
+          <h2 className={driving ? 'live' : 'live none'} role="status">{said === null ? 'Ο διακομιστής της πόλης δεν απαντάει' : driving === 1 ? 'Οδηγεί 1' : `Οδηγούν ${driving}`}{payers > 0 && <span className="soft">{payers === 1 ? 'έχει πληρώσει 1' : `έχουν πληρώσει ${payers}`}</span>}</h2>
+          <form role="search" onSubmit={search}>
+            <input ref={field} type="search" inputMode="numeric" enterKeyHint="search" autoComplete="off" placeholder="Αριθμός ταξί" aria-label="Αριθμός ταξί" title="Πληκτρολογήστε τον αριθμό και Enter" value={asked} onChange={(e) => ask(e.target.value.replace(/\D/g, '').slice(0, 4))} onKeyDown={(e) => e.key === 'Escape' && asked && (e.preventDefault(), ask(''))} />
+          </form>
+        </div>
+        {asked && !shown.length && <p className="soft" role="status">Δεν οδηγεί ταξί με αυτόν τον αριθμό.</p>}
         <ul className="cabs" ref={list} onKeyDown={move} onPointerLeave={() => setMouse(null)}>
-          {sorted.map((t) => {
+          {shown.map((t) => {
             const d = info.get(t.id), open = t.id === on;
             return (
-              <li key={t.id} data-id={t.id} className={open ? 'on' : t.id === mouse ? 'at' : undefined} onPointerEnter={(e) => e.pointerType === 'mouse' && setMouse(t.id)}>
+              <li key={t.id} data-id={t.id} className={open ? 'on' : t.id === (mouse || found) ? 'at' : undefined} onPointerEnter={(e) => e.pointerType === 'mouse' && setMouse(t.id)}>
                 <button className="who" aria-expanded={open} onClick={(e) => (open ? setPicked(null) : ((stood.current = e.currentTarget.getBoundingClientRect().top), pick(t)))}>
                   <Plate t={t} />
-                  <span><b>{street(t)}</b>{d && <Signs d={d} />}<small suppressHydrationWarning>{[does(t) + (open ? goes(t) : ''), d && (open ? rode(d.rides).join('') : d.rides.all > 0 && rode(d.rides)[0]), (open ? 'οδηγεί ' : '') + mins(Date.now() - t.since), radio && t.quiet && 'εκτός ασυρμάτου'].filter(Boolean).join(' · ')}</small></span>
+                  <span><b>{street(t)}</b>{d && <Signs d={d} />}<small suppressHydrationWarning>{[long(Date.now() - t.since), does(t) + (open ? goes(t) : ''), d && (open ? rode(d.rides).join('') : d.rides.all > 0 && rode(d.rides)[0]), radio && t.quiet && 'εκτός ασυρμάτου'].filter(Boolean).join(' · ')}</small></span>
                 </button>
                 {open && (
                   <div className="about">
