@@ -5,7 +5,7 @@ import { called } from './driver.js';
 import { walk } from '../actors/gait.js';
 import { look } from '../actors/people.js';
 import { atOnce } from '../breathe.js';
-import { ENOUGH, KEPT, LAST, LIGHT, STOP, feel } from './bumps.js';
+import { ENOUGH, HEAVY, KEPT, LAST, LIGHT, STOP, UNSEEN, feel } from './bumps.js';
 import { nextTalk, HERS } from './chat.js';
 import { voiceFor } from './audio.js';
 import { Detour } from './detour.js';
@@ -726,7 +726,7 @@ export class Fares {
       if (busy) this.sign('Άλλο ένα τέτοιο και ο πελάτης κατεβαίνει'); // this has to be read, whatever is being said
       else line = this.kept(says, (to) => this.say(...says, undefined, true, undefined, to));
     } else if (b.says === 'heavy' || (b.says && !busy)) {
-      const says = pick(b.says === 'heavy' ? OUCH : LIGHT);
+      const says = pick(b.says === 'heavy' ? [...OUCH, ...HEAVY, ...(b.car ? UNSEEN : [])] : LIGHT);
       line = this.kept(says, (to) => this.cut(...says, true, to));
     }
     this.tape.moment(b.ago, { worth: (line ? 2 : 1) + b.v / 100, force: b.v, line, meter: [R.shown, R.tariff] });

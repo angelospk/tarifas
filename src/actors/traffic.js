@@ -7,6 +7,7 @@ import { Hazards } from './hazard.js';
 import { POLES, says } from './heavy.js';
 import { pack, SPRUNG, STIFF, sway } from './sway.js';
 import { delay, easing, heard, settle, turn, where } from './track.js';
+import { CAB, POLICE as FORCED, PRIVATE, mount, plate } from './plates.js';
 import { paintOf } from './vehicles.js';
 
 const _m = new THREE.Matrix4(), _t = new THREE.Matrix4(), _s = new THREE.Matrix4(), _f = new THREE.Vector3(), _u = new THREE.Vector3(), _r = new THREE.Vector3(), _d = new THREE.Vector3();
@@ -136,7 +137,7 @@ export class Traffic extends Flow {
     }
     const lit = night > 0.25 || wet > 0.4 ? 1 : 0;
     for (const o of others) o.deck = this.nav.decks ? this.nav.decks.follow(o) : 0;
-    for (const list of [this.cars, others]) for (const c of list) (c.lights = lit), (c.paint ||= paint(c));
+    for (const list of [this.cars, others]) for (const c of list) (c.lights = lit), (c.paint ||= paint(c)), (c.plate ??= plate(c.licence || c.id || c.n || 0, c.taxi ? CAB : c.look === POLICE ? FORCED : PRIVATE));
     this.draw(dt);
   }
 
@@ -229,6 +230,7 @@ export class Traffic extends Flow {
         p.mesh.before(i, c);
         continue;
       }
+      mount(p.paint.array, i * 3, c.plate || 0);
       p.mesh.setMatrixAt(i, _m);
       p.mesh.before(i, c);
       if (on && c.blink === BOTH) this.hazards.add(c, _m);
