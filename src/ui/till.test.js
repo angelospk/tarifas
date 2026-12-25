@@ -7,7 +7,7 @@ const gone = [];
 let form, head = (e) => queueMicrotask(e.onload), tall;
 Object.assign(globalThis, {
   document: { createElement: part, body: { classList: { add() {} } }, head: { append: (e) => head(e), appendChild: (e) => e } }, matchMedia: () => ({ matches: false }), addEventListener() {},
-  location: Object.assign(new URL('http://localhost/'), { assign: (to) => gone.push(to) }), ResizeObserver: class { constructor(f) { tall = f; } observe() {} disconnect() {} }, window: { Stripe: (key) => form(key) },
+  location: Object.assign(new URL('http://localhost/?q=phone'), { assign: (to) => gone.push(to) }), ResizeObserver: class { constructor(f) { tall = f; } observe() {} disconnect() {} }, window: { Stripe: (key) => form(key) },
 });
 const { till } = await import('./till.js'), { buy } = await import('./pay.js');
 
