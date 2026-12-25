@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { PEEL } from '../world/grain.js';
 import { follow } from '../picture/motion.js';
+import { PLATE_GLSL, POLICE as FORCED, PRIVATE, UNMOUNT, letters, mount, plate } from './plates.js';
 import { casts, CLOSE, MIDDLE } from '../world/rings.js';
 import { LEAN } from '../level.js';
 import { spent } from '../world/photo.js';
@@ -181,10 +182,10 @@ export class Vehicles {
     this.big = {};
     for (const [k, make] of Object.entries(HEAVY)) this.big[k] = yield* each([2, 1, 0], make);
     this.steel = heavyMaterial(mats);
-    // roof signs, eleven by eleven: the word, the numbers of the licences (up to LAST in lib/settings.ts), and what a police car says
+    // roof signs, eleven by eleven: the word, the numbers of the licences (up to LAST in lib/settings.ts), and what a police car says. Below them the letters of the number plates
     const c = document.createElement('canvas'), x = c.getContext('2d');
     c.width = 11 * 192;
-    c.height = 11 * 72;
+    c.height = 12 * 72;
     x.fillStyle = '#fff';
     x.fillRect(0, 0, c.width, c.height);
     x.fillStyle = '#111';
@@ -194,6 +195,9 @@ export class Vehicles {
       x.font = word ? `800 ${i ? 45 : 57}px "Arial Narrow", Arial` : '900 84px Arial';
       x.fillText(word || i, (i % 11) * 192 + 96, Math.floor(i / 11) * 72 + (i === 120 ? 52 : i ? 66 : 56), 177);
     }
+    x.fillStyle = '#000';
+    x.fillRect(0, 11 * 72, c.width, 72);
+    letters(x, 11 * 72, 72);
     const sign = spent(new THREE.CanvasTexture(c));
     sign.anisotropy = 8;
     this.material = [...this.geo, this.goods[0]].map((g, k) => this.paint(k, g.userData.info, sign));
@@ -213,7 +217,7 @@ export class Vehicles {
       s.vertexShader = s.vertexShader
         .replace('#include <common>', `#include <common>
           attribute vec3 surf; attribute vec3 hub; attribute vec2 lines; attribute vec3 iPaint; attribute vec4 iState;
-          varying vec3 vSurf; varying vec4 vState; varying vec3 vPaint; varying vec3 vLoc; varying vec3 vNor; varying vec2 vLin;`)
+          varying vec3 vSurf; varying vec4 vState; varying vec3 vPaint; varying vec3 vLoc; varying vec3 vNor; varying vec3 vLin;`)
         .replace('#include <beginnormal_vertex>', TURNS.normal)
         .replace('#include <begin_vertex>', `vec3 transformed = position;
           ${TURNS.wheels}
@@ -224,15 +228,17 @@ export class Vehicles {
             transformed = mix(vec3(-.1, .9, 0.), transformed, step(.5, mod(iState.w, 2.)));
           }
           ${TURNS.body}
-          vSurf = surf; vState = ${TURNS.state}; vPaint = iPaint; vLoc = position; vNor = normal; vLin = lines;`);
+          vSurf = surf; vState = ${TURNS.state}; ${UNMOUNT} vLoc = position; vNor = normal; vLin = vec3(lines, plateNo);`);
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', `#include <common>
           uniform float uNight, uWet; uniform sampler2D tNoise, tSign;
-          varying vec3 vSurf; varying vec4 vState; varying vec3 vPaint; varying vec3 vLoc; varying vec3 vNor; varying vec2 vLin;
+          varying vec3 vSurf; varying vec4 vState; varying vec3 vPaint; varying vec3 vLoc; varying vec3 vNor; varying vec3 vLin;
           float fR, fCoat; vec3 fE;
+          const vec2 SIGNS = vec2(11., 12.);
           float rr(vec2 p, vec2 b, float r){ vec2 q = abs(p) - b + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }
           float ink(float d, float w){ return 1. - smoothstep(w, w + max(fwidth(d), .0012) * 1.2, abs(d)); }
-          float fill(float d){ return 1. - smoothstep(-.5, .5, d / max(fwidth(d), 1e-4)); }`)
+          float fill(float d){ return 1. - smoothstep(-.5, .5, d / max(fwidth(d), 1e-4)); }
+          ${PLATE_GLSL}`)
         .replace('#include <color_fragment>', `
           vec3 p = vLoc, n = normalize(vNor); float az = abs(p.z);
           float says = floor(vState.w + .5), licence = floor(says / 32.);
@@ -321,7 +327,7 @@ export class Vehicles {
               float band = fill(abs(p.y - .66) - .085) * side; base = mix(base, vec3(.01, .06, .32), band * step(L1 + .3, p.x) * step(p.x, L0 - .35));
               vec2 u = vec2(((p.z > 0. ? p.x : -p.x) + (p.z > 0. ? .1 : -.1)) / 1.7 + .5, (p.y - .66) / .3 + .5);
               vec2 dx = dFdx(u), dy = dFdy(u);
-              float t = abs(u.x - .5) < .49 && abs(u.y - .5) < .45 ? 1. - textureGrad(tSign, (vec2(10., 0.) + u) / 11., dx / 11., dy / 11.).r : 0.;
+              float t = abs(u.x - .5) < .49 && abs(u.y - .5) < .45 ? 1. - textureGrad(tSign, (vec2(10., 1.) + u) / SIGNS, dx / SIGNS, dy / SIGNS).r : 0.;
               base = mix(base, vec3(.85), t * side);
             }`}
             ${I.goods || I.tall ? '' : `if (vState.z > 50.) { // the finer cab: a deep blue line along its side, because gold cannot be seen on yellow
@@ -330,11 +336,10 @@ export class Vehicles {
             }`}
             // plates
             float py = p.x > 0. ? .455 : ${f(I.tall ? 0.72 : 0.62)};
-            vec2 q = vec2(p.x > 0. ? -p.z : p.z, p.y - py);
+            vec2 q = vec2(p.x > 0. ? -p.z : p.z, p.y - py), qx = dFdx(q), qy = dFdy(q);
             float plate = fill(rr(q, vec2(.26, .056), .008)) * max(front, rear) * step(.5, abs(n.x));
-            float glyph = step(.35, fract((q.x + .2) / .054)) * step(abs(q.x - .02), .2) * step(abs(q.y), .03) * step(.3, fract(q.x * 91. + q.y * 37.));
-            vec3 pl = mix(vec3(.74), vec3(.03), glyph * .85); pl = mix(pl, vec3(.01, .06, .4), step(q.x, -.225));
-            base = mix(base, pl, plate); fCoat *= 1. - plate; fR = mix(fR, .5, plate);
+            if (plate > .01) base = mix(base, plateOf(tSign, 12., vLin.z, q, qx, qy), plate);
+            fCoat *= 1. - plate; fR = mix(fR, .5, plate);
             #if NUM_SPOT_LIGHTS > 0
               fThrown = 1. + 1.4 * plate + 5. * tail; // the headlights of the cab come back from them
             #endif
@@ -348,8 +353,8 @@ export class Vehicles {
           fR = mix(fR, .04, glass); fR = mix(fR, .3, trim); fCoat = mix(fCoat, .6, max(glass, trim));
           if (kind == 3) {
             vec2 u = vec2((n.x > 0. ? -p.z : p.z) / .36 + .5, (p.y - ${f(I.signY)}) / .125 + .5);
-            vec2 cell = vec2(mod(licence, 11.), 10. - floor(licence / 11.));
-            float t = abs(n.x) > .5 && licence < 126.5 ? texture2D(tSign, (cell + clamp(u, .02, .98)) / 11.).r : 1.;
+            vec2 cell = vec2(mod(licence, 11.), 11. - floor(licence / 11.));
+            float t = abs(n.x) > .5 && licence < 126.5 ? texture2D(tSign, (cell + clamp(u, .02, .98)) / SIGNS).r : 1.;
             if (licence > .5) t = smoothstep(.3, .7, t); // to be read from afar
             // the number of a player: white and lit while the cab is free, dark while somebody is in it
             float taken = mod(floor(says / 16.), 2.);
@@ -381,7 +386,10 @@ export class Vehicles {
       if (!v.length) return;
       const g = this.still[2][k].clone(); // light mesh for the thousands of parked cars
       const paint = new Float32Array(v.length * 3), state = new Float32Array(v.length * 4);
-      v.forEach((q, i) => (q === COP ? ((state[i * 4 + 3] = 1 + 32 * 127), WHITE) : paintOf(q)).toArray(paint, i * 3)); // 127: see FORCE in traffic.js
+      v.forEach((q, i) => {
+        (q === COP ? ((state[i * 4 + 3] = 1 + 32 * 127), WHITE) : paintOf(q)).toArray(paint, i * 3); // 127: see FORCE in traffic.js
+        mount(paint, i * 3, plate((ox + m[i * 16 + 12]) * 50 + (oz + m[i * 16 + 14]) * 7919, q === COP ? FORCED : PRIVATE));
+      });
       g.setAttribute('iPaint', new THREE.InstancedBufferAttribute(paint, 3));
       g.setAttribute('iState', new THREE.InstancedBufferAttribute(state, 4));
       for (const [geo, mat] of [[g, this.material[k]], [this.blobGeo, this.blobMat]]) {
