@@ -4,6 +4,8 @@ const ua = navigator.userAgent;
 export const named = (ua) => (ua.match(/Twitter|FBAN|FBAV|Instagram|TikTok|musical_ly|BytedanceWebview|LinkedInApp|GSA/) || ua.match(/; wv\)/))?.[0];
 export const APP = named(ua);
 const ANDROID = /Android/.test(ua), APPLE = /iPhone|iPad/.test(ua);
+/** And every other browser on an iPhone or an iPad, which is Safari inside. An iPad says that it is a Mac. */
+export const SAFARI = /^Apple/.test(navigator.vendor);
 /** On Android none of them has ever given it. */
 export const DEAF = /; wv\)/.test(ua);
 /** The code in the link of the letter that whoever has paid gets (lib/mail.ts). It waits for a hand: see there. */

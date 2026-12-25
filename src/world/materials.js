@@ -35,6 +35,9 @@ export const U = {
   fine: { value: new THREE.Vector2(1, 0) }, // see finer()
   eyes: { value: null }, // how far the driver's eyes are open: see EYES in picture/quad.js
   crown: { value: new THREE.Vector4(0, 0, 25, 57) }, // where the cab is, and from how many metres to how many the crown of a tree goes over into its form from afar
+  edge: { value: new THREE.Vector4(0, 0, 600, 800) }, // where the cab is, and from how many metres to how many a tree and whatever stands along the street fades away: see EDGE
+  trunk: { value: new THREE.Vector4(0, 0, 290, 380) }, // the same for trunks
+  fresh: { value: [0, 1, 2].map(() => new THREE.Vector3(0, 0, 1)) }, // the pieces of the city whose details came last: where they are, and how much of them is there already: see FRESH
   turn: { value: 0 }, // grain that changes with every picture, where pictures are put together; 0 elsewhere
 };
 
@@ -66,6 +69,13 @@ float sunContact(vec3 p, vec3 n){
 
 /** How far a tree has gone over into its form from afar, 0 to 1: see Both in props.js. By where the cab is and not the lens, so that shadows and the mirror agree. */
 const NEARER = 'attribute vec4 aFar; uniform vec4 uCrown;\nfloat faraway() { return smoothstep(uCrown.z, uCrown.w, distance((modelMatrix * instanceMatrix[3]).xz, uCrown.xy)); }';
+
+/** The city comes in squares of 250 m. So that nobody sees a whole row of trees turn up at once, each comes in by itself, from how far it is: 0 not there yet, 1 there. */
+const EDGE = 'uniform vec4 uEdge;\nfloat here() { return smoothstep(uEdge.w, uEdge.z, distance((modelMatrix * instanceMatrix[3]).xz, uEdge.xy)); }';
+/** A dot after the other instead of see-through, in another order in every picture where pictures are put together. */
+const DOTS = (share) => `if (${share} < .996 && ${share} < fract(52.9829189 * fract(dot(gl_FragCoord.xy + uTurn, vec2(.06711056, .00583715))))) discard;`;
+/** What hangs on the houses of a piece comes in all together, but not from one picture to the next. */
+export const FRESH = 'uniform vec3 uFresh[3];\nfloat shown() { float s = 1.; for (int i = 0; i < 3; i++) if (distance(uFresh[i].xy, modelMatrix[3].xz) < 1.) s = uFresh[i].z; return s; }';
 
 /** Where the picture is put together from several smaller ones, every texture and drawn edge may be as fine as the whole will be. */
 function finer(shader) {
@@ -117,6 +127,8 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
       if (relief && grains) grain(shader, grains, relief);
       shader.uniforms.tLamp = lamplight.map;
       shader.uniforms.uLampAt = lamplight.at;
+      shader.uniforms.uLampFar = lamplight.far;
+      shader.uniforms.uLampEye = lamplight.eye;
       shader.uniforms.uLampOn = U.night;
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', '#include <common>\n' + (NEW ? '#define PHOTO\n' : '') + LAMP_GLSL + (NEW ? AMBIENT_GLSL : '') + LAST + (contact && !moves ? CONTACT_GLSL : '') + (round ? ROUND_GLSL : ''))
@@ -908,12 +920,12 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
 
   // ------------------------------------------------------------ balconies, awnings, clutter
   const prop = lit('prop', new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.75, alphaTest: 0.45 }), (s) => {
-    Object.assign(s.uniforms, { tProp: { value: props } }, adverts);
+    Object.assign(s.uniforms, { tProp: { value: props }, uFresh: U.fresh }, adverts);
     if (photo) Object.assign(s.uniforms, wallUniforms);
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float layer; attribute vec4 tint; uniform vec3 uAds; uniform float uCut[24]; flat varying int vLayer, vAd; varying vec3 vTint; varying vec2 vB; varying vec3 vWP;')
+      .replace('#include <common>', '#include <common>\nattribute float layer; attribute vec4 tint; uniform vec3 uAds; uniform float uCut[24]; flat varying int vLayer, vAd; varying vec3 vTint, vB, vWP;\n' + FRESH)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vLayer = int(layer + .5); vTint = pow(tint.rgb, vec3(2.2)); vB = uv; vWP = (modelMatrix * vec4(position, 1.)).xyz; vAd = 0;
+        vLayer = int(layer + .5); vTint = pow(tint.rgb, vec3(2.2)); vB = vec3(uv, shown()); vWP = (modelMatrix * vec4(position, 1.)).xyz; vAd = 0;
         if (vLayer == 12) { // which advert: see \`shown\` in posters.js
           ivec3 c = ivec3(tint.rgb * 255. + .5); int turns = int(uAds.x); float own = (c.r & 3) == 1 ? uAds.y : (c.r & 3) == 2 ? uAds.z : -1.;
           int n = c.g * 256 + c.b, some = -1; float place = float((n * ${STEP}) % ${SHELTERS});
@@ -921,9 +933,9 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
           vAd = some >= 0 ? some : own < 0. ? (n + (c.r >> 4) * ((turns + 1) / 2)) % turns : int(own); vTint = vec3(1.);
         }`);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nprecision highp sampler2DArray;\n#ifdef PHOTO\nuniform sampler2DArray tWall; uniform float uWall[' + WALL_SIZE.length + '];\n#endif\nuniform sampler2DArray tProp, tAds; uniform sampler2D tNoise; uniform float uNight; flat varying int vLayer, vAd; varying vec3 vTint; varying vec2 vB; varying vec3 vWP;')
+      .replace('#include <common>', '#include <common>\nprecision highp sampler2DArray;\n#ifdef PHOTO\nuniform sampler2DArray tWall; uniform float uWall[' + WALL_SIZE.length + '];\n#endif\nuniform sampler2DArray tProp, tAds; uniform sampler2D tNoise; uniform float uNight; flat varying int vLayer, vAd; varying vec3 vTint, vB, vWP;')
       .replace('#include <map_fragment>', `
-        vec4 t = vLayer == 12 ? texture(tAds, vec3(vB, float(vAd))) : texture(tProp, vec3(vB, float(vLayer)));
+        vec4 t = vLayer == 12 ? texture(tAds, vec3(vB.xy, float(vAd))) : texture(tProp, vec3(vB.xy, float(vLayer)));
         if (vLayer == 15 || vLayer == ${layer(-1, !SMALL)} || vLayer == ${layer(PIC.words, !SMALL)}) t.a = min(1., t.a * 1.7); // aerials and railings are thin, and from the street they would be lost
         vec3 dye = vTint;
         if (vLayer == 3) dye = mix(vec3(.78, .74, .64), vTint, smoothstep(.72, .98, t.a)), t.a = 1.; // every second stripe of an awning is plain cloth
@@ -938,6 +950,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
             diffuseColor.rgb *= mix(vec3(1.), ph * mix(vec3(1.), dirt, .5 * run), mix(.35, .95, grey));
           }
         #endif`)
+      .replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\n' + DOTS('vB.z'))
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>\nif (vLayer == ${layer(PIC.bits, !SMALL)}) normal *= faceDirection; // two sheets make a tree, and it is as light from behind as from the front`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vLayer == 5 || vLayer == 8 || vLayer == 10 || vLayer == 12 ? .12 : roughness;')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * step(8.5, float(vLayer)) * uNight * (vLayer == 14 ? 4. * vec3(1., .78, .5) : vec3(vLayer == 10 || vLayer == 12 ? .75 : vLayer == 9 ? .35 : 0.)); if (vLayer == 12) diffuseColor.rgb *= 1. - .85 * uNight;'); // the panels are lit from behind: lamps in front of them would wash them out
@@ -948,31 +961,36 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
   const sign = (map) =>
     lit('sign', new THREE.MeshStandardMaterial({ ...signBase, map }), (s) => {
       s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float glow; varying float vGlow;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = glow;');
+        .replace('#include <common>', '#include <common>\nattribute float glow; varying vec2 vGlow;\n' + FRESH)
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = vec2(glow, shown());');
+      s.uniforms.uFresh = U.fresh;
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float uNight; varying float vGlow;')
-        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * uNight * (.16 + vGlow * 1.25);');
+        .replace('#include <common>', '#include <common>\nuniform float uNight; varying vec2 vGlow;')
+        .replace('#include <alphatest_fragment>', DOTS('vGlow.y'))
+        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * uNight * (.16 + vGlow.x * 1.25);');
     }, { relief: [PEEL, 0.35, 0.1, 0.3] });
 
   // ------------------------------------------------------------ trees
   const leaves = [0, 1, 2].map((sort) =>
     lit('leaf', new THREE.MeshStandardMaterial({ map: sprays?.[sort] ?? leafTexture(sort), alphaTest: sprays?.[sort] ? 0.33 : 0.4, side: THREE.DoubleSide, roughness: sort ? 0.82 : 0.5, vertexColors: true }), (s) => {
       s.uniforms.uCrown = U.crown;
+      s.uniforms.uEdge = U.edge;
       s.vertexShader = s.vertexShader
-        .replace('#include <common>', `#include <common>\nuniform float uTime; varying vec3 vWP; varying float vTint; attribute vec3 aFarN; ${NEARER}`)
+        .replace('#include <common>', `#include <common>\nuniform float uTime; varying vec3 vWP; varying vec2 vTint; attribute vec3 aFarN; ${NEARER}\n${EDGE}`)
         .replace('#include <color_vertex>', '#include <color_vertex>\nfloat far_ = faraway(); vColor.rgb *= mix(1., aFar.w, far_);')
         .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal = mix(objectNormal, aFarN, far_);')
         // each tree has a colour and a sway of its own, told from which way it is turned: that is the same in its chunk and in the pool of near ones (lod.js), where it stands is not
         .replace('#include <begin_vertex>', `vec3 transformed = mix(position, aFar.xyz, far_), at_ = transformed;
           float ph = instanceMatrix[0].x * 9. + instanceMatrix[0].z * 5.7;
           transformed.xz += (vec2(sin(uTime * 1.3 + ph + at_.y), cos(uTime * 1.1 + ph * 1.3 + at_.x)) * .012 + sin(uTime * 5. + at_.x * 9. + at_.z * 7. + ph) * .006) * at_.y;
-          vTint = .84 + .32 * fract(sin(ph * 12.9) * 437.5);
+          vTint = vec2(.84 + .32 * fract(sin(ph * 12.9) * 437.5), here());
+          if (vTint.y <= 0.) transformed = vec3(0.);
           vWP = (modelMatrix * vec4(transformed, 1.)).xyz;`);
       // Foliage is lit as a rounded mass with a little sparkle from single leaves, and glows when the sun is behind it.
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform vec3 uSun; uniform float uDay, uNight, uWet; varying vec3 vWP; varying float vTint;')
-        .replace('#include <color_fragment>', '#include <color_fragment>\nfloat fruit = step(diffuseColor.g * 1.35, diffuseColor.r); diffuseColor.rgb *= mix(vTint, 1., fruit) * (1. - .25 * uWet);')
+        .replace('#include <common>', '#include <common>\nuniform vec3 uSun; uniform float uDay, uNight, uWet; varying vec3 vWP; varying vec2 vTint;')
+        .replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\n' + DOTS('vTint.y'))
+        .replace('#include <color_fragment>', '#include <color_fragment>\nfloat fruit = step(diffuseColor.g * 1.35, diffuseColor.r); diffuseColor.rgb *= mix(vTint.x, 1., fruit) * (1. - .25 * uWet);')
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .28, max(uWet, fruit * .6));')
         .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
           vec3 leafN = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
@@ -1000,7 +1018,12 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
     return m;
   });
   // lamp posts share the shader of the trees, so their shapes have a colour in every corner as well (`plain` in props.js)
-  const bark = lit('bark', new THREE.MeshStandardMaterial({ roughness: 0.95, vertexColors: true }), null, { relief: [BARK, 0.42, 0.55, 0.25] });
+  /** Trunks grow thinner until they are gone. at: whatever else has this shader does not. */
+  const thinner = (at) => (s) => {
+    s.uniforms.uEdge = at;
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n#ifdef USE_INSTANCING\n${EDGE}\n#endif`).replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\ntransformed.xz *= here();\n#endif');
+  };
+  const bark = lit('bark', new THREE.MeshStandardMaterial({ roughness: 0.95, vertexColors: true }), thinner(U.trunk), { relief: [BARK, 0.42, 0.55, 0.25] });
   // marble left out in the rain: grey streaks and a dark foot
   const stone = lit('stone', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying float vUp;')
@@ -1010,7 +1033,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
         vec3 st = texture2D(tNoise, vec2(vWP.x + vWP.z, vWP.y * .3) * .23).rgb, each = texture2D(tNoise, vWP.xz * .021).rgb;
         diffuseColor.rgb *= vec3(.80, .78, .73) * (.62 + .3 * each.g + .28 * st.g) * mix(.66, 1., smoothstep(0., .3, vUp + .1 * st.r));`);
   }, { relief: [STONE, 0.7, 0.2, 0.35] });
-  const metal = lit('bark', new THREE.MeshStandardMaterial({ color: 0x5f6568, roughness: 0.5, metalness: 0.6, vertexColors: true }), null, { relief: [METAL, 0.5, 0.16, 0.45] });
+  const metal = lit('bark', new THREE.MeshStandardMaterial({ color: 0x5f6568, roughness: 0.5, metalness: 0.6, vertexColors: true }), thinner({ value: new THREE.Vector4(0, 0, 1e6, 2e6) }), { relief: [METAL, 0.5, 0.16, 0.45] });
 
   // scooters: paint, rubber and chrome told apart by brightness
   const gloss = lit('gloss', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.1 }), (s) => {
@@ -1021,7 +1044,10 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
       vColor.rgb = color - vec3(0., 0., 4. * vCloth);
       #ifdef USE_INSTANCING_COLOR
         if (color.r > .99 && color.g > .99) vColor.rgb = instanceColor.rgb * (color.r > 1.001 ? color.r - 1. : 1.);
-      #endif`).replace('#include <common>', '#include <common>\nvarying float vCloth;');
+      #endif`).replace('#include <common>', `#include <common>\nvarying float vCloth;\n#ifdef USE_INSTANCING_COLOR\n${EDGE}\n#endif`)
+      // the boxes that stand for cars and posts far away (city.js) are a few pixels large where they grow out of the ground
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING_COLOR\ntransformed *= here();\n#endif');
+    s.uniforms.uEdge = U.edge;
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vCloth;').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .92, vCloth);');
   }, { relief: [PEEL, 0.3, 0.06, 0.35], moves: true });
 
