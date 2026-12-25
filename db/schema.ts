@@ -1,4 +1,4 @@
-import { boolean, customType, date, index, integer, jsonb, pgTable, primaryKey, real, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, customType, date, index, integer, jsonb, pgTable, primaryKey, real, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 const bytes = customType<{ data: Buffer; driverData: Uint8Array }>({ dataType: () => 'bytea', fromDriver: (b) => Buffer.from(b) });
 const now = (name: string) => timestamp(name, { withTimezone: true }).notNull().defaultNow();
@@ -208,6 +208,12 @@ export const crowd = pgTable('crowd', {
   free: integer().notNull(), // driving on one of the free licences
   paid: integer().notNull(), // driving with a code
   waiting: integer().notNull(), // in the queue
+});
+
+/** How far from Syntagma the drivers were, minute by minute: one number for each of them, in hundreds of metres, and nothing about who it was. The city server notes it too, /admin draws it (lib/afar.ts). */
+export const afar = pgTable('afar', {
+  at: timestamp({ withTimezone: true }).primaryKey(), // a whole minute
+  far: smallint().array().notNull(),
 });
 
 /** A long moment in which the city stood still. All in milliseconds, but at (the clock when it was over) and open (how many seconds it had been the city by then). work: it had a processor. clearing: of that, about how long Node took to clear up its memory. queue: it was ready, but the processors had something else to do. What is left it waited for something, like the disk. Without work and queue the machine does not say. */
