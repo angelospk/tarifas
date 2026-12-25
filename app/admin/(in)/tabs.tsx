@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef } from 'react';
 
-/** Each with its pages. The first one opens with the tab. */
+/** Each with its pages. The first one opens with the tab. What a new page shows and does gets a tool in lib/mcp.ts in the same pull request, see README.md. */
 const TABS: [name: string, pages: [to: string, name: string][]][] = [
   ['Σύνοψη', [['/admin', 'Σύνοψη']]],
   ['Παίκτες', [['/admin/players', 'Παίκτες']]],

@@ -70,8 +70,7 @@ export class Overview extends PaperMap {
   }
   /** The street that a place is in. */
   street(x, z) {
-    const { nav } = this, on = nav.nearest(x, z, 40, (e) => e.name && e.main) || nav.nearest(x, z, 60, (e) => e.name);
-    return on ? nav.names[on.e.name][0] : '';
+    return this.nav.called(x, z);
   }
   /** Goes there, no further away than one can see the streets. */
   show(x, z) {
