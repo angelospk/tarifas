@@ -357,7 +357,7 @@ const tune = (to) => sound.dial((st, state) => {
 const tuner = () => {
   const { st, state } = station;
   if (!st) return hud.toast('Το ραδιόφωνο έκλεισε');
-  const text = state === 'tuning' ? `${st.name} ${st.fm}…` : `♪ ${st.name} ${st.fm}`;
+  const what = `${st.name} ${st.by || st.fm}`, text = state === 'tuning' ? `${what}…` : `♪ ${what}`;
   if (sound.fixedVolume) hud.toast(text);
   else hud.radio(text, sound.volume, LOUDEST);
 };
