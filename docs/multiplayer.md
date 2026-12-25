@@ -17,8 +17,8 @@ This is the game from then on: there is no other mode and no switch for it. The 
 
 With 5 cabs within 1.2 km the nearest is 500 m away. So:
 
-- all starting points are within 1.2 km of Syntagma
-- fares keep people in the centre. Today a good driver is sent up to 6.5 km away. In the shared city a ride goes at most 2.5 km, and from outside the centre the next one leads back in
+- all starting points are in a ring round the centre, 0.8 to 2.5 km from Syntagma, and a new driver gets one with somebody close by
+- the first rides are short and between places near the centre. About one ride in four goes over three kilometres, never a new player's first one (`out` and `FAR` in `src/game/fares.js`); `/admin/players` shows how far people get
 - the paper map shows the other cabs, so that people can look for each other
 
 **With the southern suburbs** (`public/south`) the map is about 16 by 21 km, sea included. Everybody still starts in the centre. About one passenger in twelve goes to the south (`SOUTHWARD` in `src/game/fares.js`), and never one of a beginner. The city server always has the whole map; the traffic is only there where somebody drives. A step of it takes as long with 100 drivers in the centre as it did without the south, and almost half as long again when 50 of the 100 are in the south, for then fewer of them share the cars around them.
@@ -126,7 +126,7 @@ Nothing on the page mentions it unless both keys of Stripe are there.
 - **Traffic lights** depend only on the time (`lightState` in `nav.js`), and the time is the city's.
 - **Trams** and the trains of line 1 do the same (`src/game/tram.js`, `src/game/train.js`): where each one is follows from the time, so nothing is sent. While a tram crosses a street, its light is red (`closed`), also for the city's cars. These also know from their way where the tracks are (`across`, and `sweep` for the long ones, whose corners leave it in a bend) and when a tram is due there: they cross only if there is room for them behind the tracks and time to get off them, even if the light after them turns red once more.
 - **A tram brakes for whoever is on its tracks all the same** (`drive`), as early as it has to: it needs 40 m from full speed. From then on it is late and goes by a clock of its own, which runs a little faster until it has caught up. Only then the city sends something: `trams` in the `cabs` message says how late. A page that does not know this, or has an old city, shows the timetable. One that stands for somebody lets the cars that cross before it go first every half a minute (`lets`), or they would wait for each other. A cab that has not moved for twenty seconds is pushed off the tracks, slowly. Two trams never meet where the tracks are too close together (`narrow`).
-- **Starting points:** Σύνταγμα, Ζάππειο, Προπύλαια, Κλαυθμώνος, Ομόνοια, Βαρβάκειος, Κολωνάκι, Μουσείο Μπενάκη, Καλλιμάρμαρο, Ευαγγελισμός, Μουσείο Ακρόπολης. Each has a main road right there (checked against the map). A new driver gets the free one closest to somebody else, but at least 40 m away. The shift begins with the map open and the place named. Later the map no longer shows where the driver is.
+- **Starting points:** sixteen, from Καλλιμάρμαρο and Μουσείο Ακρόπολης to Αμπελόκηποι and Πλατεία Αττικής (`server/spawns.ts`). Each has a main road right there (checked against the map). A new driver gets one with another cab within 900 m, but not many, and at least 40 m from the nearest. The shift begins with the map open and the place named. Later the map no longer shows where the driver is.
 
 ## The same traffic for everybody
 

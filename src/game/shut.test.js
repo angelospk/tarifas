@@ -94,14 +94,13 @@ test('the way of a ride goes round a closed street, whoever is in one gets out, 
   assert.ok(went > 9, `${went}`);
 });
 test('no shift starts in a closed street, or in one that is about to close', () => {
-  const s = new Streets(nav), shut = new Set();
+  const s = new Streets(nav);
   for (const day of DAYS.slice(0, 20)) for (const hour of [8, 9, 12, 14]) {
     on(day, hour);
     const free = SPAWNS.filter(([, x, z]) => !s.closed(x, z)), [name, x, z] = spawn([], () => 0, (x, z) => s.closed(x, z));
-    SPAWNS.filter((p) => !free.includes(p)).forEach((p) => shut.add(p[0]));
     assert.ok(free.length > 7 && name === free[0][0] && !nav.shut.has(nav.nearest(x, z, 60, (e) => e.main && e.name).e));
   }
-  assert.ok(shut.has('Προπύλαια') && shut.size > 1, [...shut].join());
+  assert.equal(spawn([], () => 0, (x) => x === SPAWNS[0][1]), SPAWNS[1]);
 });
 
 test('a passenger hears of it once: another way, or another place to get off', () => {

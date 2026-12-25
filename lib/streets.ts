@@ -2,15 +2,16 @@
 import { voices } from '../src/game/cast.js';
 import { type Line, recordings, ways } from './spoken';
 import MADE from './turns-made.json'; // which recordings came with the game, and their seconds: public/spoken, tools/street-voices.ts
-import SOUTH from './turns-south.json'; // what comes on top in the southern suburbs
+import RING from './turns-ring.json'; // what comes on top round the places where shifts start
+import SOUTH from './turns-south.json'; // and in the southern suburbs
 import TURNS from './turns.json'; // the most common first: tools/turns.mjs
 
 /** What a voice would misread. The map writes some names without their accent or with one too far to the left, and nobody says a number as it stands on the sign. */
 const SAID: [RegExp, string][] = [
   [/25ης/, 'Εικοστής Πέμπτης'], [/34ου/, 'Τριακοστού Τετάρτου'], [/3ης/, 'Τρίτης'], [/28ης/, 'Εικοστής Ογδόης'], [/ Α['΄]/, ' Πρώτου'], [/ Β['΄]/, ' Δευτέρου'], [/&/, 'και'], [/ - /, ' '], [/Καρυάτιδων/, 'Καρυατίδων'], [/Πλούταρχου/, 'Πλουτάρχου'], [/Ντανζε/, 'Ντανζέ'], [/Χέυδεν/, 'Χέιδεν'],
-  [/Αλέξανδρου/, 'Αλεξάνδρου'], [/Αδαμάντιου/, 'Αδαμαντίου'],
+  [/Αλέξανδρου/, 'Αλεξάνδρου'], [/Αδαμάντιου/, 'Αδαμαντίου'], [/Τιμoλέοντος/, 'Τιμολέοντος'], // with a Latin o on the map
 ], SAID_EN: [RegExp, string][] = [
-  [/ II(?=[.,])/, ' the Second'], [/ I(?=[.,])/, ' the First'], [/34ou/, 'Thirty-fourth'], [/25th/, 'Twenty-fifth'], [/&/, 'and'], [/ - /, ' '], [/Mpotsari/, 'Botsari'], [/Aisxilou/, 'Aischylou'], [/Evaggel/, 'Evangel'], [/Afentoouli/, 'Afentouli'], [/Flemingk/, 'Fleming'],
+  [/ II(?=[.,])/, ' the Second'], [/ I(?=[.,])/, ' the First'], [/34ou/, 'Thirty-fourth'], [/25th/, 'Twenty-fifth'], [/&/, 'and'], [/ - /, ' '], [/Mpotsari/, 'Botsari'], [/Aisxilou/, 'Aischylou'], [/Evaggel/, 'Evangel'], [/Afentoouli/, 'Afentouli'], [/Flemingk/, 'Fleming'], [/Papadopoulos Chr\./, 'Papadopoulou.'],
 ];
 export const aloud = (text: string, tourist = false) => (tourist ? SAID_EN : SAID).reduce((t, [from, to]) => t.replace(from, to), text);
 const line = (text: string, tourist: boolean): Line => {
@@ -21,7 +22,7 @@ const lines = (turns: string[][]) => turns.flatMap(([el, en]) => [line(el, false
 /** In another order on every server: while two of them are up, after an update, they do not pay for the same one. */
 export const STREETS: Line[] = lines(TURNS).map((l) => [Math.random(), l] as const).sort((a, b) => a[0] - b[0]).map((r) => r[1]);
 /** Nobody records these on the server: whoever adds to them brings the recordings along. */
-export const SOUTHERN: Line[] = [...new Map(lines(SOUTH).map((l) => [l.el || l.en, l])).values()].filter((l) => !STREETS.some((s) => s.el === l.el && s.en === l.en));
+export const SOUTHERN: Line[] = [...new Map(lines([...SOUTH, ...RING]).map((l) => [l.el || l.en, l])).values()].filter((l) => !STREETS.some((s) => s.el === l.el && s.en === l.en));
 /** The same turn without the name, for when that comes too late. Of «Συνεχίζει η Σταδίου» nothing would be left. */
 const plain = (text: string) => text.toLowerCase().match(/^(.+?) (στ[ηο]ν?|onto|along) /)?.[1] || '';
 
