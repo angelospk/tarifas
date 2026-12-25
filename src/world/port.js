@@ -14,6 +14,8 @@ const SIDES = [
 ];
 /** The same in convex pieces [x, z, ...], for `lay` in grounds.js. */
 export const APRON = SIDES.flatMap(({ across, out, line }) => Array.from({ length: line.length / 2 - 1 }, (_, k) => { const [ax, az, bx, bz] = line.slice(k * 2, k * 2 + 4); return across ? [ax, az, bx, bz, bx, out, ax, out] : [ax, az, bx, bz, out, bz, out, az]; }));
+/** Before the terminal, and where people walk on the other side of the street: the map calls it land with nothing on it, but somebody laid slabs there. */
+export const PAVED = [[-8688, 2922, -8606, 2922, -8606, 3125, -8688, 3125], [-8200, 2925, -8136, 2925, -8136, 3195, -8200, 3195], [-8290.2, 3190, -8136, 3190, -8136, 3218, -8290.2, 3218]];
 /** Where the asphalt ends and the paving goes on, with a kerb between them. */
 export const ENDS = [[-8650.5, 3216, -8560, 3216], [-8290.2, 3195.8, -8290.2, 3160]];
 

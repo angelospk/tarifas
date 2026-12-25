@@ -3,7 +3,7 @@
 import { CHUNK, rnd } from '../../tools/geo.mjs';
 import { lay } from './grounds.js';
 import { type } from './letters.js';
-import { APRON, ENDS, LANES, MASTS, onQuay, TO } from './port.js';
+import { APRON, ENDS, LANES, MASTS, onQuay, PAVED, TO } from './port.js';
 
 const Q = 1 / 50, KERB = 0.14, hyp = Math.hypot;
 const PLAIN = 0, GLOBE = 14;
@@ -18,6 +18,7 @@ const near = (ox, oz) => ox < -8171 && ox + CHUNK > -8651 && oz < 3216 && oz + C
 export function pave(c, ox, oz, fine) {
   if (!near(ox, oz)) return;
   for (const poly of APRON) lay(c, ox, oz, 0, [WALK, PED, GROUND], poly);
+  for (const poly of PAVED) lay(c, ox, oz, PED, [GROUND], poly);
   const { s } = c, kerb = [], mark = [...(s.mark || [])], cars = [...(s.cars || [])], put = (...v) => v.map((x, k) => Math.round((x - (k % 2 ? oz : ox)) / Q));
   const line = (ax, az, bx, bz, wide, paint = WHITE) => { if (here((ax + bx) / 2, (az + bz) / 2, ox, oz)) mark.push(...put(ax, az, bx, bz), wide, paint); };
   for (let k = 0, K = s.kerb || []; k < K.length; k += 4) {

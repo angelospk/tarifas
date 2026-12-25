@@ -8,7 +8,7 @@ import { both } from '../game/sheets.js';
 import { Nav } from '../game/nav.js';
 import { along } from './grounds.js';
 import { boards, build, FENCES, footprints, GATES, TABLES, walls } from './seafront.js';
-import { ENDS, LANES, LORRIES, MASTS, onQuay, QUEUE } from './port.js';
+import { ENDS, LANES, LORRIES, MASTS, onQuay, PAVED, QUEUE } from './port.js';
 import { MAST, masts, pave } from './quay.js';
 import { height } from './lights.js';
 
@@ -70,6 +70,7 @@ test('the quays are asphalt from the street to the water, without a hole', () =>
     assert.ok(Math.abs(area(was, all) - area(now, all)) < 3, `${i}_${j}: ${area(was, all)} m2 were ${area(now, all)}`);
     more += area(now, ['asphalt']) - area(was, ['asphalt']);
     for (const l of RAISED) for (const t of triangles(now, l)) if (size(t) > 0.5) assert.ok(!onQuay(...middle(t)), `${l} at ${middle(t).map((v) => v.toFixed(1))}`);
+    for (const t of triangles(now, 'ground')) if (size(t) > 0.5) for (const [x, z] of [middle(t)]) assert.ok(!PAVED.some(([ax, az, bx, , , bz]) => x > ax && x < bx && z > az && z < bz), `no slabs at ${x.toFixed(1)} ${z.toFixed(1)}`);
     for (let k = 0, S = now.s.stuff || []; k < S.length; k += 4) assert.ok(!onQuay(now.ox + S[k] / 50, now.oz + S[k + 1] / 50));
   }
   assert.ok(more > 15000, `${more} m2`);
