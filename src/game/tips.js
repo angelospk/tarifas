@@ -19,7 +19,7 @@ const COUNTED = [...new Set([...Object.values(KEYS), ...TIPS.map((t) => t.id), '
 const FIRST = 40, EVERY = 80, STORE = 'tarifas-tips';
 const PRESSED = 9; // seconds that the way to a pass stands there
 const PUSHED = 1.4, BACK = 3; // seconds of gas that lead nowhere before we say how to back out, and how many times we say it
-const PUSHES = 8, HELP = 25, JAM = 75, ROOM = 4; // seconds of such gas in one place, and seconds since the first of it, before somebody helps. Behind other cars it may just be a red light. Metres: as far as that is one place
+const PUSHES = 8, HELP = 25, JAM = 75, ROOM = 8; // seconds of trying to get out of one place, and seconds since the first touch, before somebody helps. In a queue it may just be a red light. Metres: as far as that is one place, for between a tree and a lorry there is room to go back and forth
 
 export class Tips {
   constructor(game, touch) {
@@ -61,13 +61,12 @@ export class Tips {
     else this.g.hud.tip(key, text);
   }
   /** Whether the nose is against a tree or a wall while the driver steps on the gas, from 0 to 1. Newcomers used to give up there: nothing said that the brake also goes backwards. */
-  blocked(dt, gas) {
-    const { car, hud, record } = this.g, was = this.pushed;
+  blocked(dt, gas, brake = 0) {
+    const { car, record } = this.g, was = this.pushed;
     this.pushed = gas < 0.8 || Math.abs(car.v) > 0.5 ? 0 : was + dt;
-    if (gas >= 0.8) this.trapped(dt);
-    else if (this.trap) this.trap.since += dt;
-    if (this.pushed < PUSHED) return false;
-    this.trap ??= { x: car.x, z: car.z, since: 0, gas: 0, by: car.against };
+    const held = this.pushed >= PUSHED;
+    this.trapped(dt, held, gas >= 0.8 || (brake >= 0.8 && car.v < 0.4));
+    if (!held) return false;
     if (was < PUSHED) {
       const say = !(this.seen.back >= BACK);
       record.note('blocked', { told: say, ...(car.against && { by: car.against }) });
@@ -79,21 +78,26 @@ export class Tips {
     }
     return true;
   }
-  /** Still there after all that, with the foot on the gas: somebody helps. A cab that rubs along a tree is never quite still, so only the place counts. */
-  trapped(dt) {
-    const { trap, g: { car, hud, record } } = this;
-    if (!trap) return;
-    if (Math.hypot(car.x - trap.x, car.z - trap.z) > ROOM) return void (this.trap = null);
-    trap.by = car.against || trap.by;
-    const jam = trap.by === 'car';
-    trap.gas += dt;
+  /** Still there after all that, and still trying, forwards or backwards: somebody helps. A cab between a tree and a lorry is never quite still, and never pushes for long: so only the place counts, and that it keeps touching something.
+      held: the gas leads nowhere, which on a slope is so without touching anything. */
+  trapped(dt, held, tries) {
+    const { car, fares, nav, hud, record } = this.g, by = car.against;
+    if (this.trap && Math.hypot(car.x - this.trap.x, car.z - this.trap.z) > ROOM) this.trap = null;
+    if (!this.trap && !held && !by) return;
+    const trap = (this.trap ??= { x: car.x, z: car.z, since: 0, tried: 0, solid: null });
     trap.since += dt;
-    if (trap.gas < PUSHES || trap.since < (jam ? JAM : HELP)) return;
+    if (tries) trap.tried += dt;
+    if (by) trap.by = by;
+    if (by && by !== 'car') trap.solid = by;
+    if (!(held || by) || !tries || trap.tried < PUSHES || trap.since < HELP || fares?.state === 'boarding' || fares?.state === 'paying') return;
+    const jam = trap.by === 'car' && !trap.solid && !nav?.offRoad(car.x, car.z); // nobody queues on the pavement, or against a tree
+    if (jam && trap.since < JAM) return;
+    const free = this.g.free(jam ? 'car' : trap.solid);
+    record.note('freed', { by: trap.solid || trap.by, free, secs: Math.round(trap.since) });
+    if (!free) return void (trap.tried = 0); // and once more in a while
     this.trap = null;
     this.pushed = 0;
-    const free = this.g.free(trap.by);
-    record.note('freed', { by: trap.by, free });
-    if (free) hud.toast(jam ? 'Ένας τροχονόμος σάς έβγαλε από το μποτιλιάρισμα' : 'Δύο περαστικοί σάς έσπρωξαν ως τον δρόμο', 5);
+    hud.toast(jam ? 'Ένας τροχονόμος σάς έβγαλε από το μποτιλιάρισμα' : 'Δύο περαστικοί σάς έσπρωξαν ως τον δρόμο', 5);
   }
   /** The talk key or button, pressed without a pass: nobody hears them, and with a passenger in the cab it says what that takes. Many press it to brake: so it opens nothing by itself. */
   unheard(talk) {

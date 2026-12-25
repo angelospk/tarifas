@@ -49,7 +49,7 @@ test('whoever stays stuck is put back on the road, and behind other cars that ta
   assert.equal(g.freed.length, 0);
   tries(10);
   assert.deepEqual(g.freed, ['tree']);
-  g.car.against = 'car';
+  (g.car.against = 'car'), (g.car.x += 50); // somewhere else
   tries(60);
   assert.equal(g.freed.length, 1);
   tries(25);
@@ -60,4 +60,39 @@ test('but not whoever gets on, if only slowly, or has stopped trying', () => {
   for (let n = 0; n < 30; n++) push(tips, 2), (g.car.x += 5);
   push(tips, 3), push(tips, 60, 0);
   assert.equal(g.freed.length, 0);
+});
+/** Back and forth between two things that stand `room` metres apart, as somebody does who is boxed in: never still, never on the gas for long. */
+const rock = (g, tips, secs, room, ends, step = 2) => {
+  for (let t = 0; t < secs; t += 0.03) {
+    const on = Math.floor(t / step) % 2, part = (t % step) / step;
+    g.car.x = room * (on ? 1 - part : part), g.car.v = on ? -room / step : room / step;
+    g.car.against = part > 0.9 ? ends[on] : null;
+    tips.blocked(0.03, on ? 0 : 1, on ? 1 : 0);
+  }
+};
+test('whoever goes back and forth between a tree and a lorry is helped as soon as one who only pushes', () => {
+  const g = game(), tips = new Tips(g, {});
+  rock(g, tips, 24, 6, ['tree', 'car']);
+  assert.equal(g.freed.length, 0);
+  rock(g, tips, 6, 6, ['tree', 'car']);
+  assert.deepEqual([g.freed, g.notes.at(-1)[0], g.notes.at(-1)[1].by], [['tree'], 'freed', 'tree']);
+});
+test('between two cars it may be a queue, but not on the pavement', () => {
+  const g = Object.assign(game(), { nav: { offRoad: () => false } }), tips = new Tips(g, {});
+  rock(g, tips, 60, 3, ['car', 'car']);
+  assert.equal(g.freed.length, 0);
+  rock(g, tips, 20, 3, ['car', 'car']);
+  assert.deepEqual(g.freed, ['car']);
+  g.nav.offRoad = () => true;
+  rock(g, tips, 30, 3, ['car', 'car']);
+  assert.deepEqual(g.freed, ['car', null]);
+});
+test('nobody is moved who turns without touching anything, or while somebody gets in, and if there is no empty road it is tried again', () => {
+  const g = Object.assign(game(), { fares: { state: 'free' } }), tips = new Tips(g, {});
+  rock(g, tips, 90, 6, [null, null]);
+  g.fares.state = 'boarding', rock(g, tips, 40, 6, ['tree', 'wall']);
+  assert.equal(g.freed.length, 0);
+  g.fares.state = 'free', (g.free = (by) => g.freed.push(by) > 1);
+  rock(g, tips, 24, 6, ['tree', 'wall']);
+  assert.deepEqual([g.freed.length, g.notes.map(([n, m]) => n === 'freed' && m.free)], [2, [false, true]]);
 });
