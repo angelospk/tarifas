@@ -3,13 +3,14 @@ import { PAUSE, seconds } from '../game/tape.js';
 import { FPS } from './able.js';
 
 const LEAD = 0.35, REST = 0.45, PAPER = 2.5, END = 2; // seconds: before the first word, after the last, for the receipt, and for the yellow card
+const MAP = 2.8, LONGER = 0.4, LONGEST = 4.4, SHORT = 150; // seconds that the way is drawn on the map, how many more for every kilometre, and how many at most. Below so many metres there is nothing to draw
 const AHEAD = 0.15; // the eyes turn a moment before somebody speaks
 const ROOM = 62; // letters that fit under the picture at once
 /** Where the driver looks: how wide, how far to the left and up, and how much lighter the picture gets there. */
 export const LOOKS = { face: { fov: 36, yaw: -2.6, pitch: -0.035, gain: 1.5 }, road: { fov: 70, yaw: -0.2, pitch: -0.06, gain: 1.15 }, mirror: { fov: 42, yaw: -0.47, pitch: 0.035, gain: 1.15 } };
 
-/** lines and road: as tape.js keeps them. */
-export function plan({ lines, road }) {
+/** lines, road and way: as tape.js keeps them. map: when the map comes, or null. */
+export function plan({ lines, road, way = [] }) {
   const says = [], shots = [];
   let t = LEAD, roads = 0;
   lines.forEach((line, i) => {
@@ -27,12 +28,24 @@ export function plan({ lines, road }) {
       if (secs > 8.5) look(from + secs * 0.6, 'mirror');
     }
   }
-  const paper = t + REST, end = paper + PAPER;
-  look(paper + AHEAD, 'road');
+  const far = metres(way).at(-1) ?? 0, map = far < SHORT ? null : t + REST, paper = map === null ? t + REST : map + Math.min(LONGEST, MAP + (LONGER * far) / 1000), end = paper + PAPER;
+  if (map === null) look(paper + AHEAD, 'road');
   // the cab arrives with the last word. On a road that is shorter than the talk they stand there and finish it
-  const first = road[0].t, last = road.at(-1).t, start = Math.max(first, last - paper);
-  return { says, shots, subs: says.flatMap(written), paper, end, secs: end + END, at: (t) => Math.min(last, start + t) };
+  const first = road[0].t, last = road.at(-1).t, start = Math.max(first, last - (map ?? paper));
+  return { says, shots, subs: says.flatMap(written), map, paper, end, secs: end + END, at: (t) => Math.min(last, start + t) };
 }
+/** How far it is from the first place to each of them. */
+export const metres = (way) => {
+  let n = 0;
+  return way.map(([x, z], i) => (n += i && Math.hypot(x - way[i - 1][0], z - way[i - 1][1])));
+};
+/** The part of the map that a way is on, in a picture of w by h that has room for it only between the edges. { x, z, k }: its middle, and how many pixels a metre gets. */
+export function around(way, [w, h], [top, right, low, left], most) {
+  const [X, Z] = [0, 1].map((i) => way.map((p) => p[i])), [a, b, c, d] = [Math.min(...X), Math.max(...X), Math.min(...Z), Math.max(...Z)];
+  const k = Math.min(most, (w - left - right) / Math.max(1, b - a), (h - top - low) / Math.max(1, d - c));
+  return { x: (a + b) / 2 + (right - left) / 2 / k, z: (c + d) / 2 + (low - top) / 2 / k, k };
+}
+
 /** A long line comes in pieces, each for as long as it takes to say. */
 function written({ line, who, from, to }) {
   const parts = pieces(line.text), all = parts.reduce((n, p) => n + p.length, 0);

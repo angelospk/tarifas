@@ -105,3 +105,12 @@ test('of the road the last half minute stays, and of a cab that stands only the 
   for (let i = 0; i < 20 * 60; i++) t.drive(1 / 60, car, [], i);
   assert.ok(t.road.length - before <= 15);
 });
+test('the way on the map is kept from the first metre, a place every few metres, and never too many', () => {
+  const t = new Tape();
+  for (let i = 0; i <= 1000; i++) t.trace({ x: i, z: 0 });
+  assert.deepEqual([t.way.length, t.way[0], t.way[1]], [126, [0, 0], [8, 0]]);
+  for (let i = 1000; i < 40000; i++) t.trace({ x: i, z: 0 });
+  assert.ok(t.way.length <= 2001 && t.way[0][0] === 0 && t.way.at(-1)[0] > 39900);
+  t.clear();
+  assert.equal(t.way.length, 0);
+});

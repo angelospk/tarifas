@@ -5,13 +5,14 @@ import { Springs } from '../cab/springs.js';
 import { FPS } from './able.js';
 import { LOOKS, Road, lips } from './plan.js';
 import { Paint, letters } from './paint.js';
+import { Route } from './route.js';
 
 const LOADS = 6000; // milliseconds that the streets where it begins may take to come back
 const KEY = 2 * FPS; // a whole picture every two seconds, so that one can jump to it
 const AIM = 22; // milliseconds that the card may take for a picture of the street: half a minute of film is made in half a minute then
 const COARSER = [0.85, 0.7]; // how finely the street is drawn where even the smallest film takes longer
 const TURNS = 6; // pictures until the mirror and all the shadows have had their turn (view.js)
-const nap = () => new Promise((ok) => setTimeout(ok));
+const nap = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 /** The same cab for the camera. Ours stays where it is. */
 function double(car) {
@@ -19,13 +20,13 @@ function double(car) {
 }
 
 /**
- * The pictures of a film. set: the game's (main.js). film: see plan.js. clip: { road, paper, who, mood, meter }. sizes: for the encoder, the largest first (able.js).
+ * The pictures of a film. set: the game's (main.js). film: see plan.js. clip: { road, way, mark, paper, who, mood, meter }. sizes: for the encoder, the largest first (able.js).
  * show(canvas) gets the canvas it is painted on, done(share) hears how far it is. Returns { packets, config, ms, ... }: config is the size that was taken.
  */
 export async function shoot(set, film, clip, { sizes, show, done, signal }) {
   const { view, people, city, cabin, weather, sky, U } = set, { camera } = view, passenger = people.passenger, gl = view.renderer.getContext();
   const from = performance.now(), road = new Road(clip.road), open = lips(film), cab = double(set.car), page = document.createElement('canvas');
-  const packets = [];
+  const { nav, pieces } = set.fares.g, route = film.map !== null && new Route(clip), packets = [];
   let broken = null, clock = from, shot = null, talks = null, waited = 0;
   const video = new VideoEncoder({ output: (chunk, meta) => packets.push([EncodedPacket.fromEncodedChunk(chunk), meta]), error: (e) => (broken = e) });
   const check = () => {
@@ -91,6 +92,8 @@ export async function shoot(set, film, clip, { sizes, show, done, signal }) {
     }
     return last;
   };
+  // the streets on the map at the end: they come while the rest is drawn, and without some of them it is still a map
+  const streets = route && Promise.all([pieces.hold('film', route.streets).catch(() => {}), nav.towns && import('../ui/coast.js').catch(() => {})]);
   try {
     shot = film.shots[0], size({ config: sizes[0], fine: 1 });
     await letters();
@@ -112,7 +115,7 @@ export async function shoot(set, film, clip, { sizes, show, done, signal }) {
     show(page);
     for (let i = 0, n = Math.round(film.secs * FPS); i < n; i++) {
       const t = i / FPS, next = film.shots.findLast((s) => s.from <= t);
-      if (t < film.end) {
+      if (t < (film.map ?? film.end)) {
         talks = film.says.find((s) => t >= s.from && t < s.to);
         if (next !== shot) {
           (shot = next), lens();
@@ -121,7 +124,7 @@ export async function shoot(set, film, clip, { sizes, show, done, signal }) {
         }
         draw(t, i ? 1 / FPS : 0);
         g.drawImage(set.canvas, 0, 0, W, H);
-      }
+      } else if (route && !paint.map) paint.unfold(route, nav, (await Promise.race([streets, nap(LOADS)]))?.[1]?.SEA);
       paint.over(g, t, film);
       const frame = new VideoFrame(page, { timestamp: Math.round((i * 1e6) / FPS), duration: Math.round(1e6 / FPS) });
       video.encode(frame, { keyFrame: i % KEY === 0 });
@@ -141,6 +144,7 @@ export async function shoot(set, film, clip, { sizes, show, done, signal }) {
     people.setRider(set.fares.ride?.p ?? null);
     if (!set.fares.ride) cabin.drawMeter(0, 1, false);
     view.shoot(null);
+    if (route) pieces.hold('film', null);
   }
 }
 
