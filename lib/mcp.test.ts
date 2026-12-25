@@ -278,6 +278,8 @@ test('what drivers said on the radio, and what came of it', async () => {
   assert.deepEqual([moderation, one.driver, one.reason, off.driver, off.strikes, from_players.map((t: Got) => t.said)], [true, '11111111', 'Απείλησε', '11111111', 1, [LINE, 'κάτι κακό']]);
   assert.deepEqual([(await good('read_wireless', { driver: '11111111' })).from_players.length], [1]);
   await bad('read_wireless', { driver: 'ffffffff' }, /Δεν είπε/);
+  const { by_day, last_24_hours } = (await good('get_stats', { days: 7 })).wireless.strikes;
+  assert.deepEqual([by_day.rows[0].slice(1), last_24_hours.rows.map((r: unknown[]) => r.slice(1))], [[1, 1, 1, 0, 0, 0, 0], [[1, 1]]]);
   const { strikes_by_driver: by } = await good('read_wireless'), look = async (o: object) => (await good('search_wireless', o)).from_players.map((t: Got) => t.said);
   assert.deepEqual([by.drivers, by.got_another_one, by.list[0].driver, by.list[0].strikes.length, by.list[0].fine_lines_since_the_first], [1, 0, '11111111', 1, 0]);
   assert.deepEqual([await look({ text: 'ΚΑΚΟ' }), await look({ driver: '00000000' }), await look({ only: 'strikes' }), await look({ around: one.id }), await look({ at: one.at }), await look({ text: 'τίποτα' })], [['κάτι κακό'], [LINE], ['κάτι κακό'], ['κάτι κακό', LINE], ['κάτι κακό', LINE], []]);

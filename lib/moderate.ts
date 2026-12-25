@@ -6,6 +6,7 @@ import { FINE, RATE, decode, isFine } from '../src/game/adpcm.js';
 import { rows } from './db';
 import { holds } from './find';
 import { hold, settled } from './settings';
+import { retire } from './strikes';
 import { type Heard, ROLE, type Ruling } from './talk/referee';
 import type { Services } from './talk/services';
 import { ENOUGH, type Outcome, due, tally } from './thanks';
@@ -16,7 +17,7 @@ export const SPAN = 7; // ... in so many days
 const cut = (n: number) => CUTS[Math.min(n, CUTS.length) - 1];
 export const KEEP = 48; // hours that the words are kept
 export const DOUBT = 0.15; // of Jev, from 0 to 1: from here on Claude is asked, first the small one ...
-export const SURE = 0.5; // ... and from here on the large one at once: the worst is what has to end first
+export const SURE = 0.4; // ... and from here on the large one at once: the worst is what has to end first
 const TALK = 180_000, LINES = 6; // how far back Claude is told what others said, and how much of it
 const LATE = 120_000; // when something was wrong for a while: a warning that comes later than this is about nothing any more
 const LEAST = 0.4; // seconds: a slip of the finger
@@ -138,7 +139,7 @@ export async function forgive(strike: string) {
 /** Deletes what is old. */
 export async function prune() {
   const old = sql`at < now() - make_interval(hours => ${KEEP})`;
-  await rows(sql`delete from talks where ${old} and (strike is null or at < now() - make_interval(days => ${SPAN})) returning id`);
+  await rows(sql`delete from talks where ${old} and strike is null returning id`), await retire(SPAN);
   await rows(sql`update talks set text = '', why = '', trouble = null where ${old} and (text <> '' or why <> '' or trouble is not null) returning id`);
 }
 
