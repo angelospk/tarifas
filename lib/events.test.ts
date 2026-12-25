@@ -8,7 +8,7 @@ import { eq, sql } from 'drizzle-orm';
 import type { Note } from '../db/schema';
 
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '', SESSION_SECRET: 'geheim'.repeat(8) });
-const { db, rows } = await import('./db'), { events, logs, players, sessions } = await import('../db/schema'), { found, met, talk } = await import('./events'), { keep } = await import('./log'), { forget } = await import('./play');
+const { db, rows } = await import('./db'), { events, logs, players, sessions } = await import('../db/schema'), { KINDS, found, met, talk } = await import('./events'), { SIGHTS } = await import('../src/street/lines.js'), { keep } = await import('./log'), { forget } = await import('./play');
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, FIRST = '0023_events';
 const NOTES: Note[] = [
@@ -40,6 +40,7 @@ test('the notes of before say the same as those that come in', async () => {
   assert.deepEqual(old.filter((e) => e.what === 'kalanta').map((e) => e.how).slice(0, 5), ['coin', 'free', 'no', 'left', 'no']);
   assert.deepEqual(found(NEW).map((e) => `${e.what} ${e.how}`), ['market near', 'market in', 'march near', 'omen aliens', 'omen other', 'fireworks saw', 'kalanta gone']);
 });
+test('the panel names every odd sight of the street', () => assert.deepEqual(Object.keys(KINDS.omen[2]).sort(), Object.keys(SIGHTS).sort()));
 test('one report is a few rows at the most, and twice the same is once', async () => {
   const many = Array.from({ length: 600 }, (_, i): Note => [i, 'check', {}]);
   for (let k = 0; k < 2; k++) await keep({ visit: id(3), items: many }, new Headers());
