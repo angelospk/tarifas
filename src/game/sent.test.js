@@ -11,6 +11,7 @@ test('an admin starts by the kerb of the street they point at, and never in a cl
   const nav = new Nav().read(read('graph'), read('places')), spot = stand(nav, 73, 40);
   assert.ok(Math.hypot(spot.x - 73, spot.z - 40) < 30 && !nav.offRoad(spot.x, spot.z) && spot.street);
   assert.equal(stand(nav, 90_000, 0), null);
+  assert.deepEqual([nav.called(spot.x, spot.z), nav.called(90_000, 0)], [spot.street, '']);
   const [, , ax, az, bx, bz] = MARKETS[plan(1)[0][1]], x = (ax + bx) / 2, z = (az + bz) / 2, on = (h) => (nav.shut.set(momentOf(1, h)), stand(nav, x, z)), where = (s) => nav.nearest(s.x, s.z, 20, (e) => e.main).e;
   const [before, during] = [on(3), on(11)];
   assert.ok(nav.shut.has(where(before)) && !nav.shut.has(where(during)));

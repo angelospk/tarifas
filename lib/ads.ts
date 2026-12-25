@@ -36,6 +36,12 @@ export async function adverts(): Promise<Ad[]> {
   const l = await (await db()).select({ id: ads.id, name: ads.name, on: ads.on, share: ads.share, hash: ads.hash }).from(ads).orderBy(asc(ads.createdAt), asc(ads.id)), kept = new Map(l.map((a) => [a.id, a]));
   return [...POSTERS.map(({ id, name }) => ({ id, name, on: kept.get(id)?.on ?? true, share: kept.get(id)?.share ?? null, hash: null })), ...l.filter((a) => a.hash)];
 }
+/** What stands on one of the game's own. The player's browser draws those, so here is a canvas that only listens. */
+export function words(id: string): string[] {
+  const said: string[] = [], deaf: object = new Proxy({}, { get: (_, what) => (what === 'fillText' ? (text: string) => void said.push(text) : what === 'measureText' ? () => ({ width: 0 }) : () => deaf), set: () => true });
+  POSTERS.find((p) => p.id === id)?.draw(deaf);
+  return said;
+}
 /** For the game: its own by name, the others by the address of the picture. parts: who has a percentage of the shelters. */
 export async function showing() {
   const l = (await adverts()).filter((a) => a.on).slice(0, MOST), name = (a: Ad) => a.hash || a.id;
