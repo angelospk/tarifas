@@ -239,6 +239,7 @@ export class Licence {
     const { door, g } = this;
     g.others.start(licence);
     this.number = licence;
+    g.cabin?.carry(licence); // or in begin(), if there is no cab yet
     if (this.state === 'drive') return; // only the line had been cut
     this.state = 'drive';
     g.hud.warn(null);
@@ -248,6 +249,7 @@ export class Licence {
   }
   begin() {
     this.started = true;
+    this.g.cabin?.carry(this.number);
     this.g.others.soft = Math.max(this.g.others.soft, 5);
     this.door.close();
     this.g.fares.talk.check(null);

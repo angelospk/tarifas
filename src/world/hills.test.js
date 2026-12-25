@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { CELL, CENTRE, SOUTH } from '../../tools/geo.mjs';
-import { HALF, NET, fold, place, settle, unfold } from './hills-shape.js';
+import { BRIM, ENDS, HALF, NET, brim, brimmed, fold, place, settle, unfold } from './hills-shape.js';
 
 const { points, sides } = unfold(Uint8Array.from(readFileSync(new URL('./hills/shape.bin', import.meta.url))).buffer), corners = (t, k) => [0, 1, 2].map((e) => [0, 1, 2].map((q) => points[t[k + e] * 3 + q]));
 
@@ -52,4 +52,16 @@ test('no ditch full of water runs along the edge of the city', () => {
     // whatever of a triangle that goes deep is above the ground of the city lies outside it
     for (let u = 0; u <= 8; u++) for (let v = 0; u + v <= 8; v++) { const p = [0, 1, 2].map((q) => (a[q] * (8 - u - v) + b[q] * u + c[q] * v) / 8); assert.ok(p[1] > 0 || has(p[0], p[2]), `${p.map(Math.round)}`); }
   }
+});
+
+test('where a street leaves the city there is flat ground for it, seen from above, and none over the sea', () => {
+  const H = (x, z) => (z > 14000 ? 0 : 40 + 10 * Math.sin(x / 300) + 10 * Math.sin(z / 300)), { points: p, index } = brim(ENDS[1], H), there = brimmed(ENDS[1]);
+  assert.ok(index.length / 3 > 1000 && index.length / 3 < 6000);
+  for (let k = 0; k < index.length; k += 3) {
+    const [a, b, c] = [0, 1, 2].map((e) => p.subarray(index[k + e] * 3, index[k + e] * 3 + 3));
+    assert.ok((b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]) > -1.1 * BRIM); // but for a seam of a metre at each corner
+    assert.ok(Math.min(a[2], b[2], c[2]) < 14250);
+  }
+  assert.ok(there(CENTRE.x0 - 100, 0) && there(0, CENTRE.z0 - BRIM + 1) && !there(0, CENTRE.z0 - BRIM - 1) && there(0, 14300) && !there(-9000, 700));
+  assert.ok(settle(0, 200, CENTRE.z0 - 200, () => false, () => 80, there) < 80); // the land stays under it
 });

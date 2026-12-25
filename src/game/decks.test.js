@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Car } from '../cab/drive.js';
-import { apart, fromBits, liftAt, onLevel, ROOM, toBits } from './decks.js';
+import { apart, fromBits, liftAt, onLevel, onStreet, ROOM, toBits } from './decks.js';
 import { Flow } from './flow.js';
 import { Nav } from './nav.js';
 import { both } from './sheets.js';
@@ -69,6 +69,50 @@ test('a cab goes over a bridge on the bridge and under it on the ground, and hit
     tried++;
   }
   assert.ok(tried > 260, `${tried}`);
+});
+
+test('whoever gets out of a bridge or an underpass, where the walls have a gap or are still on their way, is put back on the road', () => {
+  let back = 0;
+  for (const e of lifted.filter(driven)) for (const [turn, dir] of [[0.5, 1], [-0.5, 1], [1.2, e.one ? 1 : -1]]) {
+    const at = e.len / 2, car = new Car(CITY, nav), [x, z, dx, dz] = nav.at(e, at, dir);
+    if (Math.abs(liftAt(e, dir > 0 ? at : e.len - at)) < ROOM) continue;
+    car.place(x, z, Math.atan2(dz, dx)), (car.h += turn), (car.v = 9);
+    for (let t = 0; t < 4; t += 0.04) {
+      const was = car.deck;
+      car.update(0.04, { gas: 0.7, brake: 0, steer: 0 }, 0, []);
+      back += car.hits.length > 0;
+      assert.ok(Math.abs(car.deck - was) < 1.6, `falls from ${was.toFixed(1)} to ${car.deck.toFixed(1)} m beside ${e.i}, at ${Math.round(car.x)},${Math.round(car.z)}`);
+      if (Math.abs(car.deck) <= ROOM) break; // down at the end of the ramp
+      const off = Math.min(...nav.decks.near(car.x, car.z).map((o) => { const [d, s] = onStreet(o, car.x, car.z); return Math.abs(liftAt(o, s) - car.deck) < ROOM ? d - o.hw : Infinity; }));
+      assert.ok(off < 3.6, `${off.toFixed(1)} m beside ${e.i}, at ${Math.round(car.x)},${Math.round(car.z)} and ${car.deck.toFixed(1)} m high`);
+    }
+  }
+  assert.ok(back > 300, `${back}`);
+});
+
+test('and nobody who keeps to the lanes of any street is ever moved', () => {
+  const car = new Car(CITY, nav);
+  let n = 0;
+  for (const e of nav.edges) for (let s = 0.5; s < e.len; s += 3) {
+    const [mx, mz, dx, dz] = nav.at(e, s);
+    if (e.cls < 6 && nav.decks.near(mx, mz)) for (const aside of [0, 0.9 - e.hw, e.hw - 0.9]) {
+      const x = mx - dz * aside, z = mz + dx * aside;
+      Object.assign(car, { x, z, h: Math.atan2(dz, dx), v: 9, side: 0, deck: nav.decks.at(x, z, liftAt(e, s)) }).stay();
+      assert.ok(car.x === x && car.z === z && car.deck !== undefined, `${e.i} at ${Math.round(x)},${Math.round(z)}`);
+      n++;
+    }
+  }
+  assert.ok(n > 100000, `${n}`);
+});
+
+test('a cab that is as high or as low as no road there comes back to the street', () => {
+  for (const [e, d, f] of crossings) {
+    if (!driven(e) || !driven(f)) continue;
+    const car = new Car(CITY, nav), up = liftAt(e, d), [x, z, dx, dz] = nav.at(e, d);
+    Object.assign(car, { x, z, h: Math.atan2(dz, dx), deck: up > 0 ? up - 12 : up + 12 });
+    car.update(0.04, { gas: 0, brake: 0, steer: 0 }, 0, []);
+    assert.ok(car.deck === 0 || nav.decks.near(x, z).some((o) => Math.abs(liftAt(o, onStreet(o, x, z)[1]) - car.deck) < 1), `${e.i}: ${car.deck}`);
+  }
 });
 
 test('the traffic keeps to its level, and nobody waits for a cab above or below', () => {
