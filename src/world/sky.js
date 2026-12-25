@@ -12,6 +12,8 @@ export function awake(hour) {
 }
 
 const c = (h) => new THREE.Color(h);
+/** The density of three.js's own fog on a clear day. */
+export const CLEAR = 0.00013;
 // sun elevation (deg): zenith, horizon, sun colour, sun strength, ambient, exposure
 const KEYS = [
   [-18, c(0x050a16), c(0x141a28), c(0x8fa6d8), 0.2, 0.7, 1.4],
@@ -179,7 +181,7 @@ export class Sky {
     fog.color.copy(u.horizon.value).lerp(u.zenith.value, 0.25);
     const lum = fog.color.r * 0.3 + fog.color.g * 0.5 + fog.color.b * 0.2;
     fog.color.lerp(this.tmp.a.setRGB(0.74, 0.78, 0.84).multiplyScalar(lum * 0.92), cover);
-    fog.density = 0.00013 + 0.0011 * cover * cover;
+    fog.density = CLEAR + 0.0011 * cover * cover;
     this.haze = (0.00016 + 0.0003 * (1 - THREE.MathUtils.smoothstep(elev, 4, 30))) * (1 - 0.4 * cover);
     this.exposure = lerp(6) * (1 + 0.62 * day) * (1 + 0.1 * cover);
     this.renderer.toneMappingExposure = this.exposure;

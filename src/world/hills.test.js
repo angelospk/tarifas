@@ -1,0 +1,55 @@
+// The mountains round the city: what tools/hills.mjs writes and hills.js reads.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { CELL, CENTRE, SOUTH } from '../../tools/geo.mjs';
+import { HALF, NET, fold, place, settle, unfold } from './hills-shape.js';
+
+const { points, sides } = unfold(Uint8Array.from(readFileSync(new URL('./hills/shape.bin', import.meta.url))).buffer), corners = (t, k) => [0, 1, 2].map((e) => [0, 1, 2].map((q) => points[t[k + e] * 3 + q]));
+
+test('what is folded comes out again, in half metres', () => {
+  const h = (i, j) => Math.round(400 * Math.sin(i / 40) * Math.cos(j / 60) * 2) / 2, { points: p, sides: s } = unfold(fold(h, (a, b, m) => Math.hypot(a[0] - b[0], a[1] - b[1]) > 30 || (m[0] > 200 && m[0] < 230)).buffer);
+  assert.ok(p.length / 3 > 1000 && s.every((t) => t.length));
+  for (let k = 0; k < p.length; k += 3) assert.equal(p[k + 1] + 0, 0 + h(((p[k] + HALF) / (2 * HALF)) * NET, ((p[k + 2] + HALF) / (2 * HALF)) * NET));
+});
+
+test('they cover all the land once, seen from above, and without cracks', () => {
+  let area = 0;
+  const edges = new Map();
+  for (const t of sides) for (let k = 0; k < t.length; k += 3) {
+    const [a, b, c] = corners(t, k), twice = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]);
+    assert.ok(twice > 0);
+    area += twice / 2;
+    for (const [p, q] of [[0, 1], [1, 2], [2, 0]]) { const key = [t[k + p], t[k + q]].sort((v, w) => v - w).join(); edges.set(key, (edges.get(key) || 0) + 1); }
+  }
+  assert.ok(Math.abs(area - (2 * HALF) ** 2) < 1);
+  for (const [key, n] of edges) if (n === 1) { const [a, b] = key.split(',').map((v) => points.subarray(v * 3, v * 3 + 3)); assert.ok([0, 2].some((q) => a[q] === b[q] && Math.abs(a[q]) === HALF), `a crack at ${a}`); }
+});
+
+test('Parnitha, Penteli, Hymettus and Aigaleo are where they are, and phones can draw them', () => {
+  const top = (x, z, r) => { let most = 0; for (let k = 0; k < points.length; k += 3) if (Math.hypot(points[k] - x, points[k + 2] - z) < r) most = Math.max(most, points[k + 1]); return most; };
+  for (const [name, x, z, high] of [['Parnitha', -1500, -22000, 1413], ['Penteli', 14500, -12500, 1109], ['Hymettus', 7000, 3500, 1026], ['Aigaleo', -9500, -4500, 468]]) { const h = top(x, z, 6000); assert.ok(h > high * 0.93 && h < high * 1.03, `${name}: ${h}`); }
+  assert.ok(Math.max(...sides.map((t) => t.length / 3)) < 11000 && sides.reduce((n, t) => n + t.length / 3, 0) < 26000);
+});
+
+test('they lie under the ground that the city has of its own, and come out right where it ends', () => {
+  const on = ({ x0, z0, nx, nz }) => (x, z) => x >= x0 && x <= x0 + (nx - 1) * CELL && z >= z0 && z <= z0 + (nz - 1) * CELL, city = on(CENTRE), south = on(SOUTH), H = () => 80, { x0, z0 } = CENTRE;
+  assert.equal(settle(x0 + 400, 90, 0, city, H), -60);
+  assert.equal(settle(x0 + 300, 90, 0, city, H), 78);
+  assert.equal(settle(x0 - 50, 90, 0, city, H), 90);
+  assert.equal(settle(x0 - 50, 0, z0 - 50, city, H), -2); // the sea
+  assert.equal(settle(-6000, 30, 5000, city, H), 30);
+  assert.equal(settle(-6000, 30, 5000, (x, z) => city(x, z) || south(x, z), H), -60);
+  assert.equal(place(0), -HALF);
+});
+
+test('no ditch full of water runs along the edge of the city', () => {
+  const box = ({ x0, z0, nx, nz }) => [x0, z0, x0 + (nx - 1) * CELL, z0 + (nz - 1) * CELL], sheets = [CENTRE, SOUTH].map(box), has = (x, z) => sheets.some(([a, b, c, d]) => x >= a && x <= c && z >= b && z <= d), HIGH = 20;
+  const at = (k) => [points[k * 3], settle(points[k * 3], HIGH, points[k * 3 + 2], has, () => HIGH), points[k * 3 + 2]];
+  for (const t of sides) for (let k = 0; k < t.length; k += 3) {
+    const [a, b, c] = [t[k], t[k + 1], t[k + 2]].map(at);
+    if (Math.min(a[1], b[1], c[1]) > 0) continue;
+    // whatever of a triangle that goes deep is above the ground of the city lies outside it
+    for (let u = 0; u <= 8; u++) for (let v = 0; u + v <= 8; v++) { const p = [0, 1, 2].map((q) => (a[q] * (8 - u - v) + b[q] * u + c[q] * v) / 8); assert.ok(p[1] > 0 || has(p[0], p[2]), `${p.map(Math.round)}`); }
+  }
+});

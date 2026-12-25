@@ -1,0 +1,108 @@
+// The land round the city as one sees it from the streets: Hymettus, Penteli, Parnitha, Aigaleo, the islands, and the suburbs that the map does not have. The form comes from
+// hills-shape.js, the colours and the folds of the slopes from two pictures that tools/fetch-hills.py has made out of what a satellite saw.
+import * as THREE from 'three';
+import { CELL, CENTRE, SOUTH } from '../../tools/geo.mjs';
+import { SMALL } from '../level.js';
+import { sure, whole } from '../files.js';
+import { inSteps } from '../breathe.js';
+import { CLEAR } from './sky.js';
+import { HALF, settle, unfold } from './hills-shape.js';
+import { spent } from './photo.js';
+
+const FILES = { shape: new URL('./hills/shape.bin', import.meta.url), colour: new URL('./hills/colour.avif', import.meta.url), relief: new URL('./hills/relief.avif', import.meta.url), colour512: new URL('./hills/colour-512.avif', import.meta.url), relief512: new URL('./hills/relief-512.avif', import.meta.url) };
+const on = ({ x0, z0, nx, nz }) => (x, z) => x >= x0 && x <= x0 + (nx - 1) * CELL && z >= z0 && z <= z0 + (nz - 1) * CELL, CITY = on(CENTRE), SUBURBS = on(SOUTH);
+
+/** The air between them and us is laid over the finished picture (view.js), where it knows how high something is. What three.js adds on a clear day would be the same haze
+    a second time: it took all of Parnitha and half of Hymettus. In the rain it stays. */
+export const thinner = (shader) => (shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>', THREE.ShaderChunk.fog_fragment.replaceAll('fogDensity', `max(0., fogDensity - ${CLEAR})`)));
+
+/** A picture of one dot, for as long as the real one is on its way. */
+const dot = (...rgb) => {
+  const t = new THREE.DataTexture(new Uint8Array([...rgb, 255]), 1, 1);
+  t.needsUpdate = true;
+  return t;
+};
+async function picture(url, colour) {
+  const t = new THREE.Texture(await createImageBitmap(await whole(url.href), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }));
+  t.flipY = false;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.anisotropy = 4;
+  if (colour) t.colorSpace = THREE.SRGBColorSpace;
+  t.needsUpdate = true;
+  return spent(t);
+}
+
+export class Hills {
+  /** lit: from materials.js. H: how high the city's own ground is. missed: hears why something did not come. */
+  constructor(scene, lit, H, missed) {
+    Object.assign(this, { scene, H, south: false });
+    this.colour = { value: dot(52, 56, 42) };
+    this.relief = { value: dot(128, 128, 0) };
+    this.material = lit('terrain', new THREE.MeshStandardMaterial({ roughness: 1 }), (s) => this.patch(s));
+    // until they are here one triangle lies under the ground, so that their shader is ready with the others
+    this.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, -900, 0, 1, -900, 0, 0, -900, 1]), 3)).setAttribute('normal', new THREE.BufferAttribute(new Int8Array(9), 3));
+    this.meshes = [new THREE.Mesh(this.geometry, this.material)];
+    scene.add(...this.meshes);
+    this.here = sure(() => this.load(), missed);
+  }
+  async load() {
+    const size = SMALL ? '512' : '', [shape, colour, relief] = await Promise.all([whole(FILES.shape.href).then((b) => b.arrayBuffer()), picture(FILES['colour' + size], true), picture(FILES['relief' + size], false)]);
+    const { points, sides } = unfold(shape);
+    this.heights = points.filter((_, k) => k % 3 === 1);
+    for (const [k, t] of [['colour', colour], ['relief', relief]]) this[k].value.dispose(), (this[k].value = t);
+    const position = new THREE.BufferAttribute(points, 3), normal = new THREE.BufferAttribute(new Int8Array((points.length / 3) * 4).fill(127), 4, true); // the pictures know better
+    this.scene.remove(...this.meshes);
+    this.geometry.dispose();
+    this.meshes = sides.map((s) => {
+      const g = new THREE.BufferGeometry().setAttribute('position', position).setAttribute('normal', normal).setIndex(new THREE.BufferAttribute(s, 1)), box = new THREE.Box3(), v = new THREE.Vector3();
+      for (const i of s) box.expandByPoint(v.fromBufferAttribute(position, i));
+      g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+      return new THREE.Mesh(g, this.material);
+    });
+    this.position = position;
+    await this.settle(this.south);
+    this.scene.add(...this.meshes);
+  }
+  /** They go under the ground that the city has of its own. south: whether the southern suburbs are here. */
+  async settle(south) {
+    this.south = south;
+    if (!this.position) return; // it will be asked for once they are here
+    const { heights, position: p } = this, has = south ? (x, z) => CITY(x, z) || SUBURBS(x, z) : CITY;
+    await inSteps(sunk(p, heights, has, this.H, () => this.south === south));
+    p.needsUpdate = true;
+  }
+
+  patch(s) {
+    Object.assign(s.uniforms, { tColour: this.colour, tRelief: this.relief });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vOn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOn = position.xz;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec2 vOn; uniform sampler2D tColour, tRelief, tNoise; uniform float uNight;
+        float luck(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }`)
+      .replace('#include <map_fragment>', `
+        vec2 on = vOn / ${2 * HALF}. + .5; vec3 fold = texture2D(tRelief, on).rgb; float town = smoothstep(.12, .6, fold.b);
+        diffuseColor.rgb = texture2D(tColour, on).rgb * mix(.62 + .42 * texture2D(tNoise, vOn / 1400.).r + .34 * texture2D(tNoise, vOn / 310. + .3).g, 1., fold.b);
+        // the houses of other suburbs: pale, one in ten with tiles on it, and dark streets between them. Too small to be told apart they are all one
+        vec2 plot = floor(vOn / 34.); float whose = luck(plot), wide = max(fwidth(vOn.x), fwidth(vOn.y));
+        vec3 house = mix(mix(vec3(.60, .55, .47), vec3(.80, .77, .70), whose), vec3(.44, .27, .18), step(.9, whose)) * mix(1., .38, step(.7, luck(plot + 7.3)));
+        // and from close by one would see that they are only painted on the ground
+        house = mix(vec3(.19, .18, .16), mix(house, vec3(.50, .46, .39), clamp(wide * .0162, 0., .75)), smoothstep(500., 1700., length(vViewPosition)));
+        diffuseColor.rgb = mix(diffuseColor.rgb, house * .72, town * .92);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        vec2 lean = fold.rg * 2. - 1.; normal = normalize((viewMatrix * vec4(lean.x, sqrt(max(0., 1. - dot(lean, lean))), lean.y, 0.)).xyz);`)
+      .replace('#include <emissivemap_fragment>', `
+        if (uNight > .01) {
+          vec2 q = vOn / 52., lamp = floor(q); float a = luck(lamp + 3.1), lit = step(.42, a) * smoothstep(.34, .12, length(fract(q) - .3 - .4 * vec2(luck(lamp + 1.7), luck(lamp + 9.2))));
+          totalEmissiveRadiance += mix(vec3(1., .62, .3), vec3(.95, .92, .8), step(.86, a)) * mix(lit, .12, clamp(wide * .0154 - .2, 0., 1.)) * uNight * smoothstep(.12, .7, fold.b) * .55;
+        }`);
+    thinner(s);
+  }
+}
+
+/** Puts all corners where settle() wants them, some at a time, for as long as they are to be there. */
+function* sunk(p, heights, has, H, still) {
+  for (let k = 0; k < p.count && still(); k++) {
+    p.setY(k, settle(p.getX(k), heights[k], p.getZ(k), has, H));
+    if (k % 500 === 499) yield;
+  }
+}
