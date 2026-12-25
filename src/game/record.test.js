@@ -36,6 +36,8 @@ test('the mark says what happened last, and is gone when the page goes in the or
   assert.equal(mark().textures, 90);
   r.note('speed');
   assert.equal(mark().last, 'paid', 'notes that come by the clock are no event');
+  r.note('till', { is: 'ready', secs: 2 });
+  assert.equal(mark().last, 'till ready');
   r.look = () => ({ rides: 1 });
   page.hidden = true;
   tell('visibilitychange');

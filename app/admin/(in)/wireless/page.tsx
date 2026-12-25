@@ -16,8 +16,7 @@ import { CLOCK, at, dayName, n1 } from '../say';
 
 export const metadata: Metadata = { title: 'Ασύρματος' };
 const KIND: Record<Kind, string> = { attack: 'Επίθεση σε παίκτη', hate: 'Μίσος', filth: 'Χυδαιότητα' };
-const CAME: Record<Outcome, string> = { sent: 'Πήρε ευχαριστώ', watch: 'Θα έπαιρνε ευχαριστώ', soon: 'Σαν ταρίφας, αλλά είχε πάρει ευχαριστώ πριν από λίγο', most: `Σαν ταρίφας, αλλά είχε πάρει ήδη ${DAILY} σήμερα` };
-const MODES = [['off', 'ανενεργό', 'Απενεργοποίηση'], ['watch', 'σε δοκιμή', 'Μόνο δοκιμή'], ['on', 'ενεργό', 'Ενεργοποίηση']] as const; // what it is, and what the button that brings it there says
+const CAME: Record<Outcome, string> = { sent: 'Πήρε ευχαριστώ', soon: 'Σαν ταρίφας, αλλά είχε πάρει ευχαριστώ πριν από λίγο', most: `Σαν ταρίφας, αλλά είχε πάρει ήδη ${DAILY} σήμερα` };
 const WHICH: Record<NonNullable<Look['only']>, string> = { strikes: 'Με προειδοποίηση', unchecked: 'Χωρίς έλεγχο', thanked: 'Με ευχαριστώ', in_role: 'Σαν ταρίφες', not_in_role: 'Όχι σαν ταρίφες', marked_wrong: 'Σημειωμένα λάθος' };
 const when = (t: number) => at(t, { day: 'numeric', month: 'short', ...CLOCK }), day = (t: number) => at(t, { weekday: 'long', day: 'numeric', month: 'long' });
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) || '';
@@ -31,7 +30,7 @@ const around = (t: Talk) => to({ at: t.at, on: t.id });
 function Role({ t }: { t: Talk }) {
   return (
     <span className="role">
-      {t.thanks === 'sent' || t.thanks === 'watch' ? <b>{CAME[t.thanks]}</b> : t.thanks && CAME[t.thanks]}{t.amiss && <span>Σημειωμένο λάθος.</span>}
+      {t.thanks === 'sent' ? <b>{CAME[t.thanks]}</b> : t.thanks && CAME[t.thanks]}{t.amiss && <span>Σημειωμένο λάθος.</span>}
       <form action={correct}><input type="hidden" name="id" value={t.id} /><input type="hidden" name="to" value={t.amiss ? 'off' : 'on'} /><button>{t.amiss ? 'Τελικά σωστό' : t.thanks ? 'Λάθος' : 'Λάθος, μιλάει σαν ταρίφας'}</button></form>
     </span>
   );
@@ -50,7 +49,7 @@ function Line({ t, q = '', here, apart, all, children }: { t: Talk; q?: string; 
         {(t.thanks || t.amiss || (all && t.role !== null)) && <Role t={t} />}
         {children}
       </div>
-      <span className="secs">{t.role !== null && <span className={t.thanks ? 'score yes' : 'score'} title={`Πόσο μιλάει σαν ταρίφας, από 0 ως 1. Μετράει από ${n1(ENOUGH)}`}>{t.role.toLocaleString('el', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>}<span className="long">{Math.max(1, Math.round(t.secs))}″</span></span>
+      <span className="secs">{t.role !== null && <span className={t.thanks ? 'score yes' : 'score'} title={`Πόσο μιλάει σαν ταρίφας, από 0 ως 1. Μετράει από ${ENOUGH.toLocaleString('el')}`}>{t.role.toLocaleString('el', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>}<span className="long">{Math.max(1, Math.round(t.secs))}″</span></span>
     </li>
   );
 }
@@ -133,7 +132,7 @@ export default async function Page({ searchParams }: PageProps<'/admin/wireless'
         </section>
       </div>
       <details className="fold" open={!w.on}>
-        <summary>Ρυθμίσεις: έλεγχος με AI {w.moderate ? 'ενεργός' : 'ανενεργός'}, ευχαριστώ {MODES.find(([m]) => m === w.thanks)![1]}</summary>
+        <summary>Ρυθμίσεις: έλεγχος με AI {w.moderate ? 'ενεργός' : 'ανενεργός'}, ευχαριστώ {w.thanks === 'on' ? 'ενεργό' : 'ανενεργό'}</summary>
         <div className="forms">
           <form className="form" action={moderate}>
             <h2>Έλεγχος με AI <span className="soft">{w.moderate ? 'ενεργός' : 'ανενεργός'}</span></h2>
@@ -142,13 +141,12 @@ export default async function Page({ searchParams }: PageProps<'/admin/wireless'
             <button className={w.moderate ? 'plain' : 'go'}>{w.moderate ? 'Απενεργοποίηση ελέγχου' : 'Ενεργοποίηση ελέγχου'}</button>
           </form>
           <section className="form">
-            <h2>Ευχαριστώ στους οδηγούς <span className="soft">{MODES.find(([m]) => m === w.thanks)![1]}</span></h2>
-            {w.thanks === 'watch' && <p>Οι οδηγοί δεν βλέπουν τίποτα ακόμα. Εδώ φαίνεται ποιοι θα έπαιρναν ευχαριστώ.</p>}
-            <p className="soft">Όποιος μιλάει στους συναδέλφους σαν αληθινός ταρίφας, για δουλειά, κίνηση, βροχή ή πελάτες, βλέπει ένα ευχαριστώ και παίρνει μισό αστέρι στη χειρότερη από τις τελευταίες κούρσες του. Το πολύ μία φορά στα {APART} λεπτά και {DAILY} τη μέρα. Όποιος μιλάει για άλλα, ή ρωτάει πώς παίζεται, δεν βλέπει τίποτα. Η AI βαθμολογεί κάθε γραμμή από 0 ως 1, και μετράει από {n1(ENOUGH)}.{!w.moderate && ' Δουλεύει μόνο όσο ο έλεγχος είναι ενεργός.'}</p>
-            <div className="act">{MODES.filter(([m]) => m !== w.thanks).map(([m, , press]) => <form key={m} action={thank}><input type="hidden" name="to" value={m} /><button className={m === 'on' ? 'go' : 'plain'}>{press}</button></form>)}</div>
+            <h2>Ευχαριστώ στους οδηγούς <span className="soft">{w.thanks === 'on' ? 'ενεργό' : 'ανενεργό'}</span></h2>
+            <p className="soft">Όποιος μιλάει στους συναδέλφους σαν αληθινός ταρίφας, για δουλειά, κίνηση, βροχή ή πελάτες, βλέπει ένα ευχαριστώ και παίρνει μισό αστέρι στη χειρότερη από τις τελευταίες κούρσες του. Το πολύ μία φορά στα {APART} λεπτά και {DAILY} τη μέρα. Όποιος μιλάει για άλλα, ή ρωτάει πώς παίζεται, δεν βλέπει τίποτα. Η AI βαθμολογεί κάθε γραμμή από 0 ως 1, και μετράει από {ENOUGH.toLocaleString('el')}.{!w.moderate && ' Δουλεύει μόνο όσο ο έλεγχος είναι ενεργός.'}</p>
+            <form action={thank}><input type="hidden" name="to" value={w.thanks === 'on' ? 'off' : 'on'} /><button className={w.thanks === 'on' ? 'plain' : 'go'}>{w.thanks === 'on' ? 'Απενεργοποίηση' : 'Ενεργοποίηση'}</button></form>
             {days.length > 0 && <div className="wide table"><table>
               <thead><tr><th>Ημέρα</th><th className="n">Γραμμές</th><th className="n">Σαν ταρίφες</th><th className="n">Ευχαριστώ</th><th className="n">Οδηγοί</th><th className="n">Λάθος</th><th className="n">Χάθηκαν</th></tr></thead>
-              <tbody>{days.map((d) => <tr key={d.day}><td style={{ whiteSpace: 'nowrap' }}>{dayName(d.day)}</td>{[d.lines, d.role].map((n, i) => <td key={i} className="n">{n1(n)}</td>)}<td className="n">{n1(d.sent)}{d.watch > 0 && <span className="soft"> +{n1(d.watch)} δοκιμή</span>}</td>{[d.drivers, d.wrong, d.missed].map((n, i) => <td key={i} className="n">{n1(n)}</td>)}</tr>)}</tbody>
+              <tbody>{days.map((d) => <tr key={d.day}><td style={{ whiteSpace: 'nowrap' }}>{dayName(d.day)}</td>{[d.lines, d.role, d.sent, d.drivers, d.wrong, d.missed].map((n, i) => <td key={i} className="n">{n1(n)}</td>)}</tr>)}</tbody>
             </table></div>}
           </section>
         </div>

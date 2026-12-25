@@ -99,21 +99,4 @@ export class Touch {
   go(on) {
     if (on !== this.glows) this.right.classList.toggle('need', (this.glows = on));
   }
-  /** The whole screen, sideways, where the browser allows it. */
-  static async wide() {
-    const go = async () => {
-      try {
-        await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' });
-        await screen.orientation?.lock?.('landscape');
-      } catch {}
-    };
-    await go();
-    // by the time the microphone has been allowed, the tap that started the shift may be too old for this: then the next one will do
-    if (document.fullscreenEnabled && !document.fullscreenElement) addEventListener('pointerup', go, { once: true });
-  }
-  /** That, and no dimming. */
-  static async settle() {
-    await Touch.wide();
-    awake();
-  }
 }

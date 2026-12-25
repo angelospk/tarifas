@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { euros, till } from './pay.js';
+import { buy, euros, till } from './pay.js';
 
 test('until when a pass is good, in words', () => {
   const now = new Date(2026, 11, 24, 23, 30), on = (day, h, m) => till(+new Date(2026, 11, day, h, m), +now);
@@ -11,3 +11,14 @@ test('until when a pass is good, in words', () => {
   assert.equal(till(+new Date(2027, 2, 29, 23, 0), +new Date(2027, 2, 27, 23, 0)), 'μεθαύριο στις 23:00'); // also over the night that is an hour shorter
 });
 test('prices with cents and without', () => assert.deepEqual([270, 550, 300].map(euros), ['2,70\u00a0€', '5,50\u00a0€', '3\u00a0€']));
+test('a phone that has just closed the page over the form pays at Stripe', async () => {
+  const gone = [], notes = [], sheets = { e: null, show: () => assert.fail('no form on top of the city') };
+  const mark = JSON.stringify({ since: Date.now() - 49e3, at: Date.now() - 2e3, level: 'phone', last: 'till ready' });
+  Object.assign(globalThis, {
+    matchMedia: () => ({ matches: false }), addEventListener() {}, sessionStorage: { getItem: () => mark }, location: Object.assign(new URL('http://localhost/?q=phone'), { assign: (to) => gone.push(to) }),
+    fetch: async (at, { body }) => (assert.deepEqual([at, JSON.parse(body)], ['pay/start', { hours: 4, cents: 180 }]), Response.json({ url: 'https://stripe.example/' })),
+  });
+  void buy({ heard: Promise.resolve(), onTill: (is, more) => notes.push([is, more]) }, { hours: 4, cents: 180 }, null, sheets);
+  await new Promise((ok) => setTimeout(ok, 50));
+  assert.deepEqual([gone, notes], [['https://stripe.example/'], [['away', { why: 'killed' }]]]);
+});

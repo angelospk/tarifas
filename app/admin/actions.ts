@@ -144,11 +144,10 @@ export async function moderate(f: FormData) {
   await changeCity({ moderate: text(f, 'to') === 'on' });
   revalidatePath('/admin/wireless');
 }
-/** Whether drivers who talk like cabbies are thanked, or only shown here. */
+/** Whether drivers who talk like cabbies are thanked. */
 export async function thank(f: FormData) {
   await requireAdmin();
-  const to = (['off', 'watch', 'on'] as const).find((m) => m === text(f, 'to'));
-  if (to) await changeCity({ thanks: to });
+  await changeCity({ thanks: text(f, 'to') === 'on' ? 'on' : 'off' });
   revalidatePath('/admin/wireless');
 }
 /** What AI made of one line of theirs was wrong, or it was right after all. */

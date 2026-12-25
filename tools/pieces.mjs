@@ -8,7 +8,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 const at = (f) => new URL(f, import.meta.url), raw = (f, sheet = 'map') => readFileSync(at(`../public/${sheet}/${f}`)), read = (f, sheet) => JSON.parse(raw(`${f}.json`, sheet));
 Object.assign(globalThis, { localStorage: { getItem: () => null, setItem() {} }, matchMedia: () => ({ matches: false }), location: new URL('http://localhost/?q=light') }); // some of what is read here thinks it is in a page
 const { Flow } = await import('../src/game/flow.js'), { LONG, square, toSteps } = await import('../src/game/pieces.js'), { Nav } = await import('../src/game/nav.js');
-const { fromSteps, SOUTH } = await import('./geo.mjs'), { FAR, FAR_SOUTH } = await import('../src/world/gone.js'), { LOW } = await import('../src/world/known.js'), { pack: packed, large, upTo } = await import('../src/world/far.js');
+const { RIM } = await import('../src/world/rim-map.js'), { fromSteps, SOUTH } = await import('./geo.mjs'), { FAR, FAR_SOUTH } = await import('../src/world/gone.js'), { LOW } = await import('../src/world/known.js'), { pack: packed, large, upTo } = await import('../src/world/far.js');
 const { border } = await import('../src/game/south.js'), { both } = await import('../src/game/sheets.js');
 const { asksDoor, asksPlace, goes, named: words, town } = await import('../src/game/doors.js'), { called } = await import('../src/game/way.js');
 const { dressed } = await import('../src/street/xmas.js'), { closing } = await import('../src/game/shut.js'), { SPOTS } = await import('../src/game/check.js');
@@ -131,6 +131,8 @@ if (process.argv[1] === import.meta.filename) {
   const far = (name, sheet) => round(houses(numbers(raw('far.bin', name)), read('far', name), sheet), beyond, squares, sheet ? 1 : 0);
   const files = new Map([...cut(whole.graph, whole.places, whole.stops), ...famous(old, more, [...read('landmarks', 'south'), ...moreSouth]), ...far('map')]);
   for (const [k, v] of far('south', SOUTH)) files.set(/^far(\.bin)?$/.test(k) ? `notia/${k}` : k, v); // the folder keeps its name: pages that are open ask for it
+  const rim = readFileSync(at('../src/world/rim.bin')); // houses that the map was made without: tools/rim.mjs
+  for (const [k, [from, n]] of Object.entries(RIM)) files.set(`rim/${k}`, rim.subarray(from * 2, (from + n) * 2));
   rmSync(to, { recursive: true, force: true });
   let sum = 0;
   for (const [name, v] of files) {

@@ -30,7 +30,6 @@ export const ROLE = {
     false: 'Asking, explaining or complaining how the game works, also in the words of the job: how to pick up or drop off somebody, why a passenger does not get out, being stuck, how to see where one is, the map, the receipt, buttons, faults; what the game has, lacks or should get, its makers, money and computers; a hello, good wishes or thanks that call nobody a colleague, or whether anybody hears; a scrap of a sentence or an answer that shows nothing of the job; arranging to meet, race or crash into each other; insults meant for another player or for how a customer looks, and swearing about nothing; sex; singing and noises; private talk without anything of the job in it',
   },
 };
-export type Role = typeof ROLE;
 /** And whether it is about the game, which counts against it. A question of its own, because talk of the game is full of streets and customers too: «today the south opened, you can go to Piraeus». */
 export const GAME = {
   type: 'noul', instructions: `${SCENE} Does \`said\` talk about the game, and not about driving a taxi in Athens?`,
