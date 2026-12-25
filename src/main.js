@@ -42,6 +42,7 @@ import { fill, listen, resume, settle } from './ui/whole.js';
 import { Pad } from './ui/pad.js';
 import { buy } from './ui/pay.js';
 import { Clock } from './game/clock.js';
+import { HINT } from './game/coffee.js';
 import { Licence } from './game/licence.js';
 import { OnAir } from './game/onair.js';
 import { First } from './game/first.js';
@@ -444,7 +445,11 @@ hud.onVolume = (to) => volume(0, to);
 /** With thumbs there is one button for all of it: the first press shows what is on and how loud, the next ones change the station. */
 const radioButton = () => (!station?.st || hud.tuner ? nextStation() : tuner());
 const light = () => (tips.used('smoke'), smoke.ask() || hud.toast('Τσιγάρο, μόλις αδειάσει το χέρι σας'));
-const sip = () => freddo.ask() || hud.toast(freddo.day ? 'Φρέντο, μόλις αδειάσει το χέρι σας' : 'Καφέ τέτοια ώρα; Το πρωί πάλι');
+const sip = () => {
+  const now = freddo.ask();
+  if (freddo.empty) hud.toast(HINT, 6);
+  else if (!now) hud.toast(freddo.day ? 'Φρέντο, μόλις αδειάσει το χέρι σας' : 'Καφέ τέτοια ώρα; Το πρωί πάλι');
+};
 /** The receipt, for a friend, while it is there. After a good talk its film (src/clip) comes first, and for half of the players after every ride. */
 async function send(paper) {
   const { slip } = fares, clip = paper !== true && slip?.clip;

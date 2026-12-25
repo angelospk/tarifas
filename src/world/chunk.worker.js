@@ -6,7 +6,7 @@ import { FACES, openLetters, type } from './letters.js';
 import { bayOf, trade, lookOf, pick, paintBoard, paintBlade, paintCross, paintPlate, paintWay, PLATES, lift, shine } from './signs.js';
 import { BAYS, known, SEATS } from './rooms.js';
 import { hatches, sells, spits } from './grills.js';
-import { cafes } from './cafes.js';
+import { cafes, pours } from './cafes.js';
 import { busStops } from './stops.js';
 import { GONE } from './gone.js';
 import { KNOWN } from './known.js';
@@ -1068,7 +1068,7 @@ function fronts(c, ox, oz) {
     if (s.t.menu) (s.W.b.menus ??= new Set()).add(s.W.i * 50 + s.from);
     before = s.word;
   }
-  for (const s of out) if (sells(s)) s.lit = true;
+  for (const s of out) if (sells(s) || pours(s)) s.lit = true;
   for (const { b, i, rooms } of walls) if (rooms.some(Boolean)) (b.rooms ??= [])[i] = rooms;
   return out;
 }
