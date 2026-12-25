@@ -389,15 +389,27 @@ const tuner = () => {
   const { st, state } = station;
   if (!st) return hud.toast('Το ραδιόφωνο έκλεισε');
   const what = `${st.name} ${st.by || st.fm}`, text = state === 'tuning' ? `${what}…` : `♪ ${what}`;
-  if (sound.fixedVolume) hud.toast(text);
-  else hud.radio(text, sound.volume, LOUDEST);
+  hud.radio(text, sound.volume, LOUDEST, sound.fixedVolume);
 };
+let leftAt; // the station that was on when somebody switched it off: it is the one that comes back
 const nextStation = () => {
   dial.ask('tuner', 1, () => {
     if (!sound.volume) sound.setVolume(USUAL_VOLUME); // who looks for a station wants to hear it
-    tune();
+    tune(leftAt);
+    leftAt = undefined;
   });
 };
+/** Off at once. Before 25 Dec 2026 it was only behind the last of the twelve stations, and four in ten who had it on went through all of them for it. */
+const silence = () => {
+  if (!station?.st) return hud.toast('Το ραδιόφωνο είναι κλειστό. Με το N ανοίγει');
+  dial.ask('volume', -1, () => {
+    if (!station.st) return; // pressed twice, while the hand was on its way
+    record.use('radio off');
+    leftAt = sound.dialAt;
+    tune(-1);
+  });
+};
+hud.onSilence = silence;
 /** by: steps from where it is. Or to: where it should be. */
 const volume = (by, to) => {
   if (!station?.st) return hud.toast('Το ραδιόφωνο είναι κλειστό. Με το N ανοίγει');
@@ -410,7 +422,7 @@ const volume = (by, to) => {
 };
 hud.onVolume = (to) => volume(0, to);
 /** With thumbs there is one button for all of it: the first press shows what is on and how loud, the next ones change the station. */
-const radioButton = () => (!station?.st || sound.fixedVolume || hud.tuner ? nextStation() : tuner());
+const radioButton = () => (!station?.st || hud.tuner ? nextStation() : tuner());
 const light = () => (tips.used('smoke'), smoke.ask() || hud.toast('Τσιγάρο, μόλις αδειάσει το χέρι σας'));
 const sip = () => freddo.ask() || hud.toast(freddo.day ? 'Φρέντο, μόλις αδειάσει το χέρι σας' : 'Καφέ τέτοια ώρα; Το πρωί πάλι');
 /** The receipt, for a friend, while it is there. After a good talk its film (src/clip) comes first. */
@@ -472,6 +484,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyM') map.toggle();
   if (e.code === 'Escape') map.toggle(false), hud.help(false);
   if (e.code === 'KeyN') nextStation();
+  if (/^(Digit|Numpad)0$/.test(e.code)) silence(); // beside the minus
   if (e.code === 'KeyF') light();
   if (e.code === 'KeyJ') sip();
   if (e.code === 'KeyZ' || e.code === 'KeyX') flash.press(e.code === 'KeyZ' ? -1 : 1);

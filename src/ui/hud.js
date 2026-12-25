@@ -184,10 +184,16 @@ export class Hud {
       this.toT = setTimeout(() => (this.to.firstChild.textContent = ''), 600);
     }, secs * 1000);
   }
-  /** What the car's radio plays, and how loud: bars to slide over, with any finger or the mouse. onVolume gets where they stop. */
-  radio(text, volume, most) {
+  /** What the car's radio plays, and how loud: bars to slide over, with any finger or the mouse. onVolume gets where they stop. fixed: only the buttons of the device change that. And a button that switches it off, onSilence. */
+  radio(text, volume, most, fixed) {
     this.toast(text, 4);
     this.vo ??= this.to.appendChild(this.knob(most));
+    if (!this.shut) {
+      this.shut = this.to.appendChild(el('button', 'shut', '✕<kbd class="for-keys">0</kbd>'));
+      this.shut.ariaLabel = 'Κλείστε το ραδιόφωνο';
+      this.shut.onclick = () => (this.shut.blur(), this.onSilence?.()); // or Enter would press it again
+    }
+    this.vo.hidden = fixed;
     this.vo.firstChild.setAttribute('aria-valuenow', volume);
     this.vo.querySelectorAll('i').forEach((bar, i) => bar.classList.toggle('on', i < volume));
     this.to.classList.add('tuner');
