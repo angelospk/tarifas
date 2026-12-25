@@ -1,0 +1,135 @@
+diff --git a/src/world/city.js b/src/world/city.js
+index 70e95185..7d1193c0 100644
+--- a/src/world/city.js
++++ b/src/world/city.js
+@@ -81,7 +81,7 @@ export class City {
+     this.wireMat = new THREE.LineBasicMaterial({ color: 0x17181a, transparent: true, opacity: 0.8 });
+     this.wireMat.onBeforeCompile = (s) => {
+       s.uniforms.uFresh = U.fresh;
+-      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying float vHere;\n${FRESH}`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvHere = shown();');
++      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying float vHere;\n${FRESH}`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvHere = ' + (/cut=\w*w/.test(location.search) ? '1.' : 'shown()') + ';');
+       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vHere;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vHere;');
+     };
+     this.signals = new Map(); // chunk key -> list
+@@ -665,7 +665,7 @@ export class City {
+     mesh.instanceColor = once(tint, 3);
+     mesh.count = n;
+     mesh.computeBoundingSphere();
+-    c.group.add((c.afar = mesh));
++    if (!/cut=\w*b/.test(location.search)) c.group.add((c.afar = mesh));
+   }
+ 
+   dropDetail(k, c) {
+diff --git a/src/world/glints.js b/src/world/glints.js
+index 3875d2e5..3af1e0a0 100644
+--- a/src/world/glints.js
++++ b/src/world/glints.js
+@@ -42,7 +42,7 @@ export class Glints {
+       mesh.material.uniforms.px.value = (r.getRenderTarget()?.height ?? r.domElement.height) * 0.0032;
+       mesh.material.uniformsNeedUpdate = true;
+     };
+-    scene.add(mesh);
++    if (!/cut=\w*g/.test(location.search)) scene.add(mesh);
+   }
+   build() {
+     const at = [], tone = [], way = [];
+diff --git a/src/world/lamplight.js b/src/world/lamplight.js
+index 3327bd9a..1a3c98e0 100644
+--- a/src/world/lamplight.js
++++ b/src/world/lamplight.js
+@@ -88,6 +88,7 @@ export class LampLight {
+   }
+ }
+ 
++const CUT = globalThis.location ? new URLSearchParams(location.search).get('cut') ?? '' : '';
+ export const LAMP_GLSL = /* glsl */ `
+ uniform sampler2D tLamp; uniform vec3 uLampAt, uLampFar; uniform vec4 uLampEye; uniform float uLampOn;
+ float fLampK = 1.;
+@@ -109,7 +110,7 @@ vec3 lampLight(vec3 wp, vec3 n){
+     float h = wp.y - uLampAt.z - c.a / lum;
+     sum = c.rgb * lampOn(.16 + .62 * max(dot(n.xz, g), 0.), h, n.y) * lampUp(h) * rim;
+   }
+-  if (rim < 1.) {
++  ${CUT.includes('l') ? '/*' : ''}if (rim < 1.) {
+     // further on it does not matter from which side a wall is lit
+     vec2 o = (wp.xz - uLampFar.xy) / ${N * CELL}.; float seen = smoothstep(uLampEye.w, uLampEye.z, distance(wp.xz, uLampEye.xy)) * (1. - rim);
+     if (seen > 0. && max(abs(o.x), abs(o.y)) < .495) {
+@@ -118,6 +119,6 @@ vec3 lampLight(vec3 wp, vec3 n){
+       sum += c.rgb * lampOn(.42, h, n.y) * lampUp(h) * seen;
+     }
+   }
+-  return sum * uLampOn * .3183;
++  ${CUT.includes('l') ? '*/' : ''}return sum * uLampOn * .3183;
+ }
+ `;
+diff --git a/src/world/materials.js b/src/world/materials.js
+index c8d28198..4b650870 100644
+--- a/src/world/materials.js
++++ b/src/world/materials.js
+@@ -73,7 +73,8 @@ const NEARER = 'attribute vec4 aFar; uniform vec4 uCrown;\nfloat faraway() { ret
+ /** The city comes in squares of 250 m. So that nobody sees a whole row of trees turn up at once, each comes in by itself, from how far it is: 0 not there yet, 1 there. */
+ const EDGE = 'uniform vec4 uEdge;\nfloat here() { return smoothstep(uEdge.w, uEdge.z, distance((modelMatrix * instanceMatrix[3]).xz, uEdge.xy)); }';
+ /** A dot after the other instead of see-through, in another order in every picture where pictures are put together. */
+-const DOTS = (share) => `if (${share} < .996 && ${share} < fract(52.9829189 * fract(dot(gl_FragCoord.xy + uTurn, vec2(.06711056, .00583715))))) discard;`;
++const CUT = globalThis.location ? new URLSearchParams(location.search).get('cut') ?? '' : '';
++const DOTS = (share, k) => CUT.includes(k) ? '' : `if (${share} < .996 && ${share} < fract(52.9829189 * fract(dot(gl_FragCoord.xy + uTurn, vec2(.06711056, .00583715))))) discard;`;
+ /** What hangs on the houses of a piece comes in all together, but not from one picture to the next. */
+ export const FRESH = 'uniform vec3 uFresh[3];\nfloat shown() { float s = 1.; for (int i = 0; i < 3; i++) if (distance(uFresh[i].xy, modelMatrix[3].xz) < 1.) s = uFresh[i].z; return s; }';
+ 
+@@ -928,7 +929,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
+     s.vertexShader = s.vertexShader
+       .replace('#include <common>', '#include <common>\nattribute float layer; attribute vec4 tint; uniform vec3 uAds; uniform float uCut[24]; flat varying int vLayer, vAd; varying vec3 vTint, vB, vWP;\n' + FRESH)
+       .replace('#include <begin_vertex>', `#include <begin_vertex>
+-        vLayer = int(layer + .5); vTint = pow(tint.rgb, vec3(2.2)); vB = vec3(uv, shown()); vWP = (modelMatrix * vec4(position, 1.)).xyz; vAd = 0;
++        vLayer = int(layer + .5); vTint = pow(tint.rgb, vec3(2.2)); vB = vec3(uv, ${CUT.includes('p') ? '1.' : 'shown()'}); vWP = (modelMatrix * vec4(position, 1.)).xyz; vAd = 0;
+         if (vLayer == 12) { // which advert: see \`shown\` in posters.js
+           ivec3 c = ivec3(tint.rgb * 255. + .5); int turns = int(uAds.x); float own = (c.r & 3) == 1 ? uAds.y : (c.r & 3) == 2 ? uAds.z : -1.;
+           int n = c.g * 256 + c.b, some = -1; float place = float((n * ${STEP}) % ${SHELTERS});
+@@ -953,7 +954,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
+             diffuseColor.rgb *= mix(vec3(1.), ph * mix(vec3(1.), dirt, .5 * run), mix(.35, .95, grey));
+           }
+         #endif`)
+-      .replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\n' + DOTS('vB.z'))
++      .replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\n' + DOTS('vB.z', 'p'))
+       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>\nif (vLayer == ${layer(PIC.bits, !SMALL)}) normal *= faceDirection; // two sheets make a tree, and it is as light from behind as from the front`)
+       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vLayer == 5 || vLayer == 8 || vLayer == 10 || vLayer == 12 ? .12 : roughness;')
+       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * step(8.5, float(vLayer)) * uNight * (vLayer == 14 ? 4. * vec3(1., .78, .5) : vec3(vLayer == 10 || vLayer == 12 ? .75 : vLayer == 9 ? .35 : 0.)); if (vLayer == 12) diffuseColor.rgb *= 1. - .85 * uNight;'); // the panels are lit from behind: lamps in front of them would wash them out
+@@ -965,11 +966,11 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
+     lit('sign', new THREE.MeshStandardMaterial({ ...signBase, map }), (s) => {
+       s.vertexShader = s.vertexShader
+         .replace('#include <common>', '#include <common>\nattribute float glow; varying vec2 vGlow;\n' + FRESH)
+-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = vec2(glow, shown());');
++        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = vec2(glow, ' + (CUT.includes('s') ? '1.' : 'shown()') + ');');
+       s.uniforms.uFresh = U.fresh;
+       s.fragmentShader = s.fragmentShader
+         .replace('#include <common>', '#include <common>\nuniform float uNight; varying vec2 vGlow;')
+-        .replace('#include <alphatest_fragment>', DOTS('vGlow.y'))
++        .replace('#include <alphatest_fragment>', DOTS('vGlow.y', 's'))
+         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * uNight * (.16 + vGlow.x * 1.25);');
+     }, { relief: [PEEL, 0.35, 0.1, 0.3] });
+ 
+@@ -986,13 +987,13 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
+         .replace('#include <begin_vertex>', `vec3 transformed = mix(position, aFar.xyz, far_), at_ = transformed;
+           float ph = instanceMatrix[0].x * 9. + instanceMatrix[0].z * 5.7;
+           transformed.xz += (vec2(sin(uTime * 1.3 + ph + at_.y), cos(uTime * 1.1 + ph * 1.3 + at_.x)) * .012 + sin(uTime * 5. + at_.x * 9. + at_.z * 7. + ph) * .006) * at_.y;
+-          vTint = vec2(.84 + .32 * fract(sin(ph * 12.9) * 437.5), here());
++          vTint = vec2(.84 + .32 * fract(sin(ph * 12.9) * 437.5), ${CUT.includes('e') ? '1.' : 'here()'});
+           if (vTint.y <= 0.) transformed = vec3(0.);
+           vWP = (modelMatrix * vec4(transformed, 1.)).xyz;`);
+       // Foliage is lit as a rounded mass with a little sparkle from single leaves, and glows when the sun is behind it.
+       s.fragmentShader = s.fragmentShader
+         .replace('#include <common>', '#include <common>\nuniform vec3 uSun; uniform float uDay, uNight, uWet; varying vec3 vWP; varying vec2 vTint;')
+-        .replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\n' + DOTS('vTint.y'))
++        .replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\n' + DOTS('vTint.y', 'e'))
+         .replace('#include <color_fragment>', '#include <color_fragment>\nfloat fruit = step(diffuseColor.g * 1.35, diffuseColor.r); diffuseColor.rgb *= mix(vTint.x, 1., fruit) * (1. - .25 * uWet);')
+         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .28, max(uWet, fruit * .6));')
+         .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+@@ -1024,7 +1025,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
+   /** Trunks grow thinner until they are gone. at: whatever else has this shader does not. */
+   const thinner = (at) => (s) => {
+     s.uniforms.uEdge = at;
+-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n#ifdef USE_INSTANCING\n${EDGE}\n#endif`).replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\ntransformed.xz *= here();\n#endif');
++    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n#ifdef USE_INSTANCING\n${EDGE}\n#endif`).replace('#include <begin_vertex>', `#include <begin_vertex>\n#ifdef USE_INSTANCING\ntransformed.xz *= ${CUT.includes('e') ? '1.' : 'here()'};\n#endif`);
+   };
+   const bark = lit('bark', new THREE.MeshStandardMaterial({ roughness: 0.95, vertexColors: true }), thinner(U.trunk), { relief: [BARK, 0.42, 0.55, 0.25] });
+   // marble left out in the rain: grey streaks and a dark foot
