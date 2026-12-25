@@ -427,12 +427,13 @@ async function send(paper) {
   }
   const kit = await import('./ui/share.js').catch((e) => console.warn('[share]', e.message));
   if (!kit) return hud.toast('Δεν έγινε. Δοκιμάστε ξανά σε λίγο.');
+  if (fares.slip !== slip) return; // it took so long that they are on their way: once it came two minutes later, in the middle of a ride
   if (!hud.card) return kit.receipt(hud, slip, (what, more) => record.note(what, more));
 }
 hud.onSend = () => send();
 const shop = new Shop(game, root);
-/** With thumbs the page to pay takes all of the screen, and the bank's app what memory there is. */
-const covered = () => TOUCH && [shop.sheets, hud.mn?.sheets].some((s) => s?.e && s.kind === 'till');
+/** With thumbs the page to pay takes all of the screen, and the bank's app what memory there is. And a phone's own list of apps, over a receipt that is being sent, gets what the picture would take. */
+const covered = () => TOUCH && (hud.card?.away || [shop.sheets, hud.mn?.sheets].some((s) => s?.e && s.kind === 'till'));
 /** The page about the pass, over the street. */
 function browse(from) {
   if (!playing || door.open || hud.card) return;
