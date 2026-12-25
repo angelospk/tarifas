@@ -507,7 +507,7 @@ export const TOOLS: Record<string, Tool> = {
         const said = { licence: 7, text }, earlier = before.map((t) => ({ licence: 12, text: t }));
         const [doubt, claude, last] = await Promise.all([timed(S.doubt(text, true)), timed(S.referee(said, earlier)), timed(S.appeal(said, text, earlier))]);
         const most = 'error' in doubt ? null : Math.max(...Object.values(doubt.doubt)), reaches = (most === null || most >= DOUBT) && grave(most, 'error' in claude ? null : claude.verdict);
-        return { line: text, last_word: last, reaches_last_word: reaches, doubt: 'error' in doubt ? doubt : { attack: n1(doubt.doubt.attack, 2), hate: n1(doubt.doubt.hate, 2), filth: n1(doubt.doubt.filth, 2), ms: doubt.ms }, claude };
+        return { line: text, last_word: last, reaches_last_word: reaches, doubt: 'error' in doubt ? doubt : { attack: n1(doubt.doubt.attack, 2), hate: n1(doubt.doubt.hate, 2), filth: n1(doubt.doubt.filth, 2), contact: n1(doubt.doubt.contact, 2), ms: doubt.ms }, claude };
       })) };
     },
   }),
