@@ -19,8 +19,8 @@ function away(n: number, all: number): string {
   return `Άδεια έχουν ${all}: ${drive === 1 ? 'ο ένας οδηγεί' : `οι ${drive} οδηγούν`}, και ${n === 1 ? 'ο άλλος έχει αφήσει το παιχνίδι ανοιχτό και λείπει' : `οι άλλοι ${n} έχουν αφήσει το παιχνίδι ανοιχτό και λείπουν`}. ${grey}`;
 }
 
-/** Who is driving now and where in the game's Athens, kept fresh while the page is being looked at. */
-export function LiveMap({ first }: { first: Live & { city: Headcount | null } }) {
+/** Who is driving now and where in the game's Athens, kept fresh while the page is being looked at. south: the map with the southern suburbs, while they are open. */
+export function LiveMap({ first, south }: { first: Live & { city: Headcount | null }; south: boolean }) {
   const [now, setNow] = useState(first);
   useEffect(() => {
     async function look() {
@@ -52,8 +52,8 @@ export function LiveMap({ first }: { first: Live & { city: Headcount | null } })
         {left > 0 && <p>{away(left, n + left)}</p>}
         {starting > 0 && <p className="soft">{starting === 1 ? 'Ένας μόλις ξεκινάει' : `${starting} μόλις ξεκινάνε`} και δεν είναι ακόμα στον χάρτη.</p>}
       </figcaption>
-      <div className="athens">
-        {[city?.parked || [], cabs].map((some, k) => dots(some).map((d, i) => <i key={`${k} ${i}`} className={k ? undefined : 'parked'} style={{ left: `${d.x}%`, top: `${d.y}%` }}>{d.n > 1 && d.n}</i>))}
+      <div className="athens" data-south={south || undefined}>
+        {[city?.parked || [], cabs].map((some, k) => dots(some, south).map((d, i) => <i key={`${k} ${i}`} className={k ? undefined : 'parked'} style={{ left: `${d.x}%`, top: `${d.y}%` }}>{d.n > 1 && d.n}</i>))}
         <small><Link href="/admin/city">Μεγάλος χάρτης</Link> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></small>
       </div>
     </figure>

@@ -114,6 +114,9 @@ export function town(name, x, z) {
 /** On the map and good for directions, but no cars go there, so nobody asks for them. */
 export const SIGHTS = ['Zappeion'];
 
+/** How a map writes the name of a place: without what comes after it, unless the name alone says nothing, as with the stations of the metro. */
+export const signed = (to) => { const [name, where] = to.split(', ').map((t) => t.replace(/^(στ[ηο]ν?|στους|στα) /, '')); return where && /^(μετρό|ηλεκτρικό)$/.test(name) ? where : name; };
+
 /** The ways a passenger asks for a place. Recordings are found by these words. */
 export const asks = (to) => { const To = to[0].toUpperCase() + to.slice(1); return [`Καλησπέρα! ${To}, παρακαλώ.`, `Γεια σας, πάμε ${to};`, `${To}, όσο πιο γρήγορα γίνεται.`]; };
 export const asksEn = (en) => `To ${en}, please.`;
