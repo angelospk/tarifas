@@ -2,10 +2,11 @@
 // scarred side walls, arcades and open ground floors, scaffolding, houses left to fall down.
 // Everything follows from the house's own number and place, so that everybody sees the same. Called by chunk.worker.js; the pictures are in pictures.js.
 import { rnd } from '../../tools/geo.mjs';
+import { PORT } from './quarters.js';
 
 export const PICTURES = { aerial: 15, cloth: 16, things: 17, crest: 18, mural: 19, advert: 20, glazing: 21, mural2: 22, ghost: 23, scaffold: 24 };
 const X = PICTURES;
-const PLANT = 7, PLAIN = 0, CLOTHS = [0x2f6b4a, 0xc9782f, 0xd8cbb0, 0x2f5c86, 0xb9b39f, 0xd9b25c, 0xe6e0d0, 0x7d8f86];
+const PLANT = 7, PLAIN = 0, GLOBE = 14, CLOTHS = [0x2f6b4a, 0xc9782f, 0xd8cbb0, 0x2f5c86, 0xb9b39f, 0xd9b25c, 0xe6e0d0, 0x7d8f86];
 
 /** Inside a ring, or on its edge. */
 export function within(p, ring) {
@@ -27,7 +28,10 @@ function covers(o, p) {
 /** How far p is from the line between a and b. */
 export const beside = (p, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(a[0] + dx * t - p[0], a[1] + dz * t - p[1]); };
 /** Whether somebody looks after this house: the map has a shop in its walls (b.shops: where those of its piece are), or says what it is. */
-const kept = (b) => (b.kept ??= !!b.shops?.some((p) => b.rings[0].some((a, i) => beside(p, a, b.rings[0][(i + 1) % b.rings[0].length]) < 0.6)));
+export const kept = (b) => (b.kept ??= !!b.shops?.some((p) => b.rings[0].some((a, i) => beside(p, a, b.rings[0][(i + 1) % b.rings[0].length]) < 0.6)));
+/** Flats down to the ground, in the suburbs of the south, where no street before the house is more than a quiet one and the map knows no shop in it: windows, a hedge or an open
+    ground floor. One in ten keeps its shops, for the grocer's round the corner. Nobody asks for the port, where stores and workshops belong. */
+export const homely = (b, south) => south && b.style === 0 && b.levels > 1 && b.q !== PORT && !b.quiet && b.rings[0].every((q) => !q[3]) && !kept(b) && rnd(b.seed, 97) > 0.1;
 /** Old houses nobody lives in: windows bricked up, bushes on the cornice. */
 export const forsaken = (b) => b.style === 1 && ((b.seed & 255) * 37 + 11) % 100 < 9 && !kept(b);
 /** Houses behind scaffolding. */
@@ -64,7 +68,14 @@ export function lived(P, S, f, y, homes) {
       P.quad(at(u0, 0, low), at(u0, e, low), at(u0, e, top), at(u0, 0, top), [-R3[0], 0, -R3[2]], X.glazing, 0xffffff, 0.5, 1);
       continue;
     }
-    if (awnings) {
+    // a lamp under the balcony above, for whoever sits out there at night
+    const lamp = home && fine && f + 1 < b.floors && h(60) < 0.3;
+    if (lamp) {
+      const m = (u0 + u1) / 2, w = Math.min(1.7, l / 2), v = top + 0.05, up = h(61) * 0.6; // at supper time all of them are on, before dawn hardly one
+      P.quad(at(m - 0.13, D * 0.5, v - 0.09), at(m + 0.13, D * 0.5, v - 0.09), at(m + 0.13, D * 0.5, v), at(m - 0.13, D * 0.5, v), N3, GLOBE, 0xffffff).glow(up);
+      P.quad(at(m - w, 0, v), at(m + w, 0, v), at(m + w, D, v), at(m - w, D, v), [0, -1, 0], GLOBE, 0xb9b5ab).glow(up, true); // as the slab it covers
+    }
+    if (awnings && !lamp) {
       // rolled up, half out, all the way, or let down to the rail against the low sun
       const a = h(1), col = h(2) < 0.8 ? awnCol : CLOTHS[Math.floor(h(3) * CLOTHS.length)], r = l / 2.4, full = a < 0.3, half = a < 0.44, down = a < 0.62;
       if (full || half) {
@@ -172,7 +183,7 @@ const DEEP = { stoa: 2.9, open: 4.6 };
 export function recess(b, i, w, len, H, ox, oz) {
   if (b.levels < 4 || b.rings.length > 1 || w.flag !== 1 || len < 7.5 || (b.style !== 0 && b.style !== 2)) return null;
   const ring = b.rings[0], A = ring[i], B = ring[(i + 1) % ring.length], busy = A[3], q = rnd(b.seed, 240);
-  const kind = busy >= 2 && b.levels >= 6 && q < 0.26 ? 'stoa' : busy === 0 && b.style === 0 && b.levels < 9 && q > 0.72 && !kept(b) ? 'open' : null;
+  const kind = busy >= 2 && b.levels >= 6 && q < 0.26 ? 'stoa' : busy === 0 && b.style === 0 && b.levels < 9 && q > (b.homely ? 0.45 : 0.72) && !kept(b) ? 'open' : null;
   if (!kind) return null;
   // the longest front only: two of them would meet at the corner
   for (let k = 0; k < ring.length; k++) if (k !== i && ring[k][2] === 1) { const C = ring[(k + 1) % ring.length], l = Math.hypot(C[0] - ring[k][0], C[1] - ring[k][1]); if (l > len || (l === len && k < i)) return null; }
