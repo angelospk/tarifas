@@ -20,7 +20,6 @@ import { grain, grainTexture, BARK, CAST, METAL, PEEL, STONE } from './grain.js'
 /** Uniforms shared by every material; the sky updates them. */
 export const U = {
   night: { value: 0 },
-  tar: { value: new THREE.Vector3(1, 0, 1) }, // MOCK-UP: how bright asphalt is, how grey, and how much of the sun glares on it while it is dry
   time: { value: 0 },
   noise: { value: null },
   wet: { value: 0 }, // how wet surfaces are, 0..1
@@ -68,6 +67,10 @@ float sunContact(vec3 p, vec3 n){
   return 1.;
 }
 `;
+
+// Asphalt: how bright it is, of its photographs (with less, side streets at night are a black hole), and how much of the sun and the sky it throws back while it is dry.
+// With all of it a road towards the sun is as pale as the pavement beside it.
+const TAR = 0.56, GLARE = 0.35;
 
 /** How far a tree has gone over into its form from afar, 0 to 1: see Both in props.js. By where the cab is and not the lens, so that shadows and the mirror agree. */
 const NEARER = 'attribute vec4 aFar; uniform vec4 uCrown;\nfloat faraway() { return smoothstep(uCrown.z, uCrown.w, distance((modelMatrix * instanceMatrix[3]).xz, uCrown.xy)); }';
@@ -621,7 +624,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
   const ground = lit('ground', new THREE.MeshStandardMaterial(), (s) => {
     s.uniforms.tSurf = { value: surface.map };
     s.uniforms.tSurfMat = { value: surface.mat };
-    s.uniforms.uScale = { value: (photo ? GROUND_SIZE : SURF_SCALE).map((v) => 1 / v) }; s.uniforms.uTar = U.tar;
+    s.uniforms.uScale = { value: (photo ? GROUND_SIZE : SURF_SCALE).map((v) => 1 / v) };
     s.uniforms.prevColor = U.prevColor;
     if (photo) Object.assign(s.uniforms, roads.uniforms);
     s.vertexShader = s.vertexShader
@@ -634,7 +637,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
         precision highp sampler2DArray;
-        uniform vec3 uTar; uniform sampler2DArray tSurf, tSurfMat; uniform sampler2D tNoise; uniform float uScale[${photo ? 12 : 10}]; uniform float uNight; uniform float uTime; uniform float uDay;
+        uniform sampler2DArray tSurf, tSurfMat; uniform sampler2D tNoise; uniform float uScale[${photo ? 12 : 10}]; uniform float uNight; uniform float uTime; uniform float uDay;
         uniform float uWet, uRain; uniform sampler2D prevColor;
         flat varying int vLayer; varying vec3 vWP; varying vec3 vWN; vec3 fNormal; float fRough; vec3 fGlow; float fWater;
         ${GLSL_HASH}
@@ -770,7 +773,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
             gx *= .8; gy *= .8; // a little sharper than the card would have it
             if (vLayer == 0) {
               t.rgb = asphalt(p, gx, gy, a, b, mm);
-              t.rgb = mix(t.rgb, vec3(dot(t.rgb, vec3(.33))) * vec3(.97, 1., 1.04), uTar.y) * uTar.x;
+              t.rgb = mix(t.rgb, vec3(dot(t.rgb, vec3(.33))) * vec3(.97, 1., 1.04), .75) * ${TAR}; // the photographs are of old, pale, brownish roads
               m = vec4(mm.xy * .5 + .5, mm.zw);
             } else if (vLayer == 1 || vLayer == 2) {
               float c = cos(vTurn), s = sin(vTurn), k = uScale[vLayer]; mat2 M = mat2(c, -s, s, c);
@@ -938,7 +941,10 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
           #endif
           reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular * lost, hit.rgb * F * mix(.4, .85, mirror), hit.a);
         }
-        if (vLayer == 0) { float dull = mix(uTar.z, 1., smoothstep(0., .3, uWet)); reflectedLight.directSpecular *= dull; reflectedLight.indirectSpecular *= dull; }`)
+        if (vLayer == 0) {
+          float dull = mix(${GLARE}, 1., smoothstep(0., .3, uWet));
+          reflectedLight.directSpecular *= dull; reflectedLight.indirectSpecular *= dull;
+        }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = fRough;')
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(fNormal, 0.)).xyz);')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += fGlow;');
