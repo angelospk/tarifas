@@ -89,8 +89,6 @@ export class Street {
   }
   /** Call when the driver has told a story; a little later the city proves it. Unknown themes are ignored. */
   omen(theme) { return this.omens.tell(theme); }
-  /** The driver's answer to whoever stands at the window: true if somebody does and has asked. */
-  answer(i) { return !!this.kalanta?.answer(i) || this.seller.answer(i) || this.nuts.answer(i); }
   /** Who shows the driver something at the window: main.js turns the head a little. */
   get shows() { return this.seller.shows || this.nuts.shows; }
   /** near: 1 beside the cab, towards 0 far away. */

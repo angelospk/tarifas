@@ -9,7 +9,8 @@ import { may, SAY, VOICES, WARES } from '../game/seller.js';
 import { Caller } from './caller.js';
 import { Kit } from './kit.js';
 
-const PACE = 2, PATIENCE = 11, SLOW = 16; // m/s; seconds until he gives up, and that he may take to get there
+const PACE = 2, SLOW = 16; // m/s; seconds that he may take to get there
+const TAKE = /(^| )(παιρνω|παρω|δωσ\S*|φερ\S*)( |$)/; // said to him that is a yes
 const HANDS = [0.5, 1.13]; // metres before him and above the ground: where the tray is
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
@@ -61,7 +62,7 @@ export class Seller extends Caller {
   }
 
   play(dt, v, playing) {
-    const { fares, hud } = this.g, S = this.step;
+    const { fares } = this.g, S = this.step;
     this.t += dt;
     if (S === 'come' || S === 'ask') {
       const drove = v > 0.9;
@@ -72,26 +73,20 @@ export class Seller extends Caller {
     }
     if (S === 'come' && (!this.who[0].way.length || this.t > SLOW)) {
       if (this.t > SLOW || fares.talk.busy) return this.leave();
-      this.say(this.offer), this.go('ask');
-      hud.choices([[`${this.take}, ${PRICES[this.ware]} €`], ['Όχι, ευχαριστώ']]);
-    } else if (S === 'ask') {
-      fares.hush = Math.max(fares.hush, 0.6); // the passenger listens as well
-      if (this.t > PATIENCE) this.answer(1, true);
-    } else if (S === 'bye' && this.t > 2.6 && (this.t > 10 || v > 0.9 || this.calm(this.who[0].home))) this.leave();
+      this.asks('seller', [`${this.take}, ${PRICES[this.ware]} €`, 'Όχι, ευχαριστώ'], () => this.say(this.offer), TAKE);
+    } else if (S === 'ask') fares.hush = Math.max(fares.hush, 0.6); // the passenger listens as well
+    else if (S === 'bye' && this.t > 2.6 && (this.t > 10 || v > 0.9 || this.calm(this.who[0].home))) this.leave();
   }
   /** Him, while he shows what he has to a driver who waits: main.js turns the head a little. */
   get shows() { return this.step === 'ask' && this.still > 0.3 ? this.who[0] : null; }
-  /** The driver's answer; true if it was for him. late: there was none. */
+  /** The driver's answer. late: there was none. */
   answer(i, late) {
-    if (this.step !== 'ask') return false;
-    const { ware, g: { hud, fares } } = this, sold = !i && fares.buy(ware, NAMES[ware]);
-    hud.choices(null);
+    const { ware, g: { fares } } = this, sold = !i && fares.buy(ware, NAMES[ware]);
     if (sold) this.clink(), this.sold();
     else bought.no(ware);
     this.say(sold ? ware + '_sold' : 'no');
     this.note({ yes: sold, ...(late && { late }) });
     this.go('bye');
-    return true;
   }
   sold() {}
   note(what) { this.g.record.note('seller', { ware: this.ware, ...what }); }

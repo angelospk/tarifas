@@ -22,18 +22,18 @@ export class Chestnuts extends Seller {
   constructor(street) {
     super(street, { pace: PACE, says: SAY, who: 'Καστανάς', take: 'Ένα χωνάκι' });
     this.ware = 'nuts';
-    this.fire = this.asked = null; // the one who comes, and the one who has been answered
+    this.fire = this.served = null; // the one who comes, and the one who has been answered
   }
   far({ x, z }) { return Math.hypot(x - this.g.car.x, z - this.g.car.z); }
   update(dt, playing) {
-    if (this.asked && this.far(this.asked) > AWAY) this.asked = null;
+    if (this.served && this.far(this.served) > AWAY) this.served = null;
     super.update(dt, playing);
   }
   may() {
     const { fares } = this.g;
     this.wait = 0.4; // that is soon enough
     this.fire = this.st.places.fires.find((f) => this.far(f) < NEAR);
-    return !!this.fire && this.fire !== this.asked && !fares.ride?.repair && !may({ ...this.facts, money: fares.money });
+    return !!this.fire && this.fire !== this.served && !fares.ride?.repair && !may({ ...this.facts, money: fares.money });
   }
   /** From behind the fire round to the cab: [places], or null if there is no room. */
   path({ x, z, h, man }) {
@@ -57,9 +57,8 @@ export class Chestnuts extends Seller {
     this.go('come');
   }
   answer(i, late) {
-    const his = super.answer(i, late);
-    if (his) this.asked = this.fire;
-    return his;
+    super.answer(i, late);
+    this.served = this.fire;
   }
   /** It is in the cab now. */
   sold() {
@@ -67,7 +66,7 @@ export class Chestnuts extends Seller {
   }
   /** Back to his fire. */
   leave() {
-    if (this.step === 'ask') this.g.hud.choices(null), (this.asked = this.fire);
+    if (this.step === 'ask') this.g.fares.answers.drop(this.asked), (this.served = this.fire);
     const [him] = this.who;
     (him.way = [...him.home]), (him.off = true);
     this.go('go');

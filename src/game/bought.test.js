@@ -7,7 +7,7 @@ globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
 const kept = {};
 globalThis.localStorage = { getItem: (k) => kept[k] ?? null, setItem: (k, v) => void (kept[k] = v), removeItem: (k) => void delete kept[k] };
 const { Bought, bought, NAMES, PRICES } = await import('./bought.js'), { Fares } = await import('./fares.js');
-const { may, SAY, WARES } = await import('./seller.js'), { agrees, could, DONE, LINES, OFFER, OWNERS, PARTS, REPLY, Workshop } = await import('./workshop.js');
+const { may, SAY, WARES } = await import('./seller.js'), { could, DONE, LINES, OFFER, OWNERS, PARTS, REPLY, Workshop } = await import('./workshop.js'), { agrees, Answers } = await import('./answers.js');
 const { Car, PARTS: BETTER, TUNES } = await import('../cab/drive.js');
 
 test('only what the driver can pay and does not have is offered, the cheapest first, and what was refused last', () => {
@@ -74,10 +74,10 @@ function ride(part = 'brakes', more = {}) {
   const said = [], notes = [], toasts = [], f = Object.create(Fares.prototype), none = () => {};
   Object.assign(f, {
     money: 50, done: 9, good: 0, stars: [], state: 'ride', hush: -9, queue: [], asking: null, refusal: { step: null }, talk: { busy: false, note: none }, say(el, en, who) { said.push(who === 'me' ? '> ' + el : el), (this.hush = 1); },
-    ride: { t: 0, p: {}, repair: { part }, mood: 0 }, g: { car: { accel: 0 }, weather: { wet: 0 }, clock: { now: 1e12 }, record: { note: (...n) => notes.push(n) }, hud: { choices: (l) => (f.shown = l), stats: none, toast: (t) => toasts.push(t) }, sound: { left: 0 } }, ...more,
+    ride: { t: 0, p: {}, repair: { part }, mood: 0 }, g: { car: { accel: 0 }, weather: { wet: 0 }, clock: { now: 1e12 }, record: { note: (...n) => n[0] !== 'reply' && notes.push(n) }, hud: { choices: (l) => (f.shown = l), runs: none, stats: none, toast: (t) => toasts.push(t) }, sound: { left: 0 } }, ...more,
   });
   Object.defineProperty(f, 'turning', { value: false });
-  f.workshop = new Workshop(f);
+  f.answers = new Answers(f), f.workshop = new Workshop(f);
   const go = (secs, d = 2000) => { for (let i = 0; i < secs * 10; i++) (f.ride.t += 0.1), f.converse(0.1), f.workshop.update(f.ride, d); };
   return { f, said, notes, toasts, go };
 }
@@ -88,7 +88,7 @@ test('they speak up once, sooner if the cab has braked hard, and what is agreed 
   assert.deepEqual([a.said.length, a.f.workshop.waits(a.f.ride, 2000)], [0, true]);
   a.go(20);
   assert.deepEqual([a.said, a.f.shown.length, a.f.workshop.waits(a.f.ride, 2000)], [[OFFER.brakes[0]], 2, false]);
-  a.f.answer(0), a.go(5);
+  a.f.answers.give(0, 'key'), a.go(5);
   assert.deepEqual([a.said.slice(1), a.f.money, bought.has.has('brakes')], [['> Εντάξει, κάντε τα.', REPLY.yes[0]], 50, false], 'nothing is paid on the way');
   a.go(60);
   assert.equal(a.said.length, 3);
@@ -101,7 +101,7 @@ test('they speak up once, sooner if the cab has braked hard, and what is agreed 
 });
 test('a no is a no, silence costs nothing, and near the end they say nothing any more', () => {
   const no = ride(), quiet = ride(), late = ride();
-  no.go(42), no.f.answer(1), no.go(3);
+  no.go(42), no.f.answers.give(1, 'button'), no.go(3);
   assert.deepEqual([no.said.at(-1), no.f.workshop.arrive(no.f.ride), bought.nos], [REPLY.no[0], null, { brakes: 1 }]);
   quiet.go(60), quiet.f.workshop.end(quiet.f.ride);
   assert.deepEqual([quiet.f.shown, quiet.f.workshop.arrive(quiet.f.ride), quiet.notes], [null, null, [['mechanic', { part: 'brakes', yes: false, late: true }]]]);
@@ -110,15 +110,17 @@ test('a no is a no, silence costs nothing, and near the end they say nothing any
   bought.clear();
 });
 test('whoever talks to them may answer in words, also after a question of their own', () => {
-  const r = ride(), { workshop } = r.f;
-  assert.equal(workshop.hears(r.f.ride, 'Ναι'), false, 'they have not asked yet');
-  r.go(42), r.f.hold(); // the driver holds the key to talk
-  assert.equal(workshop.hears(r.f.ride, 'Πόσο είπατε;'), false);
-  assert.equal(workshop.hears(r.f.ride, 'Εντάξει, φτιάξτε τα'), true);
-  assert.deepEqual([r.said.at(-1), r.f.ride.repair.yes, workshop.hears(r.f.ride, 'Όχι')], [REPLY.yes[0], true, false]);
-  const late = ride();
-  late.go(41), (late.f.ride.t += 60);
-  assert.equal(late.f.workshop.hears(late.f.ride, 'Ναι'), false, 'by then it is an answer to something else');
+  const r = ride(), { answers } = r.f;
+  assert.equal(answers.hears('Ναι'), false, 'they have not asked yet');
+  while (!r.said.length) r.go(0.1);
+  r.f.hold(true); // the driver holds the key to talk, before the buttons are there
+  assert.deepEqual([r.f.shown.length, answers.hears('Πόσο είπατε;'), r.f.shown.length], [2, false, 2], 'and they stay');
+  assert.equal(answers.hears('Εντάξει, φτιάξτε τα'), true);
+  r.go(2);
+  assert.deepEqual([r.said.slice(1), r.f.ride.repair.yes, r.f.shown, answers.hears('Όχι')], [[REPLY.yes[0]], true, null, false], 'nobody repeats what the driver has just said');
+  const after = ride(), late = ride();
+  after.go(60), assert.deepEqual([after.f.shown, after.f.answers.hears('Ναι'), after.f.ride.repair.yes], [null, true, true], 'the buttons have gone, but it is still the answer');
+  late.go(100), assert.equal(late.f.answers.hears('Ναι'), false, 'by then it is one to something else');
   bought.clear();
 });
 

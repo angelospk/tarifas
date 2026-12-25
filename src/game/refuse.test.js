@@ -6,7 +6,7 @@ globalThis.location = new URL('http://localhost/?q=light');
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
 globalThis.localStorage = { kept: {}, getItem(k) { return this.kept[k] ?? null; }, setItem(k, v) { this.kept[k] = v; } };
 const { Fares } = await import('./fares.js'), { Talk } = await import('./talk.js'), { HALT } = await import('./out.js'), { Tape } = await import('./tape.js'), { Workshop } = await import('./workshop.js');
-const { DEAL, LEAVE, LINES, MORE, OFFERS, Refusal, STILL, declines, stays } = await import('./refuse.js');
+const { DEAL, LEAVE, LINES, MORE, OFFERS, Refusal, STILL, declines, stays } = await import('./refuse.js'), { Answers } = await import('./answers.js');
 const el = (list) => list.map((l) => l[0] ?? l.el);
 
 /** Somebody has just got in and says where to go. luck: what Math.random gives, one after the other, then always the last. */
@@ -20,27 +20,27 @@ function ride(t, { luck = [0.99], rain = 0, hour = 12, dist = 2000, tourist = fa
     say(line, en, who) { said.push(line); this.hush = 1; who === 'me' && (this.mine = line); },
     g: {
       car, people, touch: false, nav: { nearest: () => null }, map: { ride: none }, clock: { hour }, weather: { rain }, cabin: { drawMeter: none }, first: {}, sound: { meter: none, cash: none, door: none, hushNow: none, left: 0 },
-      hud: { prompt: none, toast: (m) => toasts.push(m), receipt: (r) => (f.paper = r), job: none, stats: none, choices: none, subtitle: none, refuse: (left) => seen.push(left), promise: (n) => promises.push(n) },
+      hud: { prompt: none, toast: (m) => toasts.push(m), receipt: (r) => (f.paper = r), job: none, stats: none, choices: (says) => seen.push(says), runs: (gone) => seen.push(gone), subtitle: none, promise: (n) => promises.push(n) },
       record: { note: (n, m) => notes.push([n, m]), end: (R, how, paid) => ends.push([how, paid]) },
     },
     talk: { state: 'idle', get busy() { return this.state !== 'idle'; }, on: false, plain: true, stop() { this.state = 'idle'; }, update: none, leave: none, keep: none, weigh: () => null, note: none, bring: () => false },
   });
-  f.refusal = new Refusal(f), f.workshop = new Workshop(f), f.treat = { update() {}, hears() {} };
+  f.answers = new Answers(f), f.refusal = new Refusal(f), f.workshop = new Workshop(f), f.treat = { update() {} };
   f.ride = { key: 'r', p: { woman: false, voice: 'anna' }, tourist, t: 0, travel: 0, wait: 0, held: 0, expect: 600, most: 9, km: 1, dist, left: dist, best: dist, hits: 0, help: 0, asks: 0, mood: 0, moan: 99, chat: 17, chats: 0, guide: 99, turns: 0, worth: 0, dest: { x: 900, z: 0, px: 900, pz: 0, radius: 34, el: 'στο Παγκράτι, Αθήνα', en: 'Pangrati', ask: ['Στο Παγκράτι', 'Pangrati'] } };
   const go = (secs, v = 0) => {
-    for (let i = 0; i < secs * 10 && f.state === 'ride'; i++) (car.v = v), (f.t += 0.1), (f.stopFor = v < 0.6 ? f.stopFor + 0.1 : 0), (f.hush -= 0.1), f.riding(0.1, v);
+    for (let i = 0; i < secs * 10 && f.state === 'ride'; i++) (car.v = v), (f.t += 0.1), (f.stopFor = v < 0.6 ? f.stopFor + 0.1 : 0), (f.hush -= 0.1), f.answers.update(0.1), f.riding(0.1, v);
   };
   /** They have said it: from now on the time runs. */
   const begin = () => (f.say('Στο Παγκράτι, παρακαλώ.'), f.refusal.begin(), f);
-  return { f, car, said, notes, ends, toasts, seen, promises, go, begin, no: (by = 'key') => f.refusal.no(by), last: (what) => notes.findLast(([n]) => n === what)?.[1] };
+  return { f, car, said, notes, ends, toasts, seen, promises, go, begin, no: (by = 'key') => f.answers.give(1, by), last: (what) => notes.findLast(([n]) => n === what)?.[1] };
 }
 
 test('the driver has five seconds from when the address has been said, and whoever says nothing takes them', (t) => {
   const r = ride(t);
   r.begin(), r.go(5.8);
-  assert.ok(r.f.refusal.on && r.seen.at(-1) > 0 && r.seen.at(-1) < 0.2, `${r.seen.at(-1)}`);
+  assert.ok(r.f.refusal.on && r.seen.at(-1) > 0.8 && r.seen.at(-1) < 1, `${r.seen.at(-1)}`);
   r.go(0.5);
-  assert.deepEqual([r.f.refusal.on, r.seen.at(-1), r.no(), r.f.state, r.f.ride.extra, r.said.length, r.notes], [false, null, false, 'ride', undefined, 1, []]);
+  assert.deepEqual([r.f.refusal.on, r.seen.at(-1), r.no(), r.f.state, r.f.ride.extra, r.said.length, r.notes, r.seen[0]], [false, null, false, 'ride', undefined, 1, [], ['Πάμε', 'Δεν πάω']]);
 });
 test('most get out when they are refused, where the cab stands, and nobody pays or gives stars', (t) => {
   const r = ride(t);

@@ -6,8 +6,9 @@ import { COIN, lasts, may, mouth, SAY, SONGS, sung } from '../game/carols.js';
 import { carol } from '../game/season.js';
 import { Caller } from './caller.js';
 
-const STORE = 'tarifas-kalanta', RUN = 2.5, PATIENCE = 11; // m/s; seconds until they give up
+const STORE = 'tarifas-kalanta', RUN = 2.5; // m/s
 const COATS = [0xb3261e, 0x1e5fa8, 0xd8a31f, 0x2f7d4f, 0x7a3f8c, 0xd9652b], CAPS = 0.92; // how tall the cap sits, of a child
+const SING = /(^| )(πειτε|πεστε|πεσ|λεγετε|ακουω|ακουμε)( |$)/; // said to them that is a yes
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const VOWEL = { a: [1000, 1650, 3500], e: [690, 2450, 3500], i: [410, 2950, 3900], o: [620, 1180, 3300], u: [450, 1020, 3200] }; // of small mouths
 
@@ -50,25 +51,21 @@ export class Kalanta extends Caller {
     }
     if (S === 'come' && (this.who.every((k) => !k.way.length) || this.t > 16)) {
       if (this.t > 16 || this.g.fares.talk.busy) return this.leave();
-      this.say('ask'), this.go('ask');
-      hud.choices([['Πείτε τα!'], ['Όχι τώρα']]);
-    } else if (S === 'ask' && this.t > PATIENCE) this.answer(1, true);
-    else if (S === 'sing') {
+      this.asks('kalanta', ['Πείτε τα!', 'Όχι τώρα'], () => this.say('ask'), SING);
+    } else if (S === 'sing') {
       // by the same time as the sound, which does not wait for a slow machine
       const { words, quaver } = this.song, t = (performance.now() - this.began) / 1000, line = words.findLastIndex(([at]) => at * quaver <= t);
       if (line > this.line) this.line = line, hud.subtitle(`♪ ${words[line][1].replace(/,$/, '')} ♪`, 'Τα παιδιά', (line + 1 < words.length ? words[line + 1][0] * quaver : lasts(this.song)) - words[line][0] * quaver + 0.5);
       if (t > lasts(this.song) + 0.7) this.paid();
     } else if (S === 'bye' && this.t > 2.6 && (this.t > 10 || v > 0.9 || this.calm(this.who[0].home))) this.leave();
   }
-  /** The driver's answer; true if it was for them. late: there was none. */
+  /** The driver's answer. late: there was none. */
   answer(i, late) {
-    if (this.step !== 'ask') return false;
-    this.g.hud.choices(null);
-    if (i) return this.say('no'), this.note({ yes: false, ...(late && { late }) }), this.go('bye'), true;
+    if (i) return this.say('no'), this.note({ yes: false, ...(late && { late }) }), this.go('bye');
     this.song = SONGS[carol(this.g.clock.now)] || SONGS.birth;
     (this.line = -1), (this.began = performance.now());
     this.sing();
-    return this.go('sing'), true;
+    this.go('sing');
   }
   /** Coins come out of what this driver has earned; the city's books hold rides only, so nothing there has to be put right. */
   paid() {

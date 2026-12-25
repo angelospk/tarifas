@@ -6,7 +6,7 @@ import * as THREE from 'three';
 const nothing = () => null;
 Object.assign(globalThis, { matchMedia: () => ({ matches: false, addEventListener() {} }), localStorage: { getItem: nothing, setItem() {} }, document: { createElement: () => ({ getContext: nothing }) }, window: globalThis });
 globalThis.location = { search: '?q=high', href: 'http://x/', protocol: 'http:', host: 'x' };
-const { Kalanta } = await import('./kalanta.js'), { Xmas } = await import('./xmas.js');
+const { Kalanta } = await import('./kalanta.js'), { Xmas } = await import('./xmas.js'), { Answers } = await import('../game/answers.js');
 
 /** How far ahead of the middle of the cab, and how far to its right. */
 const beside = ({ x, z, h }, [px, pz]) => [(px - x) * Math.cos(h) + (pz - z) * Math.sin(h), (pz - z) * Math.cos(h) - (px - x) * Math.sin(h)];
@@ -18,8 +18,9 @@ function street(clear = () => true) {
     car, scene: new THREE.Scene(), clock: { now: Date.UTC(2026, 11, 24, 12), hour: 12 }, vehicles: { blobMat: new THREE.MeshBasicMaterial() },
     city: { H, normal: (x, z, n) => n.set(0, 1, 0), dressing: { glows: [] }, version: 1, chunks: new Map(), around: () => [] },
     nav: { edges: [], names: [], nearest: nothing, offRoad: (x, z) => { const [, v] = beside(car, [x, z]); return v > 2 || v < -5; } }, traffic: { cars: [] }, others: { solid: [] }, people: { actors: [], walkers: [] },
-    fares: { state: 'free', hush: 0, talk: {} }, hud: { choices() {}, subtitle() {} }, sound: { say() {} }, record: { note: (...n) => notes.push(n) },
+    fares: { state: 'free', hush: 0, talk: {} }, hud: { choices() {}, runs() {}, subtitle() {} }, sound: { say() {} }, record: { note: (...n) => n[0] !== 'reply' && notes.push(n) },
   };
+  Object.assign(g.fares, { g, answers: new Answers(g.fares) });
   const st = { g, k: 1, things: { mesh: { material: new THREE.MeshBasicMaterial() }, put: () => ({ fir: true }), drop() {} }, places: { clear: (x, z) => clear(...beside(car, [x, z])) }, folk: { hold: { who: new Set() } }, sounds: { once() {}, note() {} } };
   const xmas = new Xmas(st), kids = new Kalanta(st, xmas);
   xmas.on = true, xmas.raise();
@@ -55,10 +56,10 @@ test('when Christmas ends while they stand at the window, only the lights are ta
   assert.equal(xmas.things.items.size, 1);
 });
 test('what the driver did is noted once: no, no answer, or away while they asked', () => {
-  const asked = () => { const s = street(); come(s.kids, 0), s.kids.go('ask'); return s; }, noted = (s) => s.notes.map(([what, more]) => (assert.equal(what, 'kalanta'), more));
+  const asked = () => { const s = street(); come(s.kids, 0), s.kids.asks('kalanta', ['Πείτε τα!', 'Όχι τώρα'], nothing); return s; }, noted = (s) => s.notes.map(([what, more]) => (assert.equal(what, 'kalanta'), more));
   const no = asked(), quiet = asked(), gone = asked();
-  no.kids.answer(1);
-  for (let t = 0; t < 13; t += 0.1) quiet.kids.play(0.1, 0, true);
+  no.g.fares.answers.give(1, 'key');
+  for (let t = 0; t < 13; t += 0.1) quiet.g.fares.answers.update(0.1), quiet.kids.play(0.1, 0, true);
   gone.kids.play(0.1, 5, true);
   assert.deepEqual([no, quiet, gone].map(noted), [[{ yes: false }], [{ yes: false, late: true }], [{ yes: false, left: true }]]);
 });

@@ -11,7 +11,7 @@ const { Fares, RANKS } = await import('./fares.js');
 function cab(done, state = 'free') {
   const none = () => {}, car = { x: 0, z: 0, h: 0, v: 0, travel: 500 }, people = { actors: [], side: (e) => [e.x, e.z, 1, 0] };
   const nav = { nearest: (x, z) => ({ e: { x, z, len: 100, one: 1, name: 1 }, s: 50, x, z }), names: {} };
-  const f = Object.assign(Object.create(Fares.prototype), { t: 10, state, stopFor: 0, stars: [], done, good: done, hail: [], empty: 0, unseen: 0, wait: 99, bound: null, detour: { update: none }, converse: none, riding: none, expect: none });
+  const f = Object.assign(Object.create(Fares.prototype), { t: 10, state, stopFor: 0, stars: [], done, good: done, hail: [], empty: 0, unseen: 0, wait: 99, bound: null, answers: {}, detour: { update: none }, converse: none, riding: none, expect: none });
   f.g = { car, nav, people, hud: { prompt: none }, sound: { say: none }, weather: { rain: 0 }, cabin: {}, record: { note: none }, first: { on: false } };
   return f;
 }

@@ -2,11 +2,13 @@
 // now and then one asks for a chestnut, and then there is one less. The seller has said that one of them is bad, and somebody will get it.
 import { bought, PRICES } from './bought.js';
 import { quiet } from './carols.js';
-import { agrees, open } from './workshop.js';
+import { open, yesNo } from './workshop.js';
 
 export const NEAR = 8.5; // metres from the middle of the cab to the fire
 const CALLED = 36; // metres from which somebody who hails walks up to a cab that stands: then it has stopped for them
-const OFTEN = 0.65, SOONEST = 16, END = 180, HEARS = 40; // how many passengers would like one, seconds into the ride, metres before its end where nobody starts to eat, and seconds for which a yes or a no is one to that
+const OFTEN = 0.65, SOONEST = 16, END = 180; // how many passengers would like one, seconds into the ride, and metres before its end where nobody starts to eat
+
+const TAKE = /(^| )(παρ(τε|ε|ετε)|take|go ahead|help yourself|here you)( |$)/; // that is a yes as well
 
 /** What the seller says. His voice is the one that calls «Κάστανα!» in street/lines.js. */
 export const SAY = {
@@ -44,22 +46,11 @@ export class Treat {
     R.nut = R.t;
     f.say(...ASK);
     const bad = bought.bad && Math.random() * bought.nuts < 1; // before the answer, because what they say to it depends on that
-    R.ask = [[ANSWERS.yes, [REPLY[bad ? 'bad' : 'yes']], bad ? 0 : 1, () => this.gave(R, bad)], [ANSWERS.no, [REPLY.no], 0, () => this.gave(R)]];
-  }
-  /** The driver has said something: was it the answer? */
-  hears(R, text) {
-    const says = R.nut > 0 && !R.fed && bought.nuts && R.t - R.nut < HEARS ? agrees(text) : undefined;
-    if (says === undefined) return false;
-    const bad = says && bought.bad && Math.random() * bought.nuts < 1;
-    this.f.say(...REPLY[says ? (bad ? 'bad' : 'yes') : 'no']);
-    if (says && !bad) R.mood++;
-    this.gave(R, says ? bad : undefined, 'voice');
-    return true;
+    R.ask = yesNo('chestnut', [[ANSWERS.yes, [REPLY[bad ? 'bad' : 'yes']], bad ? 0 : 1, () => this.gave(R, bad)], [ANSWERS.no, [REPLY.no], 0, () => this.gave(R)]], TAKE);
   }
   /** bad: whether they got the bad one, undefined if they got none. */
-  gave(R, bad, by) {
-    R.fed = true;
+  gave(R, bad) {
     if (bad !== undefined) bought.take(bad);
-    this.f.g.record.note('chestnut', { yes: bad !== undefined, ...(bad && { bad }), left: bought.nuts, ...(by && { by }) });
+    this.f.g.record.note('chestnut', { yes: bad !== undefined, ...(bad && { bad }), left: bought.nuts });
   }
 }

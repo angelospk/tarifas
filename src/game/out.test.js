@@ -5,7 +5,7 @@ import { test } from 'node:test';
 globalThis.location = new URL('http://localhost/?q=light');
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
 globalThis.localStorage = { kept: {}, getItem(k) { return this.kept[k] ?? null; }, setItem(k, v) { this.kept[k] = v; } };
-const { Fares } = await import('./fares.js'), { ENOUGH, STOP } = await import('./bumps.js'), { HALT, MAYBE, PUTOUT, sends } = await import('./out.js'), { PAYING } = await import('./tales.js'), { Tape } = await import('./tape.js'), { Refusal } = await import('./refuse.js');
+const { Fares } = await import('./fares.js'), { ENOUGH, STOP } = await import('./bumps.js'), { HALT, MAYBE, PUTOUT, sends } = await import('./out.js'), { PAYING } = await import('./tales.js'), { Tape } = await import('./tape.js'), { Refusal } = await import('./refuse.js'), { Answers } = await import('./answers.js');
 
 test('a plain order to get out is understood, a story with the same words is not', () => {
   for (const t of ['Κατέβα!', 'Κατέβα κάτω.', 'Κατεβείτε, παρακαλώ.', 'Άντε, κατέβα τώρα.', 'Εδώ κατεβαίνετε.', 'Βγες έξω!', 'Έξω!', 'Έξω από το ταξί μου.', 'Κατέβα σου λέω!', 'Θέλω να κατέβεις.', 'Get out!', 'Please get out of my cab.', 'Out!', 'This is your stop.']) assert.ok(sends(t) && MAYBE.test(t.replace('Out!', 'get out')), t);
@@ -30,22 +30,23 @@ function ride({ x = 0, radius = 34, turns = 0, talk = 'idle', verdict = Promise.
   const f = Object.create(Fares.prototype);
   Object.assign(f, {
     t: 100, state: 'ride', stopFor: 0, hush: 0, queue: [], stars: [], money: 10, done: 5, good: 0, shift: 0, empty: 0, signFor: 0, asking: null, hail: [], known: [['στο Σύνταγμα', 'Syntagma', 0, 0]], stuck: () => stuck,
-    detour: { update: none }, tape: new Tape(), refusal: { update: none, end: none, settle: none }, workshop: { update: none, waits: none, arrive: none, end: none }, treat: { update: none, hears: none }, guide: none, save: none, converse(dt) { this.hush -= dt; },
+    detour: { update: none }, tape: new Tape(), refusal: { update: none, end: none, settle: none }, workshop: { update: none, waits: none, arrive: none, end: none }, treat: { update: none }, guide: none, save: none, converse(dt) { this.hush -= dt; },
     say(...l) { said.push(l[0]); this.hush = 1; },
     g: {
       car, people, touch: false, nav: { nearest: () => null }, map: { ride: none }, clock: { hour: 12 }, weather: { rain: 0 }, cabin: { drawMeter: none }, sound: { meter: none, cash: none, door: none, hushNow: none, say: none, left: 0 },
-      hud: { prompt: (t) => t && signs.push(t), toast: (t) => toasts.push(t), receipt: none, job: none, stats: none, choices: none, subtitle: none },
+      hud: { prompt: (t) => t && signs.push(t), toast: (t) => toasts.push(t), receipt: none, job: none, stats: none, choices: none, runs: none, subtitle: none },
       record: { note: (n, m) => notes.push([n, m]), end: (R, how, paid) => ends.push([how, paid]) },
     },
     talk: { state: talk, get busy() { return this.state !== 'idle'; }, on: true, stop() { this.state = 'idle'; }, update: none, leave: none, keep: none, weigh: () => (turns ? verdict : null), note: none },
   });
+  f.answers = new Answers(f);
   const p = { woman: false, voice: 'anna' };
   f.ride = { key: 'r', p, t: 60, travel: 0, wait: 0, held: 0, expect: 60, most: 9, km: 1, dist: 900, left: 100, best: 100, hits: 0, help: 0, asks: 0, mood: 0, moan: 99, chat: 99, chats: 9, guide: 99, turns, worth: 0, dest: { x: 0, z: 0, px: 0, pz: 0, radius, el: 'στο Σύνταγμα', en: 'Syntagma', ask: ['Στο Σύνταγμα', 'Syntagma'] }, fares: 0 };
   /** Lets the cab stand, or roll at v, for so many seconds. until: stops when it is true, and says after how long. */
   const go = async (secs, { v = 0, until = () => false } = {}) => {
     for (let t = 0; t < secs; t += 0.1) {
       if (until()) return Math.round(t * 10) / 10;
-      car.v = v, (f.t += 0.1), (f.stopFor = v < 0.6 ? f.stopFor + 0.1 : 0), (f.hush -= 0.1);
+      car.v = v, (f.t += 0.1), (f.stopFor = v < 0.6 ? f.stopFor + 0.1 : 0), (f.hush -= 0.1), f.answers.update(0.1);
       if (f.state === 'ride') f.riding(0.1, v);
       else if (f.state === 'paying') f.paying(0.1, v);
       await null, await null;
@@ -157,10 +158,10 @@ test('after one crash too many they get out where the cab stands, and pay nothin
 test('what they promised to a driver who refused is not cut by crashes, but goes with them when they leave', async (t) => {
   const haggle = async (secs) => {
     const r = ride({ x: 700 }), { hud } = r.f.g, shown = [], papers = [];
-    Object.assign(hud, { refuse: (left) => shown.push(left), promise() {}, receipt: (p) => p && papers.push(p) });
+    Object.assign(hud, { choices: (says) => shown.push(says), promise() {}, receipt: (p) => p && papers.push(p) });
     r.f.refusal = new Refusal(r.f), r.f.refusal.begin();
     const luck = t.mock.method(Math, 'random', () => 0.1);
-    r.f.refusal.no('key'), await r.go(2, { v: 10 }), luck.mock.restore();
+    r.f.answers.give(1, 'key'), await r.go(2, { v: 10 }), luck.mock.restore();
     assert.ok(r.f.refusal.on, 'they have promised something');
     await r.go(secs, { v: 10 });
     return { r, shown, papers };
@@ -181,7 +182,7 @@ test('what they promised to a driver who refused is not cut by crashes, but goes
 
   const soon = await haggle(0);
   soon.r.f.quit(ENOUGH[0], 'had enough', 'x', STOP);
-  assert.deepEqual([soon.r.f.refusal.step, soon.shown.at(-1), soon.r.f.refusal.no('key')], [null, null, false], 'there is nothing left to refuse');
+  assert.deepEqual([soon.r.f.refusal.step, soon.shown.at(-1), soon.r.f.answers.give(1, 'key')], [null, null, false], 'there is nothing left to refuse');
   await soon.r.go(9, { v: 10 });
   assert.ok(!soon.r.notes.some(([n]) => n === 'deal') && !soon.r.f.ride.extra);
 });

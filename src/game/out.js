@@ -12,7 +12,8 @@ export const HALT = ['Εντάξει, σταματήστε να κατέβω.', 
 /** Words that may be such an order. */
 export const MAYBE = /κατ[εέ]β|βγ[εέ][ςσιί]|βγα[ιί]ν|(^|[^α-ωά-ώ])[εέ]ξω|φ[υύ]γ[εέ]|(get|hop|step) (out|off)|out of my|(your|the) stop/i;
 
-const plain = (s) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/ς/g, 'σ').replace(/[^\p{L}'\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+/** Words as they are compared: small, without accents or signs. */
+export const plain = (s) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/ς/g, 'σ').replace(/[^\p{L}'\s]/gu, ' ').replace(/\s+/g, ' ').trim();
 const ORDER = /^(κατεβα|κατεβειτε|κατεβαινε|κατεβαινετε|κατεβαινεισ|κατεβεισ|κατεβετε|κατεβεστε|κατεβαινεται|βγεσ|βγειτε|βγαινε|βγαινετε)$/;
 const OUTSIDE = /^((αντε|ελα|εμπροσ|ουστ|τωρα|μπροσ) )*εξω( (τωρα|αμεσωσ|ρε|γρηγορα|παρακαλω|φιλε|κυριε|κυρια μου|απο (το|τ) (ταξι|αμαξι|αυτοκινητο)( μου)?))*$/;
 const TOLD = /(^| )(μην?|δεν|οταν|αν|που|ποτε|πωσ|γιατι|πριν|αφου|μολισ)( |$)|(^| )(του|τησ|τουσ|μου|τον|την) (λεω|ειπα|ειπε|λεει|ελεγα|φωναζω|φωναξα)|(^| )(λεει|ειπε|ειπαν|λενε)( |$)/;

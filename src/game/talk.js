@@ -3,7 +3,6 @@
 // or a new line in the passenger's own voice right behind it, and marks for the tip.
 import { MOMENTS } from './moments.js';
 import { sends } from './out.js';
-import { declines } from './refuse.js';
 import { TERMS, scribe } from './scribe.js';
 import { Ears } from '../ui/ears.js';
 import { euros, fetchPass } from '../ui/pay.js';
@@ -69,11 +68,11 @@ const NO_MIC = {
   NotFoundError: 'Δεν βρέθηκε μικρόφωνο. Συνδέστε ένα και πατήστε ξανά.',
   NotReadableError: 'Το μικρόφωνο το κρατάει άλλο πρόγραμμα. Κλείστε το και πατήστε ξανά.',
 };
-const HAS_MIC = 'Τώρα έχετε μικρόφωνο. Μιλήστε στον πελάτη.';
+const HAS_MIC = 'Τώρα έχετε μικρόφωνο. Μιλήστε.';
 const SLOW = 1500, STUCK = 4000; // milliseconds until we say what the microphone is waiting for, and until another press asks for it anew
 const WAITS = { permission: 'Ο browser περιμένει την άδειά σας για το μικρόφωνο.', module: 'Το μικρόφωνο αργεί να ανοίξει. Πατήστε ξανά σε λίγο.' };
 
-/** The microphone, as 16 kHz pieces of a tenth of a second. It is open while there is a passenger, but only what is said with the key down goes anywhere. */
+/** The microphone, as 16 kHz pieces of a tenth of a second. It is open while there is somebody to talk to, but only what is said with the key down goes anywhere. */
 export class Mic {
   wide() {} // fills the screen again, see main.js
   id = localStorage.getItem('tarifas-mic') || ''; // the one the driver has chosen
@@ -333,6 +332,16 @@ export class Talk {
     this.g.hud.offers(price, asked);
     return true;
   }
+  /** Whether anybody is there to talk to: a passenger, or somebody at the window who has asked the driver something. */
+  get near() {
+    return !!this.f.ride?.person || !!this.f.answers.now?.window;
+  }
+  /** Somebody at the window asks something, or has their answer. Without a passenger the microphone is open only as long as that takes. */
+  window(on) {
+    if (this.f.ride?.person) return;
+    if (on) this.mic.open(this.on);
+    else this.leave();
+  }
   /** Somebody is telling something, or an answer is on its way. */
   get busy() {
     return this.state !== 'idle';
@@ -354,7 +363,7 @@ export class Talk {
     }
     if (this.noted !== this.mic.node) (this.noted = this.mic.node), this.g.record.note('mic', 'ok'); // once, however many presses have waited for it
     this.quiet = false;
-    this.mic.open(!!this.f.ride?.person);
+    this.mic.open(this.near);
     if (!this.next) this.pass();
     return '';
   }
@@ -381,7 +390,7 @@ export class Talk {
     this.ears ??= new Ears(this);
     this.mic.test = into && ((level) => this.ears.hear(level));
     this.ears.show(into, good);
-    this.mic.open(this.on && !!this.f.ride?.person);
+    this.mic.open(this.on && this.near);
   }
   get device() {
     return this.mic.tracks?.[0]?.getSettings?.().deviceId;
@@ -391,7 +400,7 @@ export class Talk {
     this.stop();
     const why = await this.mic.change(this.g.sound.ctx, id).then(() => '', (e) => NO_MIC[e.name] || refused());
     this.g.record.note('mic', why ? 'other: no' : 'other');
-    this.mic.open(this.on && !!this.f.ride?.person);
+    this.mic.open(this.on && this.near);
     return why;
   }
   /** A one-time pass for the next press, fetched ahead of time. They last fifteen minutes. */
@@ -453,7 +462,7 @@ export class Talk {
   air(to) {
     if (to) this.stop(), this.f.hold();
     this.mic.air = to;
-    this.mic.open(this.on && !!this.f.ride?.person);
+    this.mic.open(this.on && this.near);
     this.state = to ? 'air' : 'idle';
     this.g.sound.listen(!!to);
   }
@@ -469,10 +478,11 @@ export class Talk {
     const R = this.f.ride, { hud } = this.g;
     if (this.chance > 0 && (this.chance -= dt) <= 0 && this.plain) hud.offers(null);
     if (this.g.touch && !(this.chance > 0) && R?.person && this.price) hud.mic('unpaid', 'Tap'); // a phone has no key to try: without the button nobody finds out that one can talk
-    if (this.quiet && this.can.think && R?.person) hud.mic('quiet', this.g.touch ? 'Tap' : 'Space');
-    if (!this.on || !R?.person) return;
+    if (this.quiet && this.can.think && this.near) hud.mic('quiet', this.g.touch ? 'Tap' : 'Space');
+    if (!this.on || !this.near) return;
     hud.mic(this.state, this.g.touch ? 'Tap' : 'Space', this.loud);
     if (this.state === 'listening') return this.listening(dt);
+    if (!R?.person) return;
     if (this.busy || this.f.hush > -0.7 || this.f.queue.length || this.f.asking) return (R.still = 0);
     if (this.saw(R, d)) return;
     R.still += dt;
@@ -552,11 +562,11 @@ export class Talk {
     if (this.quiet && this.can.think) return void this.asks(HAS_MIC);
     if (this.plain) return this.g.tips?.unheard(this);
     if (!this.on) return hud.toast('Η κουβέντα είναι κλειστή προς το παρόν');
-    if (!R?.person) return this.g.record.use('talk without a passenger'), hud.toast('Δεν έχετε κανέναν να τα πείτε. Βρείτε πρώτα πελάτη.');
+    if (!this.near) return this.g.record.use('talk without a passenger'), hud.toast('Δεν έχετε κανέναν να τα πείτε. Βρείτε πρώτα πελάτη.');
     if (!this.mic.node) return void this.asks(HAS_MIC);
     const just = sound.speaking ? [] : this.mic.just; // not the end of what the passenger was saying
     this.stop();
-    this.f.hold();
+    this.f.hold(true);
     sound.listen(true);
     this.state = 'listening';
     this.latched = false;
@@ -564,7 +574,7 @@ export class Talk {
     this.t = this.quietFor = this.loud = this.most = 0;
     this.peak = 0.02;
     if (!this.next || performance.now() - this.passAt > 13 * 60e3) this.pass();
-    const ear = (this.ear = new Ear(this.next, { english: R.tourist, onText: () => this.ear === ear && (this.quietFor = 0) }));
+    const ear = (this.ear = new Ear(this.next, { english: R?.tourist && !this.f.answers.now?.window, onText: () => this.ear === ear && (this.quietFor = 0) }));
     this.next = null;
     for (const pcm of just) ear.hear(pcm);
     this.mic.on = ({ pcm, level, last }) => {
@@ -603,7 +613,7 @@ export class Talk {
     if (text.length < 2) {
       this.state = 'idle';
       if (held < 0.35) return this.g.hud.toast(this.finger ? 'Πείτε και κάτι' : 'Κρατήστε το Space όσο μιλάτε');
-      if (!dead && (this.most > 0.02 || ear.error)) return this.f.say(...pick(PARDON));
+      if (!dead && (this.most > 0.02 || ear.error)) return this.f.answers.now?.window ? this.f.answers.now.again() : this.f.say(...pick(PARDON));
       this.g.record.note('mic', 'silent');
       return this.check(this.g.hud.deaf(() => this.check(null)), () => setTimeout(() => (this.check(null), this.g.hud.deaf(null)), 1800));
     }
@@ -633,12 +643,14 @@ export class Talk {
   }
   /** sound: what the microphone heard of it, for the tape. */
   async turn(text, heard, sound) {
-    const R = this.f.ride, { tape } = this.f, my = (this.abort = new AbortController());
-    this.note('d', text);
-    const { refusal } = this.f, fresh = refusal.on, told = sends(text, this.f.here);
-    if (fresh && (told || declines(text, `${R.dest.el} ${R.dest.en}`))) return (this.state = 'idle'), refusal.no('voice');
-    if (told) return (this.state = 'idle'), this.f.out();
-    if (this.f.workshop.hears(R, text) || this.f.treat.hears(R, text)) return void (this.state = 'idle');
+    const R = this.f.ride, { tape, answers } = this.f, { now } = answers;
+    this.state = 'idle';
+    if (!now?.window) this.note('d', text);
+    if (answers.hears(text)) return;
+    if (now?.window) return now.again();
+    answers.gone = null; // from here on a yes may be one to something else
+    if (sends(text, this.f.here)) return this.f.out();
+    const my = (this.abort = new AbortController());
     this.state = 'thinking';
     R.turns++;
     R.run++;

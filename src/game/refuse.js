@@ -1,6 +1,8 @@
-// «Κέντρο δεν πάω.» For a few seconds after somebody has said where to go the driver can refuse: with a key, a button, or in words, if the passenger hears them.
+// «Κέντρο δεν πάω.» For a few seconds after somebody has said where to go the driver can refuse, with the two buttons of answers.js, or in words, if the passenger hears them.
 // Most get out. Now and then one stays and promises more, rather in the rain, at night and when it is far. Then the driver can refuse again. Saying nothing is a yes, both times.
 import { bare } from '../ui/bits.js';
+import { means } from './answers.js';
+import { plain, sends } from './out.js';
 
 const THINK = 5, LATEST = 18; // seconds to make up one's mind, from when the passenger has said it, and until it is over, however long that takes to be heard
 const PAUSE = 1.3; // seconds until they answer: as long as it takes to read what the driver says
@@ -49,8 +51,6 @@ export const LINES = [...LEAVE, ...STILL, ...[...OFFERS, ...Object.values(MORE)]
 /** How likely they are to stay after the first no. hard: how many passengers before them were refused in a row. */
 export const stays = ({ rain, night, far }, hard = 0) => Math.min(MOST, STAYS + (rain ? RAIN : 0) + (night ? NIGHT : 0) + (far ? FAR : 0)) * HARD ** hard;
 
-/** Words as they are compared: small, without accents or signs. */
-export const plain = (s) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/ς/g, 'σ').replace(/[^\p{L}'\s]/gu, ' ').replace(/\s+/g, ' ').trim();
 const NO = /(?:^| )δεν? (?:(?:σασ|σε|θα|μπορω|να) )*(?:παω|πηγαινω|παμε|παιρνω|παρω|γινεται|μπορω)(?: (.+))?$/, NOT = /(?:don't|do not|can't|cannot|won't|not) (?:go|going|drive|driving|take|taking)(?: (.+))?$/;
 const PLAIN = /^((οχι|μπα|αποκλειεται|με τιποτα|no|nope|no way|sorry|λυπαμαι|συγγνωμη|ευχαριστω|κυριε|κυρια μου|φιλε|thanks|thank you)( |$))+$/, WORD = /^(οχι|μπα|αποκλειεται|με τιποτα|no|nope)( |$)|( )(οχι|no)( |$)/, NEVER = /^ουτε (με|για) /;
 const ELSE = /(^| )(γιατι|αν|μηπωσ|οταν|why|if)( |$)/, AFTER = /^(εκει|κει|προσ|κατα|τα|κεντρο|τοσο|μακρια|σημερα|τωρα|πια|λυπαμαι|συγγνωμη|φιλε|κυριε|κυρια|μου|στ[οηα]|στην|στον|στισ|στουσ|με|τιποτα|there|to|the|that|so|far|today|now|you|sorry|downtown|sir|madam)$/;
@@ -63,6 +63,7 @@ export function declines(text, place = '') {
   return !!m && (m[1] || '').split(' ').every((w) => !w || AFTER.test(w) || names.includes(w.slice(0, 4)));
 }
 
+const deals = means();
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const SAID = { 3: ['τρία', 'three'], 5: ['πέντε', 'five'], 10: ['δέκα', 'ten'], 15: ['δεκαπέντε', 'fifteen'] };
 
@@ -82,26 +83,25 @@ export class Refusal {
     this.ask();
   }
   ask() {
+    const { f, offer } = this, { dest } = f.ride;
     this.step = 'may';
-    this.left = THINK;
-    this.age = 0;
-    this.f.g.hud.refuse(1);
+    this.q = f.answers.ask({
+      to: offer ? 'offer' : 'ride', says: [offer ? `Πάμε, +${offer} €` : 'Πάμε', 'Δεν πάω'], silent: 0, secs: THINK, most: LATEST,
+      // a plain yes to where they want to go is the beginning of a conversation, and the passenger answers it. To more money it is a deal
+      hears: (text, says) => (sends(text, f.here) || declines(text, `${dest.el} ${dest.en}`) ? false : (offer && deals(text, says)) || undefined),
+      give: (i, by) => (i ? this.no(by) : this.settle()),
+    });
   }
   end() {
     if (!this.step) return;
     this.step = null;
-    this.f.g.hud.refuse(null);
+    this.f.answers.drop(this.q);
   }
   update(dt) {
     const { f } = this, R = f.ride;
     if (!this.step) return;
     if (this.nos) R.expect += dt; // it does not make them late
-    if (!this.on) return void ((this.wait -= dt) <= 0 && this.reply(R));
-    if (f.talk.busy) return; // the driver may be saying it
-    this.age += dt;
-    if ((f.hush <= 0 && !f.queue.length) || this.age > LATEST) this.left -= dt;
-    if (this.left <= 0) this.settle();
-    else f.g.hud.refuse(this.left / THINK);
+    if (!this.on && (this.wait -= dt) <= 0) this.reply(R);
   }
   /** The driver refuses. by: key, button or voice. False if it is too late for that. */
   no(by) {
@@ -145,6 +145,6 @@ export class Refusal {
     if (!this.nos) return void (this.hard = 0);
     R.extra = offer;
     f.g.record.note('deal', { extra: offer });
-    if (!heard) f.say(...pick(DEAL));
+    if (!heard) f.g.sound.hushNow(), f.say(...pick(DEAL)); // they may still be saying what they would pay
   }
 }

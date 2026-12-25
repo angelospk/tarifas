@@ -1,4 +1,5 @@
 // People hail you, tell you where they are going, and you have to know the way.
+import { Answers } from './answers.js';
 import { bought, PRICES } from './bought.js';
 import { called } from './driver.js';
 import { walk } from '../actors/gait.js';
@@ -108,6 +109,7 @@ export class Fares {
     this.known = [...game.nav.places.famous.filter((f) => !unrecorded(f[1])).map((f) => [f[0].split(',')[0], f[1], f[2] / 10, f[3] / 10]), ...EXTRA];
     this.ways = new Way(game.nav, this.known, game.city);
     this.tape = new Tape();
+    this.answers = new Answers(this);
     this.refusal = new Refusal(this);
     this.workshop = new Workshop(this);
     this.treat = new Treat(this);
@@ -214,11 +216,12 @@ export class Fares {
     this.g.hud.prompt(el);
     this.signFor = secs;
   }
-  /** Drops the small talk that was still to come. */
-  hold() {
+  /** Drops the small talk that was still to come. talks: the driver is about to say something, which may be the answer to what they have been asked. */
+  hold(talks) {
     this.queue = this.queue.filter((q) => q[3]);
+    if (talks && this.ride?.ask?.hears) this.asks();
     if (this.ride) this.ride.ask = null;
-    if (this.asking) this.answer(null);
+    if (this.asking && !(talks && this.asking.hears)) this.answers.lapse(this.asking);
   }
 
   // ---------------------------------------------------------------- conversation
@@ -237,37 +240,34 @@ export class Fares {
     this.tell(talk.say);
     R.ask = (!this.talk.plain && talk.ask) || null;
   }
-  /** The driver picks a reply (0, 1) or says nothing (null). */
-  answer(i) {
-    const ask = this.asking;
-    if (!ask) return;
-    this.asking = null;
-    this.g.hud.choices(null);
-    if (i === null || !ask[i] || !this.ride) return;
-    const [mine, reply, mood, then] = ask[i];
-    this.say(...mine, 'me');
-    this.tell(reply);
-    this.ride.mood += mood;
-    then?.();
+  /** The passenger has asked, and now the driver can answer: R.ask has [what the driver says, what the passenger says to that, what it does to their mood, what comes of it] for each of the two answers. */
+  asks() {
+    const R = this.ride, { ask } = R;
+    R.ask = null;
+    this.asking = this.answers.ask({
+      to: ask.to || 'small talk', says: ask.map(([mine]) => mine[0]), hears: ask.hears, late: ask.late,
+      give: (i, by) => {
+        this.asking = null;
+        if (i === null || this.ride !== R) return;
+        const [mine, reply, mood, then] = ask[i];
+        if (by !== 'voice') this.say(...mine, 'me');
+        this.tell(reply);
+        R.mood += mood;
+        then?.();
+      },
+    });
   }
   converse(dt) {
     this.hush -= dt;
     const left = this.g.sound.left; // on a slow connection a line is heard later than it is read
     if (left) this.hush = Math.max(this.hush, left + 0.3);
+    this.answers.update(dt);
     if (this.hush > 0 || this.talk.busy) return;
     if (this.queue.length) {
       const q = this.queue.shift();
       return q.way ? this.direct(q.way()) : this.say(...q);
     }
-    const R = this.ride;
-    if (!R) return;
-    if (R.ask) {
-      this.asking = R.ask;
-      R.ask = null;
-      this.askT = 11;
-      this.g.hud.choices(this.asking.map((a) => a[0]));
-    }
-    if (this.asking && (this.askT -= dt) < 0) this.answer(null);
+    if (this.ride?.ask) this.asks();
   }
 
   // ---------------------------------------------------------------- people looking for a cab
@@ -438,6 +438,7 @@ export class Fares {
     const { car, nav, people, hud, sound, weather, cabin, clock } = this.g;
     this.t += dt;
     this.converse(dt);
+    if (!this.ride && this.answers.now?.window) this.talk.update(dt, 0); // somebody at the window of an empty cab
     this.detour.update(dt);
     const speed = Math.abs(car.v);
     this.stopFor = speed < 0.6 ? this.stopFor + dt : 0;
@@ -1040,8 +1041,8 @@ export class Fares {
     } else people.actors.push((this.gone = p));
     this.queue.length = 0;
     this.tape.clear();
-    R.ask = null;
-    this.answer(null);
+    this.hold();
+    this.answers.gone = null;
     this.refusal.end();
     this.workshop.end(R);
     this.g.map.ride(null, null);
