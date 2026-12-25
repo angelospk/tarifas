@@ -448,7 +448,13 @@ hud.onSend = () => send();
 hud.onClip = () => void import('./clip/page.js').catch(() => {}); // there already when they press
 const shop = new Shop(game, root);
 /** With thumbs the page to pay takes all of the screen, and the bank's app what memory there is. And a phone's own list of apps, over a receipt that is being sent, gets what the picture would take. */
-const covered = () => TOUCH && (hud.card?.away || [shop.sheets, hud.mn?.sheets].some((s) => s?.e && s.kind === 'till'));
+const paying = () => TOUCH && [shop.sheets, hud.mn?.sheets, licence.sheets].some((s) => s?.e && s.kind === 'till'), covered = () => paying() || (TOUCH && hud.card?.away);
+/** On 25 Dec 2026 iPhones closed the page over that form for 7 of the 73 players who opened it there: all but one before their first ride, five in the first minute and a half,
+    when the rest of the city may still be on its way. So nothing more comes as long as it is open, and what the picture is made in goes, once the form has grown over it. */
+const GROWN = 900; // ms
+let formed = 0; // since when it is there
+const cramped = (now) => !!(formed = paying() ? formed || now : 0) && now - formed > GROWN;
+const settled = async () => { while (paying()) await new Promise((go) => setTimeout(go, 300)); };
 /** The page about the pass, over the street. */
 function browse(from) {
   if (!playing || door.open || hud.card) return;
@@ -770,7 +776,8 @@ function tick(dt, now) {
   car.update(dt, input, weather.wet, [...traffic.cars, ...others.solid, ...trams.solid, ...street.closed.solid, ...street.police.solid]);
   if (playing) for (const h of car.hits) sound.crash(h.force), pad.shake(h.force / 9), record.hit(h, car, input), h.by && licence.ran(h);
   if (car.kerb) sound.kerb(car.kerb), pad.shake(car.kerb * 0.3, 70), (car.kerb = 0);
-  city.update(car.x, car.z, dt, playing ? 1 : 3);
+  view.rest(wasReady && cramped(now));
+  if (!view.rests) city.update(car.x, car.z, dt, playing ? 1 : 3);
   if (wasReady && playing) south.update(dt, car, fares);
   if (wasReady) pieces.update(car, !playing || fares.ride || fares.bound);
   else if (!going) {
@@ -788,7 +795,7 @@ function tick(dt, now) {
       next('drive');
       if (!door.open) hud.ready(), record.note('ready', { ...took, ...silent() });
       licence.ready();
-      void bringRest?.(worlds()).then(() => record.note('whole', { ms: Math.round(performance.now() - now) })), (bringRest = null);
+      void bringRest?.(worlds, settled).then(() => record.note('whole', { ms: Math.round(performance.now() - now) })), (bringRest = null);
       pieces.calm = landmarks.calm = city.far.calm = true;
       city.sx = NaN; // what else one sees from here can come now
       sees(true);
