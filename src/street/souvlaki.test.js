@@ -7,14 +7,14 @@ Object.assign(globalThis, { matchMedia: () => ({ matches: false, addEventListene
 globalThis.location = { search: '?q=high', href: 'http://x/', protocol: 'http:', host: 'x' };
 const { grillModels, Grills, Souvlaki } = await import('./souvlaki.js'), { bought, BITES } = await import('../game/bought.js'), { Fares } = await import('../game/fares.js'), { Answers } = await import('../game/answers.js'), { SAY } = await import('../game/souvlaki.js'), { look } = await import('../actors/people.js');
 
-/** A cab in the right lane, and a grill u metres ahead of it at the wall of the pavement on its right. */
-function street({ u = 1, hour = 14, rain = 0, k = 1, room = () => true, ...fares } = {}) {
+/** A cab in the right lane, and a grill u metres ahead of it at the wall of the pavement on its right. door: or only a shop that sells them, so many metres ahead, and wall: how far to the right. */
+function street({ u = 1, door, wall = 6, hour = 14, rain = 0, k = 1, room = () => true, ...fares } = {}) {
   bought.clear();
   const car = { x: 100, z: 50, h: 0.7, v: 0, len: 4.6 }, c = Math.cos(car.h), n = Math.sin(car.h), at = (a, b) => [car.x + c * a - n * b, car.z + n * a + c * b], right = (x, z) => (z - car.z) * c - (x - car.x) * n;
-  const notes = [], heard = [], seen = [], toasts = [], put = new Set(), smoke = new Set(), actors = [], f = Object.create(Fares.prototype), S = [...at(u, 6), n, -c], piece = { detail: 'on', d: { grills: Float32Array.from([...S, ...at(u + 90, 6), n, -c]) } };
+  const notes = [], heard = [], seen = [], toasts = [], put = new Set(), smoke = new Set(), actors = [], f = Object.create(Fares.prototype), S = [...at(u, 6), n, -c], piece = { detail: 'on', d: door === undefined ? { grills: Float32Array.from([...S, ...at(u + 90, 6), n, -c]) } : { hatches: Float32Array.from([door + 20, door].flatMap((a) => [...at(a, wall), n, -c])) } };
   const g = {
-    car, clock: { now: 1e12, hour }, weather: { rain }, map: {}, cabin: {}, city: { H: () => 0, version: 1, chunks: new Map([[1, piece]]) }, traffic: { cars: [] }, others: { solid: [] }, people: { actors, walkers: [] },
-    nav: { shut: { on: [] }, nearest: (x, z) => ({ d: Math.abs(right(x, z)), e: { hw: 2, main: true, cls: 3 } }), offRoad: (x, z) => right(x, z) > 2 || right(x, z) < -5 }, record: { note: (...m) => m[0] !== 'reply' && notes.push(m) },
+    car, clock: { now: 1e12, hour }, weather: { rain }, map: {}, cabin: {}, city: { H: () => 0, version: 1, chunks: new Map([[1, piece]]), around: () => [{ detail: 'far' }, piece] }, traffic: { cars: [] }, others: { solid: [] }, people: { actors, walkers: [] },
+    nav: { shut: { on: [] }, nearest: (x, z) => ({ d: Math.abs(right(x, z)), e: { hw: 2, main: true, cls: 3 } }), offRoad: (x, z) => right(x, z) > Math.min(2, wall - 4) || right(x, z) < -5 }, record: { note: (...m) => m[0] !== 'reply' && notes.push(m) },
     hud: { choices: (l) => seen.push(l), runs() {}, subtitle: (line, who) => heard.push(`${who}: ${line}`), toast: (t) => toasts.push(t), stats() {} }, sound: { say() {}, preload() {} }, fares: f,
   };
   Object.assign(f, { g, money: 20, done: 3, state: 'free', hush: -5, queue: [], hail: [], talk: {}, stars: [], red: () => false, stuck: () => false, ride: null, answers: new Answers(f), ...fares });
@@ -59,6 +59,31 @@ test('a no, no answer and driving off cost nothing, and each has its own word', 
   assert.deepEqual([left.f.money, left.notes.at(-1), left.seen.at(-1)], [20, ['seller', { ware: 'souvlaki', left: true }], null]);
   left.go(60, 6);
   assert.deepEqual([left.him.who, left.g.people.actors], [[], []]);
+});
+test('before a shop without a spit he comes out of the door, at any hour and in the rain, and goes back in', () => {
+  for (const more of [{}, { hour: 8 }, { rain: 0.9 }]) {
+    const s = street({ door: 1, ...more });
+    s.go(12);
+    assert.equal(s.him.step, 'ask');
+    const [u, v] = s.where(s.him.who[0]);
+    assert.ok(u > 0.5 && u < 3 && v > 1 && v < 2.2, `${u.toFixed(2)} ahead, ${v.toFixed(2)} to the right`);
+    assert.deepEqual([s.heard, s.names()], [["Ψήστης: Πίτα γύρο, απ' όλα; Τέσσερα ευρώ."], ['apron', 'papercap', 'pita']]);
+    s.f.answers.give(0, 'key'), s.go(20);
+    assert.deepEqual([s.f.money, bought.bites, s.him.who, s.him.step, s.g.people.actors, s.put.size, s.notes], [16, BITES, [], null, [], 0, [['seller', { ware: 'souvlaki', yes: true, door: true }]]]);
+  }
+});
+test('when the cab stands right at the glass he hands it out of the window, and never stands in the cab', () => {
+  for (const wall of [1.2, 1.4, 1.7]) {
+    const s = street({ door: -0.5, wall, room: (x, z) => s.where({ x, z })[1] < wall - 0.3 });
+    s.go(8);
+    assert.equal(s.him.step, 'ask', `${wall} m`);
+    const [u, v] = s.where(s.him.who[0]);
+    assert.ok(Math.abs(u + 0.5) < 0.2 && v > 1.2 && v < wall + 0.35, `${u.toFixed(2)} ahead, ${v.toFixed(2)} to the right`);
+    s.f.answers.give(0, 'key'), s.go(12);
+    assert.deepEqual([s.f.money, s.him.who, s.put.size], [16, [], 0]);
+  }
+  const far = street({ door: 1, room: () => false });
+  far.go(25), assert.equal(far.him.who.length + far.notes.length, 0, 'no way there');
 });
 test('he stays at the spit when the cab is not empty, is too far or has no money', () => {
   for (const [more, why] of [[{ money: 3 }, 'no money'], [{ state: 'ride', ride: {} }, 'a passenger'], [{ u: 18 }, 'too far'], [{ hour: 8 }, 'closed'], [{ rain: 0.9 }, 'rain'], [{ hail: [{ x: 110, z: 60 }] }, 'somebody hails']]) {

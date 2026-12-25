@@ -1,13 +1,17 @@
 // The grills that have their spit out on the pavement (which ones: world/grills.js). It turns, smokes and sizzles from eleven until four in the morning, and beside it stands the one who cuts from it.
-// Whoever stops the cab there has him come over with a pita in white paper. What happens to that is in cab/souvlaki.js and game/souvlaki.js.
+// Whoever stops the cab there has him come over with a pita in white paper. Before any other shop whose sign says souvlaki he comes out of the door, at any hour, and when the cab stands so close that there is
+// no room for him he hands it out of the window. What happens to it is in cab/souvlaki.js and game/souvlaki.js.
 import * as THREE from 'three';
 import { sink } from '../actors/gait.js';
+import { look } from '../actors/people.js';
 import { bought } from '../game/bought.js';
 import { may, NEAR, REFUSE, SAY, TAKE, turning, YES } from '../game/souvlaki.js';
+import { INSIDE } from './caller.js';
 import { Kit } from './kit.js';
 import { Seller } from './seller.js';
 
 const PACE = 1.8, AWAY = 22; // m/s; metres from the grill until a driver who has had his answer may be asked there again
+const CLOSE = 3.6, SILL = [0.12, 0, -0.15, -0.3]; // metres from the cab to a shop out of whose window he can reach it, and from its wall to where he stands then, the first that is not under the cab
 const SEEN = [8, 34, 16]; // from how far ahead of the cab to how far a passenger points at one, and how far to the side, in metres
 const REACH = 5.5, TURNS = 60, SMOKES = 75, WET = 0.55; // metres of pavement between the spit and the street, for one can stop only there; how near a cab has to be for it to turn and to smoke; and how much rain is too much
 const SPIN = 0.55; // radians in a second
@@ -153,7 +157,8 @@ export class Souvlaki extends Seller {
     super(street, { pace: PACE, says: SAY, who: 'Ψήστης', take: TAKE });
     this.ware = 'souvlaki';
     this.voice = 'stavros';
-    this.grill = this.served = null; // the one who comes, and the one who has been answered
+    this.grill = null; // whose man comes, if there is one
+    this.place = this.served = null; // where he comes from, and where the driver has been answered
   }
   far({ x, z }) { return Math.hypot(x - this.g.car.x, z - this.g.car.z); }
   get offer() { return bought.since('souvlaki', this.g.clock.now) < Infinity ? 'again' : 'souvlaki'; }
@@ -164,28 +169,56 @@ export class Souvlaki extends Seller {
   may() {
     const { fares, clock } = this.g;
     this.wait = 0.4; // that is soon enough
+    if (this.served || fares.state !== 'free') return false;
     this.grill = this.st.grills.all.filter((q) => q.man && this.far(q) < NEAR).sort((a, b) => this.far(a) - this.far(b))[0] || null;
-    return !!this.grill && this.grill !== this.served && fares.state === 'free' && !may({ ...this.facts, money: fares.money, red: fares.red(), since: bought.since('grill', clock.now) });
+    this.shops = this.doors('hatches', NEAR);
+    return !!(this.grill || this.shops.length) && !may({ ...this.facts, money: fares.money, red: fares.red(), since: bought.since('grill', clock.now) });
   }
   come() {
-    const { grill } = this, { man } = grill, path = this.across(man), { things } = this.st;
-    if (!path) return void (this.wait = 1.2);
-    const him = { x: man.x, z: man.z, h: man.h, look: man.look, phase: 0, stride: 0, wave: 0, umbrella: false, v: 0, on: false, way: path, home: [...path.slice(0, -1).reverse(), [man.x, man.z]] };
-    grill.away = man.off = true; // it is he who walks now
-    him.wears = grill.wears, grill.wears = null;
+    const found = this.fromSpit() || this.fromShop(), { things } = this.st;
+    if (!found) return void (this.wait = 1.2);
+    const him = { phase: 0, stride: 0, wave: 0, umbrella: false, v: 0, on: false, ...found };
     him.pita = things.put('pita', him.x, -50, him.z, 0, { far: 50, s: 1.3 });
     this.g.sound.preload([...SAY[this.offer], ...SAY.souvlaki_sold], this.voice);
     this.who.push(him), this.g.people.actors.push(him);
     this.hold(him, true);
     this.go('come');
   }
+  /** The one at the spit. */
+  fromSpit() {
+    const { grill } = this, man = grill?.man, path = man && this.across(man);
+    if (!path) return null;
+    this.place = grill;
+    grill.away = man.off = true; // it is he who walks now
+    const { x, z, h, look } = man, { wears } = grill;
+    grill.wears = null;
+    return { x, z, h, look, wears, way: path, home: [...path.slice(0, -1).reverse(), [x, z]] };
+  }
+  /** Out of the nearest shop from which there is a way. */
+  fromShop() {
+    for (const shop of this.shops) {
+      const found = this.outOf(shop) || this.window(shop);
+      if (!found) continue;
+      const { from: [x, z], way, home } = found, h = Math.atan2(shop.nz, shop.nx), who = cook(look());
+      (this.grill = null), (this.place = shop);
+      return { x, z, h, look: who, way, home, wears: ['papercap', 'apron'].map((name) => this.st.things.put(name, x, -50, z, h, { s: who.size, far: 70 })) };
+    }
+    return null;
+  }
+  /** The cab stands right at the glass. */
+  window({ far, x, z, nx, nz }) {
+    const at = (o) => [x + nx * o, z + nz * o], from = at(-INSIDE), o = far < CLOSE && SILL.find((o) => !this.under(...at(o)));
+    return typeof o === 'number' ? { from, way: [at(o)], home: [from] } : null;
+  }
   asks(to, [yes], ask) { super.asks(to, [yes, REFUSE], ask, YES); }
   answer(i, late) {
     this.late = late;
     super.answer(i, late);
-    this.served = this.grill;
+    this.served = this.place;
     if (!bought.bites) bought.call('grill', this.g.clock.now);
   }
+  /** door: out of a shop, and not from a spit. */
+  note(what) { super.note({ ...what, ...(!this.grill && { door: true }) }); }
   say(what) { super.say(what === 'no' && this.late ? 'late' : what); }
   /** Nobody counts when he was last there: that depends on where the driver stops. */
   met() {}
@@ -197,7 +230,7 @@ export class Souvlaki extends Seller {
   }
   /** Back to his fire. */
   leave() {
-    if (this.step === 'ask') this.g.fares.answers.drop(this.asked), (this.served = this.grill);
+    if (this.step === 'ask') this.g.fares.answers.drop(this.asked), (this.served = this.place);
     const [him] = this.who;
     (him.way = [...him.home]), (him.off = true);
     this.go('go');

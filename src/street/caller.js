@@ -7,6 +7,8 @@ import { beware } from '../game/carols.js';
 const WINDOW = [[1.1, -1.45], [1.9, -1.5], [2.6, -1.85]]; // where they stand: metres ahead of the middle of the cab and to its right. They are seen past the wing mirror without turning the head
 const KERB = [[2.2, 0.1], [2.95, 0.2], [3.6, 0.35]]; // or on the pavement: the second number is how far from its edge
 const LEFT = [[1.1, -1.45], [1.9, -1.5], [0.3, -1.5]], RIGHT = [[1.9, 1.55], [2.5, 1.65], [0.9, 1.55]]; // and where somebody stands who comes from the pavement beside the cab, as in chestnuts.js
+const OUT = [0.75, 1.1, 1.6]; // metres from the wall of a shop to where somebody turns who comes out of it, the first where there is room
+export const INSIDE = 0.45; // and how far behind that wall they begin, where nobody sees them
 const OVER = [2.4, 3.2, 0.8, 4.2, -0.4, -1.8, 5.4, -3.2, 6.8, -4.6, 8.2, -6]; // how far ahead of the middle of the cab such a one tries to get through between those who have parked
 
 export class Caller {
@@ -89,6 +91,32 @@ export class Caller {
     for (const in_ of [0.35, 0.9]) for (const o of over) ways.push([side > 0 ? RIGHT : LEFT, [[o, v - side * in_], [o, side * 1.75]]]);
     const found = this.clearest(ways.map(([slots, way]) => [[slots.find((p) => this.free(...this.at(...p))) || slots[0]], way]));
     return found && [...found.way, found.to[0]];
+  }
+  /** The doors of a kind (cafes, hatches: chunk.worker.js) within so many metres, the nearest first: [{ x, z, and which way the wall looks: nx, nz }]. */
+  doors(kind, near) {
+    const { city, car } = this.g, out = [];
+    for (const { detail, d } of city.around(car.x, car.z, near)) {
+      const S = detail === 'on' && d[kind];
+      for (let i = 0; i < (S?.length || 0); i += 4) {
+        const far = Math.hypot(S[i] - car.x, S[i + 1] - car.z);
+        if (far < near) out.push({ far, x: S[i], z: S[i + 1], nx: S[i + 2], nz: S[i + 3] });
+      }
+    }
+    return out.sort((a, b) => a.far - b.far);
+  }
+  /** Out of one of them and over to the cab, and back in: { from, way, home }, or null if there is no way. */
+  outOf({ x, z, nx, nz }) {
+    const { nav } = this.g, at = (o) => [x + nx * o, z + nz * o], from = at(-INSIDE);
+    for (const o of OUT) {
+      const out = at(o), path = !this.under(...out) && nav.offRoad(...out) && this.free(...out) && this.across({ x: out[0], z: out[1] });
+      if (path && this.along(out, path[0])) return { from, way: [out, ...path], home: [...path.slice(0, -1).reverse(), out, from] };
+    }
+    return null;
+  }
+  /** Whether the cab is there, or too near for anybody to stand. */
+  under(x, z) {
+    const { car } = this.g, c = Math.cos(car.h), s = Math.sin(car.h), dx = x - car.x, dz = z - car.z;
+    return Math.abs(dx * c + dz * s) < 2.75 && Math.abs(dz * c - dx * s) < 1.3; // as in beware()
   }
   /** The first of these ways that nobody and nothing blocks. Each: [where they stand in the end, the places on the way there], seen from the cab. */
   clearest(ways) {
