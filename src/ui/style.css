@@ -388,7 +388,11 @@ button.chrome { width: 100%; border: 0; text-align: left; cursor: pointer; } /* 
 .toast { position: absolute; right: 22px; bottom: 34px; max-width: 340px; background: var(--panel); border-radius: 4px; padding: 11px 16px; font-size: 15px; line-height: 1.35; font-weight: 600; opacity: 0; transition: opacity .25s; }
 .toast.on { opacity: 1; }
 .volume { display: none; align-items: center; margin: 5px -6px -4px 0; }
-.toast.tuner .volume { display: flex; }
+.toast.tuner { padding-right: 68px; }
+.toast.tuner .volume:not([hidden]) { display: flex; }
+.toast .shut { display: none; position: absolute; right: 0; top: 0; bottom: 0; width: 52px; padding: 0; border: 0; border-left: 1px solid rgba(255,255,255,.16); background: none; color: inherit; font: inherit; cursor: pointer; }
+.toast.tuner .shut { display: grid; place-content: center; justify-items: center; gap: 7px; }
+.toast.tuner.on .shut { pointer-events: auto; }
 .volume [role=slider] { display: flex; align-items: center; gap: 9px; margin-right: 9px; cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent; }
 .toast.on .volume [role=slider] { pointer-events: auto; }
 .volume .loud path:not(.box) { animation: none; }
@@ -490,6 +494,7 @@ button.chrome { width: 100%; border: 0; text-align: left; cursor: pointer; } /* 
 .touch #ui:not(:has(.map.on)) .choices { z-index: 1; } /* the thumb on the wheel has room up to there, and took every press on half of the first one */
 .touch .choices button { min-height: 48px; padding: 10px 18px; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.5); }
 .touch .toast { bottom: auto; top: 66px; right: 14px; }
+.touch .toast.tuner { min-height: 44px; box-sizing: border-box; }
 .touch .volume { margin: 0 -6px -6px 0; }
 .touch .volume p { height: 44px; padding-bottom: 9px; }
 .touch .volume i { width: 8px; padding-inline: 4px; }
@@ -506,6 +511,9 @@ button.chrome { width: 100%; border: 0; text-align: left; cursor: pointer; } /* 
 .touch .credit { right: auto; left: 50%; bottom: 1px; translate: -50% 0; font-size: 9px; white-space: nowrap; }
 .touch .receipt { right: auto; left: 50%; translate: -50% 110vh; z-index: 2; font-size: 12px; padding: 12px 15px; line-height: 1.4; max-height: 96%; overflow: hidden auto; }
 .touch .receipt.on { translate: -50% -50%; }
+.receipt .shut { display: none; }
+.touch .receipt .shut { display: block; position: absolute; right: 0; top: 0; }
+.touch .receipt .shut button { position: static; width: 44px; margin: 0; padding: 0; background: none; box-shadow: none; color: inherit; font: 400 24px/1 var(--text); }
 .touch .map { left: 3%; top: 4%; width: 94%; height: 92%; touch-action: none; }
 .touch .playing .map.on ~ .pads { display: none; } /* they would keep a third of the map from the fingers */
 .touch .playing:has(.receipt.on) .prompt { visibility: hidden; } /* first the receipt, then the next passenger */
@@ -670,15 +678,13 @@ button.chrome { width: 100%; border: 0; text-align: left; cursor: pointer; } /* 
 .others figcaption { font-size: 16px; line-height: 1.15; font-weight: 800; letter-spacing: -.01em; }
 @media (max-width: 1079px), (max-height: 520px) { .others figcaption { white-space: nowrap; } }
 .others .athens { display: none; position: relative; aspect-ratio: 1; }
-.athens::before { content: ''; position: absolute; inset: 0; background: #a9c6ff; -webkit-mask: url(/icons/athens.svg) center / contain; mask: url(/icons/athens.svg) center / contain; }
-[data-south] .athens::before { -webkit-mask-image: url(/icons/south.svg); mask-image: url(/icons/south.svg); }
+.athens::before { content: ''; position: absolute; inset: 0; background: #a9c6ff; -webkit-mask: url(/icons/south.svg) center / contain; mask: url(/icons/south.svg) center / contain; }
 .athens i { position: absolute; translate: -50% -50%; min-width: 13px; height: 13px; border-radius: 11px; background: var(--cab); color: var(--ink); font: 900 13px/22px var(--text); text-align: center; }
 .athens i:not(:empty) { min-width: 22px; height: 22px; padding: 0 5px; }
 @media (min-width: 1080px) and (min-height: 521px) {
   .city { right: clamp(20px, 3vw, 48px); bottom: clamp(34px, 5vh, 56px); flex-direction: column-reverse; align-items: center; }
   .others { display: grid; justify-items: center; align-content: center; width: min(290px, 36vh); aspect-ratio: 1; border-radius: 50%; animation: pop .5s cubic-bezier(.2,1.4,.4,1) backwards; }
-  .others .athens { display: block; order: -1; width: 66%; }
-  [data-south] .others .athens { width: 74%; } /* there is only sea at its corners */
+  .others .athens { display: block; order: -1; width: 74%; } /* there is only sea at its corners */
   .others figcaption { max-width: 9em; margin-top: 2px; text-align: center; text-wrap: balance; }
 }
 @keyframes pop { from { transform: scale(0); } }

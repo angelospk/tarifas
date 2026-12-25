@@ -1,6 +1,8 @@
 // The taxi seen from the driver's seat. Car space: x forward, y up, z right; origin on the road under the car.
 import * as THREE from 'three';
 import { SMALL } from '../level.js';
+import { spent } from '../world/photo.js';
+import { thrifty } from '../world/rings.js';
 import { U } from '../world/materials.js';
 import { buildBack } from './back.js';
 import { buildBody } from './body.js';
@@ -153,6 +155,7 @@ export class Cabin {
     this.sun.shadow.bias = -0.0016;
     this.sun.shadow.normalBias = 0.014;
     this.sun.shadow.radius = 2.5;
+    thrifty(this.sun.shadow);
     this.sun.target.position.set(0.1, 0.95, 0);
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x8a7f70, 0.2);
     this.dashGlow = new THREE.PointLight(0xffd9b8, 0, 1.2, 2);
@@ -439,7 +442,7 @@ export class Cabin {
     add(rbox(0.262, 0.182, 0.05, 0.016, 5), M.plastic, 0, 0, -0.026, stack);
     add(frame(0.248, 0.168, 0.012, 0.0015), M.satin, 0, 0, 0.0002, stack);
     const print = canvas(1024, 694);
-    this.paintStack(print.g);
+    this.paintStack(print.g), spent(print.t);
     this.stackMat = stuff({ map: print.t, roughness: 0.24, clearcoat: 0.8, clearcoatRoughness: 0.12, emissive: 0xffffff, emissiveMap: print.t, emissiveIntensity: 0.05 });
     add(panel(0.246, 0.1667, 0.011), this.stackMat, 0, 0, 0.0004, stack);
     this.radio = canvas(640, 160);
@@ -515,20 +518,20 @@ export class Cabin {
 
     // a small gilded icon, as in every other Athens cab
     const icon = canvas(256, 330);
-    this.paintIcon(icon.g);
+    this.paintIcon(icon.g), spent(icon.t);
     const ic = facing(0.72, 0.946, 0.155, 0.2, 0.42);
     add(rbox(0.052, 0.066, 0.007, 0.002), M.wood, 0, 0, 0, ic);
     add(panel(0.044, 0.0567, 0.001), stuff({ map: icon.t, roughness: 0.32, metalness: 0.35 }), 0, 0, 0.0038, ic);
     add(frame(0.0455, 0.058, 0.001, 0.0011), stuff({ color: 0xc9983c, metalness: 1, roughness: 0.3 }), 0, 0, 0.004, ic);
     // licence card
-    const card = canvas(512, 330);
-    this.paintCard(card.g);
+    const card = (this.card = canvas(512, 330));
+    this.paintCard(card.g), spent(card.t);
     const cd = facing(0.553, 0.873, 0.36, 0.5, 0.12);
     add(panel(0.074, 0.0477, 0.003), sheer({ map: card.t, roughness: 0.4, clearcoat: 0.9 }), 0, 0.02, 0.012, cd);
 
     // a notice for the passengers, faded by many summers, right where the driver holds his cigarette
     const ban = canvas(768, 256);
-    this.paintBan(ban.g);
+    this.paintBan(ban.g), spent(ban.t);
     const bn = facing(0.655, 0.937, -0.612, 0.3, -0.1);
     add(rbox(0.128, 0.0445, 0.0026, 0.0012), M.plastic, 0, 0, -0.0017, bn);
     add(panel(0.125, 0.0417, 0.004), stuff({ map: ban.t, roughness: 0.55 }), 0, 0, 0, bn).castShadow = false;
@@ -786,14 +789,23 @@ export class Cabin {
     g.stroke();
   }
 
-  paintCard(g) {
+  /** The number that the others see on the roof: «Ποιο ταξί είμαι;» is what drivers asked each other. On the meter while nobody is in the back, and on the card. */
+  carry(licence) {
+    if (!this.card || licence === this.licence) return;
+    this.licence = licence;
+    const { c, g, t } = this.card;
+    (c.width = 512), (c.height = 330); // it was let go of when the graphics card had it
+    this.paintCard(g, licence), (spent(t).needsUpdate = true);
+    if (!this.metered) this.drawMeter();
+  }
+  paintCard(g, licence = '') {
     g.fillStyle = '#f3efe2';
     g.fillRect(0, 0, 512, 330);
     g.fillStyle = '#1b4a97';
-    g.fillRect(0, 0, 512, 62);
+    g.fillRect(0, 0, 512, 76);
     g.fillStyle = '#fff';
-    g.font = '700 34px Arial';
-    g.fillText('ΤΑΞΙ  Τ-4127', 24, 43);
+    g.font = '700 62px Arial';
+    g.fillText(`ΤΑΞΙ ${licence}`, 24, 60);
     g.fillStyle = '#b9b2a2';
     g.fillRect(24, 88, 120, 150);
     g.fillStyle = '#6d5a49';
@@ -844,7 +856,8 @@ export class Cabin {
   }
 
   drawMeter(fare, tariff, on) {
-    const { g, t } = this.meter;
+    const { g, t } = this.meter, { licence } = this;
+    this.metered = !!on;
     g.fillStyle = '#070303';
     g.fillRect(0, 0, 1024, 352);
     if (on) {
@@ -859,7 +872,8 @@ export class Cabin {
       g.font = '700 138px Arial';
       g.textAlign = 'center';
       g.textBaseline = 'middle';
-      g.fillText('ΕΛΕΥΘΕΡΟ', 512, 184);
+      g.fillText('ΕΛΕΥΘΕΡΟ', 512, licence ? 122 : 184);
+      if (licence) (g.font = '700 108px Arial'), g.fillText(`ΤΑΞΙ ${licence}`, 512, 268);
       g.textAlign = 'left';
       g.textBaseline = 'alphabetic';
     }

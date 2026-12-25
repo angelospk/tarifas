@@ -7,7 +7,7 @@ const now = (name: string) => timestamp(name, { withTimezone: true }).notNull().
 export const players = pgTable('players', {
   id: uuid().primaryKey(),
   nickname: text(), // for a leaderboard, once there is one
-  country: text(),
+  country: text(), // nothing is written here any more: the server does not know it
   createdAt: now('created_at'),
   seenAt: now('seen_at'),
 });
@@ -141,7 +141,7 @@ export const events = pgTable('events', {
   at: now('at'),
 }, (t) => [primaryKey({ columns: [t.visit, t.what, t.how, t.t] }), index('events_at').on(t.at)]);
 
-/** Keys for friends, who may talk without a pass. See lib/friends.ts. */
+/** Keys for friends, from before there were codes. Read by nobody since 25 December 2026: it can go once the version that reads it is not kept any more. */
 export const friends = pgTable('friends', {
   id: text().primaryKey(),
   name: text().notNull(), // whom it was given to
@@ -246,7 +246,6 @@ export const radioAds = pgTable('radio_ads', {
   name: text().notNull(),
   link: text().notNull().default(''), // with one, the drivers see it and the name while the advert plays
   on: boolean('playing').notNull().default(false),
-  every: integer().notNull().default(15), // minutes. Read by nobody since there is one number for all of them (breaks in lib/settings.ts): it can go once the version that reads it is not kept any more
   secs: real().notNull(),
   gain: real().notNull().default(1), // makes it as loud as the others
   hash: text().notNull(), // of the recording: its address changes with it

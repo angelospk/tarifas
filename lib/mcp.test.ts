@@ -29,7 +29,7 @@ globalThis.fetch = async (to, init) => {
   const u = new URL(to instanceof Request ? to.url : to);
   if (u.hostname === '127.0.0.1') return real(to, init);
   if (u.hostname === 'api.elevenlabs.io') return Response.json({ text: `ένα ${(init!.body as FormData).getAll('keyterms').join()}` });
-  if (u.hostname === 'api.typesafe.ai') return Response.json({ answers: { ...('role' in JSON.parse(init!.body as string).questions && { role: { noul: JSON.parse(init!.body as string).questions.role.instructions.startsWith('Another') ? 0.1 : 0.7 } }), attack: { noul: 0.8 }, hate: { noul: 0.01 }, filth: { noul: 0.3 } } });
+  if (u.hostname === 'api.typesafe.ai') return Response.json({ answers: { ...('role' in JSON.parse(init!.body as string).questions && (JSON.parse(init!.body as string).questions.role.instructions.startsWith('Another') ? { role: { noul: 0.1 }, game: { noul: 0.9 } } : { role: { noul: 0.8 }, game: { noul: 0.4 } })), attack: { noul: 0.8 }, hate: { noul: 0.01 }, filth: { noul: 0.3 } } });
   if (u.hostname !== 'api.anthropic.com') throw new Error('nobody there');
   if (!JSON.parse(String(init!.body)).stream) return Response.json({ id: 'm', type: 'message', role: 'assistant', model: 'x', content: [{ type: 'text', text: '{"verdict":"attack","why":"Απείλησε τον 12"}' }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 900, output_tokens: 90 } });
   const events = [{ type: 'message_start', message: { id: 'm', type: 'message', role: 'assistant', model: 'x', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1000, output_tokens: 0 } } }, { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }, { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: JSON.stringify(written) } }, { type: 'content_block_stop', index: 0 }, { type: 'message_delta', delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: 200 } }, { type: 'message_stop' }];
@@ -59,7 +59,7 @@ before(async () => {
   const d = await db(), { migrate } = await import('drizzle-orm/pglite/migrator'), log = console.log;
   await migrate(d as never, { migrationsFolder: 'db/migrations' });
   await d.insert(s.prompts).values([{ id: 'lights', el: 'Γιατί δεν σβήνουν τα φώτα;', source: 'game' }, { id: 'n1', el: 'Τι λέτε για τα νέα;', source: 'news', news: { about: 'κάτι', from: [{ outlet: 'a.gr', title: 'Κάτι έγινε', link: 'https://a.gr/1' }] } }] as never);
-  await d.insert(s.players).values({ id: ME, country: 'GR' });
+  await d.insert(s.players).values({ id: ME });
   for (const n of [1, 2, 3]) {
     const visit = ride(100 + n);
     const [{ id }] = await d.insert(s.sessions).values({ playerId: ME, seconds: 600, visit, startedAt: new Date(Date.now() - (4 - n) * 1000) }).returning({ id: s.sessions.id });
@@ -68,7 +68,6 @@ before(async () => {
     await d.insert(s.answers).values({ rideId: ride(n), playerId: ME, promptId: 'lights', asked: 'Γιατί;', text: `${LINE} ${n}` });
   }
   await d.insert(s.logs).values({ visit: ride(200), items: [[1, 'lost', {}]] as never });
-  await d.insert(s.friends).values({ id: 'oldfriend', name: 'Νίκος' });
   await d.insert(s.passes).values({ id: 'cs_test_payment', code: 'abcd2345', cents: 300, payment: 'pi_payment', until: new Date(Date.now() + 1e7), playerId: ME });
 
   const access_token = await letIn('test');
@@ -147,7 +146,7 @@ test('the pages that only show something', async () => {
   assert.match(news.news[0].recorded_voices, /^0 of [1-9]/);
   assert.deepEqual([news.news[0].recordings, (await good('get_news', { listen: true })).news[0].recordings, (await good('get_news', { page: 1 })).news], [undefined, [], []]);
   const posters = await good('list_posters'), own = posters.posters[0];
-  assert.deepEqual([posters.on, own.drawn_by_the_game, posters.shelters, posters.posters.reduce((n: number, p: Got) => n + (p.shelters || 0), 0) > 900], [12, true, 913, true]);
+  assert.deepEqual([posters.on, own.drawn_by_the_game, posters.shelters, posters.posters.reduce((n: number, p: Got) => n + (p.shelters || 0), 0) > 1690], [12, true, 1701, true]);
   for (const p of posters.posters) assert.ok((await good('see_poster', { id: p.id })).says.length > 1, p.id);
   assert.ok((await good('see_poster', { id: 'metro' })).says.includes('ΜΕΤΡΟ'));
   await bad('see_poster', { id: 'nothing' }, /Δεν υπάρχει/);
@@ -211,22 +210,21 @@ test('a question is written, corrected, taken out and deleted, but only its own 
   assert.deepEqual([drafts[0].el, (await good('list_questions', { status: 'draft' })).questions[0].id], [written.questions[0].el, drafts[0].id]);
   await bad('refresh_news', {}, /έμειναν οι προηγούμενες/);
 });
-test('codes and friends', async () => {
+test('codes', async () => {
   const made = await good('give_codes', { for: 'Εφημερίδα', kind: 'press', hours: 48, finer: true, count: 2 });
   assert.deepEqual([made.codes.length, made.links[0]], [2, `${HOME}/?code=${made.codes[0]}`]);
   const all = await good('list_codes'), [mine] = all.codes.filter((c: Got) => c.kind === 'press'), paid = all.codes.find((c: Got) => c.kind === 'paid');
-  assert.deepEqual([all.of, mine.for, mine.finer, paid.euros, paid.code, 'id' in paid, all.old_links_of_friends[0].for, all.link], [3, 'Εφημερίδα', true, 3, shown('abcd2345'), false, 'Νίκος', `${HOME}/?code=<code>`]);
+  assert.deepEqual([all.of, mine.for, mine.finer, paid.euros, paid.code, 'id' in paid, all.link], [3, 'Εφημερίδα', true, 3, shown('abcd2345'), false, `${HOME}/?code=<code>`]);
   await bad('switch_item', { what: 'code', ids: ['cs_test_payment'], on: false }, /Stripe/);
   await bad('delete_item', { what: 'code', id: 'cs_test_payment' }, /Δεν σβήστηκε/);
-  await good('switch_item', { what: 'code', ids: [mine.id, 'oldfriend'], on: false });
-  assert.deepEqual([(await good('list_codes', { kind: 'press' })).codes.find((c: Got) => c.id === mine.id).state, (await good('list_codes')).old_links_of_friends[0].taken_back], ['taken back', true]);
-  for (const id of [mine.id, 'oldfriend']) await good('delete_item', { what: 'code', id });
+  await good('switch_item', { what: 'code', ids: [mine.id], on: false });
+  assert.equal((await good('list_codes', { kind: 'press' })).codes.find((c: Got) => c.id === mine.id).state, 'taken back');
+  await good('delete_item', { what: 'code', id: mine.id });
   for (const wrong of [{ kind: 'paid' }, { hours: 25 }, { count: 51 }, { for: '' }]) await bad('give_codes', { for: 'x', ...wrong }, /nvalid/);
 });
 test('the city', async () => {
-  const { now } = await good('change_settings', { free_licences: 9, driver_radio: true, wireless_moderation: true, wireless_thanks: 'on', finer_pass_for_sale: false, southern_suburbs: true, minutes_between_radio_breaks: 12 });
-  assert.deepEqual(now, { free_licences: 9, finer_pass_for_sale: false, driver_radio: true, wireless_moderation: true, wireless_thanks: 'on', southern_suburbs: true, minutes_between_radio_breaks: 12 });
-  assert.equal((await good('list_posters')).shelters, 1701); // now with those of the south
+  const { now } = await good('change_settings', { free_licences: 9, driver_radio: true, wireless_moderation: true, wireless_thanks: 'on', finer_pass_for_sale: false, minutes_between_radio_breaks: 12 });
+  assert.deepEqual(now, { free_licences: 9, finer_pass_for_sale: false, driver_radio: true, wireless_moderation: true, wireless_thanks: 'on', minutes_between_radio_breaks: 12 });
   assert.equal((await settled()).licences, 9);
   await bad('change_settings', {}, /καμία αλλαγή/);
   await bad('change_settings', { free_licences: 0 }, /nvalid|mall/);
@@ -303,7 +301,7 @@ test('a passenger answers in a made-up conversation, once for each model, and it
   const scene = { name: 'Νίκος', about: 'works in an office', ride: '21:10, dry, minute 3 of the ride to Thissio', talk: ['Τι γίνεται εκεί έξω;', 'Τίποτα, κίνηση.'] }, { tried } = await good('try_passenger', { scenes: [scene, scene] });
   assert.deepEqual([tried.length, tried[0].driver_said, Object.keys(tried[0]).slice(1)], [2, 'Τίποτα, κίνηση.', ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5']]);
   assert.deepEqual(Object.values(tried[1]).slice(1).map((l) => (l as Got).dollars), [0.008, 0.004, 0.0002]); // 1000 tokens in and 200 out
-  assert.equal((await good('try_passenger', { scenes: [scene], models: ['claude-haiku-5-5'], thinks: false, add: 'Σύντομα.' })).tried[0]['claude-haiku-5-5'].dollars, 0.0002);
+  assert.equal((await good('try_passenger', { scenes: [scene], models: ['claude-haiku-5-5'], thinks: false, add: 'Σύντομα.', mark: 'SAY:' })).tried[0]['claude-haiku-5-5'].dollars, 0.0002);
   await bad('try_passenger', { scenes: [] }, /mall/), await bad('try_passenger', { scenes: [scene], models: ['gpt'] }, /nvalid/);
 });
 test('news of the game wait as a draft, go out, are corrected and taken back', async () => {
@@ -375,6 +373,6 @@ test('no secret comes out, what was changed is written down without what was sen
   assert.ok(mine.some((l) => /^\[mcp\] \w{16} give_codes: for kind hours finer count$/.test(l)) && mine.some((l) => /^\[mcp\] \w{16} delete_item: what=story id=/.test(l)) && mine.some((l) => /\(refused\)/.test(l)), mine.join('\n'));
   assert.ok(!mine.some((l) => /Εφημερίδα|Πού πάμε|get_|list_|read_/.test(l)));
   assert.deepEqual([...used].sort(), Object.keys(TOOLS).sort());
-  await (await db()).execute(sql`drop table friends cascade`);
+  await (await db()).execute(sql`drop table passes cascade`);
   await bad('list_codes', {}, /Κάτι χάλασε/); // and not what the database says about it
 });

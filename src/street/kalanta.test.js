@@ -55,6 +55,14 @@ test('when Christmas ends while they stand at the window, only the lights are ta
   kids.clear();
   assert.equal(xmas.things.items.size, 1);
 });
+test('they wait at the window until the passenger is silent, and only a question counts as a visit', () => {
+  const { kids, g } = street(), wait = (secs, hush) => { for (let t = 0; t < secs; t += 0.05) (g.fares.hush = hush), kids.update(0.05, true); };
+  come(kids, 0);
+  for (let t = 0; t < 12 && kids.who.some((k) => k.way.length); t += 0.05) wait(0.05, 2);
+  wait(1, 2), assert.deepEqual([kids.step, kids.last, g.fares.answers.now], ['come', 0, undefined]);
+  g.fares.asking = {}, wait(0.5, 0), assert.equal(kids.step, 'come');
+  g.fares.asking = null, wait(0.1, 0), assert.deepEqual([kids.step, kids.last, g.fares.answers.now.to], ['ask', g.clock.now, 'kalanta']);
+});
 test('what the driver did is noted once: no, no answer, or away while they asked', () => {
   const asked = () => { const s = street(); come(s.kids, 0), s.kids.asks('kalanta', ['Πείτε τα!', 'Όχι τώρα'], nothing); return s; }, noted = (s) => s.notes.map(([what, more]) => (assert.equal(what, 'kalanta'), more));
   const no = asked(), quiet = asked(), gone = asked();

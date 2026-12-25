@@ -47,9 +47,9 @@ test('all are good for as many answers, and one that is bought on top goes on at
   for (const [more, cents] of [[{ hours: '4' }, 180], [{ hours: '48' }, 350], [{ hours: '168', pass: 'excellence' }, 550]] as const) {
     const A = player();
     await say(await buy(A, more, cents), PAYING - 1);
-    assert.deepEqual([await next(A), await next(A), await closed(A, null, await held(A))], [null, 'you', 'you']);
+    assert.deepEqual([await next(A), await next(A), await closed(await held(A))], [null, 'you', 'you']);
     await buy(A, { hours: '4' }, 180);
-    assert.deepEqual([await closed(A, null, await held(A)), await next(A)], [null, null]);
+    assert.deepEqual([await closed(await held(A)), await next(A)], [null, null]);
   }
 });
 test('what was sold before keeps its hours', async () => {

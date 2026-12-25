@@ -19,7 +19,7 @@ export const means = (more) => (text, says) => {
 const PATIENCE = 11; // seconds
 
 export class Answers {
-  open = []; // what the driver has been asked, the latest last. Only that one is on the screen: a passenger waits while somebody at the window is served
+  open = []; // what the driver has been asked. Only the last one is on the screen: that is the latest, but a passenger waits while somebody at the window is served
   gone = null; // a question whose buttons have gone, to which a spoken answer still counts for a while
   constructor(fares) {
     this.f = fares;
@@ -40,7 +40,8 @@ export class Answers {
     q.silent ??= null;
     q.age = 0;
     this.gone = null;
-    this.open.push(q);
+    const served = q.window ? -1 : this.open.findIndex((o) => o.window);
+    this.open.splice(served < 0 ? this.open.length : served, 0, q);
     this.show();
     return q;
   }

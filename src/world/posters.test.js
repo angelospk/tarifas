@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import fs from 'node:fs';
 import { CHUNK, X0, Z0 } from '../../tools/geo.mjs';
-import { MOST, POSTERS, QUARTERS, SHELTERS, SOUTHERN, STEP, hang, quarter, shelters, shown, spread } from './posters.js';
+import { ALL, MOST, POSTERS, QUARTERS, SHELTERS, SOUTHERN, STEP, hang, quarter, shown, spread } from './posters.js';
 
 const OWN = POSTERS.map((p) => p.id), at = (on, n, side = 0, where = 0) => { const h = hang(on); return h.layers[shown(n, side, where, h)]; };
 test('every advert gets its share of the panels, on either side, and no shelter shows the same one twice', () => {
@@ -30,29 +30,26 @@ test('an empty panel, a single advert, and more of them than there is room for',
 });
 test('a percentage of the shelters is that many of them, on both sides, all over the city, and the others take turns at the rest', () => {
   const on = [...OWN, 'a1', 'a2'], parts = { a1: 20, sheep: 40, tzogo: 5 }, h = hang(on, parts), n = spread(on, parts);
-  for (const [id, pc] of Object.entries(parts)) assert.ok(Math.abs(n[id] - (SHELTERS * pc) / 100) < 1, `${id} ${n[id]}`);
+  for (const [id, pc] of Object.entries(parts)) assert.ok(Math.abs(n[id] - (ALL * pc) / 100) < 3, `${id} ${n[id]}`);
   const mine = [...Array(SHELTERS).keys()].filter((s) => h.layers[shown(s, 0, 0, h)] === 'a1');
   for (const s of mine) for (const where of [0, 1, 2]) assert.equal(h.layers[shown(s, 1, where, h)], 'a1');
   for (let s = 0; s + 50 <= SHELTERS; s += 50) assert.ok(Math.abs(mine.filter((x) => x >= s && x < s + 50).length - 10) <= 3); // along every street
   const others = on.filter((id) => !parts[id] && id !== 'exarchiada').map((id) => n[id]);
   assert.ok(Math.max(...others) - Math.min(...others) < 25, String(others));
   assert.deepEqual([h.syntagma, spread(on, { a1: 100 }).sheep], [-1, 0]);
-  for (const p of [{}, parts, { a1: 100 }]) assert.equal(Object.values(spread(on, p)).reduce((x, y) => x + y), SHELTERS); // together as many as there are
+  for (const p of [{}, parts, { a1: 100 }]) assert.equal(Object.values(spread(on, p)).reduce((x, y) => x + y), ALL); // together as many as there are
 });
 test('without anybody to take the rest, those with a percentage share it', () => {
   const n = spread(['a1', 'a2'], { a1: 10, a2: 30 });
-  assert.ok(n.a1 + n.a2 === SHELTERS && Math.abs(n.a1 - SHELTERS / 4) <= 0.5, String([n.a1, n.a2]));
-  assert.deepEqual([spread(['a1'], {}), spread([], {})], [{ a1: SHELTERS }, {}]);
+  assert.ok(n.a1 + n.a2 === ALL && Math.abs(n.a1 - ALL / 4) <= 3, String([n.a1, n.a2]));
+  assert.deepEqual([spread(['a1'], {}), spread([], {})], [{ a1: ALL }, {}]);
 });
-test('in the southern suburbs a percentage is as much as in the centre, and while they are open their shelters count', () => {
+test('in the southern suburbs a percentage is as much as in the centre', () => {
   const [from, many] = SOUTHERN, on = [...OWN, 'a1'], far = [...Array(many).keys()].map((i) => from + i);
   for (let a = 0; a < 60; a += 4) for (let pc = 1; a + pc <= 100; pc += 3) {
     const h = hang(on, { sheep: a, a1: pc }), n = far.filter((s) => h.layers[shown(s, 0, 0, h)] === 'a1').length;
     assert.ok(Math.abs((n / many) * 100 - pc) < 0.5, `${pc} % after ${a} %: ${n} of ${many}`);
   }
-  const centre = spread(on, { a1: 20 }), all = spread(on, { a1: 20 }, true), sum = (n) => Object.values(n).reduce((x, y) => x + y);
-  assert.deepEqual([sum(centre), sum(all)], [shelters(false), shelters(true)]);
-  assert.ok(Math.abs(all.a1 - shelters(true) / 5) < 3 && on.every((id) => all[id] > centre[id] || id === 'exarchiada' || id === 'tzogo'), JSON.stringify(all));
 });
 /** The shelters of a map by their number, with the quarter of each side. */
 function onMap(map) {

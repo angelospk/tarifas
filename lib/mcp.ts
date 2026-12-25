@@ -11,7 +11,7 @@ import { NAME as FINER } from '../src/game/fine.js';
 import { MOMENTS } from '../src/game/moments.js';
 import { EVERY, LIMIT as LOUD, LONGEST } from '../src/game/onair.js';
 import { agenda } from '../src/game/shut.js';
-import { MOST as PANELS, shelters, spread } from '../src/world/posters.js';
+import { ALL as SHELTERS, MOST as PANELS, spread } from '../src/world/posters.js';
 import { KEPT, adverts, light, picture, takeDown, words } from './ads';
 import { copied, full, lately, look, meter, past, stood, weight, worries } from './box';
 import { count as heads, onAir, putOut, state, streets } from './city';
@@ -23,7 +23,6 @@ import { db, rows } from './db';
 import { DID, KINDS, type Kind, met, talk } from './events';
 import { HEAVY, Refused, file, fit, loudness } from './files';
 import { bare } from './find';
-import { everyone, link as linkOf } from './friends';
 import { count as use } from './guard';
 import { HEARD, lines, understood } from './hearing';
 import { key } from './keys';
@@ -31,7 +30,7 @@ import { live } from './live';
 import { GUIDE, counts, shifts, visits } from './log';
 import { DOUBT, KEEP, OFF, ONLY, SPAN, STRIKES, type Talk, forgive as takeBack, transcript, wireless } from './moderate';
 import { COPIES, type Day, FEE, RATE, SERVER, money, spent, total } from './money';
-import { GONE, allowFriend, ban, breaks, change, dropFriend, dropQuestion, eraseRide, everyQuestion, giveCodes, headlines, invent, license, newsroom, playNow, poster, radioAd, saveQuestion, shares, silence, stories, turnQuestion, type Told } from './panel';
+import { GONE, ban, breaks, change, dropQuestion, eraseRide, everyQuestion, giveCodes, headlines, invent, license, newsroom, playNow, poster, radioAd, saveQuestion, shares, silence, stories, turnQuestion, type Told } from './panel';
 import { DEAR, PLAIN } from './passes';
 import { sales, sells, testing } from './pay';
 import { barred, named, player } from './player';
@@ -100,7 +99,7 @@ export const TOOLS: Record<string, Tool> = {
   // ---- reading
   get_stats: tool({
     title: 'Statistics', reads: true,
-    about: 'The numbers of the panel: players, new players, hours, rides, stories and answers in the last 7, 14, 30 or 90 days next to the same time before; how far players get; when and how long they play; devices and countries; how much of the time was played on each level of picture quality; how fast the game loaded and ran in each of the last 24 hours; the 15 questions with the best stories; what came in and what was left of it each day, in euros; what today has cost in dollars; whether drivers talk to each other on the wireless; how many met the small things that happen on the road, such as children with carols and alcohol tests, and what they made of them; and how many were driving and waiting over the last 1, 7 or 30 days. To see who is driving right now use get_city.',
+    about: 'The numbers of the panel: players, new players, hours, rides, stories and answers in the last 7, 14, 30 or 90 days next to the same time before; how far players get; when and how long they play; devices; how much of the time was played on each level of picture quality; how fast the game loaded and ran in each of the last 24 hours; the 15 questions with the best stories; what came in and what was left of it each day, in euros; what today has cost in dollars; whether drivers talk to each other on the wireless; how many met the small things that happen on the road, such as children with carols and alcohol tests, and what they made of them; and how many were driving and waiting over the last 1, 7 or 30 days. To see who is driving right now use get_city.',
     takes: z.strictObject({ days: z.union([z.literal(7), z.literal(14), z.literal(30), z.literal(90)]).default(30), crowd_days: z.union([z.literal(1), z.literal(7), z.literal(30)]).default(1).describe('How far back the list of how many were in the city goes') }),
     async run({ days, crowd_days }) {
       const [s, now, crowd, hours, small, cash, air] = await Promise.all([stats(days), live(), history(crowd_days as Range), hourly(), met(days), money(days), talk(days)]), top = s.asked.slice(0, 15), known = cash.list.filter((d) => cash.since && d.day >= cash.since);
@@ -121,7 +120,6 @@ export const TOOLS: Record<string, Tool> = {
           columns: ['from', 'device', 'shifts', 'median minutes', 'seconds to load', 'seconds to load for the slowest quarter', 'frames per second'],
           rows: hours.map((h) => [h.at, h.touch ? 'phone or tablet' : 'computer', h.shifts, n1(h.minutes), n1(h.load), n1(h.slow), h.ms ? Math.round(1000 / h.ms) : null]),
         },
-        countries: s.countries.map((c) => [c.country || 'unknown', c.players]),
         questions: top.map((q) => ({ id: q.id, question: names.get(q.id) || '(deleted)', ...did(q) })),
         today: { answers: s.today.answers, answers_of_friends: s.today.friends, answers_with_own_keys: s.today.own, claude_dollars: n1(s.today.claude, 2), voice_dollars: n1(s.today.voice, 2), dollars_per_answer: n1(s.today.each, 4) },
         money: {
@@ -145,19 +143,19 @@ export const TOOLS: Record<string, Tool> = {
   }),
   get_city: tool({
     title: 'The city now', reads: true,
-    about: 'Who is driving right now, in which street, how fast and whether with a passenger, in which street that one got in and where they want to go, who of them has paid (pass: `bought`, or the kind of free code that they drive with now; paid_euros: for all passes so far, also those that are over), how many rides each of them has brought to their end, today and ever (rides_completed_today, rides_completed), how many wait in the queue or are just getting in, what time it is in the city, whether it rains there and which streets a market or a march closes, how many other cars there are (with too much to do for the server they become fewer by themselves, not slower), how soon everybody was back on the line when a new version of the city server last took over (last_new_version; whoever is missing there had closed the page or was on a phone that slept), the settings of the city, how often the waiting time that was promised came true, the last payments, and how full the server is (more in get_server). lost_connection: for more than three seconds. kept_out: players whom an admin does not let into the city, and until when. Gives the short name of each driver that get_player, silence_driver, ban_player and expel_driver want.',
+    about: 'Who is driving right now (the longest at the wheel first), in which street, how fast and whether with a passenger, in which street that one got in and where they want to go, who of them has paid (pass: `bought`, or the kind of free code that they drive with now; paid_euros: for all passes so far, also those that are over), how many rides each of them has brought to their end, today and ever (rides_completed_today, rides_completed), how many wait in the queue or are just getting in, what time it is in the city, whether it rains there and which streets a market or a march closes, how many other cars there are (with too much to do for the server they become fewer by themselves, not slower), how soon everybody was back on the line when a new version of the city server last took over (last_new_version; whoever is missing there had closed the page or was on a phone that slept), the settings of the city, how often the waiting time that was promised came true, the last payments, and how full the server is (more in get_server). lost_connection: for more than three seconds. kept_out: players whom an admin does not let into the city, and until when. Gives the short name of each driver that get_player, silence_driver, ban_player and expel_driver want.',
     takes: z.strictObject({}),
     async run() {
       const [s, city, eta, sold, b, last, copy, voice, street] = await Promise.all([settled(), state(), guesses(), sales(), look(), lately(), copied(), left(), streets()]), wrong = [...worries(b, last, copy), ...short(voice)], ids = city?.drivers.map((d) => d.id) || [], [has, rode, out] = await Promise.all([holders(ids), done(ids), barred()]);
       const pass = (id: string) => { const h = has.get(id), now = h?.now; return { pass: now && (now.kind === 'paid' ? 'bought' : now.kind), finer: now?.fine, pass_until: when(now?.until), paid_euros: h?.bought ? euro(h.bought) : null }; };
       const now = Date.now(), hour = hourAt(now), today = dayAt(now), all = city && heads(city), moved = city?.handover;
       return {
-        settings: { free_licences: s.licences, free_licences_at_most: MOST, finer_pass_for_sale: s.fine, prices: [...PLAIN, DEAR].map((p) => ({ pass: p.fine ? FINER : 'plain', euros: euro(p.cents), hours: p.hours })), driver_radio: !!s.radio, wireless_moderation: s.moderate, wireless_thanks: s.thanks, southern_suburbs: s.south, minutes_between_radio_breaks: s.breaks },
+        settings: { free_licences: s.licences, free_licences_at_most: MOST, finer_pass_for_sale: s.fine, prices: [...PLAIN, DEAR].map((p) => ({ pass: p.fine ? FINER : 'plain', euros: euro(p.cents), hours: p.hours })), driver_radio: !!s.radio, wireless_moderation: s.moderate, wireless_thanks: s.thanks, minutes_between_radio_breaks: s.breaks },
         ...(city ? {
           waiting: city.waiting, getting_in: city.offered, driving: city.drivers.length, of_them: { for_nothing: all!.free, with_a_code: all!.paid, not_at_the_wheel_or_cut_off: all!.left },
           ...(city.traffic && { other_cars: { now: city.traffic.cars, percent_of_the_usual_number: full(city.traffic.thin, 1) } }),
           ...(moved && { last_new_version: { at: when(moved.at), were_driving: moved.drove, back_within_3_seconds: moved.back.filter((ms) => ms <= 3000).length, half_of_them_after_ms: moved.back[moved.back.length >> 1] ?? null, back_later: moved.back.filter((ms) => ms > 3000).length } }),
-          drivers: city.drivers.map((d) => ({ driver: d.id.slice(0, 8), taxi: d.licence, since: when(d.since), rides_completed_today: rode.get(d.id)?.today || 0, rides_completed: rode.get(d.id)?.all || 0, at_metres_east_and_south_of_syntagma: d.at, ...brief({ street: street?.[d.licence], with_a_passenger: d.ride, passenger_got_in: d.trip?.street, passenger_goes: d.trip?.name, km_per_hour: d.idle || d.away ? null : Math.round(Math.abs(d.v || 0) * 3.6), with_code: d.paid, ...pass(d.id), lost_connection: d.away, not_at_the_wheel: d.idle, radio_on: d.radio, silenced: d.quiet > 0, ...(d.quiet && { silenced_until: ends(d.quiet) }) }) })),
+          drivers: [...city.drivers].sort((a, b) => a.since - b.since).map((d) => ({ driver: d.id.slice(0, 8), taxi: d.licence, since: when(d.since), rides_completed_today: rode.get(d.id)?.today || 0, rides_completed: rode.get(d.id)?.all || 0, at_metres_east_and_south_of_syntagma: d.at, ...brief({ street: street?.[d.licence], with_a_passenger: d.ride, passenger_got_in: d.trip?.street, passenger_goes: d.trip?.name, km_per_hour: d.idle || d.away ? null : Math.round(Math.abs(d.v || 0) * 3.6), with_code: d.paid, ...pass(d.id), lost_connection: d.away, not_at_the_wheel: d.idle, radio_on: d.radio, silenced: d.quiet > 0, ...(d.quiet && { silenced_until: ends(d.quiet) }) }) })),
         } : { city: CITY }),
         ...(out.length && { kept_out: out.map((o) => ({ driver: o.player.slice(0, 8), until: ends(o.until) })) }),
         in_the_game: {
@@ -261,24 +259,23 @@ export const TOOLS: Record<string, Tool> = {
   }),
   list_codes: tool({
     title: 'Codes', reads: true,
-    about: 'The codes that let somebody into the city at once, given or paid for, 50 at a time: who each is for, who has it now (driver, for get_player), whether it is good and until when, and how many answers it had. Page 0 also has the old links of friends.',
+    about: 'The codes that let somebody into the city at once, given or paid for, 50 at a time: who each is for, who has it now (driver, for get_player), whether it is good and until when, and how many answers it had.',
     takes: z.strictObject({ kind: z.enum(['paid', 'friend', 'press', 'gift', 'prize', 'test']).optional(), page: Page }),
     async run({ kind, page }) {
-      const [all, old] = await Promise.all([everyCode(), page || kind ? [] : everyone()]), { list, ...rest } = part(all.filter((c) => !kind || c.kind === kind), page, 50);
+      const { list, ...rest } = part((await everyCode()).filter((c) => !kind || c.kind === kind), page, 50);
       return {
         ...rest, link: `${link('')}`.replace(/-$/, '') + '<code>', payments: !sells() ? 'closed: the keys of Stripe are missing' : testing() ? 'open, with a test key' : 'open',
         codes: list.map((c) => ({ ...(c.kind !== 'paid' && { id: c.id }), code: c.code && shown(c.code), kind: c.kind, ...brief({ finer: c.fine, for: c.name, driver: c.player?.slice(0, 8) }), ...(c.kind === 'paid' && { euros: euro(c.cents) }), made: when(c.at), state: { new: `not used yet, good for ${c.hours} hours from the first time`, good: `good until ${when(c.until)}`, over: `over since ${when(c.until)}`, gone: c.kind === 'paid' ? 'the money went back' : 'taken back' }[c.is], answers: c.said })),
-        ...(old.length && { old_links_of_friends: old.slice(0, 100).map((f) => ({ id: f.id, for: f.name, ...(f.gone ? { taken_back: true } : { link: linkOf(f.id) }), answers: f.all })) }),
       };
     },
   }),
   list_posters: tool({
     title: 'Adverts at the bus stops', reads: true,
-    about: `What hangs in the bus shelters: the game's own twelve and up to ${KEPT} pictures of the admin, which are on, and how the shelters are shared out, with those of the southern suburbs while these are open. A poster without a share takes turns with the others.`,
+    about: `What hangs in the bus shelters: the game's own twelve and up to ${KEPT} pictures of the admin, which are on, and how the shelters are shared out, those of the southern suburbs included. A poster without a share takes turns with the others.`,
     takes: z.strictObject({}),
     async run() {
-      const [all, { south }] = await Promise.all([adverts(), settled()]), on = all.filter((a) => a.on), at: Record<string, number> = spread(on.map((a) => a.id), Object.fromEntries(on.flatMap((a) => (a.share ? [[a.id, a.share]] : []))), south);
-      return { on: on.length, at_most_on: PANELS, shelters: shelters(south), posters: all.map((a) => ({ id: a.id, name: a.name, on: a.on, ...(a.share && { share_percent: a.share }), ...(a.on && { shelters: Math.round(at[a.id]) }), ...(a.hash ? { picture: `${HOME}/posters/${a.hash}` } : { drawn_by_the_game: true }) })) };
+      const all = await adverts(), on = all.filter((a) => a.on), at: Record<string, number> = spread(on.map((a) => a.id), Object.fromEntries(on.flatMap((a) => (a.share ? [[a.id, a.share]] : []))));
+      return { on: on.length, at_most_on: PANELS, shelters: SHELTERS, posters: all.map((a) => ({ id: a.id, name: a.name, on: a.on, ...(a.share && { share_percent: a.share }), ...(a.on && { shelters: Math.round(at[a.id]) }), ...(a.hash ? { picture: `${HOME}/posters/${a.hash}` } : { drawn_by_the_game: true }) })) };
     },
   }),
   see_poster: tool({
@@ -402,7 +399,7 @@ export const TOOLS: Record<string, Tool> = {
     },
   }),
   change_settings: tool({
-    title: 'Settings of the city', does: ['license', 'finer', 'wireless', 'south', 'breaks', 'moderate', 'thank'], ends: true, again: true,
+    title: 'Settings of the city', does: ['license', 'finer', 'wireless', 'breaks', 'moderate', 'thank'], ends: true, again: true,
     about: `Changes one or more settings, at once and for everybody; what is left out stays as it is. get_city shows how they are now.`,
     takes: z.strictObject({
       free_licences: z.number().int().min(1).max(MOST).optional().describe('How many play for nothing at the same time. Whoever is driving already goes on'),
@@ -410,17 +407,16 @@ export const TOOLS: Record<string, Tool> = {
       driver_radio: z.boolean().optional().describe('Whether drivers can talk to each other. Off cuts it for all at once'),
       wireless_moderation: z.boolean().optional().describe(`Whether what drivers say to each other is written down and checked by AI: attacks on others, hatred and extreme obscenity bring a warning, ${STRIKES} of them in ${SPAN} days take the driver off the radio for ${OFF} days. read_wireless shows what was said and what came of it`),
       wireless_thanks: z.enum(['off', 'watch', 'on']).optional().describe(`Whether drivers who talk to each other like real cabbies are thanked with a message and half a star, at most once in ${APART} minutes and ${DAILY} times a day. watch: nobody is, but read_wireless shows who would be. It only works while wireless_moderation is on`),
-      southern_suburbs: z.boolean().optional().describe('Whether everybody can drive to Piraeus and Glyfada. It counts from the next time somebody opens the game: whoever drives there goes on. Off: only with the link /?notia'),
       minutes_between_radio_breaks: z.number().int().min(EVERY[0]).max(EVERY[1]).optional().describe('Minutes of music between two breaks with adverts'),
     }),
     async run(i) {
       const done: string[] = [], wrong: string[] = [], say = (t: Told) => void (t?.error ? wrong.push(t.error) : done.push(t?.ok || ''));
       if (!Object.keys(i).length) return { error: 'Δεν ζητήθηκε καμία αλλαγή.' };
       if (i.free_licences !== undefined) say(await license(i.free_licences));
-      if (i.finer_pass_for_sale !== undefined || i.driver_radio !== undefined || i.wireless_moderation !== undefined || i.wireless_thanks !== undefined || i.southern_suburbs !== undefined) await change({ ...(i.finer_pass_for_sale !== undefined && { fine: i.finer_pass_for_sale }), ...(i.driver_radio !== undefined && { radio: i.driver_radio }), ...(i.wireless_moderation !== undefined && { moderate: i.wireless_moderation }), ...(i.wireless_thanks !== undefined && { thanks: i.wireless_thanks }), ...(i.southern_suburbs !== undefined && { south: i.southern_suburbs }) });
+      if (i.finer_pass_for_sale !== undefined || i.driver_radio !== undefined || i.wireless_moderation !== undefined || i.wireless_thanks !== undefined) await change({ ...(i.finer_pass_for_sale !== undefined && { fine: i.finer_pass_for_sale }), ...(i.driver_radio !== undefined && { radio: i.driver_radio }), ...(i.wireless_moderation !== undefined && { moderate: i.wireless_moderation }), ...(i.wireless_thanks !== undefined && { thanks: i.wireless_thanks }) });
       if (i.minutes_between_radio_breaks !== undefined) say(await breaks(i.minutes_between_radio_breaks));
       const s = await settled();
-      return { ...(wrong.length ? { error: wrong.join(' ') } : { ok: done.filter((d, n) => d && done.indexOf(d) === n).join(' ') || 'Αποθηκεύτηκε.' }), now: { free_licences: s.licences, finer_pass_for_sale: s.fine, driver_radio: !!s.radio, wireless_moderation: s.moderate, wireless_thanks: s.thanks, southern_suburbs: s.south, minutes_between_radio_breaks: s.breaks } };
+      return { ...(wrong.length ? { error: wrong.join(' ') } : { ok: done.filter((d, n) => d && done.indexOf(d) === n).join(' ') || 'Αποθηκεύτηκε.' }), now: { free_licences: s.licences, finer_pass_for_sale: s.fine, driver_radio: !!s.radio, wireless_moderation: s.moderate, wireless_thanks: s.thanks, minutes_between_radio_breaks: s.breaks } };
     },
   }),
   silence_driver: tool({
@@ -544,15 +540,16 @@ export const TOOLS: Record<string, Tool> = {
       effort: z.enum(['low', 'medium', 'high']).default('low').describe('How much it may think. In the game: low'),
       thinks: z.boolean().default(true).describe('false: Haiku never thinks first. The others always may'),
       rules: z.string().min(100).max(20_000).optional().describe('Other rules in place of PASSENGER in lib/talk/ask.ts'), add: z.string().max(2000).optional().describe('One more rule, at the very end of what it reads'),
+      mark: z.string().min(1).max(20).optional().describe('When the rules ask for notes before the line: what stands between the two, like SAY:. The notes come back as notes and count in first_ms'),
     }),
     async run({ scenes, models, ...trial }) {
       const line = async ({ name, about, woman, facts, talk, ...q }: (typeof scenes)[number], model: Writer) => {
         const used: Record<string, number> = {}, S = services(key, (what, n) => void (used['used:' + what] = (used['used:' + what] || 0) + n)), from = Date.now();
-        let text = '', first = 0;
+        let text = '', first = 0, notes = '';
         try {
           const said = talk.map((t, i) => ({ who: (talk.length - i) % 2 ? ('d' as const) : ('p' as const), text: t }));
-          for await (const bit of S.think({ ...q, who: '', person: { name, about, woman, facts }, talk: said, asked: [] }, AbortSignal.timeout(30_000), undefined, { model, ...trial })) (first ||= Date.now() - from), (text += bit);
-          return { line: text.trim(), first_ms: first, ms: Date.now() - from, dollars: n1(spent(used).claude, 6) };
+          for await (const bit of S.think({ ...q, who: '', person: { name, about, woman, facts }, talk: said, asked: [] }, AbortSignal.timeout(30_000), undefined, { model, ...trial, aside: (n) => void (notes = n) })) (first ||= Date.now() - from), (text += bit);
+          return { line: text.trim(), ...(notes && { notes }), first_ms: first, ms: Date.now() - from, dollars: n1(spent(used).claude, 6) };
         } catch (e) {
           return { error: why(e) };
         } finally {
@@ -614,11 +611,11 @@ export const TOOLS: Record<string, Tool> = {
     run: async ({ id }) => (await playNow(id))!,
   }),
   switch_item: tool({
-    title: 'Switch on or off', does: ['turn', 'allowCode', 'allow', 'hang', 'switchRadio'], ends: true, again: true,
-    about: 'Puts something into the game or takes it out, without deleting it: a question (also a draft, or one of the news), a poster, a radio advert, or a code that was given for nothing (off takes it back, on makes the same one good again; also an old link of a friend).',
+    title: 'Switch on or off', does: ['turn', 'allowCode', 'hang', 'switchRadio'], ends: true, again: true,
+    about: 'Puts something into the game or takes it out, without deleting it: a question (also a draft, or one of the news), a poster, a radio advert, or a code that was given for nothing (off takes it back, on makes the same one good again).',
     takes: z.strictObject({ what: z.enum(['question', 'code', 'poster', 'radio_advert']), ids: z.array(Id).min(1).max(50), on: z.boolean() }),
     async run({ what, ids, on }, { later }) {
-      const turn = { question: (id: string) => turnQuestion(id, on), code: async (id: string) => (await allowPass(id, on)) || (await allowFriend(id, on)) || 'Δεν υπάρχει, ή είναι πληρωμένος: αυτοί τελειώνουν μόνο στη Stripe.', poster: async (id: string) => (await light(id, on)) || true, radio_advert: (id: string) => turnOn(id, on) }[what];
+      const turn = { question: (id: string) => turnQuestion(id, on), code: async (id: string) => (await allowPass(id, on)) || 'Δεν υπάρχει, ή είναι πληρωμένος: αυτοί τελειώνουν μόνο στη Stripe.', poster: async (id: string) => (await light(id, on)) || true, radio_advert: (id: string) => turnOn(id, on) }[what];
       const wrong: Record<string, string> = {};
       for (const id of ids) {
         const r = await turn(id);
@@ -634,7 +631,7 @@ export const TOOLS: Record<string, Tool> = {
     takes: z.strictObject({
       id: Id.optional().describe('Of the one to change. Leave it out for a new one'), title: z.string().max(200).optional().describe(`What happened, in one line of up to ${LETTERS.title} letters. Needed for a new one`),
       text: z.string().max(5000).optional().describe(`Usually one to three short sentences, never more than ${LETTERS.text} letters. A link is [words](https://…), or [words](/odigos) for a page of our own`),
-      reload: z.boolean().optional().describe('Whether a page that was open already has to be loaded again to have the change. True for whatever is in the code of the page (src/), and for the southern suburbs. False for what the server alone decides, such as questions, adverts and prices. The game then offers to do it, and the shift goes on'),
+      reload: z.boolean().optional().describe('Whether a page that was open already has to be loaded again to have the change. True for whatever is in the code of the page (src/). False for what the server alone decides, such as questions, adverts and prices. The game then offers to do it, and the shift goes on'),
       out: z.boolean().optional().describe('true: it goes out now. false: a draft, also for one that was out'), at: z.string().max(19).optional().describe('In place of now: the time of Athens at which it goes out by itself, or went out, as 2026-12-25 12:00'),
     }),
     run: async (u) => saveUpdate(u),
@@ -652,14 +649,14 @@ export const TOOLS: Record<string, Tool> = {
     run: async ({ id }) => ((await dropUpdate(id)) ? { ok: 'Σβήστηκε οριστικά.' } : { error: GONE }),
   }),
   delete_item: tool({
-    title: 'Delete for good', does: ['drop', 'erase', 'dropCode', 'unfriend', 'unhang', 'dropRadio'], ends: true, again: true,
-    about: 'Deletes one thing for good: a question that is not in the game and did not come with it, a story (the whole ride with its conversation; give the ride), a code that nobody has used or that is over (also an old link of a friend that was taken back), a poster of the admin, or a radio advert together with what was counted for it. It cannot be undone.',
+    title: 'Delete for good', does: ['drop', 'erase', 'dropCode', 'unhang', 'dropRadio'], ends: true, again: true,
+    about: 'Deletes one thing for good: a question that is not in the game and did not come with it, a story (the whole ride with its conversation; give the ride), a code that nobody has used or that is over, a poster of the admin, or a radio advert together with what was counted for it. It cannot be undone.',
     takes: z.strictObject({ what: z.enum(['question', 'story', 'code', 'poster', 'radio_advert']), id: Id }),
     async run({ what, id }) {
       const [gone, why] = await {
         question: async () => [await dropQuestion(id), 'Δεν σβήστηκε. Ή δεν υπάρχει, ή είναι ακόμα στο παιχνίδι, ή ήρθε μαζί του: αυτές μόνο βγαίνουν.'] as const,
         story: async () => [z.uuid().safeParse(id).success && (await eraseRide(id)), GONE] as const,
-        code: async () => [(await dropPass(id)) || (await dropFriend(id)), 'Δεν σβήστηκε. Ή δεν υπάρχει, ή ισχύει ακόμα, ή είναι πληρωμένος.'] as const,
+        code: async () => [await dropPass(id), 'Δεν σβήστηκε. Ή δεν υπάρχει, ή ισχύει ακόμα, ή είναι πληρωμένος.'] as const,
         poster: async () => [await takeDown(id), 'Δεν σβήστηκε. Ή δεν υπάρχει, ή τη ζωγραφίζει το παιχνίδι: αυτές μόνο σβήνουν και ανάβουν.'] as const,
         radio_advert: async () => [await dropAd(id), GONE] as const,
       }[what]();

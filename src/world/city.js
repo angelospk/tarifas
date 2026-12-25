@@ -15,7 +15,7 @@ import { ambient } from './ambient.js';
 import { arriving, load, whole } from '../files.js';
 import { breathe, inSteps } from '../breathe.js';
 import { metres, normals } from './heights.js';
-import { fit } from './photo.js';
+import { empty, fit, spent } from './photo.js';
 import { Boats } from './boats.js';
 import { bare, hot } from '../game/season.js';
 import { Far } from './far.js';
@@ -42,6 +42,8 @@ const hands = Array.from({ length: Math.min(4, Math.max(2, (navigator.hardwareCo
 const attr = (a, n, norm = false) => new THREE.BufferAttribute(a, n, norm);
 /** The same, for what nobody reads again once the graphics card has it. */
 const gone = (...a) => attr(...a).onUpload(function () { this.array = null; });
+/** Nothing in here moves again: three.js need not work out for every picture where it stands. */
+const still = (group) => group.traverse((o) => (o.updateMatrix(), (o.matrixAutoUpdate = false)));
 
 /** Squares of the whole map, both sheets of it, as the shaders ask for them. */
 const spot = (i, j) => (j - WHOLE.j0) * WHOLE.ni + i - WHOLE.i0;
@@ -298,7 +300,7 @@ export class City {
         .replace('#include <begin_vertex>', `
           vec2 ctr = iA.xy * .2; vec2 sz = iA.zw * .1;
           vec2 ch = (ctr ${IN};
-          float gone = texture2D(tMask, ch).r > .5 ? 0. : 1.;
+          float gone = texture2D(tMask, ch).r > .5 && ch == clamp(ch, 0., 1.) ? 0. : 1.; // beyond the map nothing takes their place
           vec2 q = position.xz * sz;
           vec3 transformed = vec3(ctr.x + q.x * ca - q.y * sa, iB.z * .1 - .5 + position.y * iB.y * .1, ctr.y + q.x * sa + q.y * ca) * vec3(1., 1., 1.);
           if (gone < .5) transformed = vec3(0., -900., 0.);
@@ -316,10 +318,10 @@ export class City {
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vec3(1., .68, .36) * uNight * side * mix(.09, win * on * .85, fade);')
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .25, side * win * fade);');
     });
-    const sides = box.index.array.filter((_, i) => i < 18 || i > 23); // nobody sees the bottoms
+    const sides = new THREE.BufferAttribute(box.index.array.filter((_, i) => i < 18 || i > 23), 1); // nobody sees the bottoms
     const shape = (A, B) => {
       const g = new THREE.InstancedBufferGeometry();
-      g.setIndex(new THREE.BufferAttribute(sides, 1));
+      g.setIndex(sides);
       g.setAttribute('position', box.attributes.position);
       g.setAttribute('normal', box.attributes.normal);
       for (const [k, a] of [['iA', A], ['iB', B]]) g.setAttribute(k, new THREE.InstancedBufferAttribute(a, 4).onUpload(function () { this.array = null; }));
@@ -337,7 +339,7 @@ export class City {
       if (!s.mesh) this.scene.add((s.mesh = new THREE.Mesh(s.g, mat)));
       s.mesh.geometry = s.g;
     });
-    far.onGone = (s) => (this.scene.remove(s.mesh), drop(s.g));
+    far.onGone = (s) => s.mesh && (this.scene.remove(s.mesh), drop(s.g));
     far.onMissed = (e) => this.onMissed?.(e);
     far.onMore = () => (this.sx = undefined); // how much of it is seen from here
     return far;
@@ -423,7 +425,7 @@ export class City {
     this.built++;
     const k = i + '_' + j;
     const c = this.chunks.get(k);
-    if (!c) return;
+    if (!c) return void [r.signs, r.stops].forEach((S) => S && empty(S.image));
     const ox = X0 + i * CHUNK, oz = Z0 + j * CHUNK;
     if (type === 'base') {
       c.group.position.set(ox, 0, oz);
@@ -517,6 +519,7 @@ export class City {
         c.walls.insert(Math.min(s[0], s[2]), Math.min(s[1], s[3]), Math.max(s[0], s[2]), Math.max(s[1], s[3]), s);
       }
       c.solid = r.solid;
+      still(c.group);
       c.base = 'on';
       this.mask[spot(i, j)] = 255;
       this.maskTex.needsUpdate = true;
@@ -555,7 +558,7 @@ export class City {
       d.own.push(g);
     }
     for (const S of [r.signs, r.stops]) if (S) {
-      const t = new THREE.Texture(fit(S.image));
+      const t = spent(new THREE.Texture(fit(S.image)));
       t.colorSpace = THREE.SRGBColorSpace;
       t.flipY = false;
       t.anisotropy = 8;
@@ -571,7 +574,7 @@ export class City {
       g.computeBoundingSphere(); // now: the start hands shapes over before it asks how large they are
       const mat = this.m.sign(t);
       d.group.add(new THREE.Mesh(g, mat));
-      d.own.push(g, t, { dispose: () => (this.m.csm.shaders.delete(mat), mat.dispose(), t.image.close?.()) });
+      d.own.push(g, t, { dispose: () => (this.m.csm.shaders.delete(mat), mat.dispose(), empty(t.image)) });
     }
     if (r.scooters.length) {
       const n = r.scooters.length / 16, mesh = new THREE.InstancedMesh(this.scooter, this.m.gloss, 0), tint = new THREE.Color();
@@ -613,6 +616,7 @@ export class City {
     d.doors = r.doors;
     d.seats = r.seats;
     d.grills = r.grills;
+    still(d.group);
     c.detail = 'on';
   }
 

@@ -111,10 +111,10 @@ test('the log hears what went wrong, and not about whom', async () => {
 });
 test('whoever has paid is answered as long as the pass has some left', async () => {
   const from = new Headers({ 'x-forwarded-for': '1.2.3.4' }), C = '00000000-0000-4000-8000-00000000000c';
-  assert.deepEqual([await limited('turn', C, from, {}), await closed(C, null)], ['off', 'off']);
+  assert.deepEqual([await limited('turn', C, from, {}), await closed(null)], ['off', 'off']);
   await grant(paid(4, C));
   const pass = await held(C);
-  assert.equal(await closed(C, null, pass), null);
+  assert.equal(await closed(pass), null);
   for (let i = 0; i < PAYING; i++) assert.equal(await limited('turn', C, from, { paid: pass }), null);
-  assert.deepEqual([await limited('turn', C, from, { paid: pass }), await closed(C, null, pass)], ['you', 'you']);
+  assert.deepEqual([await limited('turn', C, from, { paid: pass }), await closed(pass)], ['you', 'you']);
 });

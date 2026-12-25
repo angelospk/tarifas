@@ -23,6 +23,7 @@ import { FINE, PASSED, WRONG, Way, bare, bareEn, called as street, metres } from
 import { Workshop } from './workshop.js';
 import { Treat } from './chestnuts.js';
 import { Smell } from './souvlaki.js';
+import { TAKES } from '../world/halfup.js';
 import { dressed, quarter } from '../world/quarters.js';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -42,7 +43,7 @@ const plain = (s) => s.toLocaleUpperCase('el').normalize('NFD').replace(/\u0301/
 export const RANKS = [
   { from: 0, el: 'Πρωτάρης', her: 'Πρωτάρα', what: 'Μέρη που τα ξέρουν όλοι', free: 2, cost: 0.1, lead: 3, pace: 5.5, stray: 700, dent: 0.4, ear: 0.75, call: 36, quiet: 32, reach: 22 },
   { from: 4, el: 'Του κέντρου', what: 'Μουσεία, νοσοκομεία, θέατρα', free: 1, cost: 0.15, lead: 2, pace: 6.3, stray: 600, dent: 0.5, ear: 0.9, call: 60, quiet: 180, reach: 17 },
-  { from: 9, el: 'Παλιός', her: 'Παλιά', what: 'Νούμερα στις μεγάλες λεωφόρους', free: 0, cost: 0.15, lead: 2, pace: 7, stray: 500, dent: 0.6, ear: 1, call: 90, quiet: 190, reach: 13 },
+  { from: 9, el: 'Παλιός', her: 'Παλιά', what: 'Νούμερα στις μεγάλες λεωφόρους. Τέλος το κίτρινο «Ταξί!»', free: 0, cost: 0.15, lead: 2, pace: 7, stray: 500, dent: 0.6, ear: 1, call: 90, quiet: 190, reach: 13 },
   { from: 15, el: 'Ταρίφας', her: 'Ταρίφισσα', what: 'Όποια διεύθυνση θέλετε στην Αθήνα', free: 0, cost: 0.2, lead: 1, pace: 7.6, stray: 450, dent: 0.7, ear: 1.15, call: 120, quiet: 200, reach: 11 },
 ];
 /** What a rank is called. */
@@ -227,12 +228,15 @@ export class Fares {
     this.g.hud.prompt(el);
     this.signFor = secs;
   }
-  /** Drops the small talk that was still to come. talks: the driver is about to say something, which may be the answer to what they have been asked. */
-  hold(talks) {
+  /** Drops the small talk that was still to come. What they want a yes or a no to (yesNo in workshop.js) is more than that, and waits.
+      talks: the driver is about to say something, which may be the answer to it. all: they get out, and nothing waits any more. */
+  hold(talks, all) {
+    const { ride: R } = this;
     this.queue = this.queue.filter((q) => q[3]);
-    if (talks && this.ride?.ask?.hears) this.asks();
-    if (this.ride) this.ride.ask = null;
-    if (this.asking && !(talks && this.asking.hears)) this.answers.lapse(this.asking);
+    if (R && (all || !R.ask?.hears)) R.ask = null;
+    if (talks && R?.ask) this.asks();
+    if (this.asking && (all || !this.asking.hears)) this.answers.lapse(this.asking);
+    if (all) this.answers.gone = null; // nor does a word that comes too late buy anything
   }
 
   // ---------------------------------------------------------------- conversation
@@ -290,7 +294,7 @@ export class Fares {
       if (!hit || raised(hit.e, hit.x, hit.z)) continue; // nobody waits in a tunnel or on a bridge
       const e = hit.e, s = Math.min(Math.max(hit.s, 9), e.len - 9);
       let sgn = Math.random() < 0.5 ? 1 : -1;
-      if (e.one) sgn = 1;
+      if (e.one) sgn = e.kerbside === TAKES && e.sides[1] ? -1 : 1; // where cars stand half on the pavement, on the other one, to be seen
       else if (this.rank < 2) {
         // newcomers find them on their own side of the street
         const [, , ex, ez] = nav.at(e, s, 1);
@@ -747,7 +751,7 @@ export class Fares {
   leaving(R, unpaid, halt = HALT) {
     this.refusal.end(); // whatever they were haggling about
     this.talk.stop();
-    this.hold();
+    this.hold(false, true);
     this.g.sound.hushNow();
     this.queue.length = 0;
     this.hush = 0;
@@ -1057,8 +1061,7 @@ export class Fares {
     } else people.actors.push((this.gone = p));
     this.queue.length = 0;
     this.tape.clear();
-    this.hold();
-    this.answers.gone = null;
+    this.hold(false, true);
     this.refusal.end();
     this.workshop.end(R);
     this.g.map.ride(null, null);

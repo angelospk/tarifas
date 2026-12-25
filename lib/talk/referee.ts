@@ -26,11 +26,19 @@ export const DOUBTS = {
 export const ROLE = {
   type: 'noul', instructions: `${SCENE} Is \`said\` something that a real taxi driver at work would say to colleagues on the radio, and not something that a player says about the game?`,
   criteria: {
-    true: 'Talk of the job or the road that would make sense in a real taxi, also with swearing: customers and fares, how much or how little work there is, being tired of the shift, traffic, rain, roadworks, streets and where somebody is or is heading, asking or telling the way to a place, police checks, accidents, petrol, prices, Uber, coffee and food on the job, warning or helping a colleague; and any greeting or good wishes that call the others colleagues or cabbies, however short, such as «καλησπέρα συνάδελφοι»',
-    false: 'Asking, explaining or complaining how the game works, also in the words of the job: how to pick up or drop off somebody, why a passenger does not get out, being stuck, how to see where one is, the map, the receipt, buttons, faults; what the game has, lacks or should get, its makers, money and computers; a hello, good wishes or thanks that call nobody a colleague, or whether anybody hears; a scrap of a sentence or an answer that shows nothing of the job; arranging to meet, race or crash into each other; insults, also about a customer, and swearing about nothing; sex; singing and noises; private talk without anything of the job in it',
+    true: 'Talk of the job or the road that would make sense in a real taxi, also with swearing: customers and what they say, do and want, the odd and the forward ones too, fares, how much or how little work there is, being tired of the shift, traffic, rain, roadworks, complaints about other drivers, motorbikes and pedestrians, streets and where somebody is or is heading, asking or telling the way to a place, police checks and fines, accidents, petrol, prices, Uber, coffee and food on the job, warning or helping a colleague; and any greeting or good wishes that call the others colleagues or cabbies, however short, such as «καλησπέρα συνάδελφοι»',
+    false: 'Asking, explaining or complaining how the game works, also in the words of the job: how to pick up or drop off somebody, why a passenger does not get out, being stuck, how to see where one is, the map, the receipt, buttons, faults; what the game has, lacks or should get, its makers, money and computers; a hello, good wishes or thanks that call nobody a colleague, or whether anybody hears; a scrap of a sentence or an answer that shows nothing of the job; arranging to meet, race or crash into each other; insults meant for another player or for how a customer looks, and swearing about nothing; sex; singing and noises; private talk without anything of the job in it',
   },
 };
 export type Role = typeof ROLE;
+/** And whether it is about the game, which counts against it. A question of its own, because talk of the game is full of streets and customers too: «today the south opened, you can go to Piraeus». */
+export const GAME = {
+  type: 'noul', instructions: `${SCENE} Does \`said\` talk about the game, and not about driving a taxi in Athens?`,
+  criteria: {
+    true: 'Something that only a player would say: how something is done or works, what is new in the game, missing in it or coming, which parts of Athens it has and how far one can drive in it, what it should get, its map, arrows, buttons, sound, graphics, faults and getting stuck, computers and phones, who made it, who else is playing, from where and how old they are',
+    false: 'What a real taxi driver could say as well: traffic, rain, customers, fares, tiredness, where somebody is or is heading, the way to a place, police, swearing at other drivers, greetings, a scrap of a sentence',
+  },
+};
 
 export const REFEREE = `You are the referee of a radio channel in a Greek comedy game. People drive taxis around Athens and talk to each other by voice, and everybody hears everybody. You get one message at a time, with the number of the speaker's own taxi before it, and decide whether its speaker gets a strike. Three strikes within a week take the channel away from them for a week, so give one only if nearly everybody who listens would say that it was deserved.
 
