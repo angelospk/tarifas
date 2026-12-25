@@ -621,9 +621,8 @@ test('while it is checked, all that somebody says goes on to be written down, an
   const c = radio(), set = { licences: 3, radio: 5, quiet: {} }, say = (id: string, n: number) => { c.city.talk(id); for (let i = 0; i < n; i++) c.city.sound(id, Uint8Array.of(i)); };
   say('a', 5), c.city.over('a');
   assert.equal(c.spoken.length, 0);
-  c.wait(3), say('a', 2); // in the middle of it an admin switches it on: they did not know
+  c.wait(3), say('a', 2); // in the middle of it an admin switches it on: only from their next word on
   c.city.change({ ...set, moderate: true });
-  assert.deepEqual(c.last('a', 'set'), { t: 'set', licences: 3, radio: 5, checked: true });
   c.city.sound('a', SOME), c.city.over('a');
   assert.equal(c.spoken.length, 0);
   c.wait(3), say('a', 3), c.city.over('a');

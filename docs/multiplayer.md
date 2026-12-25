@@ -167,7 +167,7 @@ In Greek it is **ο ασύρματος**. «Ραδιόφωνο» is already the 
 
   It goes on behind the conversation, some seconds later: nothing that is said is ever held back. If one of them does not answer, nobody gets a strike, and the transcript says why.
 - **The transcript is deleted after 48 hours** (`talks`), whether the check is on or not. Of a strike only who, when and what kind stay, until it no longer counts. It is in no copy of the database, in no export and in no log. An admin reads it in `/admin/wireless`, a line each: looks for words (accents and capitals do not matter, `lib/find.ts`), goes to a time, or opens what was said before and after a line or a strike. They take a strike back, or let somebody speak again. Claude does the same with `read_wireless`, `search_wireless`, `forgive_strike` and `silence_driver`, and tries out made-up lines with `try_moderation`.
-- **Drivers know.** While it is on the page before the first word says so, and so does the privacy page. Whoever chose the radio before that reads it once, when they press the key, instead of speaking.
+- **Where drivers read it:** while it is on, on the privacy page and in the terms (`/aporrito`, `/oroi`), both linked from the menu. The game itself does not mention it until somebody gets a strike. So the page before the first word must not say that nothing is recorded.
 
 ## Adverts on the car's radio
 
@@ -192,7 +192,7 @@ The wireless has a page of its own. Nobody is on the air without having read it.
 >
 > Όσο κρατάτε το C, **η φωνή σας μεταδίδεται ζωντανά** σε όλους τους οδηγούς της πόλης, σε όσους περιμένουν στην ουρά και σε όποιον τον ανοίξει από την αρχική σελίδα.
 >
-> Μην πείτε ονόματα, τηλέφωνα ή διευθύνσεις. Δεν ηχογραφούμε, αλλά δεν ξέρουμε ποιος ακούει. *While it is checked:* Όσα λέτε γράφονται σε κείμενο, τα ελέγχει AI για επιθέσεις και χυδαιότητες, και σβήνονται σε 48 ώρες.
+> Μην πείτε ονόματα, τηλέφωνα ή διευθύνσεις. Δεν ξέρουμε ποιος ακούει.
 >
 > Όποιον δεν θέλετε να ακούτε τον βάζετε σε σίγαση. Τον ασύρματο τον κλείνετε εντελώς όποτε θέλετε, με το X.
 >
