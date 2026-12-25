@@ -61,7 +61,7 @@ test('a no, no answer and driving off cost nothing, and each has its own word', 
   assert.deepEqual([left.him.who, left.g.people.actors], [[], []]);
 });
 test('he stays at the spit when the cab is not empty, is too far or has no money', () => {
-  for (const [more, why] of [[{ money: 3 }, 'no money'], [{ state: 'ride', ride: {} }, 'a passenger'], [{ u: 14 }, 'too far'], [{ hour: 8 }, 'closed'], [{ rain: 0.9 }, 'rain'], [{ hail: [{ x: 110, z: 60 }] }, 'somebody hails']]) {
+  for (const [more, why] of [[{ money: 3 }, 'no money'], [{ state: 'ride', ride: {} }, 'a passenger'], [{ u: 18 }, 'too far'], [{ hour: 8 }, 'closed'], [{ rain: 0.9 }, 'rain'], [{ hail: [{ x: 110, z: 60 }] }, 'somebody hails']]) {
     const s = street(more);
     s.go(25), assert.equal(s.him.who.length + s.notes.length, 0, why);
   }
@@ -84,6 +84,10 @@ test('the grills close at night and in the rain, one smokes at a time, and nothi
   phone.go(2), assert.equal(phone.st.men.size, 1);
   const full = street({ room: () => false });
   full.go(2), assert.equal(full.st.men.size, 0, 'where something stands already there is none');
+});
+test('a passenger sees the next one ahead, and none that is behind, far off, across a square or closed', () => {
+  const ahead = (more) => { const s = street({ money: 0, ...more }); return s.go(2), !!s.st.grills.ahead; };
+  assert.deepEqual([ahead({ u: 20 }), ahead({ u: 2 }), ahead({ u: 45 }), ahead({ u: 20, hour: 7 })], [true, false, false, false]);
 });
 test('what stands there costs little to draw', () => {
   const m = grillModels(), n = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;

@@ -8,6 +8,7 @@ import { Kit } from './kit.js';
 import { Seller } from './seller.js';
 
 const PACE = 1.8, AWAY = 22; // m/s; metres from the grill until a driver who has had his answer may be asked there again
+const SEEN = [8, 34, 16]; // from how far ahead of the cab to how far a passenger points at one, and how far to the side, in metres
 const REACH = 5.5, TURNS = 60, SMOKES = 75, WET = 0.55; // metres of pavement between the spit and the street, for one can stop only there; how near a cab has to be for it to turn and to smoke; and how much rain is too much
 const SPIN = 0.55; // radians in a second
 const SPIT = [0.05, -0.34], MAN = -1.03; // where on the counter the meat turns, ahead and along it, and where he stands, beyond its end
@@ -88,6 +89,11 @@ export class Grills {
     this.puff = null; // the smoke is that of the nearest one
   }
   get all() { return [...this.of.values()].flat(); }
+  /** One that whoever sits in the cab sees coming, with its man there. */
+  get ahead() {
+    const { car } = this.st.g, c = Math.cos(car.h), s = Math.sin(car.h);
+    return this.all.find((q) => { const dx = q.x - car.x, dz = q.z - car.z, u = dx * c + dz * s; return q.man && !q.away && u > SEEN[0] && u < SEEN[1] && Math.abs(dz * c - dx * s) < SEEN[2]; });
+  }
   update(dt, frame) {
     const { st } = this, { city, car, clock, weather } = st.g;
     if (city.version !== this.version) {

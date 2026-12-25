@@ -6,15 +6,15 @@ globalThis.location = new URL('http://localhost/?q=light');
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
 const kept = {};
 globalThis.localStorage = { getItem: (k) => kept[k] ?? null, setItem: (k, v) => void (kept[k] = v), removeItem: (k) => void delete kept[k] };
-const { Bought, bought, BITES, PRICES, RIDES } = await import('./bought.js'), { LINES, may, REFUSE, remark, REMARKS, SAY, Smell, TAKE, turning, YES } = await import('./souvlaki.js'), { Fares } = await import('./fares.js'), { Answers, means } = await import('./answers.js');
+const { Bought, bought, BITES, PRICES, RIDES } = await import('./bought.js'), { LINES, may, REFUSE, remark, REMARKS, SAY, Smell, TAKE, TIPS, turning, YES } = await import('./souvlaki.js'), { Fares } = await import('./fares.js'), { Answers, means } = await import('./answers.js');
 const of = (id) => REMARKS.find((r) => r.id === id);
 
 /** luck: what Math.random says, one after the other, and 0 from then on. */
 function ride(p = {}, more = {}, luck = []) {
   const said = [], notes = [], f = Object.create(Fares.prototype), real = Math.random;
   Object.assign(f, {
-    state: 'ride', hush: -9, queue: [], asking: null, refusal: { step: null }, talk: { busy: false, note() {} }, workshop: { waits: () => false }, say(el, en, who) { said.push(who === 'me' ? '> ' + el : el), (this.hush = 1); },
-    ride: { t: 0, p, mood: 0, tourist: p.tourist, ...more }, g: { record: { note: (...n) => n[0] !== 'reply' && notes.push(n) }, hud: { choices: (l) => (f.shown = l), runs() {} }, sound: { left: 0 } },
+    state: 'ride', money: 0, hush: -9, queue: [], asking: null, refusal: { step: null }, talk: { busy: false, note() {} }, workshop: { waits: () => false }, say(el, en, who) { said.push(who === 'me' ? '> ' + el : el), (this.hush = 1); },
+    ride: { t: 0, p, mood: 0, tourist: p.tourist, ...more }, g: { car: { v: 8 }, clock: { now: 1e12 }, street: { grills: { ahead: {} } }, record: { note: (...n) => n[0] !== 'reply' && notes.push(n) }, hud: { choices: (l) => (f.shown = l), runs() {} }, sound: { left: 0 } },
   });
   Object.defineProperty(f, 'turning', { value: false });
   f.answers = new Answers(f), f.smell = new Smell(f);
@@ -89,6 +89,16 @@ test('nobody says a word without a smell, near the end, when the chestnuts were 
   fresh(), bought.air(), bought.air();
   const shy = ride({}, {}, [0.7]);
   shy.go(60), assert.equal(shy.R.smelled, -1, 'after two rides not everybody notices');
+});
+test('who has never been to a grill hears of them when one comes in sight, each time in other words, until they have been there', () => {
+  const told = (more = {}, minutes = 0) => { const r = ride({}, more.ride); Object.assign(r.f, { money: 10, ...more.f }), Object.assign(r.f.g, more.g); r.f.g.clock.now += minutes * 6e4; r.go(40); return r; };
+  bought.clear();
+  for (const more of [{ f: { money: 3 } }, { g: { street: { grills: {} } } }, { g: { car: { v: 20 } } }, { ride: { tourist: true } }]) assert.deepEqual(told(more).said, [], JSON.stringify(more));
+  const first = told();
+  assert.deepEqual([first.said, first.notes, first.R.ask], [[TIPS[0][0]], [['smell', { of: 'tip0', left: 0 }]], undefined]);
+  assert.deepEqual([told({}, 5).said, told({}, 16).said, told({}, 32).said], [[], [TIPS[1][0]], []]);
+  bought.clear(), bought.call('grill', 1e12 - 1e9);
+  assert.deepEqual(told().said, [], 'they have said no there');
 });
 test('an answer may be spoken', () => {
   fresh();
