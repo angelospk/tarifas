@@ -1,6 +1,6 @@
 // The city: who holds a licence, who waits for one, and where the cabs are. All in memory, and with no sockets or clocks of its own, so that
 // a test can run a whole evening in a moment. server/index.ts connects it to the world.
-import type { Driver } from '../lib/city';
+import { type Driver, EDGE } from '../lib/city';
 import { DEFAULTS, EXTRA, FREE, LAST, type Settings } from '../lib/settings';
 import type { Kind, Spoken } from '../lib/moderate';
 import { type Eta, etas } from './eta';
@@ -31,7 +31,7 @@ export const T = {
 };
 /** What a cab says about itself besides where it is: bits of the last number. */
 export const FLAG = { ride: 1, brake: 2, left: 4, right: 8, horn: 16, fine: 64, idle: 128 };
-const FASTEST = 70, EDGE = 9000; // metres a second, metres from Syntagma
+const FASTEST = 70; // metres a second
 const LATE = 1 * S; // no place is older than this when it gets here, whatever the page says
 const ENOUGH = 3; // people who have muted somebody
 const PIECES = T.speech / 100 + 10; // of what somebody says at a time: a tenth of a second each, and a few that were waiting for the line

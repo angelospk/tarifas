@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { City, FLAG, T, type ToPlayer, type Word } from './city';
 import { EXTRA, LAST } from '../lib/settings';
@@ -425,6 +426,17 @@ test('impossible jumps are not passed on, but a cab may be put back on the road'
   assert.deepEqual(at(), [900, 900]);
   c.wait(4);
   assert.equal(c.city.cabs()[0][5] & FLAG.idle, FLAG.idle);
+});
+test('a cab is seen by the others wherever there is a street, also at the far end of the southern suburbs', () => {
+  const nodes: [number, number][] = ['map', 'south'].flatMap((of) => JSON.parse(readFileSync(new URL(`../public/${of}/graph.json`, import.meta.url), 'utf8')).nodes);
+  const last = (k: 0 | 1, way: 1 | -1) => nodes.reduce((a, b) => (b[k] * way > a[k] * way ? b : a)).map((n) => Math.round(n / 10)); // the files have tenths of a metre
+  for (const [x, z] of [last(0, 1), last(0, -1), last(1, 1), last(1, -1)]) {
+    const c = open();
+    c.drive('a', 'b');
+    c.city.at('a', [x, z, 0, 0, 0, c.t]), c.city.at('b', [x + 4, z, 0, 0, 0, c.t]);
+    assert.deepEqual(c.city.cabs().map((cab) => cab.slice(1, 3)), [[x, z], [x + 4, z]], `at ${x}, ${z}`);
+    assert.deepEqual(c.city.drivers.map((d) => d.at), [[x, z], [x + 4, z]]);
+  }
 });
 test('the others see a finer cab for as long as the web says, and the next city knows it too', () => {
   const c = open(), fine = () => c.city.cabs().map((cab) => !!(cab[5] & FLAG.fine)), at = () => (c.city.at('a', [80, 45, 0, 3, 0, c.t]), c.city.at('b', [90, 45, 0, 3, 64, c.t]));
