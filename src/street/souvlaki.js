@@ -172,7 +172,7 @@ export class Souvlaki extends Seller {
     if (this.served || fares.state !== 'free') return false;
     this.grill = this.st.grills.all.filter((q) => q.man && this.far(q) < NEAR).sort((a, b) => this.far(a) - this.far(b))[0] || null;
     this.shops = this.doors('hatches', NEAR);
-    return !!(this.grill || this.shops.length) && !may({ ...this.facts, money: fares.money, red: fares.red(), since: bought.since('grill', clock.now) });
+    return !!(this.grill || this.shops.length) && !may({ ...this.facts, money: fares.money, since: bought.since('grill', clock.now) });
   }
   come() {
     const found = this.fromSpit() || this.fromShop(), { things } = this.st;

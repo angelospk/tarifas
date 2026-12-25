@@ -64,11 +64,10 @@ export const LINES = [...REMARKS, ...TIPS.map((say) => ({ say }))].flatMap(({ sa
 
 const AGREE = /(^| )(παρτε|παρε|δαγκωστε|δοκιμαστε|φατε|ανοιξτε|αμε|yes|sure|take|go ahead)( |$)/; // that is a yes as well
 
-/** Whether he comes over to a cab that has stopped beside him, or why not. red: it only stands there because of a light, since: seconds since the driver last refused one. The rest as in carols.js. */
-export function may({ money, red, since, ...now }, has = bought) {
+/** Whether he comes over to a cab that has stopped beside him, or why not. A red light is no reason to stay away: whoever stands there does not know that it would be. since: seconds since the driver last refused one. The rest as in carols.js. */
+export function may({ money, since, ...now }, has = bought) {
   if (has.bites) return 'has one';
   if (money < PRICES.souvlaki) return 'no money';
-  if (red) return 'red';
   if (since < AGAIN) return 'too soon';
   return quiet({ ...now, alone: Infinity, hailer: now.hailer < CALLED ? now.hailer : 1e9 });
 }

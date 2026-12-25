@@ -60,8 +60,8 @@ test('a no, no answer and driving off cost nothing, and each has its own word', 
   left.go(60, 6);
   assert.deepEqual([left.him.who, left.g.people.actors], [[], []]);
 });
-test('before a shop without a spit he comes out of the door, at any hour and in the rain, and goes back in', () => {
-  for (const more of [{}, { hour: 8 }, { rain: 0.9 }]) {
+test('before a shop without a spit he comes out of the door, at any hour, in the rain and at a red light, and goes back in', () => {
+  for (const more of [{}, { hour: 8 }, { rain: 0.9 }, { red: () => true }]) {
     const s = street({ door: 1, ...more });
     s.go(12);
     assert.equal(s.him.step, 'ask');
