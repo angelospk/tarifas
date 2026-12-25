@@ -20,15 +20,18 @@ import * as yards from './yards.js';
 import * as airfield from './airfield.js';
 import { arrows, gantry, hangs, POINT } from './avenues.js';
 import { roofNames } from './roofnames.js';
+import { cinemasIn, marquee, stretch } from './cinema.js';
 import { paving, turns } from './paving.js';
 import { bin, free, own } from './bins.js';
 import { MAST, masts, pave } from './quay.js';
+import { aside } from '../street/late.js';
 import { PICTURES, within, beside, forsaken, homely, works, flats, lived, rooftop, sideWalls, scaffold, recess, church } from './houses.js';
 
 const KERB = 0.14;
 const PARISH = [0xf0ebe0, 0xf0ebe0, 0xf0e6cd, 0xe9d8b4, 0xe6cfae, 0xe4c9b4]; // what churches are painted
 const Q = 1 / 50;
 let H, NEW = false, FINE = false; // FINE: a machine with room for more shapes
+let SUMMER = false; // whether the open-air cinemas play
 const files = new Map(), levels = new Set(PIECES.split(' ')); // those with bridges or underpasses have been made once more
 
 /** from: the sheet that has it, map or south. */
@@ -627,6 +630,7 @@ let room = null;
 class Props {
   constructor() {
     this.k = 0; // quads so far
+    this.doors = []; // [x, y, z, which way it looks in x and z, 1 for an old house]: only those that somebody asks for
     room ??= this.grow(24000);
   }
   grow(n) {
@@ -792,6 +796,12 @@ function facadeProps(P, b, ox, oz, c) {
           }
       if (b.homely && b.style === 0 && FINE && !hidden) back ? lit(P, back, b, bay, at, N3) : hedge(P, b, w, i, len, at, { R: [rx, rz], F: [nx, nz], N3, R3, LL, UP }, c, ox, oz);
       if (NEW && w.flag === 1 && len > 2.4 && b.levels > 1 && b.style !== 7 && !back) doorway(P, b, w, i, len, at, { rx, rz, nx, nz, N3 }, ox, oz);
+      // where the front door is, for the lamps round Φυλής (street/late.js); an old house has it in the middle, see pickLayer in materials.js
+      const door = b.style === 1 ? (w.n >> 1) + 1 : w.door;
+      if (door && w.flag === 1 && len > 2.4 && b.levels > 1 && b.style < 2 && !b.kept && !empty && !hidden && !back) {
+        const [x, , z] = at((door - 0.5) * bay, 0, 0);
+        if (aside(ox + x, oz + z) !== null) P.doors.push(ox + x, b.y, oz + z, nx, nz, b.style);
+      }
       if (NEW && b.q && !empty && !hidden && b.style < 4 && w.flag === 1 && len > 2.4 && !back) {
         const ground = (u, o) => { const g = at(u, o, 0); return H(ox + g[0], oz + g[2]) + KERB; };
         local(P, b, { i, len, w, bay, at, R: [rx, rz], F: [nx, nz], N3, R3, bays: Array.from({ length: w.n }, (_, k) => bayOf(b, w, k, NEW)), ground, fine: FINE });
@@ -802,8 +812,9 @@ function facadeProps(P, b, ox, oz, c) {
         for (let k = 0; k < w.n; k++) {
           if (back && k >= back.k0 && k < back.k1) continue;
           const g = at((k + 0.5) * bay, 0.7, 0), q = over ? (rnd(b.seed + k * 5, i, 70) * 0.24) / over[0] : rnd(b.seed + k * 5, i, 70); // below a quarter there is one
-          if (H(ox + g[0], oz + g[2]) + KERB > b.y + 0.4) continue; // up the hill it would hang at our knees, and no table stands straight
-          const wall = i + b.rings.indexOf(ring) * 50, menu = b.menus?.has(wall * 50 + k); // a board with the dishes stands there already: the table moves over, if there is room
+          const wall = i + b.rings.indexOf(ring) * 50;
+          if (b.shows?.has(wall * 50 + k) || H(ox + g[0], oz + g[2]) + KERB > b.y + 0.4) continue; // up the hill it would hang at our knees, and no table stands straight
+          const menu = b.menus?.has(wall * 50 + k); // a board with the dishes stands there already: the table moves over, if there is room
           if (NEW && k + 1 !== w.door && SEATS.includes(b.rooms?.[wall]?.[k]) && !(menu && bay < 2.6) && rnd(b.seed + k * 5, i, 72) < (b.q === PASALIMANI || b.q === KOUKAKI ? 0.8 : 0.5))
             cafe(P, at, [rx, rz], [nx, nz], Math.max((k + 0.5) * bay, menu ? k * bay + 1.8 : 0), (u, o) => { const g = at(u, o, 0); return H(ox + g[0], oz + g[2]) + KERB; }, rnd(b.seed, i, 73));
           if (q > 0.24 || (over && !/[wtb]/.test(bayOf(b, w, k, NEW)))) continue;
@@ -944,7 +955,17 @@ function fronts(c, ox, oz) {
     if (low < 2.25 || low > 5.5) return;
     out.push({ W, from, to, u0, u1, at, x, z, y, r, n, h: b.style === 1 || b.style === 7 ? 0.5 : 0.62 + 0.18 * rnd(b.seed, W.i, 500 + from), ...more });
   };
+  const shows = new Set(); // cinemas take their stretch of the wall first
+  for (const [x, z, name, air, film] of cinemasIn(ox, oz, CHUNK)) {
+    const got = stretch(walls, x, z);
+    if (!got) continue;
+    const { W, from, to } = got, u0 = from * W.bay + 0.08, u1 = to * W.bay - 0.08, at = (u, o) => [W.B[0] + W.r[0] * u + W.n[0] * o, W.B[1] + W.r[1] * u + W.n[1] * o], shut = air && !SUMMER;
+    const street = Math.max(...[u0, u1].map((u) => { const [x, z] = at(u, 1); return H(ox + x, oz + z) + KERB; }));
+    for (let k = from; k < to; k++) (W.by[k] = true), (W.b.shows ??= new Set()).add(W.i * 50 + k); // no awnings there
+    shows.add(name), out.push({ W, from, to, u0, u1, at, y: Math.max(W.b.y + 3.15, street + 2.7), r: W.r, n: W.n, name, film, shut, cinema: true, lit: !shut, dice: (k) => rnd(Math.round(x), Math.round(z), 60 + k) });
+  }
   for (const [sx, sz, , , name, kind] of c.shops) {
+    if (shows.has(name)) continue;
     const x = sx * Q, z = sz * Q;
     let W = null, near = 0.6, u = 0;
     for (const o of walls) {
@@ -1001,12 +1022,13 @@ function fronts(c, ox, oz) {
 
 /** Everything with writing on it, in one picture and one mesh per block. */
 function signsMesh(c, ox, oz, P, shops) {
+  const SHEET = -12, NAMES = -5; // of traffic signs, and of the names of the streets
   const W = 2048, RH = 64, jobs = [], cache = new Map(), pos = [], nrm = [], uv = [], glow = [], idx = [];
   const want = (key, w, h, draw) => {
     if (!cache.has(key)) cache.set(key, { w, h, draw, use: [] }), jobs.push(cache.get(key));
     return cache.get(key);
   };
-  /** An outline (a, b from -1 to 1) at x, y, z; r is the right hand of whoever reads it. */
+  /** An outline (a, b from -1 to 1) at x, y, z; r is the right hand of whoever reads it. lit: how strongly it glows by itself; below 0, how strongly it throws headlights back. */
   const flat = (j, x, y, z, r, hw, hh, lit = 0, pts = SQUARE) => {
     const nx = -r[1], nz = r[0], k = pos.length / 3;
     j.use.push([k, pts]);
@@ -1035,11 +1057,15 @@ function signsMesh(c, ox, oz, P, shops) {
         g.fillText(en.replace(/['’]?\s+(street|avenue|square|st)\.?$/i, ''), 128, 52, 236); // as on the real signs: Latin letters, not English
       });
       const d = [Math.cos(a / 1000), Math.sin(a / 1000)];
-      both(j, px + d[0] * 0.78, y + up + h, pz + d[1] * 0.78, d, 0.72, 0.18, 0);
+      both(j, px + d[0] * 0.78, y + up + h, pz + d[1] * 0.78, d, 0.72, 0.18, NAMES);
     });
   }
   for (const b of [boards, yards.boards, airfield.boards].flatMap((of) => of((ox - X0) / CHUNK, (oz - Z0) / CHUNK, H))) b.gap ? both(want(b.key, b.w, b.h, b.draw), b.x, b.y, b.z, b.r, b.hw, b.hh, b.lit, SQUARE, b.gap) : flat(want(b.key, b.w, b.h, b.draw), b.x, b.y, b.z, b.r, b.hw, b.hh, b.lit);
   for (const s of shops) {
+    if (s.cinema) {
+      marquee(P, L, s, want, flat);
+      continue;
+    }
     if (s.let) {
       const { b, B, bay, r, n } = s.W, u = (s.k + 0.5) * bay, w = 0.42;
       if (s.W.back) continue;
@@ -1092,14 +1118,14 @@ function signsMesh(c, ox, oz, P, shops) {
       }
       const lines = on[0][1], h = 0.2 + 0.62 * lines.length, hw = 1.1, rows = lines.length * 80 + 10;
       for (const s of [-0.8, 0.8]) P.box([x + r[0] * s, y - 0.1, z + r[1] * s], r, f, 0.038, 0.034, 2.5 + h, L.plain, 0x83888b);
-      plate(want('w' + lines, 280, rows, (g) => paintWay(g, 280, rows, lines)), y + 2.4 + h / 2, hw, h / 2, SQUARE, 0.15), rear(y + 2.4 + h / 2, hw, h / 2, SQUARE);
+      plate(want('w' + lines, 280, rows, (g) => paintWay(g, 280, rows, lines)), y + 2.4 + h / 2, hw, h / 2, SQUARE, SHEET), rear(y + 2.4 + h / 2, hw, h / 2, SQUARE);
       continue;
     }
     let top = y + 2.95 + 0.08 * rnd(sx, sz, 3);
     const foot = top;
     for (const [kind, value] of on) {
       const [pts, hw] = PLATES[kind], hh = hw;
-      plate(want('t' + kind + (value || ''), 80, 80, (g) => paintPlate(g, 80, kind, value)), top - hh, hw, hh, pts, 0.08), rear(top - hh, hw, hh, pts);
+      plate(want('t' + kind + (value || ''), 80, 80, (g) => paintPlate(g, 80, kind, value)), top - hh, hw, hh, pts, SHEET), rear(top - hh, hw, hh, pts);
       top -= hh * 2 + 0.04;
     }
     P.box([x, y - 0.1, z], r, f, 0.026, 0.026, foot - y + 0.05, L.plain, 0x83888b);
@@ -1465,6 +1491,11 @@ function detail(c, i, j) {
   for (let k = 0; k < S0.length; k += 4) if (S0[k + 3] === 8) glows.push(S0[k] * Q, H(ox + S0[k] * Q, oz + S0[k + 1] * Q) + KERB, S0[k + 1] * Q, 3.7, 4.6, 3.4, 2.1);
   const stops = busStops(P, L, c.halts, (x, z) => H(ox + x, oz + z) + KERB, ox, oz, spots, glows);
   for (const s of shops) {
+    if (s.cinema && s.lit) {
+      const [px, pz] = s.at((s.u0 + s.u1) / 2, 1.6);
+      glows.push(px, H(ox + px, oz + pz) + KERB, pz, 5.2, 4.6, 3.5, 2.1);
+      continue;
+    }
     const t = s.lit ? s.dice(31) : 1;
     if (t > (s.name === undefined ? 0.5 : 0.9)) continue;
     const [px, pz] = s.at((s.u0 + s.u1) / 2, 1.4);
@@ -1511,7 +1542,7 @@ function detail(c, i, j) {
   return {
     litter,
     props: P.mesh(),
-    glows, spots: Float32Array.from(spots), scooters, wires, signs, stops, cars, lamps, brackets, signals: signalsOf(c, ox, oz), solid: Float32Array.from(solid),
+    glows, spots: Float32Array.from(spots), scooters, wires, signs, stops, cars, lamps, brackets, signals: signalsOf(c, ox, oz), solid: Float32Array.from(solid), doors: Float32Array.from(P.doors),
   };
 }
 
@@ -1536,6 +1567,7 @@ export async function work(data, post) {
     NEW = data.look;
     FINE = !!data.fine;
     SQUARES = data.squares || 1;
+    SUMMER = !!data.summer;
     if (data.letters) letters = new Promise((ok) => ((written = ok), setTimeout(ok, 6000)));
     return post({ up: true });
   }

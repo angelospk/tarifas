@@ -202,6 +202,10 @@ export class Licence {
   queued() {
     if (this.state === 'wait') this.paint();
   }
+  /** Somebody speaks on the wireless, or it was switched on or off. */
+  air() {
+    if (this.state === 'wait') this.door.air(this.extra?.waiting);
+  }
   explain() {
     this.door.choice(this.extra.page);
   }

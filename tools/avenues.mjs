@@ -1,6 +1,6 @@
-// What is painted and hung for whoever drives along a wide street: arrows on the lanes before the lights, and which of the blue boards hang over the lanes and not beside them.
-// Both are worked out from the map as it is, so public/map and public/south stay as they are, or everybody would download them again:  node tools/avenues.mjs
-// Writes src/world/avenues-map.js; src/world/avenues.js puts it into the pieces of the map as they come in.
+// What is painted and hung for whoever drives along a wide street: arrows on the lanes before the lights, and which of the blue boards hang over the lanes and not beside them. And where the cinemas are.
+// All of it is worked out from the map as it is, so public/map and public/south stay as they are, or everybody would download them again:  node tools/avenues.mjs
+// Writes src/world/avenues-map.js; src/world/avenues.js and cinema.js put it into the pieces of the map as they come in.
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { CHUNK, X0, Z0 } from './geo.mjs';
@@ -63,8 +63,7 @@ export function arrows(nav) {
 export function over(nav) {
   const out = {};
   let boards = 0;
-  for (const sheet of ['map', 'south']) for (const f of fs.readdirSync(at(`public/${sheet}/c`))) {
-    const b = fs.readFileSync(at(`public/${sheet}/c/${f}`)), head = JSON.parse(b.subarray(4, 4 + b.readUInt32LE(0))), [i, j] = f.split('.')[0].split('_').map(Number);
+  for (const [head, i, j] of pieces()) {
     for (const [sx, sz, a, on] of head.traffic || []) {
       if (on[0][0] !== 10) continue;
       const x = X0 + i * CHUNK + sx / 50, z = Z0 + j * CHUNK + sz / 50, near = nav.nearest(x, z, 14, (e) => e.cls <= 2 && e.fwd.length > 2);
@@ -77,13 +76,32 @@ export function over(nav) {
   }
   return { out, boards };
 }
+// Cinemas under the open sky: they play in summer only. The map does not say which ones these are.
+const OPEN_AIR = ['Σινέ Παρί', 'Ζέφυρος', 'ΒΟΞ', 'Παναθήναια', 'Cine Αθηναία', 'Σινέ Άνεσις (Θερινός)', 'Ελληνίς Cinemax', 'Όασις', 'Αλέκα', 'Cine Αργυρούπολη'];
+/** Every cinema of the map: [x, z in dm, name, 1 if it is an open-air one]. Many are among the shops too, and those stand at the right wall. */
+export function cinemas() {
+  const shops = [];
+  for (const [head, i, j] of pieces()) for (const [sx, sz, , , name] of head.shops || []) shops.push([X0 + i * CHUNK + sx / 50, Z0 + j * CHUNK + sz / 50, name]);
+  return ['map', 'south'].flatMap((sheet) => JSON.parse(fs.readFileSync(at(`public/${sheet}/places.json`), 'utf8')).landmarks.filter((l) => l[2] === 'cinema').map(([name, , , , x, z]) => {
+    const [px, pz] = shops.filter((s) => s[2] === name && hypot(s[0] - x / 10, s[1] - z / 10) < 25)[0] || [x / 10, z / 10];
+    return [round(px * 10), round(pz * 10), name, OPEN_AIR.includes(name) ? 1 : 0];
+  }));
+}
+/** What the pieces of the map say about themselves, and where they are. */
+function* pieces() {
+  for (const sheet of ['map', 'south']) for (const f of fs.readdirSync(at(`public/${sheet}/c`))) {
+    const b = fs.readFileSync(at(`public/${sheet}/c/${f}`));
+    yield [JSON.parse(b.subarray(4, 4 + b.readUInt32LE(0))), ...f.split('.')[0].split('_').map(Number)];
+  }
+}
 export const spot = (x, z) => `${round(x)} ${round(z)}`;
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const nav = everything(), rows = arrows(nav), { out, boards } = over(nav);
+  const nav = everything(), rows = arrows(nav), { out, boards } = over(nav), films = cinemas();
   fs.writeFileSync(at('src/world/avenues-map.js'), `// Written by tools/avenues.mjs, which says what the numbers mean.
 export const ARROWS = ${JSON.stringify(rows)};
 export const OVER = ${JSON.stringify(out)};
+export const CINEMAS = ${JSON.stringify(films)};
 `);
-  console.log(rows.reduce((s, r) => s + r[4].length * (r[5] ? 2 : 1), 0), 'arrows in', rows.length, 'rows;', Object.keys(out).length, 'of', boards, 'boards hang over the lanes');
+  console.log(rows.reduce((s, r) => s + r[4].length * (r[5] ? 2 : 1), 0), 'arrows in', rows.length, 'rows;', Object.keys(out).length, 'of', boards, 'boards hang over the lanes;', films.length, 'cinemas');
 }

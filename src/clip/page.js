@@ -42,7 +42,7 @@ export async function page(set, clip, { note, paper }) {
   const text = caption(clip.paper.story?.el);
   const share = async () => {
     void copy(text);
-    await navigator.share({ files: [file], ...(!APPLE && { text }) }); // iPhones forget the film when there are words with it (WebKit 251500)
+    await card.hand({ files: [file], ...(!APPLE && { text }) }); // iPhones forget the film when there are words with it (WebKit 251500)
   };
   let saved = null; // the film that they have on their disk already
   const save = async () => {

@@ -722,6 +722,17 @@ button.chrome { width: 100%; border: 0; text-align: left; cursor: pointer; } /* 
 .door .also { display: block; width: 100%; margin-top: 10px; padding: 17px 24px; border: 2px solid #cfc9b8; background: none; color: #f3eee0; font-size: 19px; font-weight: 800; text-align: left; }
 .door .also:hover:not(:disabled) { border-color: #fff; background: #f3eee0; color: #16150f; }
 .door .also:disabled { opacity: .4; }
+/* what is on the wireless right now, in its own button. Always a line of its own where both do not fit side by side, whatever it says: the page must not move when somebody speaks */
+.door .also { container-type: inline-size; }
+.door .also span { display: flex; flex-direction: column; gap: 2px; pointer-events: none; }
+.door .also b { font-weight: inherit; }
+.door .also small { display: flex; align-items: center; gap: 8px; font-size: 16px; line-height: 1.4; font-weight: 600; opacity: .75; white-space: nowrap; }
+.door .also small:empty { display: none; }
+.door .also small::before { content: ''; flex: none; width: 9px; height: 9px; border-radius: 50%; background: currentColor; opacity: .5; }
+.door .also.live small { color: var(--cab); opacity: 1; }
+.door .also.live:hover small { color: inherit; }
+.door .also.live small::before { opacity: 1; }
+@container (min-width: 430px) { .door .also span { flex-direction: row; align-items: center; justify-content: space-between; } }
 .door h2:empty { display: none; }
 .door .code { margin-top: 20px; font-size: 17px; }
 .door .code summary::-webkit-details-marker { display: none; }
