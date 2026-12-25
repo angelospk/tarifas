@@ -11,7 +11,7 @@ export class Bought {
   constructor() {
     this.has = new Set();
     this.nos = {}; // how often each was refused
-    this.called = {}; // when the seller was last there, and when the mechanic, by the city's clock
+    this.called = {}; // when the seller was last there, the mechanic and who washes windscreens, by the city's clock
     this.nuts = 0; // how many chestnuts are left
     this.bad = false; // and whether the bad one is among them
     try {
@@ -41,6 +41,11 @@ export class Bought {
   }
   no(id) {
     this.nos[id] = (this.nos[id] || 0) + 1;
+    this.save();
+  }
+  /** Nobody remembers the refusals: this time it was a yes. */
+  yes(id) {
+    delete this.nos[id];
     this.save();
   }
   call(who, now) {
