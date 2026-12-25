@@ -5,7 +5,7 @@ import { rows } from './db';
 import { count, today } from './guard';
 import { type Settings } from './settings';
 
-export const ENOUGH = 0.7; // of Jev, from 0 to 1: from here on it is in role. Scraps of a sentence that could be anything lie around 0.5
+export const ENOUGH = 0.6; // of Jev, from 0 to 1: from here on it is in role. Scraps of a sentence that could be anything lie around 0.5
 export const APART = 15; // minutes between two of them for the same driver
 export const DAILY = 3; // and so many in a day of Athens
 /** What came of a line that is in role. sent: they were thanked. watch: they would have been, but nobody is yet. soon: the last time was not long ago. most: they have had all of today's. */
