@@ -5,6 +5,7 @@
 import { CHUNK, pointInRing, rnd, X0, Z0 } from '../../tools/geo.mjs';
 import { layer, put } from './grounds.js';
 import { type } from './letters.js';
+import { taken } from './works.js';
 import { GROVES, LINES, SCHOOLS, TAUGHT } from './yards-map.js';
 
 const Q = 1 / 50, KERB = 0.14, hyp = Math.hypot;
@@ -39,7 +40,7 @@ function piece(i, j) {
       if (!k) return;
       // no stretch is longer than the ground is flat, and each is in one piece
       const a = all[k - 1], n = Math.max(1, Math.round(hyp(b[0] - a[0], b[1] - a[1]) / 7)), p = (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-      for (let q = 0; q < n; q++) { const m = p((q + 0.5) / n); of(at(m[0], X0), at(m[1], Z0)).lines.push([p(q / n), p((q + 1) / n), kind, seed]); }
+      for (let q = 0; q < n; q++) { const m = p((q + 0.5) / n); taken(...m, 3) || of(at(m[0], X0), at(m[1], Z0)).lines.push([p(q / n), p((q + 1) / n), kind, seed]); }
     });
     for (const [seed, x, z, h, name, u, v, w] of SCHOOLS) of(at(x / 10, X0), at(z / 10, Z0)).schools.push({ seed, x: x / 10, z: z / 10, h: h / 1000, name, hoop: w === undefined ? null : [u / 10, v / 10, w / 1000] });
     for (const g of GROVES) {
