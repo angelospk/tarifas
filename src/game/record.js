@@ -1,6 +1,6 @@
 // Tells our own server how a shift goes: how long, which rides, what was said. See app/play. The game never waits for it, except
 // that nobody can talk before the shift has been written down (`ready`), and nothing goes wrong here if it fails.
-import { killed, OPEN } from '../level.js';
+import { killed, LEVEL, OPEN } from '../level.js';
 import { APP, came } from '../ui/where.js';
 
 const uuid = () => crypto.randomUUID?.() ?? '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) => (+c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (+c / 4)))).toString(16));
@@ -11,12 +11,13 @@ const send = async (what, data) => {
 };
 const quiet = (p) => void p.catch((e) => console.warn('[record]', e.message));
 /** Left behind only by a page that was killed: see level.js. */
-const mark = (what) => {
+const write = (what) => {
   try {
     what ? sessionStorage.setItem(OPEN, JSON.stringify(what)) : sessionStorage.removeItem(OPEN);
   } catch {}
 };
 const EVERY = 30e3; // ms between two reports
+const ROUTINE = new Set(['trail', 'used', 'speed']); // notes that come by the clock: nothing has happened
 const MOST = 3000, BATCH = 500, LETTERS = 14e3; // notes in a shift; notes and letters in a report
 /** Which browser, roughly: enough to see where the game does not work. */
 function browser() {
@@ -41,11 +42,11 @@ export class Record {
     this.known = new Set(); // what has gone wrong so far
     this.hitAt = -9;
     this.total = 0;
+    this.since = Date.now();
     const by = came();
     quiet(send('open', by));
     this.note('open', { build: process.env.BUILD, ...browser(), ...(by.sent && { sent: true }), ...(by.via && { via: by.via }) });
     if (killed) this.note('killed', killed);
-    this.since = Date.now();
     this.alive();
     addEventListener('error', (e) => this.fault('page', `${e.message} ${e.filename?.split('?')[0].split('/').pop() || ''}:${e.lineno}:${e.colno}`));
     addEventListener('unhandledrejection', (e) => this.fault('page', e.reason));
@@ -55,25 +56,34 @@ export class Record {
       const away = document.visibilityState === 'hidden';
       this.note(away ? 'away' : 'back', away ? this.look?.() : undefined);
       if (away) this.beat(true);
-      away ? mark(null) : this.alive(); // out of sight a phone may close what it likes
+      away ? this.mark(null) : this.alive(); // out of sight a phone may close what it likes
     });
     matchMedia('(orientation: portrait)').addEventListener?.('change', (e) => this.note('turned', { up: e.matches, size: [innerWidth, innerHeight] }));
     addEventListener('pagehide', () => {
       this.note('gone', this.look?.());
       this.beat(true);
       if (this.ride) this.end(this.ride, 'left', null, true);
-      mark(null);
+      this.mark(null);
     });
   }
-  /** Still here: see killed in level.js. */
+  /** Still here, and how full: see killed in level.js. Whoever is killed cannot say any more what it was. */
   alive() {
-    mark({ since: this.since, at: Date.now(), rides: this.look?.().rides });
+    if (document.hidden) return;
+    const { stage, rides } = this.look?.() ?? {};
+    this.mark({ since: this.since, build: process.env.BUILD, level: LEVEL, stage, rides, ...this.full?.() });
+  }
+  mark(what) {
+    this.marked = what;
+    write(what && { ...what, at: Date.now(), last: this.last });
   }
 
   // ---- notes for whoever tunes the game. lib/log.ts says what each one means. Never what somebody said: that has its own place.
   /** Something happened. */
   note(what, more = null) {
     if (this.notes++ < MOST) this.log.push([Math.round(performance.now() / 100) / 10, what, more]);
+    if (ROUTINE.has(what)) return;
+    this.last = what;
+    if (this.marked) this.mark(this.marked); // only the time is new: in the middle of something is no moment to ask the game how it is
   }
   /** Something went wrong. */
   fault(where, e) {

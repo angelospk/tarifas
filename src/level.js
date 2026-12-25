@@ -61,8 +61,8 @@ export const OPEN = 'tarifas-open'; // the mark of a page that is being looked a
 /** A phone that runs out of memory closes the page without a word, and Safari opens it again by itself. A page that goes in the ordinary way takes its mark with it, so whoever finds one was killed. */
 export const killed = (() => {
   try {
-    const { since, at, rides } = JSON.parse(sessionStorage.getItem(OPEN));
-    return { after: Math.round((at - since) / 1000), ago: Math.round((Date.now() - at) / 1000), ...(rides >= 0 && { rides }) };
+    const { since, at, ...more } = JSON.parse(sessionStorage.getItem(OPEN)); // more: how full it was, see alive() in game/record.js
+    return { after: Math.round((at - since) / 1000), ago: Math.round((Date.now() - at) / 1000), ...more };
   } catch {
     return null;
   }
