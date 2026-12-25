@@ -5,6 +5,7 @@ import { arriving, load as fetched } from '../files.js';
 import { FACES, openLetters, type } from './letters.js';
 import { bayOf, trade, lookOf, pick, paintBoard, paintBlade, paintCross, paintPlate, paintWay, PLATES, lift, shine } from './signs.js';
 import { BAYS, known, SEATS } from './rooms.js';
+import { spits } from './grills.js';
 import { busStops } from './stops.js';
 import { GONE } from './gone.js';
 import { KNOWN } from './known.js';
@@ -856,7 +857,7 @@ function facadeProps(P, b, ox, oz, c) {
           const wall = i + b.rings.indexOf(ring) * 50;
           if (b.shows?.has(wall * 50 + k) || H(ox + g[0], oz + g[2]) + KERB > b.y + 0.4) continue; // up the hill it would hang at our knees, and no table stands straight
           const menu = b.menus?.has(wall * 50 + k); // a board with the dishes stands there already: the table moves over, if there is room
-          if (NEW && k + 1 !== w.door && SEATS.includes(b.rooms?.[wall]?.[k]) && !(menu && bay < 2.6) && rnd(b.seed + k * 5, i, 72) < (b.q === PASALIMANI || b.q === KOUKAKI ? 0.8 : 0.5))
+          if (NEW && k + 1 !== w.door && SEATS.includes(b.rooms?.[wall]?.[k]) && !b.spits?.has(wall * 50 + k) && !(menu && bay < 2.6) && rnd(b.seed + k * 5, i, 72) < (b.q === PASALIMANI || b.q === KOUKAKI ? 0.8 : 0.5))
             cafe(P, at, [rx, rz], [nx, nz], Math.max((k + 0.5) * bay, menu ? k * bay + 1.8 : 0), (u, o) => { const g = at(u, o, 0); return H(ox + g[0], oz + g[2]) + KERB; }, rnd(b.seed, i, 73));
           if (q > 0.24 || (over && !/[wtb]/.test(bayOf(b, w, k, NEW)))) continue;
           const col = over ? over[1][Math.floor(rnd(b.seed, 71) * over[1].length)] : AWN[Math.floor(q * 4.1 * AWN.length) % AWN.length];
@@ -1502,7 +1503,8 @@ function afar(c, ox, oz) {
 
 function detail(c, i, j) {
   const ox = X0 + i * CHUNK, oz = Z0 + j * CHUNK;
-  const P = new Props(), shops = fronts(c, ox, oz);
+  const P = new Props(), shops = fronts(c, ox, oz), grills = [];
+  for (const { s: { W }, k, x, z, n } of NEW ? spits(shops, (x, z) => H(ox + x, oz + z)) : []) grills.push(ox + x, oz + z, ...n), (W.b.spits ??= new Set()).add(W.i * 50 + k); // no table stands there
   for (const [x, z, , size, q] of planted(c)) {
     const y = H(ox + x, oz + z) + KERB - 0.3 * size; // the picture is a round bush, and this one grows out of the ground
     for (let k = 0; k < 3; k++) {
@@ -1596,7 +1598,7 @@ function detail(c, i, j) {
   return {
     litter,
     props: P.mesh(),
-    glows, spots: Float32Array.from(spots), scooters, wires, signs, stops, cars, lamps, brackets, signals: signalsOf(c, ox, oz), solid: Float32Array.from(solid), doors: Float32Array.from(P.doors), seats: Float32Array.from(P.seats),
+    glows, spots: Float32Array.from(spots), scooters, wires, signs, stops, cars, lamps, brackets, signals: signalsOf(c, ox, oz), solid: Float32Array.from(solid), doors: Float32Array.from(P.doors), seats: Float32Array.from(P.seats), grills: Float32Array.from(grills),
   };
 }
 

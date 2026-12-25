@@ -3,7 +3,7 @@
 import { plain } from './out.js';
 
 const YES = /^(ναι|αμε|(ε)?νταξει|οκ|οκει|ok|okay|yes|yeah|sure|of course|φυσικα|βεβαι\S*|αντε|καλα|ωραια|τελεια|συμφων\S*|καν\S*|φτιαξ\S*|φτιαχ\S*|βαλ\S*|αλλαξ\S*|παμε(?! (απο|προσ|στ\S*|δεξια|αριστερα|ευθεια))|φυγαμε|ελα|γιατι οχι|(το|τα|τισ) θελω)( |$)/;
-const NO = /(^| )(οχι|μπα|δεν|δε|μη|μην|αλλη φορα|αστ[οα]|ασ[ετ]\S*|αφησ\S*|ακριβ\S*|φυγε(τε)?|τιποτα|παρ\S* δρομο|no|nope|not)( |$)|^ευχαριστω/;
+const NO = /(^| )(οχι|μπα|δεν|δε|μη|μην|αλλη φορα|αστ[οα]|ασ[ετ]\S*|αφησ\S*|ακριβ\S*|φυγε(τε)?|τιποτα|παρ\S* δρομο|διαιτ\S*|no|nope|not)( |$)|^ευχαριστω/;
 /** What the driver makes of a question, in their own words: true, false, or undefined if it is neither. more: other words that are a yes to this one. */
 export function agrees(text, more) {
   const t = plain(text);
