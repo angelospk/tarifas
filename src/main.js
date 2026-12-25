@@ -178,7 +178,7 @@ const camera = new THREE.PerspectiveCamera(56, innerWidth / innerHeight, 0.35, 4
 const mats = await got(makeMaterials(scene, camera, Q.shadow)), photos = got(mats.full ?? Promise.resolve());
 next('cabin');
 const view = new View(renderer, scene, camera, Q, mats.csm);
-if (view.eyes) view.eyes.onBlind = () => record.fault('picture', 'not a number'); // one such dot spreads, and the picture stays black
+if (view.eyes) view.eyes.onOdd = (all) => record.fault('picture', all ? 'not a number' : 'not a number, for a moment'); // one such dot spreads: the picture stays black, or a part of it flashes
 const sky = new Sky(renderer, scene, mats.csm);
 view.sky = sky;
 const headlights = new Headlights(scene);

@@ -7,7 +7,7 @@ import { Pace } from './picture/pace.js';
 import { NEW } from './look.js';
 import { ambient } from './world/ambient.js';
 import { roads } from './world/roads.js';
-import { EYES, FS, pass, Quad } from './picture/quad.js';
+import { EYES, FS, pass, Quad, SANE } from './picture/quad.js';
 import { Motion } from './picture/motion.js';
 import { Rebuild } from './picture/rebuild.js';
 import { Blur } from './picture/blur.js';
@@ -42,7 +42,7 @@ class Hole {
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(all, 3)).setIndex(new THREE.BufferAttribute(index, 1)), new THREE.ShaderMaterial({
       uniforms: { P: { value: view.cabinCamera.projectionMatrix }, V: { value: view.cabinCamera.matrixWorldInverse }, t: U.prevColor }, side: THREE.DoubleSide, fog: false,
       vertexShader: 'uniform mat4 P, V; varying vec4 c; void main(){ c = P * V * vec4(position, 1.); gl_Position = vec4(c.xy, -c.w * .99999, c.w); }',
-      fragmentShader: 'uniform sampler2D t; varying vec4 c; void main(){ gl_FragColor = vec4(min(textureLod(t, c.xy / c.w * .5 + .5, 6.).rgb, vec3(6.)), 1.); }',
+      fragmentShader: `uniform sampler2D t; varying vec4 c; ${SANE} void main(){ gl_FragColor = vec4(min(sane(textureLod(t, c.xy / c.w * .5 + .5, 6.).rgb), vec3(6.)), 1.); }`,
     }));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = -1000;
@@ -91,11 +91,11 @@ class Compose {
       uniforms: { t: { value: null }, c: { value: null }, ao: { value: null }, tDepth: { value: null }, px: { value: new THREE.Vector2() }, tEyes: U.eyes }, depthTest: false, depthWrite: false,
       vertexShader: FS,
       fragmentShader: /* glsl */ `
-        uniform sampler2D t, c, ao, tDepth; uniform vec2 px; varying vec2 u; ${EYES}
+        uniform sampler2D t, c, ao, tDepth; uniform vec2 px; varying vec2 u; ${EYES} ${SANE}
         float lin(float d){ return .36 / (12. - d * 11.97); }
         void main(){
           vec4 cab = texture2D(c, u);
-          if (texture2D(tDepth, u).r >= .99999) { gl_FragColor = vec4(min(mix(texture2D(t, u).rgb, cab.rgb, cab.a), vec3(60.)), 1.); return; }
+          if (texture2D(tDepth, u).r >= .99999) { gl_FragColor = vec4(min(sane(mix(sane(texture2D(t, u).rgb), cab.rgb, cab.a)), vec3(60.)), 1.); return; }
           float z = lin(texture2D(tDepth, u).r), s = 0., w = 1e-4;
           vec2 cell = floor(u / px - .5) + .5;
           for (int y = -2; y < 2; y++) for (int x = -2; x < 2; x++) {
@@ -106,7 +106,7 @@ class Compose {
           float o = s / w;
           // light bouncing in corners keeps some warmth
           vec3 shade = pow(vec3(o), vec3(1.25, 1.32, 1.38)) * eyes().y;
-          gl_FragColor = vec4(min(mix(texture2D(t, u).rgb, cab.rgb * shade, cab.a), vec3(60.)), 1.);
+          gl_FragColor = vec4(min(sane(mix(sane(texture2D(t, u).rgb), cab.rgb * shade, cab.a)), vec3(60.)), 1.);
         }`,
     }));
   }
@@ -181,12 +181,12 @@ class Air {
       uniforms: { t: { value: null }, tBeams: { value: this.beams?.out.texture ?? null }, ao: { value: null }, tDepth: { value: null }, clip: U.clip, sunV: { value: new THREE.Vector3() }, sunCol: { value: new THREE.Color() }, air: { value: new THREE.Color() }, thick: { value: 0 }, dusk: { value: 0 }, k: { value: new THREE.Vector2() }, upV: { value: new THREE.Vector3() }, light: { value: new THREE.Vector3(1, 0, 6) } },
       depthTest: false, depthWrite: false, vertexShader: FS,
       fragmentShader: /* glsl */ `
-        uniform sampler2D t, ao, tDepth, tBeams; uniform vec2 clip, k; uniform vec3 sunV, sunCol, air, upV, light; uniform float thick, dusk; varying vec2 u;
+        uniform sampler2D t, ao, tDepth, tBeams; uniform vec2 clip, k; uniform vec3 sunV, sunCol, air, upV, light; uniform float thick, dusk; varying vec2 u; ${SANE}
         /** Eyes open to a shady corner and narrow to a sunny one within the same view: how much brighter this part looks. light: exposure, how strongly, level of the blurred picture. */
         float squint(){
-          vec2 o = .5 * exp2(light.z) / vec2(textureSize(t, 0)); vec3 s = vec3(0.);
-          for (int i = 0; i < 4; i++) s += textureLod(t, u + o * vec2(i & 1, i >> 1) * 2. - o, light.z).rgb;
-          return pow(clamp(.24 / (dot(s, vec3(.053, .179, .018)) * light.x + 1e-4), .3, 9.), light.y);
+          vec2 o = .5 * exp2(light.z) / vec2(textureSize(t, 0)); vec4 s = vec4(0.);
+          for (int i = 0; i < 4; i++) { vec3 a = textureLod(t, u + o * vec2(i & 1, i >> 1) * 2. - o, light.z).rgb; if (!wild(a)) s += vec4(a, 1.); }
+          return s.a < .5 ? 1. : pow(clamp(.24 / (dot(s.rgb / s.a, vec3(.212, .716, .072)) * light.x + 1e-4), .3, 9.), light.y);
         }
         float lin(float d){ return clip.x * clip.y / (clip.y - d * (clip.y - clip.x)); }
         ${steps ? /* glsl */ `float beams(float z){
@@ -195,7 +195,7 @@ class Air {
           return s / w;
         }` : ''}
         void main(){
-          vec3 c = texture2D(t, u).rgb; if (!(dot(c, c) < 1e9)) c = vec3(0.); float d = texture2D(tDepth, u).r, z = lin(d);
+          vec3 c = sane(texture2D(t, u).rgb); float d = texture2D(tDepth, u).r, z = lin(d);
           // behind the cabin nothing was drawn; its smoothed edges let a little of that through, so the street is carried a pixel or two under the rim
           vec2 p = 1. / vec2(textureSize(t, 0)); int n = 0;
           for (int i = 0; i < 4; i++) if (lin(texture2D(tDepth, u + p * vec2(i < 2 ? i * 2 - 1 : 0, i < 2 ? 0 : i * 2 - 5)).r) < .355) n++;
@@ -203,7 +203,7 @@ class Air {
           if (n > 0) {
             vec2 g = vec2(0.);
             for (int i = 0; i < 8; i++) { float a = float(i) * .7854; vec2 q = vec2(cos(a), sin(a)); if (lin(texture2D(tDepth, u + p * 2. * q).r) > .355) g += q; }
-            if (dot(g, g) > .1) { g = u + p * 2.5 * normalize(g); c = textureLod(t, g, 0.).rgb; z = lin(texture2D(tDepth, g).r); }
+            if (dot(g, g) > .1) { g = u + p * 2.5 * normalize(g); c = sane(textureLod(t, g, 0.).rgb); z = lin(texture2D(tDepth, g).r); }
             if (z < .355) { gl_FragColor = vec4(c, 0.); return; }
           }
           ivec2 o = ivec2(gl_FragCoord.xy) / 2 , m = textureSize(ao, 0) - 1; float s = 0., w = 1e-4;
@@ -315,18 +315,20 @@ class Eyes {
     [this.out, this.old] = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type, depthBuffer: false, ...near }));
     this.quad = pass({ t: { value: null }, tEyes: U.eyes, night: U.night, dt: { value: 0 } }, /* glsl */ `uniform sampler2D t; uniform float night, dt; ${EYES}
       void main(){
-        float s = 0., w = 0.;
+        float s = 0., w = 0.; bool odd = false;
         for (int y = 0; y < 5; y++) for (int x = 0; x < 9; x++) {
           vec2 q = (vec2(x, y) + .5) / vec2(9., 5.); float k = 1.2 - length(q - vec2(.5, .45)), l = dot(textureLod(t, q, 6.).rgb, vec3(.2126, .7152, .0722));
-          if ((floatBitsToUint(l) & 0x7f800000u) == 0x7f800000u) continue; // not a number
+          if ((floatBitsToUint(l) & 0x7f800000u) == 0x7f800000u) { odd = true; continue; } // not a number
           s += k * log(clamp(l, .002, 1.6)); w += k;
         }
         vec2 old = eyes(); if (w == 0.) { gl_FragColor = vec4(old, 1., 1.); return; }
+        // half: such a dot was there at some time since the page was opened, because nobody asks at every picture
+        float seen = odd || texelFetch(tEyes, ivec2(0), 0).z > .4 ? .5 : 0.;
         float dark = pow(.25 / exp(s / w), .8), want = clamp(dark, .8, mix(1.5, 1.6, night)); // the rest is done corner by corner, see squint
         // they open slowly to the dark and close quickly against the light
         float street = old.x * pow(want / old.x, min(1., dt * (want < old.x ? 3. : 1.6)));
         // in a dark street the cabin is what stays readable
-        gl_FragColor = vec4(street, mix(old.y, clamp(sqrt(dark / want), 1., mix(1.35, 1., night)), min(1., dt * 3.)), 0., 1.);
+        gl_FragColor = vec4(street, mix(old.y, clamp(sqrt(dark / want), 1., mix(1.35, 1., night)), min(1., dt * 3.)), seen, 1.);
       }`);
     Object.assign(this, { open: 1, sky: 1, n: 0, next: 0, buf: type === THREE.FloatType ? new Float32Array(4) : new Uint16Array(4) });
   }
@@ -340,11 +342,11 @@ class Eyes {
     if (this.n++ % 6 === 0) this.sky = ambient.open(at.x, at.y, at.z);
     this.open += (this.sky - this.open) * Math.min(1, dt * 3);
   }
-  /** One dot of the picture that is not a number spreads, and all stays black. Asking holds the card up, so it is done while the car stands, and not often. */
+  /** One dot of the picture that is not a number spreads, and all stays black, or a part of it flashes. Asking holds the card up, so it is done while the car stands, and not often. */
   check(r, now) {
     if (now < this.next) return;
     this.next = now + 3e4;
-    r.readRenderTargetPixelsAsync(this.out, 0, 0, 1, 1, this.buf).then((b) => b?.[2] > 0 && this.onBlind?.(), () => {}); // nothing comes back if nothing was drawn yet
+    r.readRenderTargetPixelsAsync(this.out, 0, 0, 1, 1, this.buf).then((b) => b?.[2] > 0 && this.onOdd?.(b[2] === 1 || b[2] === 0x3c00), () => {}); // nothing comes back if nothing was drawn yet
   }
 }
 
