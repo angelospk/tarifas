@@ -20,6 +20,7 @@ import * as yards from './yards.js';
 import * as airfield from './airfield.js';
 import { arrows, gantry, hangs, POINT } from './avenues.js';
 import { roofNames } from './roofnames.js';
+import { cinemasIn, marquee, stretch } from './cinema.js';
 import { paving, turns } from './paving.js';
 import { bin, free, own } from './bins.js';
 import { MAST, masts, pave } from './quay.js';
@@ -29,6 +30,7 @@ const KERB = 0.14;
 const PARISH = [0xf0ebe0, 0xf0ebe0, 0xf0e6cd, 0xe9d8b4, 0xe6cfae, 0xe4c9b4]; // what churches are painted
 const Q = 1 / 50;
 let H, NEW = false, FINE = false; // FINE: a machine with room for more shapes
+let SUMMER = false; // whether the open-air cinemas play
 const files = new Map(), levels = new Set(PIECES.split(' ')); // those with bridges or underpasses have been made once more
 
 /** from: the sheet that has it, map or south. */
@@ -802,8 +804,9 @@ function facadeProps(P, b, ox, oz, c) {
         for (let k = 0; k < w.n; k++) {
           if (back && k >= back.k0 && k < back.k1) continue;
           const g = at((k + 0.5) * bay, 0.7, 0), q = over ? (rnd(b.seed + k * 5, i, 70) * 0.24) / over[0] : rnd(b.seed + k * 5, i, 70); // below a quarter there is one
-          if (H(ox + g[0], oz + g[2]) + KERB > b.y + 0.4) continue; // up the hill it would hang at our knees, and no table stands straight
-          const wall = i + b.rings.indexOf(ring) * 50, menu = b.menus?.has(wall * 50 + k); // a board with the dishes stands there already: the table moves over, if there is room
+          const wall = i + b.rings.indexOf(ring) * 50;
+          if (b.shows?.has(wall * 50 + k) || H(ox + g[0], oz + g[2]) + KERB > b.y + 0.4) continue; // up the hill it would hang at our knees, and no table stands straight
+          const menu = b.menus?.has(wall * 50 + k); // a board with the dishes stands there already: the table moves over, if there is room
           if (NEW && k + 1 !== w.door && SEATS.includes(b.rooms?.[wall]?.[k]) && !(menu && bay < 2.6) && rnd(b.seed + k * 5, i, 72) < (b.q === PASALIMANI || b.q === KOUKAKI ? 0.8 : 0.5))
             cafe(P, at, [rx, rz], [nx, nz], Math.max((k + 0.5) * bay, menu ? k * bay + 1.8 : 0), (u, o) => { const g = at(u, o, 0); return H(ox + g[0], oz + g[2]) + KERB; }, rnd(b.seed, i, 73));
           if (q > 0.24 || (over && !/[wtb]/.test(bayOf(b, w, k, NEW)))) continue;
@@ -944,7 +947,17 @@ function fronts(c, ox, oz) {
     if (low < 2.25 || low > 5.5) return;
     out.push({ W, from, to, u0, u1, at, x, z, y, r, n, h: b.style === 1 || b.style === 7 ? 0.5 : 0.62 + 0.18 * rnd(b.seed, W.i, 500 + from), ...more });
   };
+  const shows = new Set(); // cinemas take their stretch of the wall first
+  for (const [x, z, name, air, film] of cinemasIn(ox, oz, CHUNK)) {
+    const got = stretch(walls, x, z);
+    if (!got) continue;
+    const { W, from, to } = got, u0 = from * W.bay + 0.08, u1 = to * W.bay - 0.08, at = (u, o) => [W.B[0] + W.r[0] * u + W.n[0] * o, W.B[1] + W.r[1] * u + W.n[1] * o], shut = air && !SUMMER;
+    const street = Math.max(...[u0, u1].map((u) => { const [x, z] = at(u, 1); return H(ox + x, oz + z) + KERB; }));
+    for (let k = from; k < to; k++) (W.by[k] = true), (W.b.shows ??= new Set()).add(W.i * 50 + k); // no awnings there
+    shows.add(name), out.push({ W, from, to, u0, u1, at, y: Math.max(W.b.y + 3.15, street + 2.7), r: W.r, n: W.n, name, film, shut, cinema: true, lit: !shut, dice: (k) => rnd(Math.round(x), Math.round(z), 60 + k) });
+  }
   for (const [sx, sz, , , name, kind] of c.shops) {
+    if (shows.has(name)) continue;
     const x = sx * Q, z = sz * Q;
     let W = null, near = 0.6, u = 0;
     for (const o of walls) {
@@ -1040,6 +1053,10 @@ function signsMesh(c, ox, oz, P, shops) {
   }
   for (const b of [boards, yards.boards, airfield.boards].flatMap((of) => of((ox - X0) / CHUNK, (oz - Z0) / CHUNK, H))) b.gap ? both(want(b.key, b.w, b.h, b.draw), b.x, b.y, b.z, b.r, b.hw, b.hh, b.lit, SQUARE, b.gap) : flat(want(b.key, b.w, b.h, b.draw), b.x, b.y, b.z, b.r, b.hw, b.hh, b.lit);
   for (const s of shops) {
+    if (s.cinema) {
+      marquee(P, L, s, want, flat);
+      continue;
+    }
     if (s.let) {
       const { b, B, bay, r, n } = s.W, u = (s.k + 0.5) * bay, w = 0.42;
       if (s.W.back) continue;
@@ -1465,6 +1482,11 @@ function detail(c, i, j) {
   for (let k = 0; k < S0.length; k += 4) if (S0[k + 3] === 8) glows.push(S0[k] * Q, H(ox + S0[k] * Q, oz + S0[k + 1] * Q) + KERB, S0[k + 1] * Q, 3.7, 4.6, 3.4, 2.1);
   const stops = busStops(P, L, c.halts, (x, z) => H(ox + x, oz + z) + KERB, ox, oz, spots, glows);
   for (const s of shops) {
+    if (s.cinema && s.lit) {
+      const [px, pz] = s.at((s.u0 + s.u1) / 2, 1.6);
+      glows.push(px, H(ox + px, oz + pz) + KERB, pz, 5.2, 4.6, 3.5, 2.1);
+      continue;
+    }
     const t = s.lit ? s.dice(31) : 1;
     if (t > (s.name === undefined ? 0.5 : 0.9)) continue;
     const [px, pz] = s.at((s.u0 + s.u1) / 2, 1.4);
@@ -1536,6 +1558,7 @@ export async function work(data, post) {
     NEW = data.look;
     FINE = !!data.fine;
     SQUARES = data.squares || 1;
+    SUMMER = !!data.summer;
     if (data.letters) letters = new Promise((ok) => ((written = ok), setTimeout(ok, 6000)));
     return post({ up: true });
   }
