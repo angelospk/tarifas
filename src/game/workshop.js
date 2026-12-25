@@ -1,13 +1,12 @@
 // Now and then a passenger owns a workshop, hears what is wrong with the cab and offers to put it right: brakes that hold better, or tyres for the rain. Whoever says yes
 // pays when they get there, and drives with it from then on (cab/drive.js). They only offer what the driver can pay.
+import { means } from './answers.js';
 import { bought, NAMES } from './bought.js';
-import { plain } from './refuse.js';
 
 export const PARTS = ['brakes', 'tyres'];
 const RIDES = 4, OFTEN = 0.5; // rides of this browser before the first of them, and how many passengers they are from then on, while there is something to offer
 const APART = 12 * 60, PATIENT = 3; // seconds from one to the next, and longer for each no, but no longer than after so many
 const SOONEST = 14, LATEST = 40, LAST = 75, NEAR = 260; // seconds into the ride when they speak up at the earliest, without any braking, and when they let it be; metres before the end where it is too late for it
-const HEARS = 40; // seconds for which a yes or a no is one to that
 const HARD = -4.5; // m/s² of braking that one feels in the back
 
 /** What they say: [Greek, English] as everywhere, though no tourist owns a workshop here. wet: on a wet road. */
@@ -50,16 +49,11 @@ export function could({ money, done, now, tourist, good, luck }, has = bought) {
   return has.next(good ? ['tyres'] : PARTS, money);
 }
 
-const YES = /^(ναι|αμε|(ε)?νταξει|οκ|οκει|ok|okay|yes|yeah|sure|φυσικα|βεβαι\S*|αντε|καλα|ωραια|τελεια|συμφων\S*|καν\S*|φτιαξ\S*|φτιαχ\S*|βαλ\S*|αλλαξ\S*|παμε|ελα|γιατι οχι|(το|τα|τισ) θελω)( |$)/, NO = /(^| )(οχι|μπα|δεν|δε|μη|μην|αλλη φορα|αστ[οα]|ασ[ετ]\S*|αφησ\S*|ακριβ\S*|no|nope|not)( |$)|^ευχαριστω/;
-/** What the driver makes of it, in their own words: true, false, or undefined if it is neither. */
-export function agrees(text) {
-  const t = plain(text);
-  if (!t || t.split(' ').length > 8 || /[;?]\s*$/.test(text) || /(^| )(αν|αλλα|if|but)( |$)/.test(t)) return undefined;
-  return YES.test(t) && !NO.test(t.replace(/^γιατι οχι/, '')) ? true : NO.test(t) ? false : undefined;
-}
-
 /** Whether a passenger may bring something up now: nobody speaks or is about to, and nothing else is going on. */
 export const open = (f, R) => f.hush <= -1 && !(f.asking || f.queue.length || f.turning || f.refusal.step || R.quits || R.out || R.waiting || f.talk.busy || f.g.onair?.soon);
+
+/** A question from the back seat that wants a yes or a no, for R.ask: a spoken one counts for longer than the buttons are there. to: who asks, for the log, yes: other words that are one. */
+export const yesNo = (to, ask, yes) => Object.assign(ask, { to, hears: means(yes), late: 30 });
 
 /** Part of Fares: asks once in a ride. R.repair: { part, at: when they asked, yes }. */
 export class Workshop {
@@ -87,22 +81,14 @@ export class Workshop {
     R.repair.at = R.t;
     bought.call('mechanic', f.g.clock.now);
     f.say(...OFFER[part === 'tyres' && wet ? 'wet' : part]);
-    R.ask = [true, false].map((yes) => [ANSWERS[yes ? 'yes' : 'no'], [REPLY[yes ? 'yes' : 'no']], 0, () => this.agreed(R, yes)]);
+    R.ask = yesNo('mechanic', [true, false].map((yes) => [ANSWERS[yes ? 'yes' : 'no'], [REPLY[yes ? 'yes' : 'no']], 0, () => this.agreed(R, yes)]));
     R.openAt = Math.max(R.openAt || 0, R.t + 25); // no other subject right after it
   }
-  /** The driver has said something: was it the answer? Whoever talks to their passengers does not look for a button. */
-  hears(R, text) {
-    const { at, yes } = R.repair || {}, says = at && yes === undefined && R.t - at < HEARS ? agrees(text) : undefined;
-    if (says === undefined) return false;
-    this.f.say(...REPLY[says ? 'yes' : 'no']);
-    this.agreed(R, says, 'voice');
-    return true;
-  }
-  agreed(R, yes, by) {
+  agreed(R, yes) {
     const { part } = R.repair;
     R.repair.yes = yes;
     if (!yes) bought.no(part);
-    this.f.g.record.note('mechanic', { part, yes, ...(by && { by }) });
+    this.f.g.record.note('mechanic', { part, yes });
   }
   /** They are there, and have paid: now it is done. What they say then, or null. */
   arrive(R) {

@@ -6,7 +6,7 @@ import * as THREE from 'three';
 const nothing = () => null, kept = {};
 Object.assign(globalThis, { matchMedia: () => ({ matches: false, addEventListener() {} }), localStorage: { getItem: (k) => kept[k] ?? null, setItem: (k, v) => void (kept[k] = v), removeItem: (k) => void delete kept[k] }, document: { createElement: () => ({ getContext: nothing }) }, window: globalThis });
 globalThis.location = { search: '?q=high', href: 'http://x/', protocol: 'http:', host: 'x' };
-const { Seller, tray } = await import('./seller.js'), { bought } = await import('../game/bought.js'), { Fares } = await import('../game/fares.js'), { driver } = await import('../game/driver.js'), { Chestnuts, cone } = await import('./chestnuts.js'), { SHOUTS } = await import('./lines.js'), { look } = await import('../actors/people.js');
+const { Seller, tray } = await import('./seller.js'), { bought } = await import('../game/bought.js'), { Fares } = await import('../game/fares.js'), { driver } = await import('../game/driver.js'), { Chestnuts, cone } = await import('./chestnuts.js'), { SHOUTS } = await import('./lines.js'), { look } = await import('../actors/people.js'), { Answers } = await import('../game/answers.js');
 
 /** An empty street with a cab in its right lane, at a red light. */
 function street({ money = 20, red = true, ...fares } = {}) {
@@ -15,13 +15,13 @@ function street({ money = 20, red = true, ...fares } = {}) {
   const right = (x, z) => (z - car.z) * Math.cos(car.h) - (x - car.x) * Math.sin(car.h), f = Object.create(Fares.prototype);
   const g = {
     car, clock: { now: 1e12, hour: 12 }, weather: { rain: 0 }, map: {}, cabin: {}, city: { H: () => 0 }, traffic: { cars: [] }, others: { solid: [] }, people: { actors: [], walkers: [] },
-    nav: { shut: { on: [] }, nearest: nothing, offRoad: (x, z) => right(x, z) > 2 || right(x, z) < -5 }, record: { note: (...n) => notes.push(n) },
-    hud: { choices: (l) => seen.push(l), subtitle: (line, who) => heard.push(`${who}: ${line}`), toast: (t) => toasts.push(t), stats() {} }, sound: { say: (line, voice) => heard.push(voice), preload() {} }, fares: f,
+    nav: { shut: { on: [] }, nearest: nothing, offRoad: (x, z) => right(x, z) > 2 || right(x, z) < -5 }, record: { note: (...n) => n[0] !== 'reply' && notes.push(n) },
+    hud: { choices: (l) => seen.push(l), runs() {}, subtitle: (line, who) => heard.push(`${who}: ${line}`), toast: (t) => toasts.push(t), stats() {} }, sound: { say: (line, voice) => heard.push(voice), preload() {} }, fares: f,
   };
-  Object.assign(f, { g, money, done: 3, state: 'free', hush: -5, queue: [], hail: [], talk: {}, stars: [], stuck: () => red, ride: null, ...fares });
+  Object.assign(f, { g, money, done: 3, state: 'free', hush: -5, queue: [], hail: [], talk: {}, stars: [], stuck: () => red, ride: null, answers: new Answers(f), ...fares });
   Object.defineProperty(f, 'turning', { value: false });
   const st = { g, things: { put: (name) => { const t = { name, id: put.size }; return put.add(t), t; }, set() {}, drop: (t) => put.delete(t) }, places: { clear: () => true }, folk: { hold: { who: new Set() } }, sounds: { once() {} } }, seller = (st.seller = new Seller(st));
-  const go = (secs, v = 0) => { for (let i = 0; i < secs * 20; i++) (car.v = v), (g.clock.now += 50), (f.hush -= 0.05), seller.update(0.05, true); };
+  const go = (secs, v = 0) => { for (let i = 0; i < secs * 20; i++) (car.v = v), (g.clock.now += 50), (f.hush -= 0.05), f.answers.update(0.05), seller.update(0.05, true); };
   seller.shift = 500;
   return { st, g, f, car, seller, notes, heard, seen, toasts, put, go };
 }
@@ -32,9 +32,9 @@ test('he walks up to the window, says what it costs, and a yes takes the money a
   assert.equal(s.seller.step, 'ask');
   const [him] = s.seller.who, c = Math.cos(s.car.h), n = Math.sin(s.car.h), u = (him.x - s.car.x) * c + (him.z - s.car.z) * n, v = (him.z - s.car.z) * c - (him.x - s.car.x) * n;
   assert.ok(Math.hypot(u - 1.1, v + 1.45) < 0.4, `${u.toFixed(2)} ahead, ${v.toFixed(2)} to the right`);
-  assert.deepEqual([s.heard[0], s.seen.at(-1)], ['Πλανόδιος: Δεντράκι; Τρία ευρώ. Μυρίζει πεύκο, έτσι γράφει.', [['Το παίρνω, 3 €'], ['Όχι, ευχαριστώ']]]);
-  assert.equal(s.seller.answer(0), true);
-  assert.deepEqual([s.f.money, bought.has.has('tree'), s.toasts, s.notes, s.seen.at(-1), s.seller.answer(0)], [17, true, ['Δεντράκι: −3 €'], [['seller', { ware: 'tree', yes: true }]], null, false]);
+  assert.deepEqual([s.heard[0], s.seen.at(-1)], ['Πλανόδιος: Δεντράκι; Τρία ευρώ. Μυρίζει πεύκο, έτσι γράφει.', ['Το παίρνω, 3 €', 'Όχι, ευχαριστώ']]);
+  assert.equal(s.f.answers.give(0, 'key'), true);
+  assert.deepEqual([s.f.money, bought.has.has('tree'), s.toasts, s.notes, s.seen.at(-1), s.f.answers.give(0, 'key')], [17, true, ['Δεντράκι: −3 €'], [['seller', { ware: 'tree', yes: true }]], null, false]);
   s.go(60);
   assert.deepEqual([s.seller.who, s.seller.step, [...s.put], s.g.people.actors, s.st.folk.hold.who.size], [[], null, [], [], 0], 'and he is gone with his tray');
   s.go(200);
@@ -60,7 +60,7 @@ test('he waits while the children sing, and lets the police work', () => {
 });
 test('a no, no answer, and driving off cost nothing and are told apart', () => {
   const no = street();
-  no.go(12), no.seller.answer(1);
+  no.go(12), no.f.answers.give(1, 'key');
   assert.deepEqual([no.f.money, bought.nos, no.notes], [20, { tree: 1 }, [['seller', { ware: 'tree', yes: false }]]]);
   const late = street();
   late.go(26);
@@ -90,7 +90,7 @@ function pavement(more, u = 1.5) {
   const fire = { ...at(u, 3.1), h: car.h - Math.PI / 2, man: { ...at(u - 0.1, 3.82), h: car.h - Math.PI / 2, look: look(), off: false } };
   st.places = { fires: [fire], clear: (x, z, r) => Math.hypot(x - fire.x, z - fire.z) > 0.95 + r };
   s.seller = st.nuts = new Chestnuts(st), (s.seller.shift = 500);
-  const go = (secs, v = 0) => { for (let i = 0; i < secs * 20; i++) (car.v = v), (car.x += c * v * 0.05), (car.z += n * v * 0.05), (s.f.hush -= 0.05), s.seller.update(0.05, true); };
+  const go = (secs, v = 0) => { for (let i = 0; i < secs * 20; i++) (car.v = v), (car.x += c * v * 0.05), (car.z += n * v * 0.05), (s.f.hush -= 0.05), s.f.answers.update(0.05), s.seller.update(0.05, true); };
   return { ...s, fire, go, where: (k) => [(k.x - car.x) * c + (k.z - car.z) * n, (k.z - car.z) * c - (k.x - car.x) * n] };
 }
 test('whoever stops beside a fire has him come over with a cone, and he is back at it afterwards', () => {
@@ -101,8 +101,8 @@ test('whoever stops beside a fire has him come over with a cone, and he is back 
   assert.deepEqual([s.seller.step, man.off, s.put.size], ['ask', true, 2]);
   const [u, v] = s.where(s.seller.who[0]);
   assert.ok(Math.hypot(u - 1.9, v - 1.55) < 0.4, `${u.toFixed(2)} ahead, ${v.toFixed(2)} to the right`);
-  assert.deepEqual([s.heard, s.seen.at(-1)], [['Καστανάς: Δύο ευρώ τα έξι. Το ένα βγαίνει πάντα χαλασμένο.', SHOUTS.chestnut[1]], [['Ένα χωνάκι, 2 €'], ['Όχι, ευχαριστώ']]]);
-  assert.equal(s.seller.answer(0), true);
+  assert.deepEqual([s.heard, s.seen.at(-1)], [['Καστανάς: Δύο ευρώ τα έξι. Το ένα βγαίνει πάντα χαλασμένο.', SHOUTS.chestnut[1]], ['Ένα χωνάκι, 2 €', 'Όχι, ευχαριστώ']]);
+  assert.equal(s.f.answers.give(0, 'key'), true);
   assert.deepEqual([s.f.money, bought.nuts, bought.bad, s.toasts, s.notes, s.put.size], [18, 6, true, ['Κάστανα: −2 €'], [['seller', { ware: 'nuts', yes: true }]], 1]);
   s.go(12);
   assert.deepEqual([s.seller.who, s.seller.step, man.off, s.put.size, s.g.people.actors, s.st.folk.hold.who.size], [[], null, false, 0, [], 0]);
@@ -111,7 +111,7 @@ test('whoever stops beside a fire has him come over with a cone, and he is back 
 });
 test('he asks once for each stop, and stays at his fire if nobody has two euros or has not stopped for him', () => {
   const s = pavement();
-  s.go(7), s.seller.answer(1), s.go(40);
+  s.go(7), s.f.answers.give(1, 'key'), s.go(40);
   assert.deepEqual([s.notes.length, s.f.money, s.seller.who.length], [1, 20, 0]);
   s.go(6, 5), s.go(6, -5), s.go(8);
   assert.equal(s.seller.step, 'ask', 'they came back');

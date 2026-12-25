@@ -40,16 +40,13 @@ export class Hud {
     this.note = el('button', 'note');
     this.new = el('button', 'new', '<kbd>T</kbd><span><b>Βέλος ως εκεί</b><i>μισή κούρσα</i></span>');
     this.ch = el('div', 'choices');
-    this.no = el('button', 'refuse', '<kbd>G</kbd><b>«Δεν πάω»</b><i></i>');
-    this.no.onpointerup = (e) => e.isPrimary || this.onRefuse?.(); // with a thumb on the wheel there is no click
-    this.no.onclick = () => (this.no.blur(), this.onRefuse?.());
     this.plate = el('div', 'plate');
     this.fl = el('div', 'flag', '<i>Ταξί!</i>');
     this.new.onclick = () => (this.new.blur(), this.onArrow?.());
     this.tk = el('div', 'talkbar', '<button class="hold"><kbd></kbd><b></b><em aria-label="Τι αξίζει η κουβέντα ως τώρα"></em></button><button class="off" hidden>Οι φωνές είναι κλειστές. <u>Ανοίξτε τες</u></button>');
     this.tk.lastChild.onclick = () => (this.tk.lastChild.blur(), this.onVoices?.());
     this.ad = el('div', 'advice');
-    root.append(this.fl, this.tk, this.ad, this.sub, this.pr, this.st, this.rc, this.kb, this.hp, this.credit, this.jb, this.ar, this.ch, this.no, this.plate);
+    root.append(this.fl, this.tk, this.ad, this.sub, this.pr, this.st, this.rc, this.kb, this.hp, this.credit, this.jb, this.ar, this.ch, this.plate);
     this.jb.append(this.note, this.new);
   }
   /** under: the same in the player's language. */
@@ -127,11 +124,6 @@ export class Hud {
   promise(extra) {
     (this.note.querySelector('i') || this.note.appendChild(el('i', ''))).textContent = `+${extra} €`;
   }
-  /** The driver can still refuse to go there. left: of the time for it, from 1 to 0, or null when it is over. */
-  refuse(left) {
-    this.no.classList.toggle('on', left !== null);
-    if (left !== null) this.no.style.setProperty('--left', left.toFixed(3));
-  }
   /** Points at the destination, and says it in a word: up alone could be ahead or behind. angle: from straight ahead, to the right, or null for no arrow. */
   arrow(angle) {
     const on = angle !== null;
@@ -149,16 +141,22 @@ export class Hud {
     const k = Math.max(-0.94, Math.min(0.94, x)), j = Math.max(-0.2, Math.min(0.62, y));
     this.fl.style.transform = `translate(${((k + 1) * 50).toFixed(2)}vw, ${((1 - j) * 50).toFixed(2)}vh)`;
   }
-  /** Two things the driver could answer. */
-  choices(list) {
-    this.ch.classList.toggle('on', !!list);
-    if (!list) return;
+  /** The two things the driver could answer, or null: see game/answers.js. silent: which of them it is if they say nothing, 0 or 1, if either. */
+  choices(says, silent) {
+    this.ch.classList.toggle('on', !!says);
+    if (!says) return;
     this.ch.innerHTML = '';
-    list.forEach(([text], i) => {
-      const b = el('button', '', `<kbd>${i + 1}</kbd><b>${esc(text)}</b>`);
+    this.runs(0);
+    says.forEach((text, i) => {
+      const b = el('button', '', `<kbd>${i + 1}</kbd><b>${esc(text)}</b>${i === silent ? '<i></i>' : ''}`);
+      b.onpointerup = (e) => e.isPrimary || this.onAnswer?.(i); // with a thumb on the wheel there is no click
       b.onclick = () => (b.blur(), this.onAnswer?.(i));
       this.ch.append(b);
     });
+  }
+  /** How much of the time for it has gone, from 0 to 1: a line along the foot of the one that it will be then. */
+  runs(gone) {
+    this.ch.style.setProperty('--gone', gone.toFixed(3));
   }
   /** The blue street plate, shown when you turn into a street. */
   street(name) {
@@ -290,7 +288,7 @@ export class Hud {
   }
   /** Something else is there to be read. */
   get busy() {
-    return [this.hint, this.hp, this.ad, this.ch, this.no, this.rc].some((e) => e.classList.contains('on')) || !!this.wr || !!this.card;
+    return [this.hint, this.hp, this.ad, this.ch, this.rc].some((e) => e.classList.contains('on')) || !!this.wr || !!this.card;
   }
   receipt(r) {
     this.rc.classList.toggle('on', !!r);

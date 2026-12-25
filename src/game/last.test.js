@@ -6,7 +6,7 @@ import * as THREE from 'three';
 globalThis.location = new URL('http://localhost/?q=light');
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
 globalThis.localStorage = { kept: {}, getItem(k) { return this.kept[k] ?? null; }, setItem(k, v) { this.kept[k] = v; } };
-const { ENOUGH, STOP } = await import('./bumps.js'), { Fares } = await import('./fares.js'), { Last, revive } = await import('./last.js'), { Refusal } = await import('./refuse.js'), { Talk } = await import('./talk.js'), { Tape } = await import('./tape.js');
+const { ENOUGH, STOP } = await import('./bumps.js'), { Fares } = await import('./fares.js'), { Last, revive } = await import('./last.js'), { Refusal } = await import('./refuse.js'), { Talk } = await import('./talk.js'), { Tape } = await import('./tape.js'), { Answers } = await import('./answers.js');
 
 const UNPAID = 'Ο πελάτης κατέβηκε χωρίς να πληρώσει';
 /** A page with a cab that stands somewhere, and nobody in it yet. */
@@ -15,18 +15,18 @@ function page() {
   const nav = { nearest: (x, z) => ({ e: { cls: 3 }, s: 0, x, z, d: 0 }), at: () => [0, 0, 1, 0] }, people = { setRider: none, send: none, enter: none, path: () => null, walkers: [], actors: [] };
   Object.assign(f, {
     t: 100, state: 'free', stopFor: 0, freeAt: 90, hush: 0, queue: [], stars: [], money: 10, done: 5, good: 0, shift: 0, empty: 0, signFor: 0, asking: null, hail: [], known: [['στο Σύνταγμα', 'Syntagma', 0, 0]], stuck: () => false,
-    ways: { plan: () => null }, detour: { update: none }, tape: new Tape(), save: none, guide: none, converse(dt) { this.hush -= dt; }, say(...l) { said.push(l[0]), (this.hush = 1); },
+    ways: { plan: () => null }, detour: { update: none }, tape: new Tape(), save: none, guide: none, converse(dt) { (this.hush -= dt), this.answers.update(dt); }, say(...l) { said.push(l[0]), (this.hush = 1); },
     g: {
       car, people, nav, touch: false, map: { ride: none }, clock: { hour: 12 }, weather: { rain: 0 }, cabin: { drawMeter: none }, sound: { meter: none, cash: none, door: none, hushNow: none, preload: none, left: 0 },
-      hud: { prompt: none, toast: (m) => toasts.push(m), receipt: none, job: (dest, lost, free, extra) => dest && jobs.push(extra), stats: none, choices: none, subtitle: none, refuse: none, promise: none, thirst: none },
+      hud: { prompt: none, toast: (m) => toasts.push(m), receipt: none, job: (dest, lost, free, extra) => dest && jobs.push(extra), stats: none, choices: none, runs: none, subtitle: none, promise: none, thirst: none },
       record: { note: (n) => notes.push(n), board: none, end: (R, how) => ends.push(how) },
     },
   });
   f.talk = Object.assign(Object.create(Talk.prototype), { f, g: f.g, tales: [], state: 'idle', mic: { open: none }, leave: none, stop: none, update: none, weigh: () => null, streets: async () => {} });
   Object.defineProperties(f.talk, { on: { value: false }, busy: { value: false } });
-  f.refusal = new Refusal(f);
+  f.answers = new Answers(f), f.refusal = new Refusal(f);
   f.workshop = { board() {}, update() {}, waits() {}, arrive() {}, end() {} };
-  f.treat = { update() {}, hears() {} };
+  f.treat = { update() {} };
   const go = (secs, v = 0) => {
     for (let i = 0; i < secs * 10 && f.state === 'ride'; i++) (car.v = v), (f.t += 0.1), (f.stopFor = v < 0.6 ? f.stopFor + 0.1 : 0), f.riding(0.1, v);
   };

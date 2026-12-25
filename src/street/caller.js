@@ -1,6 +1,7 @@
 // Somebody who comes to the driver's window while the cab stands still and nobody has anything important to say, and goes again: children with carols in kalanta.js,
 // a street seller in seller.js, and in chestnuts.js the one who leaves his fire for a cab that has stopped beside it. They belong to this cab alone, like the people who hail it.
 import { walk } from '../actors/gait.js';
+import { means } from '../game/answers.js';
 import { beware } from '../game/carols.js';
 
 const WINDOW = [[1.1, -1.45], [1.9, -1.5], [2.6, -1.85]]; // where they stand: metres ahead of the middle of the cab and to its right. They are seen past the wing mirror without turning the head
@@ -35,6 +36,11 @@ export class Caller {
     this.move(dt);
   }
   go(step) { (this.step = step), (this.t = 0); }
+  /** They ask the driver something, see game/answers.js. says: the two answers, first the yes. Then `answer(i, late)` gets the one that it is; late: there was none, which is a no. ask: they say it, and once more if they do not understand the driver. yes: words that are one. */
+  asks(to, says, ask, yes) {
+    ask(), this.go('ask');
+    this.asked = this.g.fares.answers.ask({ to, says, silent: 1, window: true, hears: means(yes), again: ask, give: (i, by) => this.answer(i, by === 'silence') });
+  }
 
   /** A place beside the cab, u metres ahead and v to the right. */
   at(u, v) {
@@ -83,7 +89,7 @@ export class Caller {
   back([[x0, z0], [x1, z1]], d) { const l = Math.hypot(x1 - x0, z1 - z0) || 1; return [x0 - ((x1 - x0) / l) * d, z0 - ((z1 - z0) / l) * d]; }
   /** Back the way they came, and on along the pavement for as long as there is room: nobody should vanish next to the cab. */
   leave() {
-    if (this.step === 'ask') this.g.hud.choices(null);
+    this.g.fares.answers.drop(this.asked);
     const [near, far] = this.who[0].home.slice(-2);
     let d = 9;
     while (d > 0 && !this.along(far, this.back([far, near], d))) d -= 1.5;
