@@ -1,3 +1,4 @@
+import { afar } from '@/lib/afar';
 import { met, talk } from '@/lib/events';
 import { money } from '@/lib/money';
 import { daily, stats } from '@/lib/stats';
@@ -17,4 +18,4 @@ function kept<A extends (string | number)[], T>(ask: (...of: A) => Promise<T>) {
   };
 }
 /** The sums over many days, which are much work and change little. Never what an admin can change. */
-export const sums = kept(stats), played = kept(daily), earned = kept(money), spoke = kept(talk), small = kept(met);
+export const sums = kept(stats), played = kept(daily), earned = kept(money), spoke = kept(talk), small = kept(met), spread = kept(afar);
