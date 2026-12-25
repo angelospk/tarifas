@@ -29,7 +29,7 @@ import { key } from './keys';
 import { live } from './live';
 import { GUIDE, counts, shifts, visits } from './log';
 import { DOUBT, KEEP, OFF, SPAN, STRIKES, type Talk, forgive as takeBack, transcript, wireless } from './moderate';
-import { type Day, FEE, RATE, SERVER, money, total } from './money';
+import { COPIES, type Day, FEE, RATE, SERVER, money, total } from './money';
 import { GONE, allowFriend, breaks, change, dropFriend, dropQuestion, eraseRide, everyQuestion, giveCodes, headlines, invent, license, newsroom, playNow, poster, radioAd, saveQuestion, shares, silence, stories, turnQuestion, type Told } from './panel';
 import { DEAR, PLAIN } from './passes';
 import { sales, sells, testing } from './pay';
@@ -106,7 +106,7 @@ export const TOOLS: Record<string, Tool> = {
         questions: top.map((q) => ({ id: q.id, question: names.get(q.id) || '(deleted)', ...did(q) })),
         today: { answers: s.today.answers, answers_of_friends: s.today.friends, answers_with_own_keys: s.today.own, claude_dollars: n1(s.today.claude, 2), voice_dollars: n1(s.today.voice, 2), dollars_per_answer: n1(s.today.each, 4) },
         money: {
-          means: `Euros. paid: by players, without what went back to them. vat: what is in the price. stripe: ${FEE.each} and ${FEE.part * 100}% of each payment. claude, voice: what was used, at list prices; voice is ElevenLabs, speaking and listening. server: $${SERVER} a month. One euro counts as $${RATE}. Jev (TypeSafe), subscriptions, advertising and income tax are not in it. An estimate, not the books. all_days_together: the same columns, without the day`,
+          means: `Euros. paid: by players, without what went back to them. vat: what is in the price. stripe: ${FEE.each} and ${FEE.part * 100}% of each payment. claude, voice: what was used, at list prices; voice is ElevenLabs, speaking and listening. server: $${SERVER} a month, and since ${COPIES.since} $${COPIES.month} more for the nightly copies of the database at DigitalOcean Spaces. One euro counts as $${RATE}. Jev (TypeSafe), subscriptions, advertising and income tax are not in it. An estimate, not the books. all_days_together: the same columns, without the day`,
           columns: ['day', 'payments', 'paid', 'vat', 'stripe', 'claude', 'voice', 'server', 'profit'],
           rows: known.map((d) => [d.day, ...sums(d)]), all_days_together: sums(total(known)),
         },
