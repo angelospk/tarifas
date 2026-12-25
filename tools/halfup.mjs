@@ -2,7 +2,7 @@
 // It works on the map as it is, and may run as often as one likes: it first takes away the cars it put there before.  node tools/halfup.mjs
 //   public/*/graph.json      `parked cars dm` of those streets, so that the lanes keep off them: for the page and the city server
 //   public/*/c/*.bin         the cars, among the others (their number says that they stand like that, see src/world/halfup.js)
-// Run it after tools/build-map.mjs, tools/levels.mjs and tools/dividers.mjs.
+// Run it after tools/build-map.mjs, tools/levels.mjs, tools/dividers.mjs and tools/poles.mjs.
 // Only the right-hand side, and only where whoever drives still gets through: the cars take TAKES metres of the road. In a two-way street with less than BOTH left, two cars could not pass each other, so it stays as it is.
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -13,6 +13,7 @@ import { Nav } from '../src/game/nav.js';
 import { both } from '../src/game/sheets.js';
 import { closing } from '../src/game/shut.js';
 import { SPOTS } from '../src/game/check.js';
+import { read as poles } from '../src/world/poles.js';
 import { walls as fences } from '../src/world/yards.js';
 import { FAR, HALF, IN, TAKES, UP, up } from '../src/world/halfup.js';
 
@@ -51,6 +52,8 @@ function write(file, c) {
 export class Town {
   constructor() {
     this.files = new Map(), this.known = new Map();
+    const buf = fs.readFileSync(at('public/south/poles.bin'));
+    this.poles = [...poles(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length)).values()].flat();
     for (const sheet of ['south', 'map', 'levels']) for (const f of fs.readdirSync(at(`public/${sheet}/c/`))) { const k = f.slice(0, -4), l = this.files.get(k) || []; this.files.set(k, [`public/${sheet}/c/${f}`, ...l]); } // the first is the one that the page loads
   }
   piece(i, j) {
@@ -63,6 +66,7 @@ export class Town {
       put(s.stuff, 4, (x, z, q) => things.push([x, z, REACH[s.stuff[q + 3]]]));
       put(s.lamps, 4, (x, z, q) => s.lamps[q + 3] !== 2 && things.push([x, z, 0.2])); // 2: on a wall
       put(s.signals, 5, (x, z) => things.push([x, z, 0.4]));
+      for (const { x, z } of this.poles) if (x >= ox && z >= oz && x < ox + CHUNK && z < oz + CHUNK) things.push([x, z, 0.2]);
       for (const h of c.halts || []) things.push([ox + h[0] / Q, oz + h[1] / Q, STOP - LONG]);
       for (const h of c.kiosks || []) things.push([ox + h[0] / Q, oz + h[1] / Q, 2.6]);
       put(s.mark, 6, (x, z, q) => { if (s.mark[q + 5] === 0) for (const t of [0, 0.5, 1]) things.push([x + ((s.mark[q + 2] - s.mark[q]) / Q) * t, z + ((s.mark[q + 3] - s.mark[q + 1]) / Q) * t, LINE]); });

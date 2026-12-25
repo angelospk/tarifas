@@ -12,6 +12,15 @@ for (const [k, files] of town.files) {
   const [i, j] = k.split('_').map(Number), S = open(new URL(`../../${files[0]}`, import.meta.url)).s.cars || [];
   for (let q = 0; q < S.length; q += 4) if (up(S[q + 3])) { const x = X0 + i * CHUNK + S[q] / 50, z = Z0 + j * CHUNK + S[q + 1] / 50, c = { x, z, h: S[q + 2] / 1000 }; all.push(c), cars.insert(x, z, x, z, c); }
 }
+/** How far it is from here to the nearest of them. */
+const close = (x, z) => {
+  let d = 99;
+  for (const c of cars.query(x - 5, z - 5, x + 5, z + 5)) {
+    const C = Math.cos(c.h), S = Math.sin(c.h), u = Math.max(0, Math.abs((x - c.x) * C + (z - c.z) * S) - 2.35), v = Math.max(0, Math.abs((z - c.z) * C - (x - c.x) * S) - HALF);
+    d = Math.min(d, Math.hypot(u, v));
+  }
+  return d;
+};
 
 test('the map has them, and only in streets whose lanes keep off them', () => {
   assert.ok(all.length > 40000 && half.length > 7000, `${all.length} cars in ${half.length} streets: run node tools/halfup.mjs`);
@@ -27,15 +36,16 @@ test('everybody gets past: no lane comes closer to one than a cab is wide, and t
       const L = flow.lane(e, dir, k);
       for (let s = 0; s <= L.len; s++) {
         const [x, z] = L.at(s, [0, 0]);
-        for (const c of cars.query(x - 5, z - 5, x + 5, z + 5)) {
-          const C = Math.cos(c.h), S = Math.sin(c.h), u = Math.max(0, Math.abs((x - c.x) * C + (z - c.z) * S) - 2.35), v = Math.max(0, Math.abs((z - c.z) * C - (x - c.x) * S) - HALF), d = Math.hypot(u, v);
-          if (d < near) near = d;
-        }
+        near = Math.min(near, close(x, z));
       }
     }
     if (e.sides[0]) assert.ok(e.sides[0][2] >= FOOT);
   }
   assert.ok(near > 1, `${near.toFixed(2)} m from the middle of a lane, and a cab is 0.88 m to each side`);
+});
+test('none of them stands round one of the wooden poles', () => {
+  const inside = town.poles.filter(({ x, z }) => close(x, z) < 0.1);
+  assert.equal(inside.length, 0, `${inside.length}, so run node tools/halfup.mjs`);
 });
 test('the lanes moved to the left, but not so far that a cab scrapes along the houses', () => {
   const old = whole(), was = new Flow(old, 0);
