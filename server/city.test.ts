@@ -655,6 +655,21 @@ test('an admin speaks before everybody else, a minute at most, and nobody can mu
   c.city.change({ licences: 3, radio: 0, moderate: false, quiet: {} });
   assert.deepEqual([c.city.voice, c.city.base()], [null, null]);
 });
+test('whoever is checked sends a finer copy too: it is written down, and nobody hears it', () => {
+  const c = radio(), set = { licences: 3, radio: 5, quiet: {} }, fine = (i: number) => Uint8Array.of(0, 0, 0, 2, i), said = () => c.spoken.at(-1)!.pieces.map((p) => p.at(-1));
+  const say = (n: number, finer: number) => { c.wait(3), c.city.talk('a'); for (let i = 0; i < n; i++) { c.city.sound('a', Uint8Array.of(i)); if (i < finer) c.city.sound('a', fine(50 + i)); } };
+  say(2, 2);
+  assert.deepEqual([c.last('b', 'air'), c.heard.length], [{ t: 'air', licence: 1 }, 2]); // not asked for
+  c.city.over('a'), c.city.change({ ...set, moderate: true });
+  say(3, 3);
+  assert.deepEqual([c.last('a', 'air'), c.heard.length], [{ t: 'air', licence: 1, fine: true }, 5]);
+  c.city.over('a');
+  assert.deepEqual(said(), [50, 51, 52]);
+  say(3, 2), c.city.over('a'); // the line was too thin for both
+  assert.deepEqual(said(), [0, 1, 2]);
+  c.wait(3), c.city.talk('a'), c.city.sound('a', fine(1)), c.city.over('a'); // only what nobody has heard
+  assert.equal(c.spoken.length, 2);
+});
 test('while it is checked, all that somebody says goes on to be written down, and otherwise nothing', () => {
   const c = radio(), set = { licences: 3, radio: 5, quiet: {} }, say = (id: string, n: number) => { c.city.talk(id); for (let i = 0; i < n; i++) c.city.sound(id, Uint8Array.of(i)); };
   say('a', 5), c.city.over('a');

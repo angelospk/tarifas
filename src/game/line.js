@@ -56,6 +56,10 @@ export class Line {
     if (this.up) this.ws.send(JSON.stringify(m));
     else if (this.kept && !Array.isArray(m)) this.kept.push(m); // where the cab was a moment ago is of no use to anybody
   }
+  /** Bytes that are still waiting to go out: more than a little, and the line is too thin for what we say. */
+  get waiting() {
+    return this.ws?.bufferedAmount || 0;
+  }
   send(bytes) {
     if (this.up) this.ws.send(bytes);
   }

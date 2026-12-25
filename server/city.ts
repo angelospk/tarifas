@@ -6,6 +6,7 @@ import type { Kind, Spoken } from '../lib/moderate';
 import { type Eta, etas } from './eta';
 import { type Spawn, spawn } from './spawns';
 import type { Driver as AtWheel } from './traffic';
+import { isFine } from '../src/game/adpcm.js';
 import { BASE } from '../src/game/wire.js';
 
 const S = 1000;
@@ -60,7 +61,7 @@ export type ToPlayer =
   | { t: 'ticket'; ticket: string }
   | { t: 'set'; licences: number; radio?: number } // since when. While the radio is off, not even its name goes out
   | { t: 'bump'; licence: number; way: [number, number]; force: number } // that cab has run into yours: which way you are pushed, and how fast it came, in metres a second
-  | { t: 'air'; licence: Voice | null; late?: number } // who speaks on it, or nobody any more. late: the longest pause between two pieces of what they said, in milliseconds. A piece is 100 long
+  | { t: 'air'; licence: Voice | null; late?: number; fine?: boolean } // who speaks on it, or nobody any more. late: the longest pause between two pieces of what they said, in milliseconds. A piece is 100 long. fine: whoever speaks sends a finer copy as well, which nobody hears (src/game/adpcm.js)
   | { t: 'busy' } // somebody else does
   | { t: 'mine'; ears: number } // to an admin who has asked for it: speak, so many hear you
   | { t: 'strike'; n: number; of: number; days: number; kind: Kind } // for what they have just said on it. At the last one they are off the air for so many days
@@ -110,7 +111,7 @@ export class City {
   people = new Map<string, Person>();
   shifts: number[] = []; // how long past ones were, in minutes: for the ETA
   private guessed = 0;
-  private air: { id: string; licence: Voice; since: number; last: number; late: number; pieces: Uint8Array[] | null } | null = null; // who has the radio. pieces: their words so far, if they are to be checked
+  private air: { id: string; licence: Voice; since: number; last: number; late: number; pieces: Uint8Array[] | null; fine: Uint8Array[] } | null = null; // who has the radio. pieces: their words so far, if they are to be checked, and the same in better sound
   private quiet = new Map<string, number>(); // off the air, until when
   private enough = new Map<string, Set<string>>(); // whom somebody has muted, and who
   private born: number;
@@ -410,14 +411,14 @@ export class City {
     const until = Math.max(this.quiet.get(id) || 0, this.settings.quiet[id] || 0);
     if (until > now) return this.io.send(id, { t: 'quiet', secs: Math.ceil((until - now) / S) });
     if (this.air || now - p.spoke < T.breath) return this.io.send(id, { t: 'busy' });
-    this.air = { id, licence: p.licence, since: now, last: 0, late: 0, pieces: this.settings.moderate ? [] : null };
-    this.tune({ t: 'air', licence: p.licence });
+    this.air = { id, licence: p.licence, since: now, last: 0, late: 0, pieces: this.settings.moderate ? [] : null, fine: [] };
+    this.tune({ t: 'air', licence: p.licence, ...(this.air.pieces && { fine: true }) });
   }
   /** An admin wants to, from /admin. Whoever speaks at this moment has to stop, and nobody can mute it. Says how many in the city hear it, or null if another admin speaks or there is no radio. */
   base() {
     if (!this.settings.radio || this.air?.id === BASE) return null;
     if (this.air) this.over(this.air.id);
-    this.air = { id: BASE, licence: BASE, since: this.io.now(), last: 0, late: 0, pieces: null };
+    this.air = { id: BASE, licence: BASE, since: this.io.now(), last: 0, late: 0, pieces: null, fine: [] };
     this.tune({ t: 'air', licence: BASE });
     return this.listeners().length;
   }
@@ -425,6 +426,7 @@ export class City {
   sound(id: string, what: Uint8Array) {
     if (this.air?.id !== id) return;
     const now = this.io.now(), { air } = this;
+    if (isFine(what)) return void (air.pieces && air.fine.length < PIECES && air.fine.push(what)); // for our ears only
     if (air.last) air.late = Math.max(air.late, now - air.last);
     air.last = now;
     if (air.pieces && air.pieces.length < PIECES) air.pieces.push(what);
@@ -436,10 +438,10 @@ export class City {
     if (this.air?.id !== id) return;
     const p = this.people.get(id);
     if (p) p.spoke = this.io.now();
-    const { licence, since: at, late, pieces } = this.air;
+    const { licence, since: at, late, pieces, fine } = this.air;
     this.tune({ t: 'air', licence: null, ...(late && { late }) });
     this.air = null;
-    if (pieces?.length && licence !== BASE && this.settings.moderate) this.io.spoke?.({ id, licence, at, pieces });
+    if (pieces?.length && licence !== BASE && this.settings.moderate) this.io.spoke?.({ id, licence, at, pieces: fine.length < pieces.length ? pieces : fine }); // a page from before, or a line that was too thin for both
   }
   /** Does not want to hear somebody. When three do not, that one is off the air for a while. */
   mute(id: string, licence: number, on: boolean) {

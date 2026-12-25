@@ -8,6 +8,7 @@ const STORE = 'tarifas-air-2'; // { since, on }: what they chose, and which time
 const SOFT = 0.008; // seconds in which a sound comes and goes where nothing joins it: cut in the middle of a word it would click
 const LOUD = 1.35; // like the passenger, or a little more: whoever speaks here is only heard once
 const LONGEST = 15; // seconds at a time, as in server/city.ts
+const SLOW = 12_000; // bytes that wait to go out, a second of both copies: from here on the line is kept for what the others hear
 const WRONG = { attack: 'επίθεση σε άλλον παίκτη', hate: 'μίσος για ανθρώπους', filth: 'χυδαιότητες' }; // what a warning can be for (lib/moderate.ts)
 const LOOKS = `
 .air { position: absolute; right: 22px; bottom: 84px; display: flex; align-items: stretch; gap: 6px; font-size: 15px; font-weight: 700; }
@@ -301,7 +302,8 @@ export default class Wireless {
       if (m.licence !== this.seat.number) return this.drop(), (this.theirs = m.licence), this.show();
       this.asking = false;
       this.mine = performance.now();
-      for (const piece of this.kept) this.seat.line.send(piece);
+      this.fine = !!m.fine;
+      for (const pieces of this.kept) this.send(pieces);
       this.kept = [];
       if (this.gone) return void this.release(); // they had let go already
     } else if (m.licence !== this.seat.number || !this.seat.started) {
@@ -310,6 +312,12 @@ export default class Wireless {
       this.click(0.1);
     }
     this.show();
+  }
+  /** What the others hear, and for whoever writes it down the same once more in better sound, if the city asks for it and the line can take it. */
+  send([piece, finer]) {
+    const { line } = this.seat;
+    line.send(piece);
+    if ((this.fine &&= line.waiting < SLOW)) line.send(finer);
   }
   /** Over most of the screen, until they have put it away. They were driving, and now they see nothing: the cab stands at once, and stays where it is (main.js asks for `sign`). A cab that stands runs into nobody. */
   scold(text) {
@@ -383,17 +391,17 @@ export default class Wireless {
     }
     this.asking = true;
     this.kept = [];
-    const coder = new Coder(), out = (this.out = { secs: 0, page: 0, lost: 0 }); // seconds of sound, the longest pause between two pieces in milliseconds, and seconds that never came out of the microphone
+    const coder = new Coder(), finer = new Coder(true), out = (this.out = { secs: 0, page: 0, lost: 0 }); // seconds of sound, the longest pause between two pieces in milliseconds, and seconds that never came out of the microphone
     let from, last;
     talk.air(({ pcm }) => {
       if (!pcm.length) return;
-      const piece = coder.code(pcm), now = performance.now(), secs = pcm.length / (2 * RATE);
+      const pieces = [coder.code(pcm), finer.code(pcm)], now = performance.now(), secs = pcm.length / (2 * RATE);
       if (last) (out.page = Math.max(out.page, Math.round(now - last))), (out.lost = +Math.max(0, (now - from) / 1000 - out.secs).toFixed(1));
       else from = now - secs * 1000;
       last = now;
       out.secs = +(out.secs + secs).toFixed(1);
-      if (this.mine) this.seat.line.send(piece);
-      else this.kept = [...this.kept, piece].slice(-8);
+      if (this.mine) this.send(pieces);
+      else this.kept = [...this.kept, pieces].slice(-8);
     });
     this.seat.line.say({ t: 'talk' });
     this.g.record.use('air');
@@ -413,7 +421,7 @@ export default class Wireless {
   /** Off the air, whoever ended it. */
   drop(over) {
     if (!this.mine && !this.asking) return;
-    if (this.mine) this.spoke = this.out;
+    if (this.mine) this.spoke = { ...this.out, ...(this.fine && { fine: true }) };
     this.mine = this.asking = false;
     this.kept = [];
     this.g.fares.talk.air(null);
