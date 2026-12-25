@@ -29,8 +29,9 @@ export const SOUTH = sheet(-25, 30, 64, 54);
 SOUTH.at = [-2750, 7500, 4];
 /** Both in one. */
 export const WHOLE = sheet(SOUTH.i0, CENTRE.j0, SOUTH.ni, SOUTH.j0 + SOUTH.nj);
-/** Where one goes by the centre: outside it by the south, if that is there. Where they overlap both say the same. */
-export const central = (x, z) => x >= CENTRE.x0 && z <= CENTRE.z0 + (CENTRE.nz - 1) * CELL;
+/** Where one goes by the centre: outside it by the south, if that is there. Where they overlap both say the same. West of the centre and north of
+    the south there is no map, and a street or two ends a few steps into it: there the ground goes on as it is at the edge of the centre. */
+export const central = (x, z) => z <= CENTRE.z0 + (CENTRE.nz - 1) * CELL && (x >= CENTRE.x0 || z < SOUTH.z0);
 
 /** Piecewise-linear terrain height: every cell is split along its x+z diagonal. */
 export function makeHeight(grid, { x0, z0, nx, nz } = CENTRE) {

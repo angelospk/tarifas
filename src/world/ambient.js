@@ -22,7 +22,7 @@ const CITY = /* glsl */ `
 export class Ambient {
   constructor() {
     this.map = new Uint8Array(M * M * 4);
-    this.tCity = new THREE.DataTexture(this.map, M, M);
+    this.tCity = Object.assign(new THREE.DataTexture(this.map, M, M), { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping }); // the sea reads between its points
     this.tiles = new Map();
     this.stale = true;
     const target = () => {

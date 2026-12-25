@@ -144,10 +144,6 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
             #ifndef AMBIENT_READ
               ambientAt(wP, wN);
             #endif
-            #ifdef SEA
-              // over open water there is nothing but the sky, on the grid and beyond it
-              if (vLayer == 6 && vWP.y < .05) { aL0 = irradiance * .8 / 3.14159; aX = aY = aZ = vec3(0.); aOpen = 2.; ambK = 1.; }
-            #endif
             irradiance = mix(irradiance * .8, ambientE(wN), ambK);
             #ifdef RE_IndirectSpecular
               vec3 wR = reflect(normalize(wP - cameraPosition), wN);
@@ -582,7 +578,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
   });
 
   // ------------------------------------------------------------ streets, pavements, parks
-  const ground = lit('ground', new THREE.MeshStandardMaterial({ defines: { STANDARD: '', SEA: '' } }), (s) => {
+  const ground = lit('ground', new THREE.MeshStandardMaterial(), (s) => {
     s.uniforms.tSurf = { value: surface.map };
     s.uniforms.tSurfMat = { value: surface.mat };
     s.uniforms.uScale = { value: (photo ? GROUND_SIZE : SURF_SCALE).map((v) => 1 / v) };
@@ -775,13 +771,6 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
         #endif
         diffuseColor.rgb = t.rgb * wear;
         vec2 nn = m.xy * 2. - 1.;
-        if (vLayer == 6 && vWP.y < .05) { // the sea: three sorts of waves, and far away only the longest
-          vec2 p = vWP.xz; float d = length(vWP - cameraPosition), far = smoothstep(15., 600., d);
-          nn = (texture(tSurfMat, vec3(p * .07 + uTime * vec2(.016, .009), 6.)).xy * 2. - 1.) * (1. - far) + (texture(tSurfMat, vec3(p.yx * .021 - uTime * vec2(.005, .008), 6.)).xy + texture(tSurfMat, vec3(p * .0047 + uTime * .0016, 6.)).xy) * 2. - 2.;
-          nn *= mix(.55, .25, far);
-          diffuseColor.rgb = mix(vec3(.012, .062, .085), vec3(.022, .105, .12), a.r);
-          fRough = mix(.09, .3, far);
-        }
         #ifndef PHOTO
         if (vLayer == 0) {
           // trenches dug and refilled, each a slightly different black
