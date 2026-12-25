@@ -13,7 +13,7 @@ const { ANSWERS, ASKS, DONE, hand, SAY } = await import('../game/washer.js'), { 
 function glass() {
   const soap = new Soap({ screenAt: (x, y) => new THREE.Vector3(1 - y, y, x) }, null), W = 137, H = 81;
   Object.assign(soap, { made: true, map: {}, bytes: new Uint8Array(W * H), sheet: {}, tool: {}, reach: soap.reached(), hold() {} });
-  Object.defineProperty(soap, 'ready', { value: true });
+  Object.defineProperty(soap, 'ready', { value: true, configurable: true });
   return Object.assign(soap, { at: (x, y) => soap.foam[Math.round(y * 100) * W + Math.round(x * 100)] });
 }
 /** An empty street with a cab in its right lane, at a light that stays red for so many seconds. */
@@ -89,6 +89,27 @@ test('the light may turn green while he is at it: then he says so', () => {
   const s = street({ red: 13 });
   assert.ok(s.until('bye', 40));
   assert.equal(s.heard.at(-1), SAY.green[0]);
+});
+test('foam that the graphics card has not made yet: he waits for it, and it is begun at the first red light', () => {
+  const slow = (s, ready) => Object.defineProperty(s.soap, 'ready', { get: () => (s.wanted ??= s.st.t, ready(s)) });
+  const s = street();
+  slow(s, () => s.st.t - s.wanted > 9);
+  s.go(1), assert.ok(s.wanted && !s.washer.who.length, 'before he sets out');
+  s.go(7), assert.deepEqual([s.washer.step, s.washer.who[0].way.length, s.notes], ['come', 0, []], 'he stands before the cab');
+  assert.ok(s.until('wash', 4));
+  // never, or not as long as the light is red
+  for (const [set, ready] of [[{}, () => false], [{ red: 12 }, (q) => q.st.t - q.wanted > 13]]) {
+    const n = street(set);
+    slow(n, ready), assert.ok(n.until('go', 20));
+    assert.deepEqual([n.notes.map(([, { missed }]) => missed), n.soap.left, n.f.money, bought.since('washer', n.g.clock.now)], [['foam'], 0, 20, Infinity]);
+  }
+});
+test('only a wash counts as a visit: whoever drives off while he walks up may see him again soon', () => {
+  const s = street({ red: 1e4 });
+  s.until('come'), s.go(0.5), s.go(0.1, 3);
+  assert.deepEqual([s.washer.step, s.notes[0][1].missed, s.heard], ['go', 'drove', []]);
+  assert.ok(s.until('wash', 180), 'after the two minutes that are between any two visits');
+  s.until('go', 40), assert.ok(!s.until('come', 300));
 });
 test('he comes only at a light that is red for long enough, to somebody with a euro, in dry weather and by day', () => {
   for (const s of [street({ money: 0 }), street({ red: 5 }), street({ done: 0 }), street({ state: 'boarding' })]) s.go(30), assert.equal(s.washer.who.length, 0);
