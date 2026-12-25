@@ -521,7 +521,7 @@ export class Cabin {
     add(panel(0.044, 0.0567, 0.001), stuff({ map: icon.t, roughness: 0.32, metalness: 0.35 }), 0, 0, 0.0038, ic);
     add(frame(0.0455, 0.058, 0.001, 0.0011), stuff({ color: 0xc9983c, metalness: 1, roughness: 0.3 }), 0, 0, 0.004, ic);
     // licence card
-    const card = canvas(512, 330);
+    const card = (this.card = canvas(512, 330));
     this.paintCard(card.g);
     const cd = facing(0.553, 0.873, 0.36, 0.5, 0.12);
     add(panel(0.074, 0.0477, 0.003), sheer({ map: card.t, roughness: 0.4, clearcoat: 0.9 }), 0, 0.02, 0.012, cd);
@@ -786,14 +786,22 @@ export class Cabin {
     g.stroke();
   }
 
-  paintCard(g) {
+  /** The number that the others see on the roof: «Ποιο ταξί είμαι;» is what drivers asked each other. On the meter while nobody is in the back, and on the card. */
+  carry(licence) {
+    if (!this.card || licence === this.licence) return;
+    this.licence = licence;
+    this.paintCard(this.card.g, licence);
+    this.card.t.needsUpdate = true;
+    if (!this.metered) this.drawMeter();
+  }
+  paintCard(g, licence = '') {
     g.fillStyle = '#f3efe2';
     g.fillRect(0, 0, 512, 330);
     g.fillStyle = '#1b4a97';
-    g.fillRect(0, 0, 512, 62);
+    g.fillRect(0, 0, 512, 76);
     g.fillStyle = '#fff';
-    g.font = '700 34px Arial';
-    g.fillText('ΤΑΞΙ  Τ-4127', 24, 43);
+    g.font = '700 62px Arial';
+    g.fillText(`ΤΑΞΙ ${licence}`, 24, 60);
     g.fillStyle = '#b9b2a2';
     g.fillRect(24, 88, 120, 150);
     g.fillStyle = '#6d5a49';
@@ -844,7 +852,8 @@ export class Cabin {
   }
 
   drawMeter(fare, tariff, on) {
-    const { g, t } = this.meter;
+    const { g, t } = this.meter, { licence } = this;
+    this.metered = !!on;
     g.fillStyle = '#070303';
     g.fillRect(0, 0, 1024, 352);
     if (on) {
@@ -859,7 +868,8 @@ export class Cabin {
       g.font = '700 138px Arial';
       g.textAlign = 'center';
       g.textBaseline = 'middle';
-      g.fillText('ΕΛΕΥΘΕΡΟ', 512, 184);
+      g.fillText('ΕΛΕΥΘΕΡΟ', 512, licence ? 122 : 184);
+      if (licence) (g.font = '700 108px Arial'), g.fillText(`ΤΑΞΙ ${licence}`, 512, 268);
       g.textAlign = 'left';
       g.textBaseline = 'alphabetic';
     }
