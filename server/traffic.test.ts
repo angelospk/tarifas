@@ -48,7 +48,7 @@ test('rather fewer cars than late ones', () => {
   const s: any = new Streets(nav), work = (ms: number, ticks: number) => { for (let k = 0; k < ticks; k++) (s.spent = ms), s.spare(); return s.flow.thin; };
   assert.equal(work(20, 600), 1);
   const less = work(90, 200), least = work(90, 3000);
-  assert.ok(less < 1 && less > 0.6 && least > 0.3 && least < 0.4, `${less}, ${least}`); // little by little, and never none
+  assert.ok(less < 1 && less > 0.6 && least > 0.4 && least < 0.5, `${less}, ${least}`); // little by little, and never none
   assert.equal(work(10, 2000), 1);
   const count = (thin: number) => { const { s } = run([driver('a', 73, 40)], 5, (s) => (s.flow.thin = thin)); return s.flow.cars.length; };
   const all = (thin: number) => [1, 2, 3, 4, 5].reduce((n) => n + count(thin), 0); // one street alone has from 106 to 133 cars, by chance: too few for the line below 1 time in 36

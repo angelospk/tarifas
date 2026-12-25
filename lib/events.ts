@@ -21,6 +21,7 @@ export const KINDS = {
     power: 'λάμπες και διακόπτης', money: 'λεφτά στον δρόμο', football: 'διαιτητής', spray: 'αεροπλάνα',
   }],
   air: ['Ασύρματος', 'wireless', { spoke: 'μίλησαν', heard: 'άκουσαν' }],
+  thanks: ['Ευχαριστώ για τον ασύρματο', 'thanked_on_wireless', { star: 'πήραν μισό αστέρι', full: 'είχαν παντού πέντε' }],
   refuse: ['«Δεν πάω»', 'ride_refused', { left: 'ο πελάτης κατέβηκε', deal: 'έδωσε παραπάνω και πήγαν' }],
   smoke: ['Τσιγάρο', 'cigarette', {}],
   freddo: ['Φρέντο', 'freddo', {}],
@@ -36,6 +37,7 @@ export const DID = {
   mechanic: 'a passenger who owns a workshop. yes, no: what the driver said to the offer; no is also nothing. brakes, tyres: paid for at the end of that ride, so each of these is one of the yes',
   gps_dealer: 'a passenger who sells a GPS for 90 € of the game, to whoever has them. yes: bought it. no: said no, or nothing. soon: had less, and only heard that there is one',
   ride_refused: 'left: the driver would not go there and the passenger got out. deal: they promised more and the driver took them',
+  thanked_on_wireless: 'saw the message because they had talked like real cabbies. star: and got half a star on the worst of their last 30 rides. full: all of these had five already',
   street_market: 'near: came by. in: and drove into it', march: 'near: came by. in: and drove into it', strange_sights: 'players and times of the whole are of all twelve kinds together. By the theme of the story that they prove; only aliens are flying saucers, or three lights at night',
 };
 const MOST = 40; // rows from one report. Half a minute of driving has two or three
@@ -58,6 +60,7 @@ export function found(items: Note[]): Row[] {
     else if (what === 'omen') add('omen', word(m.theme));
     else if (what === 'fireworks') add('fireworks', 'saw');
     else if (what === 'air') add('air', 'spoke');
+    else if (what === 'thanks') add('thanks', m.stars ? 'star' : 'full');
     else if (what === 'refused' || what === 'deal') add('refuse', what === 'deal' ? 'deal' : 'left');
     else if (what === 'used') {
       if (m['air heard']) add('air', 'heard');

@@ -5,13 +5,17 @@ import { Fragment, type ReactNode } from 'react';
 import { requireAdmin } from '@/lib/admin';
 import { moment } from '@/lib/crowd';
 import { found } from '@/lib/find';
-import { KEEP, OFF, SPAN, STRIKES, type Kind, type Talk, transcript, wireless } from '@/lib/moderate';
-import { forgive, moderate, silence } from '../../actions';
+import { KEEP, OFF, ONLY, SPAN, STRIKES, type Kind, type Look, type Talk, transcript, wireless } from '@/lib/moderate';
+import { APART, DAILY, ENOUGH, type Outcome, thanked } from '@/lib/thanks';
+import { forgive, mark as correct, moderate, silence, thank } from '../../actions';
 import { Fresh } from '../fresh';
-import { CLOCK, at } from '../say';
+import { CLOCK, at, dayName, n1 } from '../say';
 
 export const metadata: Metadata = { title: 'Ασύρματος' };
 const KIND: Record<Kind, string> = { attack: 'Επίθεση σε παίκτη', hate: 'Μίσος', filth: 'Χυδαιότητα' };
+const CAME: Record<Outcome, string> = { sent: 'Πήρε ευχαριστώ', watch: 'Θα έπαιρνε ευχαριστώ', soon: 'Σαν ταρίφας, αλλά είχε πάρει ευχαριστώ πριν από λίγο', most: `Σαν ταρίφας, αλλά είχε πάρει ήδη ${DAILY} σήμερα` };
+const MODES = [['off', 'ανενεργό', 'Απενεργοποίηση'], ['watch', 'σε δοκιμή', 'Μόνο δοκιμή'], ['on', 'ενεργό', 'Ενεργοποίηση']] as const; // what it is, and what the button that brings it there says
+const WHICH: Record<NonNullable<Look['only']>, string> = { strikes: 'Με προειδοποίηση', unchecked: 'Χωρίς έλεγχο', thanked: 'Με ευχαριστώ', in_role: 'Σαν ταρίφες', not_in_role: 'Όχι σαν ταρίφες', marked_wrong: 'Σημειωμένα λάθος' };
 const when = (t: number) => at(t, { day: 'numeric', month: 'short', ...CLOCK }), day = (t: number) => at(t, { weekday: 'long', day: 'numeric', month: 'long' });
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) || '';
 const PAUSE = 5 * 60e3; // after so long it is another conversation
@@ -20,8 +24,18 @@ const to = (o: Record<string, string | number>) => `/admin/wireless?${new URLSea
 /** What everybody said before and after it. */
 const around = (t: Talk) => to({ at: t.at, on: t.id });
 
+/** What Jev made of a line, and a button for when it was wrong. */
+function Role({ t }: { t: Talk }) {
+  return (
+    <span className="role">
+      {t.thanks === 'sent' || t.thanks === 'watch' ? <b>{CAME[t.thanks]}</b> : t.thanks && CAME[t.thanks]}{t.amiss && <span>Σημειωμένο λάθος.</span>}
+      <form action={correct}><input type="hidden" name="id" value={t.id} /><input type="hidden" name="to" value={t.amiss ? 'off' : 'on'} /><button>{t.amiss ? 'Τελικά σωστό' : t.thanks ? 'Λάθος' : 'Λάθος, μιλάει σαν ταρίφας'}</button></form>
+    </span>
+  );
+}
+
 /** Something that somebody said, on one line. The time leads to what was said around it, the number of the cab to all that this player said. */
-function Line({ t, q = '', here, apart, children }: { t: Talk; q?: string; here?: boolean; apart?: boolean; children?: ReactNode }) {
+function Line({ t, q = '', here, apart, all, children }: { t: Talk; q?: string; here?: boolean; apart?: boolean; all?: boolean; children?: ReactNode }) {
   return (
     <li id={here ? 'here' : undefined} className={['line', t.strike && t.counts && 'struck', here && 'here', apart && 'apart'].filter(Boolean).join(' ')}>
       <Link className="time" href={around(t)} title="Τι ειπώθηκε πριν και μετά">{children ? when(t.at) : <>{at(t.at, CLOCK)}<span>{at(t.at, { second: 'numeric' }).padStart(3, ':0')}</span></>}</Link>
@@ -30,9 +44,10 @@ function Line({ t, q = '', here, apart, children }: { t: Talk; q?: string; here?
         {t.text ? found(t.text, q).map((s, i) => (i % 2 ? <mark key={i}>{s}</mark> : s)) : <span className="soft">{t.trouble ? `Δεν γράφτηκε: ${t.trouble}` : `Το κείμενο και η κουβέντα έχουν σβηστεί, κρατιούνται ${KEEP} ώρες.`}</span>}
         {t.text && t.trouble && <span className="soft"> Χωρίς απόφαση: {t.trouble}</span>}
         {t.strike && <span className="why"><b>{KIND[t.strike]}</b> {t.why}{!t.counts && ' Δεν μετράει.'}</span>}
+        {(t.thanks || t.amiss || (all && t.role !== null)) && <Role t={t} />}
         {children}
       </div>
-      <span className="secs">{Math.max(1, Math.round(t.secs))}″</span>
+      <span className="secs">{t.role !== null && <span className={t.thanks ? 'score yes' : 'score'} title={`Πόσο μιλάει σαν ταρίφας, από 0 ως 1. Μετράει από ${n1(ENOUGH)}`}>{t.role.toLocaleString('el', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>}<span className="long">{Math.max(1, Math.round(t.secs))}″</span></span>
     </li>
   );
 }
@@ -40,10 +55,10 @@ function Line({ t, q = '', here, apart, children }: { t: Talk; q?: string; here?
 export default async function Page({ searchParams }: PageProps<'/admin/wireless'>) {
   await requireAdmin();
   const p = await searchParams, asked = one(p.player), player = /^[\da-f-]{36}$/.test(asked) ? asked : '', page = Math.max(0, Math.floor(+one(p.page)) || 0), q = one(p.q).trim().slice(0, 80), on = one(p.on);
-  const only = (['strikes', 'unchecked'] as const).find((o) => o === one(p.only)), look = { q, only: only || '', player };
+  const only = ONLY.find((o) => o === one(p.only)), look = { q, only: only || '', player };
   if (p.time !== undefined) redirect(to({ ...look, at: moment(one(p.time)) || 0 })); // from the form, which cannot say it in any other way
   const then = +one(p.at) > 0 && +one(p.at) < 1e14 ? +one(p.at) : undefined, gone = then !== undefined && then < Date.now() - KEEP * 3600e3;
-  const [w, log] = await Promise.all([wireless(), transcript({ player, text: q, only, at: then, page })]), said = log.talks, looking = !!(q || only || player);
+  const [w, days, log] = await Promise.all([wireless(), thanked(), transcript({ player, text: q, only, at: then, page })]), said = log.talks, looking = !!(q || only || player);
   const cut = !then || gone || said.some((t) => t.id === on) ? -1 : said.filter((t) => t.at <= then).length, mark = then && <li id="here" className="day here">{when(then)}</li>; // where that moment lies between the lines
   const local = (t: number) => new Date(t).toLocaleString('sv', { timeZone: 'Europe/Athens' }).slice(0, 16).replace(' ', 'T'), taxi = player && [...said, ...w.strikes].find((t) => t.player === player)?.licence;
   return (
@@ -60,6 +75,16 @@ export default async function Page({ searchParams }: PageProps<'/admin/wireless'
           <input type="hidden" name="to" value={w.moderate ? 'off' : 'on'} />
           <button className={w.moderate ? 'plain' : 'go'}>{w.moderate ? 'Απενεργοποίηση ελέγχου' : 'Ενεργοποίηση ελέγχου'}</button>
         </form>
+        <section className="form">
+          <h2>Ευχαριστώ στους οδηγούς <span className="soft">{MODES.find(([m]) => m === w.thanks)![1]}</span></h2>
+          {w.thanks === 'watch' && <p>Οι οδηγοί δεν βλέπουν τίποτα ακόμα. Εδώ φαίνεται ποιοι θα έπαιρναν ευχαριστώ.</p>}
+          <p className="soft">Όποιος μιλάει στους συναδέλφους σαν αληθινός ταρίφας, για δουλειά, κίνηση, βροχή ή πελάτες, βλέπει ένα ευχαριστώ και παίρνει μισό αστέρι στη χειρότερη από τις τελευταίες κούρσες του. Το πολύ μία φορά στα {APART} λεπτά και {DAILY} τη μέρα. Όποιος μιλάει για άλλα δεν βλέπει τίποτα. Η AI βαθμολογεί κάθε γραμμή από 0 ως 1, και μετράει από {n1(ENOUGH)}.{!w.moderate && ' Δουλεύει μόνο όσο ο έλεγχος είναι ενεργός.'}</p>
+          <div className="act">{MODES.filter(([m]) => m !== w.thanks).map(([m, , press]) => <form key={m} action={thank}><input type="hidden" name="to" value={m} /><button className={m === 'on' ? 'go' : 'plain'}>{press}</button></form>)}</div>
+          {days.length > 0 && <div className="wide table"><table>
+            <thead><tr><th>Ημέρα</th><th className="n">Γραμμές</th><th className="n">Σαν ταρίφες</th><th className="n">Ευχαριστώ</th><th className="n">Οδηγοί</th><th className="n">Λάθος</th><th className="n">Χάθηκαν</th></tr></thead>
+            <tbody>{days.map((d) => <tr key={d.day}><td style={{ whiteSpace: 'nowrap' }}>{dayName(d.day)}</td>{[d.lines, d.role].map((n, i) => <td key={i} className="n">{n1(n)}</td>)}<td className="n">{n1(d.sent)}{d.watch > 0 && <span className="soft"> +{n1(d.watch)} δοκιμή</span>}</td>{[d.drivers, d.wrong, d.missed].map((n, i) => <td key={i} className="n">{n1(n)}</td>)}</tr>)}</tbody>
+          </table></div>}
+        </section>
       </div>
       {w.off.length > 0 && (
         <section>
@@ -91,7 +116,7 @@ export default async function Page({ searchParams }: PageProps<'/admin/wireless'
         <h2>Τι ειπώθηκε <span className="soft">τις τελευταίες {KEEP} ώρες</span></h2>
         <form className="look" action="/admin/wireless" key={JSON.stringify([look, then])}>
           <input type="search" name="q" defaultValue={q} placeholder="Λέξεις" aria-label="Λέξεις" />
-          <select name="only" defaultValue={only || ''} aria-label="Ποιες γραμμές"><option value="">Όλα</option><option value="strikes">Με προειδοποίηση</option><option value="unchecked">Χωρίς έλεγχο</option></select>
+          <select name="only" defaultValue={only || ''} aria-label="Ποιες γραμμές"><option value="">Όλα</option>{ONLY.map((o) => <option key={o} value={o}>{WHICH[o]}</option>)}</select>
           <label>Στις <input type="datetime-local" name="time" defaultValue={then ? local(then) : ''} /></label>
           {player && <input type="hidden" name="player" value={player} />}
           <button className="plain">Βρες</button>
@@ -109,7 +134,7 @@ export default async function Page({ searchParams }: PageProps<'/admin/wireless'
             <Fragment key={t.id}>
               {!next && <li className="day">{day(t.at)}</li>}
               {i === cut && mark}
-              <Line t={t} q={q} here={t.id === on} apart={next && !looking && Math.abs(t.at - last.at) > PAUSE} />
+              <Line t={t} q={q} here={t.id === on} apart={next && !looking && Math.abs(t.at - last.at) > PAUSE} all={only === 'not_in_role'} />
             </Fragment>
           );
         })}{said.length > 0 && cut === said.length && mark}</ul>

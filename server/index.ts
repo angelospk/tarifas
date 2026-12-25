@@ -69,6 +69,7 @@ const city = new City({
 const moderator = new Moderator({
   ears: services(key, (what, n) => void use({ ['used:' + what]: n }).catch(() => {})),
   told: (id, strike) => post(here.get(id), JSON.stringify({ t: 'strike', ...strike } satisfies ToPlayer)),
+  thank: (id) => post(here.get(id), JSON.stringify({ ...city.set(), thanks: true } satisfies ToPlayer)),
 });
 const traffic = new Streets(streets(), (id, m) => post(here.get(id), JSON.stringify(m)));
 const adverts = new Adverts({
@@ -279,11 +280,11 @@ setInterval(() => {
   if (!open) return;
   beat++, health.step();
   for (const l of lines.values()) l.tokens = Math.min(BURST, l.tokens + RATE / 10);
-  traffic.tick(Date.now(), city.wheels());
-  const now = Date.now(), text = JSON.stringify({ t: 'cabs', now, cabs: city.cabs(), trams: traffic.trams(now) });
-  for (const [id, l] of here) {
-    if (l.ws.readyState !== 1 || l.ws.bufferedAmount > SLOW) continue;
-    if (city.people.get(id)?.state === 'drive' || beat % 10 === 0) post(l, text);
+  // first the cabs: they are never late because there are many cars
+  const now = Date.now(), text = JSON.stringify({ t: 'cabs', now, cabs: city.cabs(), trams: traffic.trams(now) }), on = [...here].filter(([, l]) => l.ws.readyState === 1 && l.ws.bufferedAmount <= SLOW);
+  for (const [id, l] of on) if (city.people.get(id)?.state === 'drive' || beat % 10 === 0) post(l, text);
+  traffic.tick(now, city.wheels());
+  for (const [id, l] of on) {
     const cars = traffic.frame(id);
     if (cars) l.ws.send(cars);
   }
@@ -330,6 +331,8 @@ if (key('DATABASE_URL')) {
   setInterval(look, 3000); // word of a change can get lost
   postgres(key('DATABASE_URL'), { max: 1 }).listen('city', look, look).catch((e) => console.warn('[city] listen:', why(e)));
 }
+
+if (key('ANTHROPIC_API_KEY')) await import('@anthropic-ai/sdk'); // for the wireless. It takes a second to load, and all cabs and cars would stand still if that came with the first word somebody has to be asked about
 
 // If there is a city already, this one waits to be told. Otherwise, after a crash for example, it is the one.
 if (!before || !(await fetch(`${before}/city`, { signal: AbortSignal.timeout(2000) }).catch((e) => e.name === 'TimeoutError'))) await begin();

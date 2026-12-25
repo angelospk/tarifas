@@ -11,7 +11,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { MAYBE } from '../../src/game/out.js';
 import { JUDGE, MARKS, PASSENGER, WHICH, court, noAsk, outAsk, quickAsk, scene, type Person, type Question, type Said } from './ask';
-import { DOUBTS, OFTEN, REFEREE, RULING, asked, type Heard, type Ruling } from './referee';
+import { DOUBTS, OFTEN, REFEREE, RULING, asked, type Heard, type Role, type Ruling } from './referee';
 import { RATE, VOICE } from './voices';
 
 export const MODEL = 'claude-opus-5-6';
@@ -146,10 +146,10 @@ export function services(key: (name: string) => string, spent: (what: string, n:
       spent('air-ms', secs * 1000);
       return (await r.json()).text.replace(/\[[^\]]*\]/g, '').replace(/\s+/g, ' ').trim();
     },
-    /** How likely each of the things that are not allowed there is, from 0 to 1. */
-    async doubt(said: string): Promise<Record<keyof typeof DOUBTS, number>> {
-      const a = await jev({ said }, DOUBTS, 3000);
-      return { attack: a.attack.noul, hate: a.hate.noul, filth: a.filth.noul };
+    /** How likely each of the things that are not allowed there is, from 0 to 1. ask: and, if somebody wants to know, how much it sounds like a real cabbie. */
+    async doubt(said: string, ask?: Role | null): Promise<{ doubt: Record<keyof typeof DOUBTS, number>; role: number | null }> {
+      const a = await jev({ said }, { ...DOUBTS, ...(ask && { role: ask }) }, 3000);
+      return { doubt: { attack: a.attack.noul, hate: a.hate.noul, filth: a.filth.noul }, role: a.role?.noul ?? null };
     },
     /** Whether it is a strike. before: what was said just before it. */
     referee: (said: Heard, before: Heard[]) => small<Ruling>(REFEREE, asked(said, before), RULING, 'ruling'),

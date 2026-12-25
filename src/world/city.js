@@ -17,7 +17,7 @@ import { breathe, inSteps } from '../breathe.js';
 import { metres, normals } from './heights.js';
 import { fit } from './photo.js';
 import { Boats } from './boats.js';
-import { hot } from '../game/season.js';
+import { bare, hot } from '../game/season.js';
 import { Far } from './far.js';
 import { Hills, thinner } from './hills.js';
 import { Sea } from './sea.js';
@@ -60,7 +60,7 @@ export class City {
     this.moment = moment; // the time of the year is that of this moment, for as long as the page is open
     this.chunks = new Map();
     this.ready = [];
-    this.trees = treeKinds(!this.q.close); // four times the triangles for round fruit
+    this.trees = treeKinds(!this.q.close, bare(moment)); // four times the triangles for round fruit
     this.lamp = lampGeometry();
     this.bracket = bracketGeometry();
     this.signal = signalGeometry();
