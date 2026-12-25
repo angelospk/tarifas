@@ -26,11 +26,11 @@ export const REPLY = {
 };
 export const LINES = [ASK, ...Object.values(REPLY)];
 
-/** Whether he comes over to a cab that has stopped beside him, or why not. The rest as in carols.js. */
+/** Whether he comes over to a cab that has stopped beside him, or why not. It has come to him, so it does not matter who was at the window before. The rest as in carols.js. */
 export function may({ money, ...now }, has = bought) {
   if (has.nuts) return 'has some';
   if (money < PRICES.nuts) return 'no money';
-  return quiet({ ...now, hailer: now.hailer < CALLED ? now.hailer : 1e9 });
+  return quiet({ ...now, alone: Infinity, hailer: now.hailer < CALLED ? now.hailer : 1e9 });
 }
 
 /** Part of Fares. R.nut: when this passenger asked for one, or -1 if they do not care for chestnuts. */
