@@ -23,7 +23,6 @@ import { db, rows } from './db';
 import { DID, KINDS, type Kind, met, talk } from './events';
 import { HEAVY, Refused, file, fit, loudness } from './files';
 import { bare } from './find';
-import { everyone, link as linkOf } from './friends';
 import { count as use } from './guard';
 import { HEARD, lines, understood } from './hearing';
 import { key } from './keys';
@@ -31,7 +30,7 @@ import { live } from './live';
 import { GUIDE, counts, shifts, visits } from './log';
 import { DOUBT, KEEP, OFF, ONLY, SPAN, STRIKES, type Talk, forgive as takeBack, transcript, wireless } from './moderate';
 import { COPIES, type Day, FEE, RATE, SERVER, money, spent, total } from './money';
-import { GONE, allowFriend, ban, breaks, change, dropFriend, dropQuestion, eraseRide, everyQuestion, giveCodes, headlines, invent, license, newsroom, playNow, poster, radioAd, saveQuestion, shares, silence, stories, turnQuestion, type Told } from './panel';
+import { GONE, ban, breaks, change, dropQuestion, eraseRide, everyQuestion, giveCodes, headlines, invent, license, newsroom, playNow, poster, radioAd, saveQuestion, shares, silence, stories, turnQuestion, type Told } from './panel';
 import { DEAR, PLAIN } from './passes';
 import { sales, sells, testing } from './pay';
 import { barred, named, player } from './player';
@@ -260,14 +259,13 @@ export const TOOLS: Record<string, Tool> = {
   }),
   list_codes: tool({
     title: 'Codes', reads: true,
-    about: 'The codes that let somebody into the city at once, given or paid for, 50 at a time: who each is for, who has it now (driver, for get_player), whether it is good and until when, and how many answers it had. Page 0 also has the old links of friends.',
+    about: 'The codes that let somebody into the city at once, given or paid for, 50 at a time: who each is for, who has it now (driver, for get_player), whether it is good and until when, and how many answers it had.',
     takes: z.strictObject({ kind: z.enum(['paid', 'friend', 'press', 'gift', 'prize', 'test']).optional(), page: Page }),
     async run({ kind, page }) {
-      const [all, old] = await Promise.all([everyCode(), page || kind ? [] : everyone()]), { list, ...rest } = part(all.filter((c) => !kind || c.kind === kind), page, 50);
+      const { list, ...rest } = part((await everyCode()).filter((c) => !kind || c.kind === kind), page, 50);
       return {
         ...rest, link: `${link('')}`.replace(/-$/, '') + '<code>', payments: !sells() ? 'closed: the keys of Stripe are missing' : testing() ? 'open, with a test key' : 'open',
         codes: list.map((c) => ({ ...(c.kind !== 'paid' && { id: c.id }), code: c.code && shown(c.code), kind: c.kind, ...brief({ finer: c.fine, for: c.name, driver: c.player?.slice(0, 8) }), ...(c.kind === 'paid' && { euros: euro(c.cents) }), made: when(c.at), state: { new: `not used yet, good for ${c.hours} hours from the first time`, good: `good until ${when(c.until)}`, over: `over since ${when(c.until)}`, gone: c.kind === 'paid' ? 'the money went back' : 'taken back' }[c.is], answers: c.said })),
-        ...(old.length && { old_links_of_friends: old.slice(0, 100).map((f) => ({ id: f.id, for: f.name, ...(f.gone ? { taken_back: true } : { link: linkOf(f.id) }), answers: f.all })) }),
       };
     },
   }),
@@ -612,11 +610,11 @@ export const TOOLS: Record<string, Tool> = {
     run: async ({ id }) => (await playNow(id))!,
   }),
   switch_item: tool({
-    title: 'Switch on or off', does: ['turn', 'allowCode', 'allow', 'hang', 'switchRadio'], ends: true, again: true,
-    about: 'Puts something into the game or takes it out, without deleting it: a question (also a draft, or one of the news), a poster, a radio advert, or a code that was given for nothing (off takes it back, on makes the same one good again; also an old link of a friend).',
+    title: 'Switch on or off', does: ['turn', 'allowCode', 'hang', 'switchRadio'], ends: true, again: true,
+    about: 'Puts something into the game or takes it out, without deleting it: a question (also a draft, or one of the news), a poster, a radio advert, or a code that was given for nothing (off takes it back, on makes the same one good again).',
     takes: z.strictObject({ what: z.enum(['question', 'code', 'poster', 'radio_advert']), ids: z.array(Id).min(1).max(50), on: z.boolean() }),
     async run({ what, ids, on }, { later }) {
-      const turn = { question: (id: string) => turnQuestion(id, on), code: async (id: string) => (await allowPass(id, on)) || (await allowFriend(id, on)) || 'Δεν υπάρχει, ή είναι πληρωμένος: αυτοί τελειώνουν μόνο στη Stripe.', poster: async (id: string) => (await light(id, on)) || true, radio_advert: (id: string) => turnOn(id, on) }[what];
+      const turn = { question: (id: string) => turnQuestion(id, on), code: async (id: string) => (await allowPass(id, on)) || 'Δεν υπάρχει, ή είναι πληρωμένος: αυτοί τελειώνουν μόνο στη Stripe.', poster: async (id: string) => (await light(id, on)) || true, radio_advert: (id: string) => turnOn(id, on) }[what];
       const wrong: Record<string, string> = {};
       for (const id of ids) {
         const r = await turn(id);
@@ -650,14 +648,14 @@ export const TOOLS: Record<string, Tool> = {
     run: async ({ id }) => ((await dropUpdate(id)) ? { ok: 'Σβήστηκε οριστικά.' } : { error: GONE }),
   }),
   delete_item: tool({
-    title: 'Delete for good', does: ['drop', 'erase', 'dropCode', 'unfriend', 'unhang', 'dropRadio'], ends: true, again: true,
-    about: 'Deletes one thing for good: a question that is not in the game and did not come with it, a story (the whole ride with its conversation; give the ride), a code that nobody has used or that is over (also an old link of a friend that was taken back), a poster of the admin, or a radio advert together with what was counted for it. It cannot be undone.',
+    title: 'Delete for good', does: ['drop', 'erase', 'dropCode', 'unhang', 'dropRadio'], ends: true, again: true,
+    about: 'Deletes one thing for good: a question that is not in the game and did not come with it, a story (the whole ride with its conversation; give the ride), a code that nobody has used or that is over, a poster of the admin, or a radio advert together with what was counted for it. It cannot be undone.',
     takes: z.strictObject({ what: z.enum(['question', 'story', 'code', 'poster', 'radio_advert']), id: Id }),
     async run({ what, id }) {
       const [gone, why] = await {
         question: async () => [await dropQuestion(id), 'Δεν σβήστηκε. Ή δεν υπάρχει, ή είναι ακόμα στο παιχνίδι, ή ήρθε μαζί του: αυτές μόνο βγαίνουν.'] as const,
         story: async () => [z.uuid().safeParse(id).success && (await eraseRide(id)), GONE] as const,
-        code: async () => [(await dropPass(id)) || (await dropFriend(id)), 'Δεν σβήστηκε. Ή δεν υπάρχει, ή ισχύει ακόμα, ή είναι πληρωμένος.'] as const,
+        code: async () => [await dropPass(id), 'Δεν σβήστηκε. Ή δεν υπάρχει, ή ισχύει ακόμα, ή είναι πληρωμένος.'] as const,
         poster: async () => [await takeDown(id), 'Δεν σβήστηκε. Ή δεν υπάρχει, ή τη ζωγραφίζει το παιχνίδι: αυτές μόνο σβήνουν και ανάβουν.'] as const,
         radio_advert: async () => [await dropAd(id), GONE] as const,
       }[what]();

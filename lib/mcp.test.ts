@@ -68,7 +68,6 @@ before(async () => {
     await d.insert(s.answers).values({ rideId: ride(n), playerId: ME, promptId: 'lights', asked: 'Γιατί;', text: `${LINE} ${n}` });
   }
   await d.insert(s.logs).values({ visit: ride(200), items: [[1, 'lost', {}]] as never });
-  await d.insert(s.friends).values({ id: 'oldfriend', name: 'Νίκος' });
   await d.insert(s.passes).values({ id: 'cs_test_payment', code: 'abcd2345', cents: 300, payment: 'pi_payment', until: new Date(Date.now() + 1e7), playerId: ME });
 
   const access_token = await letIn('test');
@@ -211,16 +210,16 @@ test('a question is written, corrected, taken out and deleted, but only its own 
   assert.deepEqual([drafts[0].el, (await good('list_questions', { status: 'draft' })).questions[0].id], [written.questions[0].el, drafts[0].id]);
   await bad('refresh_news', {}, /έμειναν οι προηγούμενες/);
 });
-test('codes and friends', async () => {
+test('codes', async () => {
   const made = await good('give_codes', { for: 'Εφημερίδα', kind: 'press', hours: 48, finer: true, count: 2 });
   assert.deepEqual([made.codes.length, made.links[0]], [2, `${HOME}/?code=${made.codes[0]}`]);
   const all = await good('list_codes'), [mine] = all.codes.filter((c: Got) => c.kind === 'press'), paid = all.codes.find((c: Got) => c.kind === 'paid');
-  assert.deepEqual([all.of, mine.for, mine.finer, paid.euros, paid.code, 'id' in paid, all.old_links_of_friends[0].for, all.link], [3, 'Εφημερίδα', true, 3, shown('abcd2345'), false, 'Νίκος', `${HOME}/?code=<code>`]);
+  assert.deepEqual([all.of, mine.for, mine.finer, paid.euros, paid.code, 'id' in paid, all.link], [3, 'Εφημερίδα', true, 3, shown('abcd2345'), false, `${HOME}/?code=<code>`]);
   await bad('switch_item', { what: 'code', ids: ['cs_test_payment'], on: false }, /Stripe/);
   await bad('delete_item', { what: 'code', id: 'cs_test_payment' }, /Δεν σβήστηκε/);
-  await good('switch_item', { what: 'code', ids: [mine.id, 'oldfriend'], on: false });
-  assert.deepEqual([(await good('list_codes', { kind: 'press' })).codes.find((c: Got) => c.id === mine.id).state, (await good('list_codes')).old_links_of_friends[0].taken_back], ['taken back', true]);
-  for (const id of [mine.id, 'oldfriend']) await good('delete_item', { what: 'code', id });
+  await good('switch_item', { what: 'code', ids: [mine.id], on: false });
+  assert.equal((await good('list_codes', { kind: 'press' })).codes.find((c: Got) => c.id === mine.id).state, 'taken back');
+  await good('delete_item', { what: 'code', id: mine.id });
   for (const wrong of [{ kind: 'paid' }, { hours: 25 }, { count: 51 }, { for: '' }]) await bad('give_codes', { for: 'x', ...wrong }, /nvalid/);
 });
 test('the city', async () => {
@@ -374,6 +373,6 @@ test('no secret comes out, what was changed is written down without what was sen
   assert.ok(mine.some((l) => /^\[mcp\] \w{16} give_codes: for kind hours finer count$/.test(l)) && mine.some((l) => /^\[mcp\] \w{16} delete_item: what=story id=/.test(l)) && mine.some((l) => /\(refused\)/.test(l)), mine.join('\n'));
   assert.ok(!mine.some((l) => /Εφημερίδα|Πού πάμε|get_|list_|read_/.test(l)));
   assert.deepEqual([...used].sort(), Object.keys(TOOLS).sort());
-  await (await db()).execute(sql`drop table friends cascade`);
+  await (await db()).execute(sql`drop table passes cascade`);
   await bad('list_codes', {}, /Κάτι χάλασε/); // and not what the database says about it
 });
