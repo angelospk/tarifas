@@ -11,7 +11,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { MAYBE } from '../../src/game/out.js';
 import { JUDGE, MARKS, PASSENGER, WHICH, court, outAsk, quickAsk, scene, type Person, type Question, type Said } from './ask';
-import { DOUBTS, REFEREE, RULING, asked, type Heard, type Ruling } from './referee';
+import { DOUBTS, OFTEN, REFEREE, RULING, asked, type Heard, type Ruling } from './referee';
 import { RATE, VOICE } from './voices';
 
 export const MODEL = 'claude-opus-5-6';
@@ -133,6 +133,7 @@ export function services(key: (name: string) => string, spent: (what: string, n:
     async words(wav: Uint8Array<ArrayBuffer>, secs: number): Promise<string> {
       const f = new FormData();
       for (const [k, v] of Object.entries({ model_id: 'scribe_v3', language_code: 'el', tag_audio_events: 'false', timestamps_granularity: 'none' })) f.set(k, v);
+      for (const t of OFTEN) f.append('keyterms', t);
       f.set('file', new Blob([wav], { type: 'audio/wav' }), 'air.wav');
       const r = await fetch('https://api.elevenlabs.io/v1/speech-to-text', { method: 'POST', body: f, signal: AbortSignal.timeout(20_000), headers: { 'xi-api-key': key('ELEVENLABS_API_KEY') } });
       if (!r.ok) throw new Error('ElevenLabs ' + r.status + ' ' + (await r.text()).slice(0, 300));

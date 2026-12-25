@@ -22,7 +22,7 @@ test('dollars from what was used', () => {
   near(claude, 4 + 2 + 0.1);
   near(voice, 20);
   near(spent({ 'said:letters': 14 * 3600 * 10 }).voice, 5.2); // ten hours of listening, twice
-  near(spent({ 'used:air-ms': 10 * 3600e3 }).voice, 2); // and of the wireless, once
+  near(spent({ 'used:air-ms': 10 * 3600e3 }).voice, 2.5); // and of the wireless, once
 });
 test('a day is what was paid, without VAT, Stripe and what was used', async () => {
   const d = await db(), day = (back: number) => sql`(now() at time zone 'Europe/Athens')::date - ${back}::int` as never, noon = (back: number) => sql`((now() at time zone 'Europe/Athens')::date - ${back}::int + interval '12 hours') at time zone 'Europe/Athens'` as never;
