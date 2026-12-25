@@ -6,6 +6,7 @@ import { Round, Trail } from '../src/game/errands.js';
 import { BOTH, Flow, USUAL } from '../src/game/flow.js';
 import { Nav } from '../src/game/nav.js';
 import { both } from '../src/game/sheets.js';
+import { Squares } from '../src/game/squares.js';
 import { names, unload } from './handover';
 import { DECK, LIT, pack, REACH } from '../src/game/wire.js';
 
@@ -39,7 +40,7 @@ export class Streets {
   private beat = 0;
   private next = 0;
   private ids = new Set<number>();
-  private squares = { beat: -1, n: 0, at: new Map<number, Car[]>() }; // which cars are where, for this beat
+  private squares = Object.assign(new Squares(SQUARE), { beat: -1, cars: 0 }); // which cars are where, for this beat
   private spent = 0;
   private cost = 0;
   /** say: for the few things that do not go with the rest. */
@@ -83,16 +84,13 @@ export class Streets {
       p.round.update(dt, p, hour, all);
     }
     // numbers for whoever is new, and back from whoever has left
-    const used = new Set<number>();
-    for (const c of flow.cars as Car[]) {
-      if (c.id === undefined) {
-        while (this.ids.has(this.next)) this.next = (this.next + 1) & 65535;
-        this.ids.add((c.id = this.next));
-        this.next = (this.next + 1) & 65535; // the one just given back is the last to be given again
-      }
-      used.add(c.id);
+    const cars = flow.cars as Car[];
+    if (this.ids.size > 2 * cars.length + 99) this.ids = new Set(cars.map((c) => c.id)), this.ids.delete(undefined as never);
+    for (const c of cars) if (c.id === undefined) {
+      while (this.ids.has(this.next)) this.next = (this.next + 1) & 65535;
+      this.ids.add((c.id = this.next));
+      this.next = (this.next + 1) & 65535; // the one just given back is the last to be given again
     }
-    this.ids = used;
     this.spent += performance.now() - from;
   }
   /** The whole traffic, for the city that goes on from here. Lights follow from the time alone, trams as well unless they are late, and the streets around a cab (Flow.survey) are quickly found again. */
@@ -136,18 +134,15 @@ export class Streets {
 
   /** The cars in the squares around a place: all that a page there may hear of, and with a hundred pages all over the city few of the others. */
   private near(x: number, z: number): Car[] {
-    const { squares, flow } = this, cars = flow.cars as Car[], key = (i: number, j: number) => i * 100003 + j;
-    if (squares.beat !== this.beat || squares.n !== cars.length) {
-      Object.assign(squares, { beat: this.beat, n: cars.length, at: new Map() });
-      for (const c of cars) {
-        const k = key(Math.floor(c.x / SQUARE), Math.floor(c.z / SQUARE)), there = squares.at.get(k);
-        there ? there.push(c) : squares.at.set(k, [c]);
-      }
+    const { squares, flow } = this, cars = flow.cars as Car[];
+    if (squares.beat !== this.beat || squares.cars !== cars.length) {
+      Object.assign(squares, { beat: this.beat, cars: cars.length }).clear();
+      for (const c of cars) squares.put(c);
     }
     const i = Math.floor(x / SQUARE), j = Math.floor(z / SQUARE);
     const near: Car[] = [];
     for (let a = i - WIDE; a <= i + WIDE; a++) for (let b = j - WIDE; b <= j + WIDE; b++) {
-      const there = squares.at.get(key(a, b));
+      const there = squares.get(a, b);
       if (there) for (const c of there) near.push(c);
     }
     return near;
