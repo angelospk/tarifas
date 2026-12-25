@@ -13,7 +13,7 @@ before(async () => {
 });
 const A = '00000000-0000-4000-8000-00000000000a', B = '00000000-0000-4000-8000-00000000000b', HOUR = 3600_000;
 const paid = (n: number, who = A, more = {}) => ({ id: `cs_test_somepayment${n}`, payment_status: 'paid', client_reference_id: who, metadata: { what: 'tarifas-24h' }, amount_total: 200, payment_intent: `pi_${n}`, ...more }) as unknown as Stripe.Checkout.Session;
-const left = async (who: string) => Math.round((((await held(who))?.until || Date.now()) - Date.now()) / HOUR);
+const left = async (who: string) => Math.round((((await held(who))?.until || Date.now()) - Date.now()) / HOUR) + 0; // + 0: a moment later it would be -0, which is not 0 to the test
 
 test('one payment is 24 hours, however often we are told, and one more is 24 more', async () => {
   assert.equal(await held(A), null);
