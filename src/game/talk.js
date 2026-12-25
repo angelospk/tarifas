@@ -430,8 +430,11 @@ export class Talk {
   /** A one-time pass for the next press, fetched ahead of time. They last fifteen minutes. */
   pass() {
     this.passAt = performance.now();
-    this.next = json('ear', {});
-    this.next.catch((e) => this.enough(e));
+    const next = (this.next = json('ear', {}));
+    next.catch((e) => {
+      if (this.next === next) this.next = null; // the next press asks for another one, or what is said then would be lost
+      this.enough(e);
+    });
   }
 
   /** Passengers have stopped answering, and ENOUGH says why. The driver drives on without. */

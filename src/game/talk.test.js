@@ -144,6 +144,16 @@ test('without a pass there is a way to answer for a few seconds after the questi
   assert.equal(t.price, null, 'whoever has a pass');
 });
 
+test('a pass for the next press that did not come is asked for again, and what is said then is not lost', async () => {
+  const { t } = set(), come = [() => new Response('', { status: 502 }), () => Response.json({ token: 'a', whole: 'b' })];
+  globalThis.fetch = async (to) => (assert.equal(to, 'talk/ear'), come.shift()());
+  t.pass();
+  await assert.rejects(t.next);
+  assert.equal(t.next, null);
+  t.pass();
+  assert.deepEqual(await t.next, { token: 'a', whole: 'b' });
+});
+
 /** What ElevenLabs and our own server answer, or null where nothing gets through, or 'late' where it takes too long. up: they listen while it is being said, and heard: what they make of that. Says who was asked, and with what: loud is what our server gets out of it. */
 async function told({ them, us, up, heard, english = false, page = Ear }) {
   const asked = [], lines = [], { timeout } = AbortSignal, answer = (v, signal) => {
