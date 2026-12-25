@@ -238,7 +238,7 @@ function* doily() {
   const all = new THREE.Group(), cotton = cut({ map: lace(SMALL ? 256 : 512), roughness: 0.95, specularIntensity: 0.2 }), over = new THREE.Group(), under = new THREE.Group();
   yield;
   over.position.set(...BOX.at), over.rotation.set(-BOX.lean, -Math.PI / 2 - BOX.turn, 0, 'YXZ');
-  mesh(cloth(0.076, 0.0425, (x, z) => {
+  mesh(cloth(0.076, 0.0362, (x, z) => {
     const past = Math.abs(z) - BOX.deep, s = Math.sign(z); // what is past the edge hangs down, in folds
     return past < 0 ? [x, BOX.top + 0.0004, z] : [x, BOX.top - past, s * (BOX.deep + 0.0012 + 0.0016 * Math.sin(Math.min(1, past / 0.008) * 1.57) + Math.sin(x * 210) * past * 0.09)];
   }), cotton, over, false);
