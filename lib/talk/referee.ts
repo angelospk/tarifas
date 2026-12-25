@@ -63,6 +63,17 @@ Answer with:
 - verdict: none, attack, hate or filth. If two fit, the graver one.
 - why: for the Greeks who run the game, always in Greek and never in English, one sentence of at most fifteen words: what the speaker did, and to whom, without repeating the words. For example «Απείλησε το ταξί 12 ότι θα το βρει στο σπίτι του.» The number before the message is never the victim: when the message names nobody, write «άλλον παίκτη». Empty if the verdict is none.`;
 
+/** For the small one, who only finds what the large one should look at. One strike too many costs nothing here, and what it lets pass nobody looks at again. */
+export const SIEVE = `${REFEREE}
+
+You are only the first of two. A better referee judges anew whatever you name, and nobody gets a strike from you alone. What you let pass nobody looks at again. So for you it is the other way round: when in doubt it is a strike, and you name it. Above all name
+- whatever the speaker says they will do to one of them, to their mother or to whoever they get hold of, sexually or with violence, also with an «if» or an «or else» in it, with a laugh, or without a swear word;
+- hints about what somebody's mother, sister or wife does with men, or at night, also polite ones;
+- slurs for somebody's origin, or sending them back to their country;
+- a disability or an illness as an insult;
+- insults for one of them that go beyond a single everyday word.
+Friendly swearing, curses at the traffic, boasting about the game and talk of the road stay none.`;
+
 /** For the large one, who has the last word. */
 export const APPEAL = `${REFEREE}
 
