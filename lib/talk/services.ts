@@ -159,7 +159,7 @@ export function services(key: (name: string) => string, spent: (what: string, n:
     /** How likely each of the things that are not allowed there is, from 0 to 1. ask: and, if somebody wants to know, how much it sounds like a real cabbie, and not like somebody who talks about the game. */
     async doubt(said: string, ask?: Role | null): Promise<{ doubt: Record<keyof typeof DOUBTS, number>; role: number | null }> {
       const a = await jev({ said }, { ...DOUBTS, ...(ask && { role: ask, game: GAME }) }, 3000);
-      return { doubt: { attack: a.attack.noul, hate: a.hate.noul, filth: a.filth.noul }, role: a.role ? Math.min(a.role.noul, 1 - (a.game?.noul ?? 0)) : null };
+      return { doubt: { attack: a.attack.noul, hate: a.hate.noul, filth: a.filth.noul }, role: a.role && a.game ? (a.role.noul + 1 - a.game.noul) / 2 : null };
     },
     /** Whether it is a strike. before: what was said just before it. */
     referee: (said: Heard, before: Heard[]) => small<Ruling>(REFEREE, asked(said, before), RULING, 'ruling'),
