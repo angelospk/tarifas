@@ -3,6 +3,11 @@ import * as THREE from 'three';
 
 /** The wipers' path, in the shader's metres on the glass (1.36 across, .8 up): spindles, reach, offset of the blade from its arm, resting angle, stroke. */
 export const WIPE = { base: 0.022, sweep: 1.62, off: 0.062, blades: [{ at: [0.25, -0.044], r0: 0.07, r1: 0.7 }, { at: [0.76, -0.044], r0: 0.05, r1: 0.545 }] };
+/** Where a place on the glass is for one of them: how far from its spindle, and how far it has swung when it gets there. */
+export function stroke({ at }, x, y) {
+  const dx = x - at[0], dy = y - at[1], l = Math.max(Math.hypot(dx, dy), WIPE.off);
+  return { r: Math.sqrt(l * l - WIPE.off ** 2), a: Math.atan2(dy, dx) - Math.asin(WIPE.off / l) - WIPE.base };
+}
 const f = (v) => v.toFixed(4);
 const swept = WIPE.blades.map((b) => `since(m, vec2(${b.at.map(f)}), ${f(b.r0)}, ${f(b.r1)})`).join(', ');
 
@@ -12,7 +17,9 @@ export const glassMaterial = (uniforms, screen) =>
       vertexShader: 'varying vec2 vU; varying vec4 vC; varying vec3 vP, vL, vN; void main(){ vU = uv; vL = position; vN = normal; vec4 p = modelViewMatrix * vec4(position, 1.); vP = p.xyz; gl_Position = vC = projectionMatrix * p; }',
       fragmentShader: /* glsl */ `
         uniform sampler2D tWorld, tNoise; uniform float time, rain, wet, night, speed; uniform vec4 wiper; uniform vec3 sunView, sunCol, dashLit;
-        #ifndef SCREEN
+        #ifdef SCREEN
+          uniform sampler2D tDirt; uniform float dirt; uniform vec3 dirtLit; // see dirt.js
+        #else
           uniform float down; // how far this window is open
         #endif
         varying vec2 vU; varying vec4 vC; varying vec3 vP, vL, vN;
@@ -83,6 +90,11 @@ export const glassMaterial = (uniforms, screen) =>
           float dust = texture2D(tNoise, vU * vec2(2.1, 1.3)).g * .6 + texture2D(tNoise, vU * 9.).b * .4;
           c += sunCol * g * (.003 + .022 * dust * dust) * (1. - mask) * (1. - .8 * wet);
           #ifdef SCREEN
+            if (dirt > .004) {
+              vec2 d = texture2D(tDirt, vU).rg * dirt * (1. - mask) * (1. - .7 * min(wet * 1.5, 1.));
+              c = mix(c, dirtLit * vec3(1.02, .94, .8), d.r * .3) + sunCol * g * .07 * d.r; // pale against the street, and it glows towards the sun
+              c = mix(c, dirtLit * vec3(.3, .25, .19), d.g * .8);
+            }
             // sun strip along the top
             c *= mix(vec3(.36, .52, .56), vec3(1.), smoothstep(1., .86, vU.y));
             // the top of the dashboard mirrored in the glass, where the mirrored ray comes down on it
