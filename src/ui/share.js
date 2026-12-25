@@ -5,7 +5,7 @@ import { el, esc } from './bits.js';
 const LOOKS = `
 .send { position: absolute; inset: 0; z-index: 8; display: grid; place-items: center; padding: 20px; background: rgba(10,12,18,.72); pointer-events: auto; cursor: pointer; animation: show .2s; }
 @keyframes show { from { opacity: 0; } }
-.send > div { --text: Commissioner, "Avenir Next", "Helvetica Neue", Arial, sans-serif; position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 24px; width: min(940px, 100%); max-height: 100%; overflow-y: auto; padding: 22px; background: #fffdf4; color: var(--ink); font-family: var(--text); cursor: default; box-shadow: 0 24px 80px rgba(0,0,0,.55); }
+.send > div { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 24px; width: min(940px, 100%); max-height: 100%; overflow-y: auto; padding: 22px; background: #fffdf4; color: var(--ink); font-family: var(--text); cursor: default; box-shadow: 0 24px 80px rgba(0,0,0,.55); }
 .send figure { display: grid; place-items: center; align-self: center; margin: 0; aspect-ratio: var(--shape); background: #ece6d3; font-size: 14px; font-weight: 600; }
 .send figure > * { grid-area: 1 / 1; }
 .send img { display: block; width: 100%; -webkit-touch-callout: default; user-select: auto; -webkit-user-select: auto; pointer-events: auto; }

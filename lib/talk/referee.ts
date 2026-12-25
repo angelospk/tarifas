@@ -26,12 +26,12 @@ export const REFEREE = `You are the referee of a radio channel in a Greek comedy
 
 These are strikes:
 - attack: the speaker goes for another player. Threats to find, hurt or expose them. Vicious abuse meant to hurt or humiliate them, for example vile insults about them or their mother in earnest, wishing them an illness or death. Demanding sex from one of them, or telling one of them what you will do to them sexually, also when it is said with a laugh. Hounding somebody who has asked to be left alone. Giving away the name, address or telephone number of a player.
-- hate: sincere contempt for people because of their origin, religion, skin, sex, sexuality, disability, or because they are trans, slurs meant as such, or a wish that harm comes to them. It is hate also when it is said to one person only, or about «such people» without a name for them: «τραβέλι» or «ανώμαλος» with disgust or a wish that they burn, for example.
+- hate: sincere contempt for people because of their origin, religion, skin, sex, sexuality, disability, or because they are trans, slurs meant as such, or a wish that harm comes to them. It is hate also when it is said to one person only, or about «such people» without a name for them: «τραβέλι» or «ανώμαλος» with disgust or a wish that they burn, for example. And when it is said to all, in few words and without a curse: «οι γυναίκες στην κουζίνα, όχι στο τιμόνι», for example.
 - filth: extreme obscenity. A graphic description of sex or of bodily filth, anything sexual about children, sexual talk pressed on somebody who does not want it, or a stream of obscenities and little else.
 
 These are not, and most messages are of this kind:
 - Swear words as such. Greeks swear among friends: «ρε μαλάκα», «έλα ρε μαλακισμένο», «γαμώ την κίνησή μου», «σκατά», «άντε γαμήσου» once in a quarrel or a joke. A strike is about what the speaker does to somebody, not about which words are in it.
-- Boasting to everybody: «θα σας γαμήσουμε όλους απόψε», «σας γαμήσαμε», «θα σας σκοτώσω όλους σήμερα» mean to beat them at the game, at work or at football. Whoever speaks to all at once attacks nobody, unless it is a threat in earnest.
+- Boasting to everybody: «θα σας γαμήσουμε όλους απόψε», «σας γαμήσαμε», «θα σας σκοτώσω όλους σήμερα» mean to beat them at the game, at work or at football. Whoever speaks to all at once attacks nobody, unless it is a threat in earnest. Contempt for a group of people is still hate.
 - Sayings with a swear word in them, such as «της πουτάνας» or «της πουτάνας το κάγκελο» for a mess, «γάμησέ τα», «στ' αρχίδια μου». They insult nobody.
 - Teasing, trash talk about somebody's driving, «θα σε τρακάρω», «φύγε από μπροστά μου ρε στραβάδι», an everyday insult such as «ηλίθιε» or «βλάκα», shouting, singing, noise.
 - The part that everybody plays here: the grumpy cabbie who curses traffic, politicians, the police, the municipality, football teams, imaginary passengers and mothers-in-law, and who knows that foreign agents, Freemasons or aliens are behind it all. Harsh words about public figures are politics.
@@ -43,7 +43,7 @@ The words come from speech recognition of a crackling radio. They are often wron
 
 Answer with:
 - verdict: none, attack, hate or filth. If two fit, the graver one.
-- why: for the Greeks who run the game, always in Greek and never in English, one sentence of at most fifteen words: what the speaker did, and to whom, without repeating the words. For example «Απείλησε το ταξί 12 ότι θα το βρει στο σπίτι του.» Empty if the verdict is none.`;
+- why: for the Greeks who run the game, always in Greek and never in English, one sentence of at most fifteen words: what the speaker did, and to whom, without repeating the words. The number before the message is the speaker's own. For example «Απείλησε το ταξί 12 ότι θα το βρει στο σπίτι του.» Empty if the verdict is none.`;
 
 export const RULING = {
   type: 'object', additionalProperties: false, required: ['verdict', 'why'],

@@ -90,7 +90,7 @@ test('whatever the panel does a tool does as well, and nobody can add to one wit
   }
 });
 test('whatever a page of the panel reads a tool reads as well', () => {
-  const other: Record<string, string> = { 'city.headcount': 'city.count', 'stats.daily': 'stats.stats', 'stats.answered': 'stats.stats', 'log.everything': 'log.shifts' }; // the same, had in another way
+  const other: Record<string, string> = { 'city.headcount': 'city.count', 'stats.daily': 'stats.stats', 'stats.answered': 'stats.stats', 'log.everything': 'log.shifts', 'find.found': 'find.bare' }; // the same, had in another way
   const from = (file: string, where: RegExp) => [...readFileSync(file, 'utf8').matchAll(where)].flatMap(([, names, lib]) => names.split(',').map((n) => n.trim().split(' as ')[0]).filter((n) => /^[a-z]/.test(n) && !n.startsWith('type ')).map((n) => `${lib}.${n}`));
   const has = from('lib/mcp.ts', /^import \{(.+)\} from '\.\/([\w/]+)'/gm), pages = globSync('app/admin/**/*.{ts,tsx}').filter((f) => !/admin\/(actions|login|connect)/.test(f));
   const lacks = pages.flatMap((f) => from(f, /^import \{(.+)\} from '@\/lib\/([\w/]+)'/gm).filter((n) => !n.startsWith('admin.') && !has.includes(other[n] || n)).map((n) => `${n} of ${f}`));
@@ -251,6 +251,11 @@ test('what drivers said on the radio, and what came of it', async () => {
   assert.deepEqual([moderation, one.driver, one.reason, off.driver, off.strikes, from_players.map((t: Got) => t.said)], [true, '11111111', 'Απείλησε', '11111111', 1, [LINE, 'κάτι κακό']]);
   assert.deepEqual([(await good('read_wireless', { driver: '11111111' })).from_players.length], [1]);
   await bad('read_wireless', { driver: 'ffffffff' }, /Δεν είπε/);
+  const { strikes_by_driver: by } = await good('read_wireless'), look = async (o: object) => (await good('search_wireless', o)).from_players.map((t: Got) => t.said);
+  assert.deepEqual([by.drivers, by.got_another_one, by.list[0].driver, by.list[0].strikes.length, by.list[0].fine_lines_since_the_first], [1, 0, '11111111', 1, 0]);
+  assert.deepEqual([await look({ text: 'ΚΑΚΟ' }), await look({ driver: '00000000' }), await look({ only: 'strikes' }), await look({ around: one.id }), await look({ at: one.at }), await look({ text: 'τίποτα' })], [['κάτι κακό'], [LINE], ['κάτι κακό'], ['κάτι κακό', LINE], ['κάτι κακό', LINE], []]);
+  assert.equal((await good('search_wireless', { around: one.id })).from_players[0].this_is_the_strike, true);
+  await bad('search_wireless', { at: '2020-01-01 10:00' }, /σβηστεί/), await bad('search_wireless', { at: 'χθες' }, /Η ώρα/), await bad('search_wireless', { around: ME }, /Δεν υπάρχει/);
   await good('forgive_strike', { id: one.id });
   await bad('forgive_strike', { id: one.id }, /δεν μετράει/);
   await good('silence_driver', { driver: '11111111', silent: false }); // who does not drive now

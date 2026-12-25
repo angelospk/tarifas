@@ -10,7 +10,7 @@ export function paintMaterial(view, camera) {
   m.onBeforeCompile = (s) => {
     const round = !!view.round;
     Object.assign(s.uniforms, round ? roundU : {}, {
-      tLamp: lamplight.map, uLampAt: lamplight.at, uLampOn: U.night, uCar: m.userData.car, uWet: U.wet, tNoise: U.noise,
+      tLamp: lamplight.map, uLampAt: lamplight.at, uLampFar: lamplight.far, uLampEye: lamplight.eye, uLampOn: U.night, uCar: m.userData.car, uWet: U.wet, tNoise: U.noise,
       tStreet: { get value() { return view.current.texture; } }, // this frame's street, already drawn
       uLens: { get value() { return camera.projectionMatrix.elements; } },
     });

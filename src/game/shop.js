@@ -40,9 +40,10 @@ export class Shop {
     e.focus({ preventScroll: true }); // and not «Πίσω», which has it in the menu: here the space bar is for the brake, and would press it
   }
   /** They have a pass now: time for the microphone. */
-  async hears() {
-    const { hud, fares } = this.g, why = await fares.talk.allow();
-    hud.toast(why || (fares.ride ? 'Ο πελάτης σάς ακούει. Πείτε του κάτι.' : 'Ο επόμενος πελάτης θα σας ακούει.'), 7);
+  hears() {
+    const { sound, fares } = this.g;
+    sound.start(); // Apple Pay may have silenced it
+    return fares.talk.asks(fares.ride ? 'Ο πελάτης σάς ακούει. Πείτε του κάτι.' : 'Ο επόμενος πελάτης θα σας ακούει.');
   }
   shut() {
     if (this.g.hud.card) this.g.record.note('shop', { shut: this.by, secs: Math.round((performance.now() - this.opened) / 100) / 10 });
