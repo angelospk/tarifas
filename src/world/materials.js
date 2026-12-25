@@ -566,8 +566,8 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
           int ware = vB.y < 1. && flag == 1 ? wareAt(cell.x) : 0;
           bool shop = layer == 7 || layer == 15 || layer == 21 && ware > 0, hall = layer == 9 || layer == 22, office = layer == 6 || layer == 18 || layer == 21 && !shop || layer == 12, lobby = layer == 17 || layer == 21 && !shop;
           vec2 whose = shop ? vec2(seed, float(ware) + .5) : cell; // all the windows of one shop have the same light
-          if (shop) lit = ware > 0 ? h21(whose + 3.) : 1.;
-          float on = step(lit, hall ? .85 : shop ? .8 : layer == 17 || layer == 21 ? .7 : office ? .3 : uAwake); // 17, 21: the big panes of banks and showrooms
+          if (shop) lit = h21(whose + 3.);
+          float on = shop ? ware > 0 ? mix(.3, 1., step(lit, .85)) : 0. : step(lit, hall ? .85 : layer == 17 || layer == 21 ? .7 : office ? .3 : uAwake); // 17, 21: the big panes of banks and showrooms
           vec3 lamp = shop ? mix(vec3(1., .82, .58), vec3(.90, .96, 1.), float((${COLD} >> ware) & 1)) * .8 : office ? mix(vec3(1., .84, .62), vec3(.86, .95, 1.), step(.45, h21(cell.yy + 5.))) * .6 : mix(vec3(1., .6, .26), vec3(1., .86, .64), h21(cell + 4.)) * 1.2;
           float kind = h21(cell * 2.3 + seed + 40.); // kitchens have a white tube, and now and then only the television is on
           if (!shop && !office && !hall) lamp = kind < .2 ? vec3(.92, 1., .94) : kind > .93 ? vec3(.36, .52, 1.) * .8 : lamp;

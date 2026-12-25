@@ -972,7 +972,7 @@ function fronts(c, ox, oz) {
       if (dice(0) > [0.05, 0.24, 0.64, 0.92][b.q && !shut ? Math.max(busy, 2) : busy] * (shut ? 0.7 : 1)) {
         if (busy && dice(20) < 0.16) out.push({ W, k, let: true });
         // nothing says so outside, but somebody works there, or somebody did
-        else if (on !== 'b' && dice(21) < 0.7) W.rooms[k] = bays[k - 1] === on && W.rooms[k - 1] && !by[k - 1] ? W.rooms[k - 1] : trade(on, dice, last, b.q).room;
+        else if (on !== 'b' && dice(21) < 0.85) W.rooms[k] = bays[k - 1] === on && W.rooms[k - 1] && !by[k - 1] ? W.rooms[k - 1] : trade(on, dice, last, b.q).room;
         continue;
       }
       let to = k + 1;
