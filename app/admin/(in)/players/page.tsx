@@ -2,10 +2,10 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { requireAdmin } from '@/lib/admin';
 import { type Moment, RANGES, type Range, history } from '@/lib/crowd';
-import { KINDS, type Kind, type Met, met } from '@/lib/events';
+import { KINDS, type Kind, type Met } from '@/lib/events';
 import type { Level } from '@/lib/levels';
-import { stats } from '@/lib/stats';
 import { Columns, Steps } from '../charts';
+import { small, sums } from '../kept';
 import { CLOCK, DAY, at, dayName, n1, pick } from '../say';
 
 export const metadata: Metadata = { title: 'Παίκτες' };
@@ -65,7 +65,7 @@ const LEVEL: Record<Level, [string, string]> = {
 const part = (v: number | null) => (v ? (v < 0.005 ? '<1%' : Math.round(v * 100) + '%') : '–');
 
 /** How much of the time was played on each level of detail. */
-function Quality({ levels, fell, hours }: Awaited<ReturnType<typeof stats>>['quality']) {
+function Quality({ levels, fell, hours }: Awaited<ReturnType<typeof sums>>['quality']) {
   const most = Math.max(...levels.map((l) => l.of[0] || 0), 0.01);
   return (
     <section id="quality">
@@ -86,7 +86,7 @@ function Quality({ levels, fell, hours }: Awaited<ReturnType<typeof stats>>['qua
 export default async function Page({ searchParams }: PageProps<'/admin/players'>) {
   await requireAdmin();
   const query = await searchParams, days = pick(query.days, [7, 30, 90], 30), back = pick(query.crowd, Object.keys(RANGES).map(Number), 1) as Range;
-  const [s, crowd, road] = await Promise.all([stats(days), history(back), met(days)]), { now, before } = s;
+  const [s, crowd, road] = await Promise.all([sums(days), history(back), small(days)]), { now, before } = s;
   const ends = [dayName(s.daily[0].day), dayName(s.daily.at(-1)!.day)];
   const was = (v: number, f = n1) => <small>{before.shifts ? `πριν: ${f(v)}` : '\u00a0'}</small>;
   return (

@@ -26,7 +26,8 @@ export default function config(phase: string): NextConfig {
     poweredByHeader: false,
     distDir: process.env.NEXT_DIST || '.next', // tests build next to the running game
     agentRules: false,
-    experimental: { agentUpgrade: false, serverActions: { bodySizeLimit: '2.2mb' } }, // an advert for the radio (LIMIT in src/game/onair.js), and the form around it
+    experimental: { agentUpgrade: false, staleTimes: { dynamic: 30, static: 30 }, // a page of /admin that was open so many seconds ago, or that the mouse was on (app/admin/(in)/tabs.tsx), is there at once
+      serverActions: { bodySizeLimit: '2.2mb' } }, // an advert for the radio (LIMIT in src/game/onair.js), and the form around it
     htmlLimitedBots: /./, // the title and the picture of a page always stand in its head: Viber and others look nowhere else, and are not on the list that Next has
     reactStrictMode: true,
     devIndicators: false,
