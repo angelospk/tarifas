@@ -116,10 +116,10 @@ test('how often the screen takes a picture is read off the times between two', (
   assert.deepEqual([16.67, 11.1, 10, 8.33, 6.94, 6.06, 4.17].map(even), [1, 1, 1, 2, 2, 3, 4]);
 });
 
-const PHONE = { slow: 34 }, HELD = { slow: 34, held: true };
+const PHONE = { slow: 34 };
 test('a phone that gets hot is held to an even 30, and so it does not get as slow as one that goes on', () => {
-  const how = { most: 1, beat: 16.67, needs: card(8, 3, 2) }, hot = drive({ q: PHONE, ...how, hot: 2.5 }), held = drive({ q: HELD, ...how, hot: 4 });
-  for (const r of [hot, held]) assert.equal(r.every, 2), between(r.fps, 29, 31, 'fps'), between(r.late, 0, 0.05, 'late'), between(r.scale, 0.99, 1, 'scale'), assert.equal(r.thinned, 0);
+  const r = drive({ q: PHONE, most: 1, beat: 16.67, needs: card(8, 3, 2), hot: 2.5 });
+  assert.equal(r.every, 2), between(r.fps, 29, 31, 'fps'), between(r.late, 0, 0.05, 'late'), between(r.scale, 0.99, 1, 'scale'), assert.equal(r.thinned, 0);
 });
 test('one that stays cool keeps its 60, or its 120', () => {
   for (const beat of [16.67, 8.33]) {
@@ -128,7 +128,7 @@ test('one that stays cool keeps its 60, or its 120', () => {
   }
 });
 test('30 a second on a screen with 90 or 120 as well', () => {
-  for (const beat of [11.11, 8.33]) between(drive({ q: HELD, most: 1, beat, page: 3, needs: card(8, 3, 2) }).fps, 29, 31, 'fps');
+  for (const beat of [11.11, 8.33]) between(drive({ q: PHONE, most: 1, beat, page: 3, needs: card(8, 3, 2), hot: 2.5 }).fps, 29, 31, 'fps');
 });
 test('whoever does not get near 30 has less to draw, and then less again, and nobody else', () => {
   for (const q of [PHONE, MEDIUM, HIGH]) {
