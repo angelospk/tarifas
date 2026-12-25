@@ -7,7 +7,7 @@ import type { Done } from '@/lib/stats';
 import { NAME } from '@/src/game/fine.js';
 import { send, stand } from '@/src/game/sent.js';
 import type { Overview } from '@/src/ui/overview.js';
-import { Acts } from '../player';
+import { Acts, Who } from '../player';
 import { at, euro, n1 } from '../say';
 
 const EVERY = 2000, UNDER = 76; // milliseconds, and the pixels at the foot of the list that the radio lies on
@@ -161,7 +161,7 @@ export function City({ drivers, radio, south }: { drivers: Cabbie[]; radio: bool
               <>
                 <h2>Ταξί {picked.licence}</h2>
                 <p>Δεν οδηγεί πια.</p>
-                {on && <div className="also"><Said id={on} /></div>}
+                {on && <div className="also"><Who id={on}>Δείτε τον παίκτη</Who>{radio && <Said id={on} />}</div>}
               </>
             ) : event ? (
               <>
