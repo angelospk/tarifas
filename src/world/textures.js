@@ -30,15 +30,15 @@ function put(t, { data, size, layers }) {
 }
 const sheets = (srgb, anisotropy = 8) => wrapped(new THREE.DataArrayTexture(null, 1, 1, 1), srgb, anisotropy);
 
-/** All of them. noise: when that one has its dots, and full: when all have. surface.dots: those of the ground, for the photographs to fill their gaps with (photo.js). */
+/** All of them. noise: when that one has its dots, and full: when all have. dots: those of the ground, for the photographs to fill their gaps with (photo.js). Nobody should keep them: they are twenty megabytes. */
 export function painted() {
   const noise = wrapped(new THREE.DataTexture(null, 1, 1), false, 1), grains = NEW && sheets(false, 4);
   const facade = { map: sheets(true), mat: sheets(false) }, props = sheets(true), surface = { map: sheets(true), mat: sheets(false) };
   const both = (to) => (d) => (put(to.map, d.map), put(to.mat, d.mat));
   const first = ask('noise').then((d) => put(noise, d));
-  surface.dots = ask('surfaces', Array.from(SURF_SCALE, (_, l) => NEW && photographed(l)));
-  const all = [first, NEW ? surface.dots : surface.dots.then(both(surface)), grains && ask('grain').then((d) => put(grains, d)), ask('facades', SMALL).then(both(facade)), ask('props', !SMALL, LIGHT).then((d) => put(props, d))];
-  return { noise: Object.assign(noise, { there: first }), grains, facade, surface, props, full: Promise.all(all) };
+  const dots = ask('surfaces', Array.from(SURF_SCALE, (_, l) => NEW && photographed(l)));
+  const all = [first, NEW ? dots : dots.then(both(surface)), grains && ask('grain').then((d) => put(grains, d)), ask('facades', SMALL).then(both(facade)), ask('props', !SMALL, LIGHT).then((d) => put(props, d))];
+  return { noise: Object.assign(noise, { there: first }), grains, facade, surface, props, dots, full: Promise.all(all) };
 }
 
 /** The same row of numbers every time, 0 to 1. */

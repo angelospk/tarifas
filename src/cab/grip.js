@@ -1,5 +1,7 @@
 // The hand that holds the wheel, as a distance from its skin, and what makes a mesh of that. By itself and without three.js, because a worker does it for the start (world/paint.worker.js).
 // Grip space: origin in the rim, x away from the wheel's centre, y along the rim, z towards the driver.
+import { inSteps } from '../breathe.js';
+
 const long = Math.sqrt(0.02 * 0.02 + 0.65 * 0.65 + 0.76 * 0.76);
 const FOREARM = { x: 0.02 * (1 / long), y: -0.65 * (1 / long), z: 0.76 * (1 / long) }, WRIST = { x: 0.043, y: -0.046, z: 0.085 }, ACROSS = { x: 0, y: 0.76, z: 0.65 };
 export { FOREARM, WRIST };
@@ -134,11 +136,5 @@ export function* net(sdf, lo, hi, h, paint) {
   }
   return { P: new Float32Array(P), N: new Float32Array(Nn), C: new Float32Array(C), idx: P.length / 3 > 65535 ? new Uint32Array(idx) : new Uint16Array(idx) };
 }
-/** All of it at once. h: how fine. */
-export function grip(h) {
-  const work = net(hand, [-0.03, -0.128, -0.045], [0.08, 0.075, 0.178], h, tone);
-  for (;;) {
-    const { done, value } = work.next();
-    if (done) return value;
-  }
-}
+/** h: how fine. In steps, because the page may have to do it by itself, and then the menu has to answer in between. */
+export const grip = (h) => inSteps(net(hand, [-0.03, -0.128, -0.045], [0.08, 0.075, 0.178], h, tone));

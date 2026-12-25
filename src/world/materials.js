@@ -114,7 +114,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
   watchRings(csm);
   for (const l of csm.lights) l.shadow.normalBias = 0.06;
 
-  const { noise, grains, facade, surface, props, full } = painted();
+  const { noise, grains, facade, surface, props, dots, full } = painted();
   /** Registers a lit material: cascaded shadows plus an optional shader patch. relief: fine bumps for what has no photograph, see grain.js.
       moves: it does not stand where the last picture had it, so it cannot look itself up there. */
   function lit(name, material, patch, { relief, moves } = {}) {
@@ -195,7 +195,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
   }
 
   U.noise.value = noise;
-  const photo = NEW && loadPhotos(surface.dots), [sheet, sprays] = await Promise.all(NEW ? [streetSheet(), leafPhotos()] : [undefined, undefined, noise.there]); // the old sky has the noise in its clouds, and the first light comes from it
+  const photo = NEW && loadPhotos(dots), [sheet, sprays] = await Promise.all(NEW ? [streetSheet(), leafPhotos()] : [undefined, undefined, noise.there]); // the old sky has the noise in its clouds, and the first light comes from it
   if (photo) Object.assign(surface, photo.ground);
   hangAdverts();
 
