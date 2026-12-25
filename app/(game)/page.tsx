@@ -1,8 +1,11 @@
 import { ABOUT, NAME, SITE } from '@/lib/site';
 import { PAGE } from '@/src/game/follow.js';
+import { christmas } from '@/src/game/season.js';
 import { Game } from './game';
 import tall from './street-tall.avif';
 import wide from './street-wide.avif';
+import festiveTall from './xmas-tall.avif';
+import festiveWide from './xmas-wide.avif';
 
 /** For search engines. */
 const CARD = {
@@ -10,7 +13,7 @@ const CARD = {
   '@graph': [
     { '@type': 'WebSite', name: NAME, alternateName: ['Tarifas', 'tarifas.cab'], url: `${SITE}/`, inLanguage: 'el' }, // the name that Google writes over a result
     {
-      '@type': ['VideoGame', 'WebApplication'], name: NAME, description: ABOUT, url: `${SITE}/`, image: `${SITE}/icons/share.jpg`, inLanguage: 'el', sameAs: [PAGE],
+      '@type': ['VideoGame', 'WebApplication'], name: NAME, alternateName: 'Tarifas', description: `Παιχνίδι οδήγησης στον browser. ${ABOUT}`, url: `${SITE}/`, image: `${SITE}/icons/share.jpg`, inLanguage: 'el', sameAs: [PAGE],
       genre: 'Προσομοίωση οδήγησης', gamePlatform: 'Web browser', applicationCategory: 'GameApplication', operatingSystem: 'Any', playMode: 'MultiPlayer',
       offers: { '@type': 'Offer', price: 0, priceCurrency: 'EUR' },
     },
@@ -18,19 +21,20 @@ const CARD = {
 };
 
 export default function Page() {
+  const feast = christmas(Date.now()); // the page is made at every visit: layout.tsx
   return (
     <>
       <canvas id="view" />
       <picture id="still">
-        <source media="(orientation: portrait)" srcSet={tall.src} />
-        <img src={wide.src} alt="Ταρίφας: πίσω από το τιμόνι ενός ταξί, στο Σύνταγμα" />
+        <source media="(orientation: portrait)" srcSet={(feast ? festiveTall : tall).src} />
+        <img src={(feast ? festiveWide : wide).src} alt="Ταρίφας: πίσω από το τιμόνι ενός ταξί, στο Σύνταγμα" />
       </picture>
       <div id="ui">
         {/* until the menu takes its place: for whoever reads the page without running it, and for a line so slow that there is nothing else yet */}
         <main className="early">
           <h1>{NAME}</h1>
           <p>{ABOUT}</p>
-          <p><a href="/odigos">Πώς παίζεται</a></p>
+          <p><a href="/odigos">Πώς παίζεται</a> <a href="/nea">Τα νέα του παιχνιδιού</a></p>
         </main>
       </div>
       <Game />

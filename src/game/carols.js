@@ -49,7 +49,7 @@ export const SAY = {
   thanks: ['Ευχαριστούμε! Και του χρόνου!', 'Χρόνια πολλά! Και καλούς πελάτες!'],
   free: ['Άδειο το ταμείο; Δεν πειράζει, κερασμένα!'],
   no: ['Καλά. Θα τα πούμε στο τρόλεϊ. Έχει και κόσμο.', 'Ούτε τη μισή στροφή; Κάνουμε και έκπτωση!', 'Δεν πειράζει. Του χρόνου θα έχουμε ακριβύνει.'],
-  left: ['Ε! Πού πάτε; Έχει κι άλλη στροφή!', 'Κύριε! Κύριε! Το φιλοδώρημα!'],
+  left: ['Ε! Πού πάτε; Έχει κι άλλη στροφή!', 'Σταθείτε! Σταθείτε! Το φιλοδώρημα!'],
 };
 export const COIN = 1;
 const APART = 7 * 60, SOON = 100; // seconds between two visits, and from the start of a shift to the first
@@ -61,6 +61,10 @@ export function may({ carol, hour, rain, still, since, shift, done, learning, bu
   if (hour < 8.2 || hour > 18.4) return 'dark';
   if (rain > 0.3) return 'rain';
   if (since < APART || shift < SOON) return 'too soon';
+  return quiet({ still, done, learning, busy, state, ride, left, hailer });
+}
+/** Whether anybody at all may come to the window now, or why not. */
+export function quiet({ still, done, learning, busy, state, ride, left, hailer }) {
   if (done < 1 || learning) return 'first ride';
   if (still < 2.2) return 'moving';
   if (busy) return 'busy';

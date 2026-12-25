@@ -10,11 +10,12 @@ export const LEVELS = {
   // most: pixels of the street, and screen: of the whole page, no more than this. A tablet has three times a phone's, and no more memory for them
   // radius: the streets themselves, their houses and trees, in metres, and further: once the shift has begun, or everybody would wait longer for it. detail: all that stands and hangs there
   // walls: houses faced with brick, mosaic and the like, which are six photographs more (world/photo.js)
+  // sea: in how many places the water looks for what it mirrors (world/sea.js)
   // contact: steps of the finest shadows. round: polished things mirror the houses round them. beams: steps of sunlight through the air
-  high: { squares: 2, walls: 1, fine: 0.8, blur: 1, contact: 8, round: 1, beams: 12, pixelRatio: 1.5, pixels: 3.3e6, sharp: 8.3e6, msaa: 4, shadow: 2048, radius: 900, further: 1300, skyline: 2200, detail: 330, traffic: 90, cars: 170, people: 60 },
-  medium: { squares: 3, fine: 0.82, blur: 1, contact: 6, round: 1, beams: 8, pixelRatio: 1.0, msaa: 4, shadow: 2048, radius: 700, further: 1000, skyline: 2200, detail: 250, traffic: 70, cars: 130, people: 44 },
-  low: { squares: 5, mirror: [512, 155], pixelRatio: 0.8, msaa: 2, shadow: 1024, radius: 520, detail: 180, traffic: 46, cars: 84, people: 26, near: 32, close: 46, skyline: 1500, tile: 512 },
-  phone: { squares: 5, mirror: [448, 135], pixelRatio: 1.25, most: 0.95e6, screen: 2.2e6, msaa: 2, shadow: 1024, radius: 440, detail: 150, traffic: 34, cars: 48, people: 18, near: 24, close: 36, skyline: 900, slow: 34, tile: 512, sheet: 1024 },
+  high: { squares: 2, sea: 12, walls: 1, fine: 0.8, blur: 1, contact: 8, round: 1, beams: 12, pixelRatio: 1.5, pixels: 3.3e6, sharp: 8.3e6, msaa: 4, shadow: 2048, radius: 900, further: 1300, skyline: 2200, detail: 330, traffic: 90, cars: 170, people: 60 },
+  medium: { squares: 3, sea: 10, fine: 0.82, blur: 1, contact: 6, round: 1, beams: 8, pixelRatio: 1.0, msaa: 4, shadow: 2048, radius: 700, further: 1000, skyline: 2200, detail: 250, traffic: 70, cars: 130, people: 44 },
+  low: { squares: 5, sea: 6, mirror: [512, 155], pixelRatio: 0.8, msaa: 2, shadow: 1024, radius: 520, detail: 180, traffic: 46, cars: 84, people: 26, near: 32, close: 46, skyline: 1500, tile: 512 },
+  phone: { squares: 5, sea: 6, mirror: [448, 135], pixelRatio: 1.25, most: 0.95e6, screen: 2.2e6, msaa: 2, shadow: 1024, radius: 440, detail: 150, traffic: 34, cars: 48, people: 18, near: 24, close: 36, skyline: 900, slow: 34, tile: 512, sheet: 1024 },
   // for a phone that has already lost the picture once
   light: { squares: 5, mirror: [448, 135], pixelRatio: 1, most: 0.6e6, screen: 1.4e6, msaa: 0, shadow: 512, radius: 340, detail: 115, traffic: 24, cars: 36, people: 10, near: 20, close: 28, skyline: 700, slow: 34, tile: 256, sheet: 512 },
   // and twice: whatever it takes to drive at all
@@ -87,31 +88,32 @@ export const SMALL = LEVEL === 'phone' || LIGHT;
 export const APPLE = /^Apple/.test(globalThis.navigator?.vendor) || (SMALL && /iP(hone|ad|od)|Mac/.test(globalThis.navigator?.platform));
 /** The start waits only for the shaders of the first picture, and the rest comes while one drives. All of them take an iPhone half a minute on a first
     visit. Half of the iPhones tried it on 24 Dec 2026: ready after 22 s and not 38, and none lost its graphics. */
-// Macs with Chrome wait for them longest of all computers: 9 s and not 14. On Windows it made no difference as long as all shaders were asked for ahead all the same (24 Dec 2026).
-// Now ahead() leaves out those that can wait, and half of the other computers and of the Android phones try it
-export const FEW = APPLE || /Mac/.test(globalThis.navigator?.platform) || Math.random() < 0.5;
-/** An iPhone waits 9 to 20 s for its shaders after all else is there. Half of them get those of the cab made while the map is on its way, two at a time and not all at once as others do:
-    is it ready sooner, and does it keep its graphics (24 Dec 2026)? One that has lost them before is not asked again. */
-export const SOON = APPLE && LEVEL === 'phone' && Math.random() < 0.5;
-// No iPhone kept 60 pictures a second for more than a minute. Half of them are held to 30 from the start and half at the first sign (picture/pace.js), to see which does them more good (24 Dec 2026)
-export const HELD = SMALL && /iPhone|iPod/.test(globalThis.navigator?.platform) && Math.random() < 0.5;
-/** Half of the phones line up with the street by themselves, and slow down without gas (cab/help.js), to see whether they crash less (24 Dec 2026). The same every time, so
-    that nobody's cab drives now this way and now the other. ?help and ?help=0 choose. */
-export const HELP = TOUCH && (() => {
-  const want = new URLSearchParams(location.search).get('help'), KEY = 'tarifas-help';
+// Macs with Chrome wait for them longest of all computers: 9 s and not 14. Half of those with Windows tried it that night, too, and were ready after 14 s with it and without (21 first visits each).
+// Android phones could not: their browsers do not say when a shader is ready (KHR_parallel_shader_compile, see main.js)
+// To have an iPhone make the shaders of the cab while the map is on its way, two at a time, gained nothing either: 18.2 s and not 18.8 (96 and 92 first visits), and three lost their graphics later on, none without
+export const FEW = APPLE || /Mac/.test(globalThis.navigator?.platform);
+/** Which half of a trial somebody is in: the same every time, so that nobody's game is now this way and now the other. Each trial draws for itself, also where the browser keeps nothing. ?name and ?name=0 choose. */
+function half(name) {
+  const want = new URLSearchParams(globalThis.location?.search).get(name), KEY = 'tarifas-' + name;
   try {
     const was = localStorage.getItem(KEY) ?? (Math.random() < 0.5 ? '1' : '0'), now = want === null ? was : want === '0' ? '0' : '1';
     localStorage.setItem(KEY, now);
     return now === '1';
   } catch {
-    return want !== '0';
+    return want === null ? Math.random() < 0.5 : want !== '0';
   }
-})();
+}
+/** Half of the players see how far the loading is only once they have pressed the button (ui/menu.js). It works from the first second, but a number above it says «wait»: on the
+    night of 25 Dec 2026, 89 of 90 iPhones on which somebody had pressed it early went on to drive, and of the other 128 only 52. The trial is to tell whether more of them press it like that. */
+export const CALM = half('calm');
 /** Whose card chokes on triangles before it does on pixels: the same shapes with fewer of them. */
 export const LEAN = SMALL || LEVEL === 'low';
+/** Half of the iPhones do without some of what makes things come softly: signs, balconies and wires are there from one picture to the next, and the light of lamps far away is missing
+    (world/materials.js, world/lamplight.js). Since all of that came, on 25 Dec 2026, iPhones seemed to hang more often. The trial is to tell whether this is why. */
+export const PLAIN = SMALL && /iPhone|iPod/.test(globalThis.navigator?.platform) && half('plain');
 
 const AGAIN = 'tarifas-again';
-/** Why the page has just started over by itself: 'card' for the graphics, 'map' because there is a newer one, or nothing if it has not. */
+/** Why the page has just started over by itself: 'card' for the graphics, 'map' because there is a newer one, 'update' because they asked for what is new in the game, or nothing if it has not. */
 export const restarted = (() => {
   try {
     const was = sessionStorage.getItem(AGAIN);

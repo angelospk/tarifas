@@ -12,6 +12,7 @@ import { forgive as takeBack } from '@/lib/moderate';
 import { allowFriend, breaks as setBreaks, change as changeCity, dropFriend, dropQuestion, eraseRide, giveCodes as makeCodes, headlines as readNews, invent as write, license as setLicences, playNow, poster, radioAd as saveRadioAd, saveQuestion, shares, silence as setQuiet, turnQuestion, type Told } from '@/lib/panel';
 import { voiced } from '@/lib/prompts';
 import { drop as dropAd, turnOn } from '@/lib/radio';
+import { dropUpdate as eraseUpdate, pinUpdate as holdUpdate, saveUpdate as keepUpdate } from '@/lib/updates';
 import { LIMIT as HEAVY } from '@/src/game/onair.js';
 import { LIMIT } from '@/src/world/posters.js';
 
@@ -135,6 +136,11 @@ export async function wireless(f: FormData) {
   await changeCity({ radio: text(f, 'to') === 'on' });
   revalidatePath('/admin/city');
 }
+export async function south(f: FormData) {
+  await requireAdmin();
+  await changeCity({ south: text(f, 'to') === 'on' });
+  revalidatePath('/admin/city');
+}
 export async function silence(f: FormData) {
   await requireAdmin();
   await setQuiet(text(f, 'id'), text(f, 'to') === 'off');
@@ -150,6 +156,29 @@ export async function forgive(f: FormData) {
   await requireAdmin();
   await takeBack(text(f, 'id', 36));
   revalidatePath('/admin/wireless');
+}
+
+/** to: on lets it go out, off keeps it as a draft. Without it only the words change. An empty time says nothing, also of one that has one already. */
+export async function saveUpdate(_: Told, f: FormData): Promise<Told> {
+  await requireAdmin();
+  const to = text(f, 'to'), told = await keepUpdate({ id: text(f, 'id', 20) || undefined, title: text(f, 'title'), text: String(f.get('text') || '').slice(0, 5000), reload: f.get('reload') === 'on', ...(to && { out: to === 'on' }), at: to === 'off' ? undefined : text(f, 'at', 19) || undefined });
+  revalidatePath('/admin/updates');
+  return 'error' in told ? told : { ok: told.ok };
+}
+export async function sendUpdate(f: FormData) {
+  await requireAdmin();
+  await keepUpdate({ id: text(f, 'id', 20) || '-', out: text(f, 'to') === 'on' });
+  revalidatePath('/admin/updates');
+}
+export async function pinUpdate(f: FormData) {
+  await requireAdmin();
+  await holdUpdate(text(f, 'id', 20), text(f, 'to') === 'on');
+  revalidatePath('/admin/updates');
+}
+export async function dropUpdate(f: FormData) {
+  await requireAdmin();
+  await eraseUpdate(text(f, 'id', 20));
+  revalidatePath('/admin/updates');
 }
 
 export async function advertise(_: Told, f: FormData): Promise<Told> {

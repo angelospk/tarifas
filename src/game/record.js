@@ -1,6 +1,6 @@
 // Tells our own server how a shift goes: how long, which rides, what was said. See app/play. The game never waits for it, except
 // that nobody can talk before the shift has been written down (`ready`), and nothing goes wrong here if it fails.
-import { killed, LEVEL, OPEN } from '../level.js';
+import { CALM, killed, LEVEL, OPEN } from '../level.js';
 import { APP, came } from '../ui/where.js';
 
 const uuid = () => crypto.randomUUID?.() ?? '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) => (+c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (+c / 4)))).toString(16));
@@ -29,7 +29,8 @@ function browser() {
 }
 
 export class Record {
-  constructor(stats) {
+  /** south: is this the map with the southern suburbs? */
+  constructor(stats, south) {
     this.stats = stats;
     this.ready = new Promise((ok) => (this.go = ok));
     this.secs = this.km = this.at = 0;
@@ -45,7 +46,7 @@ export class Record {
     this.since = Date.now();
     const by = came();
     quiet(send('open', by));
-    this.note('open', { build: process.env.BUILD, ...browser(), ...(by.sent && { sent: true }), ...(by.via && { via: by.via }) });
+    this.note('open', { build: process.env.BUILD, ...browser(), ...(south && { south }), ...(CALM && { calm: true }), ...(by.sent && { sent: true }), ...(by.via && { via: by.via }), ...(by.left && { left: by.app }) });
     if (killed) this.note('killed', killed);
     this.alive();
     addEventListener('error', (e) => this.fault('page', `${e.message} ${e.filename?.split('?')[0].split('/').pop() || ''}:${e.lineno}:${e.colno}`));
@@ -105,7 +106,7 @@ export class Record {
     const kmh = (v) => Math.round(Math.abs(v) * 3.6), round = (a) => Math.round((Math.atan2(Math.sin(a), Math.cos(a)) * 18) / Math.PI) * 10;
     this.note('hit', {
       kind, force: +force.toFixed(1), kmh: kmh(car.v),
-      ...(way && { was: kmh(was), at: round(Math.atan2(way[1], way[0]) - car.h), foot: input.brake > 0.2 ? 'brake' : input.gas > 0.2 ? 'gas' : '', wheel: Math.round(input.steer * 10) / 10, ...(input.alone && { alone: true }) }),
+      ...(way && { was: kmh(was), at: round(Math.atan2(way[1], way[0]) - car.h), foot: input.brake > 0.2 ? 'brake' : input.gas > 0.2 ? 'gas' : '', wheel: Math.round(input.steer * 10) / 10 }),
       ...(them && { them: [kmh(them.v || 0), round((them.h || 0) - car.h)] }),
     });
   }
@@ -165,7 +166,7 @@ export class Record {
   }
   pass(what, data, last) {
     if (last && navigator.sendBeacon?.('play/' + what, new Blob([JSON.stringify(data)], { type: 'application/json' }))) return;
-    quiet(send(what, data));
+    quiet(send(what, data).then(({ updates }) => updates && this.onUpdates?.(updates)));
   }
 
   // ---- a ride. R.key is its name on the server, R.talk what was said.

@@ -1,13 +1,13 @@
 // Where the last shift stopped, kept in the browser: the cab, the radio and whoever was in the back. The hour and the weather are the city's.
 import * as THREE from 'three';
-import { RANKS } from './fares.js';
+import { RANKS, title } from './fares.js';
 import { sent } from './sent.js';
 
 const STORE = 'tarifas-last';
 const EVERY = 5, SHORT = 30; // seconds: how often it is written down, and what is too short to go back to
 const COLOURS = ['top', 'legs', 'hair', 'skin'];
 // what the fare, the tip and the conversation of a ride depend on
-const RIDE = ['t', 'held', 'km', 'wait', 'dist', 'best', 'expect', 'hits', 'asks', 'help', 'lost', 'mood', 'arrow', 'worth', 'turns', 'person', 'rumour', 'topic', 'start', 'chats', 'missed', 'warned', 'shy', 'seen', 'sane', 'baited', 'recalled'];
+const RIDE = ['t', 'held', 'km', 'wait', 'dist', 'best', 'expect', 'hits', 'hurt', 'anger', 'notice', 'asks', 'help', 'lost', 'mood', 'arrow', 'extra', 'quits', 'worth', 'turns', 'person', 'rumour', 'topic', 'start', 'chats', 'missed', 'warned', 'shy', 'seen', 'sane', 'baited', 'recalled', 'repair'];
 
 function read(key) {
   try {
@@ -22,7 +22,7 @@ export function recall() {
   const earned = read('tarifas'), spot = sent() || read(STORE), there = [spot?.x, spot?.z, spot?.h].every(Number.isFinite);
   if (!earned?.done && !there) return null;
   const { money = 0, done = 0, good = done, stars = [] } = earned || {};
-  return { money, stars, rank: RANKS.filter((r) => good >= r.from).at(-1).el, spot: there ? spot : null };
+  return { money, stars, get rank() { return title(RANKS.filter((r) => good >= r.from).at(-1)); }, spot: there ? spot : null };
 }
 
 /** The passenger and the ride as they were, or null if the map no longer has the destination. */

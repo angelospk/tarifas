@@ -16,6 +16,7 @@ import { SHOUTS } from './lines.js';
 import { dayAt, decked } from '../game/season.js';
 import { Xmas } from './xmas.js';
 import { Kalanta } from './kalanta.js';
+import { Seller, tray } from './seller.js';
 import { Fireworks } from './fireworks.js';
 import { fir } from './fir.js';
 import { evzone, Evzones } from './evzones.js';
@@ -41,7 +42,7 @@ export class Street {
     this.today();
     const print = printSheet();
     yield;
-    this.things = new Things(g.scene, streetMaterial(g.mats, print), { ...(yield* models(g.city.lamp.head)), fir: fir(), ...(yield* guardModels()), ...(yield* checkModels()) }, Math.round(1100 * this.k), g.vehicles.blobMat, g.city);
+    this.things = new Things(g.scene, streetMaterial(g.mats, print), { ...(yield* models(g.city.lamp.head)), fir: fir(), ...(yield* guardModels()), ...(yield* checkModels()), tray: tray() }, Math.round(1100 * this.k), g.vehicles.blobMat, g.city);
     yield;
     this.puffs = new Puffs(g.scene, g.sky, 150);
     this.folk = new Folk(g.scene, g.people, this.k);
@@ -62,6 +63,7 @@ export class Street {
     yield* this.closed.build();
     this.guards = new Guards(this);
     this.police = new Police(this);
+    this.seller = new Seller(this);
     yield;
     this.evzones = new Evzones(this, [yield* evzone(true), yield* evzone(false)]);
     yield;
@@ -85,6 +87,8 @@ export class Street {
   }
   /** Call when the driver has told a story; a little later the city proves it. Unknown themes are ignored. */
   omen(theme) { return this.omens.tell(theme); }
+  /** The driver's answer to whoever stands at the window: true if somebody does and has asked. */
+  answer(i) { return !!this.kalanta?.answer(i) || this.seller.answer(i); }
   /** near: 1 beside the cab, towards 0 far away. */
   shout(who, near = 1) { return !this.g.sound.listening && this.g.sound.say(...SHOUTS[who], near); }
 
@@ -98,6 +102,7 @@ export class Street {
     this.places.update(dt, playing ? 0.7 : 4);
     this.xmas?.update(this.frame, playing);
     this.kalanta?.update(dt, playing);
+    this.seller.update(dt, playing);
     this.fireworks?.update(playing);
     this.wheels.update(playing ? dt : 0);
     this.omens.update(dt, playing);

@@ -1,5 +1,8 @@
 import type { Metadata, Viewport } from 'next';
+import { connection } from 'next/server';
+import { southern } from '@/lib/settings';
 import { ABOUT, NAME, shared } from '@/lib/site';
+import { latest } from '@/lib/updates';
 import '../../src/ui/style.css';
 
 export const metadata: Metadata = {
@@ -11,9 +14,12 @@ export const metadata: Metadata = {
 };
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, maximumScale: 1, viewportFit: 'cover', themeColor: '#0d1016' };
 
-export default function GameLayout({ children }: { children: React.ReactNode }) {
+/** data-south: the map with the southern suburbs is for everybody (src/main.js). data-news: the last thing that is new in the game, for the menu. They stand in the page, so that the map and the menu do not wait for an answer. */
+export default async function GameLayout({ children }: { children: React.ReactNode }) {
+  await connection(); // at every visit, and not once when the page is built
+  const [south, news] = await Promise.all([southern(), latest()]);
   return (
-    <html lang="el">
+    <html lang="el" data-south={south || undefined} data-news={news ? JSON.stringify(news) : undefined}>
       <body>{children}</body>
     </html>
   );

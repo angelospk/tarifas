@@ -3,6 +3,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { DESK, stamp } from './city';
 import { rows } from './db';
 import { cookie, seal, sign, signed, today, where } from './guard';
 import { key, secret } from './keys';
@@ -41,6 +42,8 @@ export async function signIn(password: string): Promise<string | null> {
 export const slip = async (what: string) => sign(`slip ${(await cookies()).get(NAME)?.value} ${what}`);
 /** Where to after the login: at most back to the page on which a program waits for an answer. */
 export const onward = (to: unknown) => (typeof to === 'string' && /^\/admin\/connect\?ask=[\w.-]+$/.test(to) ? to : '/admin');
+/** With this the city lets a page of /admin speak to all drivers. For the next few seconds: it is asked for each time that the button is pressed. */
+export const voice = () => stamp(DESK);
 export async function signOut() {
   (await cookies()).delete({ name: NAME, path: '/admin' });
 }

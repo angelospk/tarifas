@@ -71,10 +71,10 @@ function dog(cab, x, y, z) {
   all.add(head);
   cab.scene.add(all);
   const nod = { a: 0, va: 0, b: 0, vb: 0 };
-  /** accel, lateral: of the cab, m/s². speed: m/s, which shakes it. */
-  return (dt, { accel, lateral, speed }) => {
+  /** accel, lateral: of the cab, m/s². push: what a bump does, m/s² upwards. speed: m/s, which shakes it. */
+  return (dt, { accel, lateral, push, speed }) => {
     const d = Math.min(dt, 0.033), shake = sm(0.5, 14, speed) * 14 * (Math.random() - 0.5);
-    nod.va += (-nod.a * 90 - nod.va * 1.6 + accel * 3.4 + shake) * d;
+    nod.va += (-nod.a * 90 - nod.va * 1.6 + accel * 3.4 - push * 5 + shake) * d;
     nod.vb += (-nod.b * 110 - nod.vb * 2 + lateral * 2.6 + shake * 0.3) * d;
     for (const [k, v, most] of [['a', 'va', 0.34], ['b', 'vb', 0.26]]) nod[k] = Math.max(-most, Math.min(most, nod[k] + nod[v] * d));
     head.rotation.set(nod.b, nod.b * 0.6, nod.a);

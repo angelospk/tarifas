@@ -1,34 +1,45 @@
 // Turns chunk files into GPU-ready geometry off the main thread.
 import earcut from 'earcut';
-import { X0, Z0, CHUNK, CELL, makeHeight, rnd, TINTS, tintIndex } from '../../tools/geo.mjs';
+import { X0, Z0, CHUNK, CELL, SOUTH, central, makeHeight, rnd, TINTS, tintIndex, yard } from '../../tools/geo.mjs';
 import { arriving, load as fetched } from '../files.js';
 import { FACES, openLetters, type } from './letters.js';
 import { bayOf, trade, lookOf, pick, paintBoard, paintBlade, paintCross, paintPlate, paintWay, PLATES, shine } from './signs.js';
+import { BAYS, known, SEATS } from './rooms.js';
 import { busStops } from './stops.js';
 import { GONE } from './gone.js';
 import { KNOWN } from './known.js';
-import { build, tend, walls } from './grounds.js';
+import { build, HEDGE, layer, tend, walls } from './grounds.js';
 import { PIECES } from '../game/lifts.js';
+import { bars, draw, palms } from './median.js';
 import { spans } from './spans.js';
 import { streetLight, WALL_LIGHT } from './lights.js';
 import { periptero } from './kiosk.js';
-import { AWNINGS, CLOTH, DISHES, EXARCHIA, KOLONAKI, local, paint, paintDishes, paintSheet, PLAKA, quarter, rack, roller, SHEETS } from './quarters.js';
-import { PICTURES, within, beside, forsaken, works, flats, lived, rooftop, sideWalls, scaffold, recess, church } from './houses.js';
+import { aged, AWNINGS, CLOTH, dishes, EXARCHIA, HOMELY, KOLONAKI, KOUKAKI, local, OLD, paint, paintDishes, paintSheet, PASALIMANI, plant, quarter, rack, RIVIERA, roller, SHEETS } from './quarters.js';
+import { boards, build as seafront, walls as fenced } from './seafront.js';
+import * as yards from './yards.js';
+import { paving, turns } from './paving.js';
+import { MAST, masts, pave } from './quay.js';
+import { PICTURES, within, beside, forsaken, homely, works, flats, lived, rooftop, sideWalls, scaffold, recess, church } from './houses.js';
 
 const KERB = 0.14;
 const PARISH = [0xf0ebe0, 0xf0ebe0, 0xf0e6cd, 0xe9d8b4, 0xe6cfae, 0xe4c9b4]; // what churches are painted
 const Q = 1 / 50;
-let H, grid, NEW = false, FINE = false; // FINE: a machine with room for more shapes
+let H, NEW = false, FINE = false; // FINE: a machine with room for more shapes
 const files = new Map(), levels = new Set(PIECES.split(' ')); // those with bridges or underpasses have been made once more
 
-async function load(i, j) {
-  const k = i + '_' + j;
-  if (files.has(k)) return files.get(k);
-  const c = await fetched(`${levels.has(k) ? 'levels' : 'map'}/c/${k}.bin`, 'arrayBuffer', unpack);
+/** from: the sheet that has it, map or south. */
+async function load(i, j, from = 'map') {
+  const k = i + '_' + j, name = `${from === 'map' && levels.has(k) ? 'levels' : from}/c/${k}.bin`;
+  if (files.has(name)) return files.get(name);
+  const c = await fetched(name, 'arrayBuffer', unpack);
   (c.gone = GONE[k]), (c.known = KNOWN[k]);
   (c.ox = X0 + i * CHUNK), (c.oz = Z0 + j * CHUNK);
-  tend(c, i, j, FINE);
-  files.set(k, c);
+    tend(c, i, j, FINE);
+    yards.tend(c, i, j, FINE);
+    plant(c, c.ox, c.oz, Q);
+    palms(c, i, j);
+    pave(c, c.ox, c.oz, FINE);
+  files.set(name, c);
   if (files.size > 120) files.delete(files.keys().next().value);
   return c;
 }
@@ -50,45 +61,16 @@ function groundNormal(x, z) {
 }
 
 // ------------------------------------------------------------------ base
-const LAYERS = ['asphalt', 'walk', 'ped', 'grass', 'forest', 'pitch', 'water', 'rock', 'ground'];
-
-/** Paving runs square to the street: the main direction of each separate pavement, as a turn of 0..90 degrees. */
-function turns(P, I) {
-  const n = P.length / 2, up = Uint32Array.from({ length: n }, (_, i) => i);
-  const root = (a) => { while (up[a] !== a) a = up[a] = up[up[a]]; return a; };
-  const spot = new Map(), at = new Uint32Array(n);
-  for (let k = 0; k < n; k++) {
-    const key = P[k * 2] * 65536 + P[k * 2 + 1], q = spot.get(key);
-    if (q === undefined) spot.set(key, k);
-    at[k] = q ?? k;
-  }
-  const edges = new Map();
-  for (let k = 0; k < I.length; k += 3)
-    for (let e = 0; e < 3; e++) {
-      const a = at[I[k + e]], b = at[I[k + ((e + 1) % 3)]], id = Math.min(a, b) * 1e6 + Math.max(a, b);
-      up[root(a)] = root(b);
-      edges.set(id, (edges.get(id) || 0) + 1);
-    }
-  const sum = new Map();
-  for (const [id, times] of edges) {
-    if (times > 1) continue; // only outlines count
-    const a = Math.floor(id / 1e6), b = id % 1e6, dx = P[b * 2] - P[a * 2], dz = P[b * 2 + 1] - P[a * 2 + 1], l = Math.hypot(dx, dz), t = Math.atan2(dz, dx) * 4, q = root(a), s = sum.get(q) || [0, 0];
-    (s[0] += Math.cos(t) * l), (s[1] += Math.sin(t) * l);
-    sum.set(q, s);
-  }
-  return Uint8Array.from({ length: n }, (_, k) => {
-    const s = sum.get(root(at[k]));
-    return s ? Math.round(((Math.atan2(s[1], s[0]) / 4 / (Math.PI / 2) + 1) % 1) * 255) : 0;
-  });
-}
+const LAYERS = ['asphalt', 'walk', 'ped', 'grass', 'forest', 'pitch', 'water', 'rock', 'ground', 'sand'], SAND = 9, YARD = 10, STRIP = 12; // sand is drawn as the ground under trees is, and has a mark; a yard is the cracked asphalt of photo.js; the strip for the blind is drawn as a kerbstone is, and has a mark
+const BED = -1.6; // metres: a wall in the sea goes down to here
 
 function surfaces(c, ox, oz, road) {
   let nv = 0, ni = 0;
   for (const l of LAYERS) if (c.s[l + 'P']) (nv += c.s[l + 'P'].length / 2), (ni += c.s[l + 'I'].length);
   const K = c.s.kerb || NONE;
-  const nk = K.length / 4, per = NEW ? 2 : 1;
-  nv += nk * 4 * per + (road ? road.pos.length / 3 : 0);
-  ni += nk * 6 * per + (road ? road.idx.length : 0);
+  const nk = K.length / 4, per = NEW ? 2 : 1, W = c.s.quay || NONE, slabs = NEW && c.s.walkP ? turns(c.s.walkP, c.s.walkI) : null, { guides, fronts } = slabs ? paving(c, ox, oz, slabs) : { guides: [], fronts: [] }, laid = guides.length + fronts.length;
+  nv += nk * 4 * per + laid * 4 + W.length + (road ? road.pos.length / 3 : 0);
+  ni += nk * 6 * per + laid * 6 + W.length * 1.5 + (road ? road.idx.length : 0);
   const pos = new Float32Array(nv * 3), nrm = new Int8Array(nv * 4), lay = new Uint8Array(nv), turn = new Uint8Array(nv), idx = new Uint32Array(ni);
   let v = 0, q = 0;
   LAYERS.forEach((l, li) => {
@@ -96,7 +78,9 @@ function surfaces(c, ox, oz, road) {
     if (!P) return;
     const lift = li === 0 ? 0 : li === 6 ? -0.1 : KERB;
     const base = v;
-    if (NEW && (li === 1 || li === 2 || li === 8)) turn.set(turns(P, I), v);
+    if (NEW && (li === 1 || li === 2 || li === 8)) turn.set(li === 1 ? slabs : turns(P, I), v);
+    if (li === SAND) turn.fill(255, v, v + P.length / 2), (li = NEW ? 4 : 8);
+    else if (li === 8 && NEW && yard(ox, oz)) li = YARD; // between the houses round the port nobody has laid slabs
     for (let k = 0; k < P.length; k += 2, v++) {
       const x = P[k] * Q, z = P[k + 1] * Q;
       pos[v * 3] = x;
@@ -142,6 +126,28 @@ function surfaces(c, ox, oz, road) {
       lay[v++] = 9;
     }
     idx.set([top, top + 1, top + 2, top, top + 2, top + 3], q);
+    q += 6;
+  }
+  for (const [list, layer, lift] of [[fronts, 1, 0.004], [guides, STRIP, 0.009]])
+    for (const [f, g, G1, F1, t] of list) {
+      const base = v;
+      for (const [px, pz] of [f, g, G1, F1]) {
+        const x = px * Q, z = pz * Q;
+        pos.set([x, H(ox + x, oz + z) + KERB + lift, z], v * 3);
+        (nrm[v * 4 + 1] = 127), (turn[v] = t), (lay[v++] = layer);
+      }
+      idx.set([base, base + 1, base + 2, base, base + 2, base + 3], q);
+      q += 6;
+    }
+  // where the land ends a wall goes down into the sea
+  for (let k = 0; k < W.length; k += 4) {
+    const ax = W[k] * Q, az = W[k + 1] * Q, bx = W[k + 2] * Q, bz = W[k + 3] * Q, dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1, base = v;
+    for (const [x, y, z] of [[ax, BED, az], [bx, BED, bz], [bx, H(ox + bx, oz + bz) + KERB, bz], [ax, H(ox + ax, oz + az) + KERB, az]]) {
+      pos.set([x, y, z], v * 3);
+      (nrm[v * 4] = (-dz / l) * 127), (nrm[v * 4 + 2] = (dx / l) * 127);
+      lay[v++] = 9;
+    }
+    idx.set([base, base + 1, base + 2, base, base + 2, base + 3], q);
     q += 6;
   }
   // the roads on bridges and in underpasses are asphalt as well
@@ -198,6 +204,10 @@ function* readBuildings(c) {
     const g = c.gone?.find(([seed]) => seed === b.seed);
     if (g) (b.style = 6), (b.height = g[1]);
     b.q = quarter(c.ox + b.rings[0][0][0], c.oz + b.rings[0][0][1]); // a part of town with a look of its own
+    if (aged(b)) b.style = 1;
+    const taught = [0, 2, 5].includes(b.style) && c.taught?.includes(b.seed);
+    if (taught) (b.style = 5), (b.kept = true), (b.paint = yards.painted(b.seed)); // a school has classrooms, not shops
+    b.homely = taught || homely(b, !central(c.ox + b.rings[0][0][0], c.oz + b.rings[0][0][1]));
     b.paint ??= paint(b);
     // where only the height was mapped, nobody has rooms of five metres and more
     if ((b.style === 0 || b.style === 2) && b.levels > 1 && (b.height - 4.1) / (b.levels - 1) > 4.6) b.levels = Math.round((b.height - 4.1) / 3.2) + 1;
@@ -294,7 +304,7 @@ function wallPlan(b, w, len, up = false) {
   else if (b.style === 1 && flag === 1 && n >= 3 && b.levels > 1) (b0 = n >> 1), (b1 = b0 + 1);
   // the bay with the front door, counted from one
   const door = NEW && b.style === 0 && flag === 1 && b.levels > 1 && !b.quiet ? 1 + Math.floor(rnd(b.seed, 52) * n) : 0;
-  return { flag, n, b0, b1, door };
+  return { flag, n, b0, b1, door, homely: b.homely && flag === 1 };
 }
 
 /** Whether wall i of a house is where it was on all the floors above; these leave it out then. */
@@ -345,22 +355,42 @@ function raster(c, ox, oz) {
       }
     }
   }
+  // and where the land ends: the sea has foam there (sea.js)
+  const W = c.s.quay || NONE, FOAM = 16;
+  for (let k = 0; k < W.length; k += 4) {
+    const [ax, az, bx, bz] = [W[k], W[k + 1], W[k + 2], W[k + 3]].map((v) => v * Q), dx = bx - ax, dz = bz - az, ll = dx * dx + dz * dz || 1;
+    if (Math.max(H(ox + ax, oz + az), H(ox + bx, oz + bz)) < 0.05 - KERB) continue; // that land is under the water
+    for (let j = Math.max(0, Math.floor(Math.min(az, bz) - FOAM)); j < Math.min(CHUNK, Math.max(az, bz) + FOAM); j++)
+      for (let i = Math.max(0, Math.floor(Math.min(ax, bx) - FOAM)); i < Math.min(CHUNK, Math.max(ax, bx) + FOAM); i++) {
+        const x = i + 0.5 - ax, z = j + 0.5 - az, t = Math.min(1, Math.max(0, (x * dx + z * dz) / ll)), o = ((j + 25) * S + i + 25) * 4;
+        if (!out[o + 3]) out[o + 1] = Math.max(out[o + 1], 255 * (1 - Math.hypot(x - t * dx, z - t * dz) / FOAM));
+      }
+  }
   // under a street there is no house: that tells how dark it is there
   const D = c.s.dark || NONE;
   for (let k = 0; k < D.length; k += 3) { const o = ((D[k + 1] + 25) * S + D[k] + 25) * 4; if (!out[o + 3]) out.fill(D[k + 2], o, o + 3); }
   return out;
 }
 
+/** A row of bays in stretches of eight: from, to, and the plan of the wall with what is in the shops of these, two bays to a number. */
+function stretches(w) {
+  const out = [];
+  for (let k = 0; k < w.n; k += BAYS) out.push([k, Math.min(w.n, k + BAYS), w.rooms ? { ...w, ware: [0, 2, 4, 6].map((q) => (w.rooms[k + q] || 0) + 16 * (w.rooms[k + q + 1] || 0)) } : w]);
+  return out;
+}
+
 function buildings(c, ox, oz) {
-  const p = [], nr = [], uv = [], info = [], bal = [], tint = [], idx = [], col = [];
+  fronts(c, ox, oz); // who keeps shop where
+  const p = [], nr = [], uv = [], info = [], bal = [], tint = [], ware = [], idx = [], col = [], NOTHING = [0, 0, 0, 0];
   let part = 255; // the part of town goes where nobody needs a colour's fourth number
   const tri = (x, y, z, nx, ny, nz, u, v, s, st, f, lv, a, t) => {
     p.push(x, y, z);
     nr.push(nx * 127, ny * 127, nz * 127, 0);
     uv.push(u, v);
     info.push(s, st, f, lv);
-    bal.push(a.b0, a.b1, a.n, a.door);
+    bal.push(a.b0, a.b1, a.n, a.door + (a.homely ? HOMELY : 0));
     tint.push(t >> 16, (t >> 8) & 255, t & 255, part);
+    ware.push(...(a.ware || NOTHING));
   };
   const zero = { flag: 0, n: 0, b0: 0, b1: 0, door: 0 }, blank = { flag: 0, n: 1, b0: 0, b1: 0, door: 0 };
   /** A flat roof or a terrace. */
@@ -392,7 +422,7 @@ function buildings(c, ox, oz) {
     if (k0) strip(0, a, 0, b.y0, b.y + b.gf);
     if (k1 < w.n) strip(z, len, 0, b.y0, b.y + b.gf);
     strip(a, z, 0, top, b.y + b.gf, kind === 'stoa' ? w : blank), strip(a, z, 0, b.y0, foot, blank, 0, grey);
-    if (kind === 'stoa') strip(a, z, -deep, foot, top);
+    if (kind === 'stoa') for (const [from, to, plan] of stretches(w)) strip(Math.max(a, from * bay), Math.min(z, to * bay), -deep, foot, top, plan);
     else {
       const d = Math.min(k1 - 1, Math.max(k0, w.door - 1));
       strip(a, d * bay, -deep, foot, top, blank), strip((d + 1) * bay, z, -deep, foot, top, blank);
@@ -423,18 +453,28 @@ function buildings(c, ox, oz) {
       tri(B[0], y1, B[1], nx, 0, nz, 0, v1, seed, s, f, lv, w, t);
       idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
     };
-    for (const ring of b.rings)
+    /** A ground floor with shops: like any other wall, but what is in them goes along. */
+    const shopping = (A, B, w, y0, y1, v0, v1) => {
+      const l = Math.hypot(B[0] - A[0], B[1] - A[1]), nx = (B[1] - A[1]) / l, nz = -(B[0] - A[0]) / l;
+      for (const [from, to, plan] of stretches(w)) {
+        const k = p.length / 3, [P, R] = [from, to].map((u) => (u === 0 ? B : u === w.n ? A : [B[0] + ((A[0] - B[0]) * u) / w.n, B[1] + ((A[1] - B[1]) * u) / w.n]));
+        for (const [q, y, u, v] of [[P, y0, from, v0], [R, y0, to, v0], [R, y1, to, v1], [P, y1, from, v1]]) tri(q[0], y, q[1], nx, 0, nz, u, v, seed, b.style, w.flag, L, plan, b.tint);
+        idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
+      }
+    };
+    for (const [ri, ring] of b.rings.entries())
       for (let i = 0; i < ring.length; i++) {
         const A = ring[i], B = ring[(i + 1) % ring.length];
         const dx = B[0] - A[0], dz = B[1] - A[1], len = Math.hypot(dx, dz);
         if (len < 0.05) continue;
         const w = wallPlan(b, A[2], len);
+        w.rooms = b.rooms?.[i + ri * 50];
         if (left) w.door = 1; // an old house has no other use for this: it tells the shader to brick up the windows
         if (b.style !== 6) {
           // the ground floor, and the rest up to the edge of the roof in one piece, unless the top floors stand back
           const whole = !b.up.length || (w.b0 === w.b1 && stays(b, i, A, B)), back = FINE && ring === b.rings[0] ? recess(b, i, w, len, H, ox, oz) : null;
           if (back) hollow(b, A, B, len, w, back, seed, L);
-          else wall(A, B, w, b.y0, b.y + b.gf, (b.y0 - b.y) / b.gf, 1);
+          else (w.rooms ? shopping : wall)(A, B, w, b.y0, b.y + b.gf, (b.y0 - b.y) / b.gf, 1);
           if (whole) wall(A, B, w, b.y + b.gf, b.top + b.parapet, 1, b.levels + b.parapet / (b.fh || 3.1));
           else wall(A, B, w, b.y + b.gf, b.eave, 1, b.floors);
         }
@@ -493,15 +533,23 @@ function buildings(c, ox, oz) {
   }
   part = 255;
   fences(c, ox, oz, tri, idx, p, col);
+  draw((ox - X0) / CHUNK, (oz - Z0) / CHUNK, H, FINE, (a, b, d, e, n, tint) => {
+    const v = p.length / 3;
+    for (const [x, y, z] of [a, b, d, e]) tri(x - ox, y, z - oz, ...n, (x + z) / 3, 0.5, 40, 1, 0, 1, blank, tint);
+    idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
+  });
   return {
     pos: Float32Array.from(p), nrm: Int8Array.from(nr), uv: Float32Array.from(uv), info: Uint8Array.from(info),
-    bal: Uint8Array.from(bal), tint: Uint8Array.from(tint), idx: Uint32Array.from(idx), col: Float32Array.from(col),
+    bal: Uint8Array.from(bal), tint: Uint8Array.from(tint), ware: Uint8Array.from(ware), idx: Uint32Array.from(idx), col: Float32Array.from(col),
   };
 }
 
 /** The walls of cemeteries, plastered, under a marble coping. Their gates are drawn with the other ironwork in detail(). */
 function fences(c, ox, oz, tri, idx, p, col) {
-  for (const [ax, az, bx, bz] of walls((ox - X0) / CHUNK, (oz - Z0) / CHUNK)) col.push(ax, az, bx, bz, Math.max(H(ax, az), H(bx, bz)) + 2);
+  const at = [(ox - X0) / CHUNK, (oz - Z0) / CHUNK];
+  for (const [ax, az, bx, bz] of [...walls(...at), ...fenced(...at), ...yards.walls(...at)]) col.push(ax, az, bx, bz, Math.max(H(ax, az), H(bx, bz)) + 2);
+  const W = c.s.quay || NONE; // nobody drives into the sea
+  for (let k = 0; k < W.length; k += 4) { const [ax, az, bx, bz] = [W[k], W[k + 1], W[k + 2], W[k + 3]].map((v) => v * Q); col.push(ox + ax, oz + az, ox + bx, oz + bz, Math.max(H(ox + ax, oz + az), H(ox + bx, oz + bz)) + 0.6); }
   const F = c.s.fences || NONE, none = { flag: 0, n: 1, b0: 0, b1: 0, door: 0 };
   for (let k = 0; k < F.length; k += 6) {
     const [ax, az, bx, bz] = [F[k], F[k + 1], F[k + 2], F[k + 3]].map((v) => v * Q), h = F[k + 4] / 10, l = Math.hypot(bx - ax, bz - az) || 1, dx = (bx - ax) / l, dz = (bz - az) / l, ya = H(ox + ax, oz + az) + KERB, yb = H(ox + bx, oz + bz) + KERB;
@@ -556,7 +604,7 @@ function base(c, i, j) {
     return m;
   });
   const decks = spans(c, ox, oz);
-  return { surf: surfaces(c, ox, oz, decks?.road), decks: decks && { ...decks, road: null }, tombs, marks: markings(c, ox, oz), bld: buildings(c, ox, oz), trees, solid: Float32Array.from(solid), rast: NEW ? raster(c, ox, oz) : null, afar: afar(c, ox, oz) };
+  return { surf: surfaces(c, ox, oz, decks?.road), decks: decks && { ...decks, road: null }, bars: bars(i, j, H), tombs, marks: markings(c, ox, oz), bld: buildings(c, ox, oz), trees, solid: Float32Array.from(solid), rast: NEW ? raster(c, ox, oz) : null, afar: afar(c, ox, oz) };
 }
 
 // ------------------------------------------------------------------ detail (only near the player)
@@ -594,6 +642,11 @@ class Props {
   part(u, v, w, h) {
     const q = (this.k - 1) * 8, t = room.uv, e = 0.004;
     (t[q] = t[q + 6] = u + e), (t[q + 1] = t[q + 3] = v + e), (t[q + 2] = t[q + 4] = u + w - e), (t[q + 5] = t[q + 7] = v + h - e);
+  }
+  /** The lamp just made is there while more homes than this share are awake. ceiling: it is the slab round the lamp, lit less and less towards its edge. */
+  glow(share, ceiling = false) {
+    if (ceiling) this.part(-1, -1, 2, 2);
+    for (let q = this.k * 16 - 13; q < this.k * 16; q += 4) room.c[q] = Math.round(share * 120) * 2 + ceiling;
   }
   /** Box: centre base point o, half extents along r (right) and n (front), height h. */
   box(o, r, n, hr, hn, h, layer, col, front = layer, frontCol = col, back = true) {
@@ -645,7 +698,7 @@ function facadeProps(P, b, ox, oz, c) {
   const railLayer = railKind < 0.35 ? L.plain : railKind < 0.82 ? L.bars : L.glass;
   const cloths = CLOTH[b.q] || AWN, over = AWNINGS[b.q], awnCol = cloths[Math.floor(rnd(b.seed, 62) * cloths.length)];
   const awnings = b.style === 0 && rnd(b.seed, 63) < 0.72, empty = forsaken(b), hidden = FINE && works(b), low = railLayer === L.plain && rnd(b.seed, 65) < 0.45 ? 0.68 : 1.02; // a low wall has a rail on top
-  const awnLayer = b.q !== KOLONAKI && rnd(b.seed, 64) < 0.5 ? L.stripes : L.canvas;
+  const awnLayer = b.q !== KOLONAKI && b.q !== RIVIERA && rnd(b.seed, 64) < 0.5 ? L.stripes : L.canvas;
   for (const ring of b.rings)
     for (let i = 0; i < ring.length; i++) {
       const A = ring[i], B = ring[(i + 1) % ring.length];
@@ -725,20 +778,23 @@ function facadeProps(P, b, ox, oz, c) {
             const y = b.y + b.gf + (f - 1) * b.fh + 2.2;
             P.box(at((k + 0.04) * bay + 0.35, 0.2, y), [rx, rz], [nx, nz], 0.4, 0.16, 0.56, L.plain, 0xdedcd4, L.ac, 0xffffff, false);
           }
+      if (b.homely && b.style === 0 && FINE && !hidden) back ? lit(P, back, b, bay, at, N3) : hedge(P, b, w, i, len, at, { R: [rx, rz], F: [nx, nz], N3, R3, LL, UP }, c, ox, oz);
       if (NEW && w.flag === 1 && len > 2.4 && b.levels > 1 && b.style !== 7 && !back) doorway(P, b, w, i, len, at, { rx, rz, nx, nz, N3 }, ox, oz);
       if (NEW && b.q && !empty && !hidden && b.style < 4 && w.flag === 1 && len > 2.4 && !back) {
         const ground = (u, o) => { const g = at(u, o, 0); return H(ox + g[0], oz + g[2]) + KERB; };
         local(P, b, { i, len, w, bay, at, R: [rx, rz], F: [nx, nz], N3, R3, bays: Array.from({ length: w.n }, (_, k) => bayOf(b, w, k, NEW)), ground, fine: FINE });
       }
       // shop awnings
-      const old = b.q === PLAKA && b.style === 1 && !empty;
-      if (w.flag === 1 && (b.style !== 1 || old) && b.style !== 4 && b.style !== 7 && b.levels > 1)
+      const old = OLD.in.includes(b.q) && b.style === 1 && !empty;
+      if (w.flag === 1 && !b.homely && (b.style !== 1 || old) && b.style !== 4 && b.style !== 7 && b.levels > 1)
         for (let k = 0; k < w.n; k++) {
-          const q = over ? (rnd(b.seed + k * 5, i, 70) * 0.24) / over[0] : rnd(b.seed + k * 5, i, 70); // below a quarter there is one
-          if (q > 0.24 || (over && !/[wtb]/.test(bayOf(b, w, k, NEW))) || (back && k >= back.k0 && k < back.k1)) continue;
-          const g = at((k + 0.5) * bay, 0.7, 0);
-          if (H(ox + g[0], oz + g[2]) + KERB > b.y + 0.4) continue; // up the hill it would hang at our knees
-          if (NEW && k + 1 !== w.door && q < 0.13) cafe(P, at, [rx, rz], [nx, nz], (k + 0.5) * bay, (u, o) => { const g = at(u, o, 0); return H(ox + g[0], oz + g[2]) + KERB; }, q / 0.13);
+          if (back && k >= back.k0 && k < back.k1) continue;
+          const g = at((k + 0.5) * bay, 0.7, 0), q = over ? (rnd(b.seed + k * 5, i, 70) * 0.24) / over[0] : rnd(b.seed + k * 5, i, 70); // below a quarter there is one
+          if (H(ox + g[0], oz + g[2]) + KERB > b.y + 0.4) continue; // up the hill it would hang at our knees, and no table stands straight
+          const wall = i + b.rings.indexOf(ring) * 50, menu = b.menus?.has(wall * 50 + k); // a board with the dishes stands there already: the table moves over, if there is room
+          if (NEW && k + 1 !== w.door && SEATS.includes(b.rooms?.[wall]?.[k]) && !(menu && bay < 2.6) && rnd(b.seed + k * 5, i, 72) < (b.q === PASALIMANI || b.q === KOUKAKI ? 0.8 : 0.5))
+            cafe(P, at, [rx, rz], [nx, nz], Math.max((k + 0.5) * bay, menu ? k * bay + 1.8 : 0), (u, o) => { const g = at(u, o, 0); return H(ox + g[0], oz + g[2]) + KERB; }, rnd(b.seed, i, 73));
+          if (q > 0.24 || (over && !/[wtb]/.test(bayOf(b, w, k, NEW)))) continue;
           const col = over ? over[1][Math.floor(rnd(b.seed, 71) * over[1].length)] : AWN[Math.floor(q * 4.1 * AWN.length) % AWN.length];
           const u0 = k * bay + 0.05, u1 = (k + 1) * bay - 0.05, yt = b.y + 3.05, out = 1.35, drop = 0.6;
           const s = Math.hypot(out, drop);
@@ -772,6 +828,36 @@ function facadeProps(P, b, ox, oz, c) {
       P.box([x, y + 1.1, z - 0.62], [1, 0], [0, 1], 0.72, 0.24, 0.46, L.plain, 0xe9e9e6);
     }
     rooftop(P, b, c, r, n, R);
+  }
+}
+
+/** Lamps under the ceiling of an open ground floor, on all night. */
+function lit(P, back, b, bay, at, N3) {
+  for (const q of [0.25, 0.75]) {
+    const w = ((back.k1 - back.k0) * bay) / 4, u = back.k0 * bay + 4 * w * q, y = b.y + back.high - 0.02;
+    P.quad(at(u - 0.5, -2.2, y - 0.08), at(u + 0.5, -2.2, y - 0.08), at(u + 0.5, -2.2, y), at(u - 0.5, -2.2, y), N3, L.globe, 0xffffff).glow(0);
+    P.quad(at(u - w, -back.deep, y), at(u + w, -back.deep, y), at(u + w, 0, y), at(u - w, 0, y), [0, -1, 0], L.globe, 0xd9d5cb).glow(0, true);
+  }
+}
+
+const GREEN = layer(HEDGE, true), BUSH = 0.55; // the picture of a clipped hedge, and how far out one has to reach at least
+/** Before flats on the ground floor: a low wall with a railing on it and a hedge behind, on either side of the front door, where the pavement is wide enough to spare it. */
+function hedge(P, b, w, i, len, at, { R, F, N3, R3, LL, UP }, c, ox, oz) {
+  if (w.flag !== 1 || len < 4 || rnd(b.seed, 98) < 0.25) return;
+  const room = Math.min(...[0.1, 0.5, 0.9].map((q) => toKerb(c, at(len * q, 0, 0)))), D = Math.min(1.15, room - (room > 2.3 ? 1.75 : 1.4)), bay = len / w.n; // whoever walks by keeps the rest
+  if (D < BUSH) return;
+  const iron = [0x2b2f31, 0x27402f, 0xd9d6cc][b.seed % 3], things = [c.s.stuff, c.s.lamps, c.s.trees].map((s) => s || NONE), ground = (u) => { const g = at(u, D, 0); return H(ox + g[0], oz + g[2]) + KERB - 0.02; }, [X, , Z] = at(0, 0, 0);
+  const stands = (u0, u1) => things.some((s) => { for (let k = 0; k < s.length; k += 4) { const x = s[k] * Q - X, z = s[k + 1] * Q - Z, u = x * R[0] + z * R[1], o = x * F[0] + z * F[1]; if (u > u0 - 0.4 && u < u1 + 0.4 && o > -0.3 && o < D + 0.35) return true; } return false; });
+  for (const [k0, k1] of w.door ? [[0, w.door - 1], [w.door, w.n]] : [[0, w.n]]) {
+    const u0 = k0 * bay + 0.1, u1 = k1 * bay - 0.1, m = (u0 + u1) / 2, h = (u1 - u0) / 2;
+    if (h < 1 || stands(u0, u1)) continue;
+    const [y0, y1] = [ground(u0), ground(u1)], y = Math.min(y0, y1), t = y + 0.42 + Math.abs(y0 - y1), T = t + 0.35 + 0.5 * rnd(b.seed, k0 + i, 99), d = D - 0.2;
+    if (t - y > 1.3) continue; // too steep a street
+    P.box(at(m, D - 0.06, y), R, F, h, 0.07, t - y, L.plain, b.tint, L.plain, b.tint, false);
+    P.quad(at(u0, D - 0.05, t), at(u1, D - 0.05, t), at(u1, D - 0.05, t + 0.55), at(u0, D - 0.05, t + 0.55), N3, L.bars, iron, h, 1);
+    P.quad(at(u0, d, t - 0.1), at(u1, d, t - 0.1), at(u1, d, T), at(u0, d, T), N3, GREEN, 0xffffff, h / 0.75, 1);
+    P.quad(at(u0, d, T), at(u1, d, T), at(u1, 0.05, T), at(u0, 0.05, T), UP, GREEN, 0xffffff, h / 0.75, 0.5);
+    P.quad(at(u1, d, y), at(u1, 0, y), at(u1, 0, T), at(u1, d, T), R3, GREEN, 0xffffff, 0.5, 1), P.quad(at(u0, 0, y), at(u0, d, y), at(u0, d, T), at(u0, 0, T), LL, GREEN, 0xffffff, 0.5, 1);
   }
 }
 
@@ -833,7 +919,7 @@ function fronts(c, ox, oz) {
       const B = ring[(i + 1) % ring.length], len = Math.hypot(B[0] - A[0], B[1] - A[1]);
       if (A[2] !== 1 || len < 2.4) return;
       const w = wallPlan(b, 1, len), r = [(A[0] - B[0]) / len, (A[1] - B[1]) / len], n = [-r[1], r[0]], back = FINE && !ri ? recess(b, i, w, len, H, ox, oz) : null;
-      walls.push({ b, i: i + ri * 50, B, len, w, bay: len / w.n, r, n, back, busy: A[3], bays: Array.from({ length: w.n }, (_, k) => (back?.kind === 'open' && k >= back.k0 && k < back.k1 ? '' : bayOf(b, w, k, NEW))), by: [] });
+      walls.push({ b, i: i + ri * 50, B, len, w, bay: len / w.n, r, n, back, busy: A[3], rooms: [], bays: Array.from({ length: w.n }, (_, k) => (back?.kind === 'open' && k >= back.k0 && k < back.k1 ? '' : bayOf(b, w, k, NEW))), by: [] });
     }));
   }
   const open = (W, from, to, more) => {
@@ -842,9 +928,9 @@ function fronts(c, ox, oz) {
     // boards hang from the floor above, under its balconies; on a steep street some would be in people's faces
     const y = b.levels < 2 ? b.y + Math.min(3.14, b.height - 0.85) : b.style === 7 ? b.y + b.gf - 0.95 : b.y + 3.14;
     const low = y - Math.max(...[u0, u1].map((u) => { const [x, z] = at(u, 0.5); return H(ox + x, oz + z) + KERB; }));
-    for (let k = from; k < to; k++) W.by[k] = true;
+    for (let k = from; k < to; k++) (W.by[k] = true), (W.rooms[k] = more.room);
     if (low < 2.25 || low > 5.5) return;
-    out.push({ W, u0, u1, at, x, z, y, r, n, h: b.style === 1 || b.style === 7 ? 0.5 : 0.62 + 0.18 * rnd(b.seed, W.i, 500 + from), ...more });
+    out.push({ W, from, to, u0, u1, at, x, z, y, r, n, h: b.style === 1 || b.style === 7 ? 0.5 : 0.62 + 0.18 * rnd(b.seed, W.i, 500 + from), ...more });
   };
   for (const [sx, sz, , , name, kind] of c.shops) {
     const x = sx * Q, z = sz * Q;
@@ -860,7 +946,7 @@ function fronts(c, ox, oz) {
     let from = order[0], to = from + 1;
     const want = Math.min(8.4, name.length * 0.24 + 2.2 * rnd(sx, sz, 6));
     while ((to - from) * W.bay < want && to - from < 3) if (free(to) && W.bays[to]) to++; else if (free(from - 1) && W.bays[from - 1]) from--; else break;
-    open(W, from, to, { name, kind, lit: rnd(sx, sz, 9) < 0.8, dice: (k) => rnd(sx, sz, 60 + k) });
+    open(W, from, to, { name, kind, room: known(name, kind, rnd(sx, sz, 10)), lit: rnd(sx, sz, 9) < 0.8, dice: (k) => rnd(sx, sz, 60 + k) });
   }
   const last = [];
   for (const W of walls) {
@@ -872,6 +958,8 @@ function fronts(c, ox, oz) {
       const dice = (q) => rnd(b.seed + i * 17, k, 300 + q), shut = on === 's';
       if (dice(0) > [0.05, 0.24, 0.64, 0.92][b.q && !shut ? Math.max(busy, 2) : busy] * (shut ? 0.7 : 1)) {
         if (busy && dice(20) < 0.16) out.push({ W, k, let: true });
+        // nothing says so outside, but somebody works there, or somebody did
+        else if (on !== 'b' && dice(21) < 0.85) W.rooms[k] = bays[k - 1] === on && W.rooms[k - 1] && !by[k - 1] ? W.rooms[k - 1] : trade(on, dice, last, b.q).room;
         continue;
       }
       let to = k + 1;
@@ -881,6 +969,21 @@ function fronts(c, ox, oz) {
       open(W, k, to, { ...t, on, look: lookOf(t, dice), lit: dice(11) < (shut ? 0.2 : 0.72), dice });
     }
   }
+  const made = []; // a block with very many shops has some of its boards twice, or their picture would get too big: such a shop then sells the same as the other
+  let before = '';
+  for (const s of out) {
+    if (s.let || s.name !== undefined) continue;
+    const wide = (s.u1 - s.u0) / s.h, like = made.length > 39 ? made.filter((o) => o.on === s.on && o.s.word !== before && Math.abs(o.wide / wide - 1) < 0.12) : [], same = like.filter((o) => o.s.room === s.room);
+    if (like.length) Object.assign(s, pick(same.length ? same : like, s.dice(15)).s);
+    else {
+      const { t, room, word, sub, col, look, face } = s, board = { t, room, word, sub, col, look, face, out: s.out, pw: Math.min(440, Math.round(wide * 48)), q: Math.round(s.dice(12) * 12) / 12 };
+      made.push({ on: s.on, wide, s: board }), Object.assign(s, board);
+    }
+    for (let k = s.from; k < s.to; k++) s.W.rooms[k] = s.room;
+    if (s.t.menu) (s.W.b.menus ??= new Set()).add(s.W.i * 50 + s.from);
+    before = s.word;
+  }
+  for (const { b, i, rooms } of walls) if (rooms.some(Boolean)) (b.rooms ??= [])[i] = rooms;
   return out;
 }
 
@@ -923,8 +1026,7 @@ function signsMesh(c, ox, oz, P, shops) {
       both(j, px + d[0] * 0.78, y + h, pz + d[1] * 0.78, d, 0.72, 0.18, 0);
     });
   }
-  let before = '';
-  const made = []; // a block with very many shops has some of its boards twice, or the picture would get too big
+  for (const b of [boards, yards.boards].flatMap((of) => of((ox - X0) / CHUNK, (oz - Z0) / CHUNK, H))) b.gap ? both(want(b.key, b.w, b.h, b.draw), b.x, b.y, b.z, b.r, b.hw, b.hh, b.lit, SQUARE, b.gap) : flat(want(b.key, b.w, b.h, b.draw), b.x, b.y, b.z, b.r, b.hw, b.hh, b.lit);
   for (const s of shops) {
     if (s.let) {
       const { b, B, bay, r, n } = s.W, u = (s.k + 0.5) * bay, w = 0.42;
@@ -933,11 +1035,6 @@ function signsMesh(c, ox, oz, P, shops) {
       continue;
     }
     const { u0, u1, at, y, r, n, h, kind } = s, m = u1 - u0, hw = m / 2, [x, z] = at(u0 + hw, 0), named = s.name !== undefined, tall = named ? RH : 48;
-    if (!named) {
-      const like = made.length > 39 ? made.filter((o) => o.on === s.on && o.s.word !== before && Math.abs(o.wide / (m / h) - 1) < 0.12) : [];
-      like.length ? Object.assign(s, pick(like, s.dice(15)).s) : made.push({ on: s.on, wide: m / h, s: { word: s.word, sub: s.sub, col: s.col, look: s.look, face: s.face, out: s.out, pw: Math.min(440, Math.round((m / h) * 48)), q: Math.round(s.dice(12) * 12) / 12 } }) && Object.assign(s, made.at(-1).s);
-      before = s.word;
-    }
     let col = s.col, look = s.look;
     if (named) (col = kind === 1 ? 'green' : kind === 4 ? 'blue' : pick(PAINTS, s.dice(5))), (look = kind === 1 || kind === 4 ? s.dice(6) < 0.6 ? 0 : 1 : lookOf({ col }, s.dice));
     const deep = look === 0 ? 0.17 : look === 2 ? 0.09 : 0.06, wide = Math.round((m / h) * tall), pw = named ? Math.min(560, wide) : s.pw, q = s.q ?? s.dice(12);
@@ -949,11 +1046,11 @@ function signsMesh(c, ox, oz, P, shops) {
     P.quad(p(u1, deep, 0), p(u1, 0, 0), p(u1, 0, h), p(u1, deep, h), [r[0], 0, r[1]], L.plain, side);
     P.quad(p(u0, 0, 0), p(u0, deep, 0), p(u0, deep, h), p(u0, 0, h), [-r[0], 0, -r[1]], L.plain, side);
     flat(j, x + n[0] * deep, y + h / 2, z + n[1] * deep, r, hw, h / 2, s.lit && look !== 4 ? shine(col) : 0);
-    if (s.t?.menu && s.W.b.q === PLAKA) {
+    if (s.t?.menu) {
       // a board with today's dishes, or the stand with everything a visitor may have forgotten to buy
       const e = u0 + 0.45, [mx, mz] = at(e, 0.5), g = H(ox + mx, oz + mz) + KERB, put = (u, o, v) => { const [x, z] = at(u, o); return [x, v, z]; };
       if (s.t.menu === 'dishes') {
-        const lines = pick(DISHES, s.dice(17));
+        const lines = pick(dishes(s.W.b.q), s.dice(17));
         both(want('d' + lines, 88, 128, (g) => paintDishes(g, 88, 128, lines, type)), mx, g + 0.62, mz, r, 0.34, 0.5, 0, SQUARE, 0.03);
         for (const v of [-0.3, 0.3]) P.box(put(e + v, 0.5, g), r, n, 0.02, 0.02, 0.14, L.plain, 0x6e4c30);
       } else rack(P, put, e + 0.2, g, r, n, [n[0], 0, n[1]], FINE);
@@ -1258,11 +1355,11 @@ function lampsOf(c, ox, oz) {
   return { posts, arms };
 }
 function signalsOf(c, ox, oz) {
-  const G = c.s.signals || NONE;
+  const G = c.s.signals || NONE, U = c.s.signalUp || NONE, low = G.length / 5 - U.length;
   const signals = [];
   for (let k = 0; k < G.length; k += 5) {
     const x = G[k] * Q, z = G[k + 1] * Q;
-    signals.push([x, H(ox + x, oz + z) + KERB, z, G[k + 2] / 1000, G[k + 3], G[k + 4] & 3, G[k + 4] & 4, (G[k + 4] >> 3) / 4]); // see tools/chunk-worker.mjs
+    signals.push([x, H(ox + x, oz + z) + (k / 5 < low ? KERB : U[k / 5 - low] / 100), z, G[k + 2] / 1000, G[k + 3], G[k + 4] & 3, G[k + 4] & 4, (G[k + 4] >> 3) / 4]); // see tools/chunk-worker.mjs
   }
   return signals;
 }
@@ -1300,6 +1397,7 @@ function afar(c, ox, oz) {
     box('posts', x + cs * 0.95, y + 5.63, z + sn * 0.95, a, 1.9, 0.1, 0.12);
     lights.push(x + cs * 1.75, y, z + sn * 1.75, ...WALL_LIGHT);
   }
+  for (const [x, y, z, ...light] of masts(ox, oz, H)) box('posts', x, y, z, 0, 0.36, MAST, 0.36), box('posts', x, y + MAST - 0.5, z, 0, 3.8, 0.7, 1.5), lights.push(x, y, z, ...light);
   const signals = signalsOf(c, ox, oz);
   for (const [x, y, z, a, , , bare, arm] of signals) {
     const cs = Math.cos(a), sn = Math.sin(a), head = (x, y, z) => box('heads', x + cs * 0.24, y + 2.48, z + sn * 0.24, a, 0.3, 0.94, 0.33);
@@ -1316,14 +1414,13 @@ function afar(c, ox, oz) {
 
 function detail(c, i, j) {
   const ox = X0 + i * CHUNK, oz = Z0 + j * CHUNK;
-  const P = new Props();
+  const P = new Props(), shops = fronts(c, ox, oz);
   for (const b of eachBuilding(c)) {
     if (b.style === 6) continue;
     layout(b, ox, oz);
     facadeProps(P, b, ox, oz, c);
   }
   for (const b of c.list) if (b.style !== 6) sideWalls(P, b, c.list, FINE, b.q === EXARCHIA && roller);
-  const shops = fronts(c, ox, oz);
   for (const [x, z, ang, wide] of c.kiosks) periptero(P, L, x * Q, H(ox + x * Q, oz + z * Q) + KERB, z * Q, ang / 1000, wide / 100, rnd(x, z, 7));
   const F = c.s.fences || NONE;
   for (let k = 0; k < F.length; k += 6) {
@@ -1357,8 +1454,7 @@ function detail(c, i, j) {
     const [px, pz] = s.at((s.u0 + s.u1) / 2, 1.4);
     glows.push(px, H(ox + px, oz + pz) + KERB, pz, Math.min(3.4, 1.8 + (s.u1 - s.u0) / 5), ...(t < 0.3 ? [2.1, 1.55, 0.95] : [1.5, 1.7, 1.8]));
   }
-  const own = build(P, i, j, H, FINE);
-  glows.push(...own.glows), spots.push(...own.spots);
+  for (const own of [build(P, i, j, H, FINE), seafront(P, i, j, H, FINE, c.s.quay), yards.build(P, i, j, H, FINE)]) glows.push(...own.glows), spots.push(...own.spots);
   const WR = c.s.wires || NONE, wires = new Float32Array(WR.length);
   for (let k = 0; k < WR.length; k += 3) {
     wires[k] = WR[k] * Q;
@@ -1411,13 +1507,15 @@ function transfers(o, out = []) {
   return out;
 }
 
+const heights = (b) => Float32Array.from(new Int16Array(b), (h) => h / 10);
+let there = null; // how high the ground is in the south, while that is here
 let told = 0; // which way to the server the page last told us of
 let letters = null, written; // when the letters for the signs are here, or nobody waits for them any longer
 /** What city.js asks for. post(message, what goes along instead of being copied): the answer. */
 export async function work(data, post) {
   if (data.type === 'init') {
-    grid = Float32Array.from(new Int16Array(data.height), (h) => h / 10);
-    H = makeHeight(grid);
+    const here = makeHeight(heights(data.height));
+    H = (x, z) => (!there || central(x, z) ? here(x, z) : there(x, z));
     NEW = data.look;
     FINE = !!data.fine;
     SQUARES = data.squares || 1;
@@ -1425,16 +1523,17 @@ export async function work(data, post) {
     return post({ up: true });
   }
   if (data.type === 'letters') return openLetters(data.data).catch(() => {}).then(written);
-  const { i, j, type, way = 0 } = data;
+  if (data.type === 'south') return void (there = data.height && makeHeight(heights(data.height), SOUTH));
+  const { i, j, type, from, way = 0 } = data;
   if (way !== told) arriving.way = told = way;
   try {
-    const c = await load(i, j);
+    const c = await load(i, j, from);
     if (type !== 'base') await letters;
     const r = type === 'base' ? base(c, i, j) : detail(c, i, j);
     c.list = null;
-    post({ i, j, type, r }, transfers(r));
+    post({ i, j, type, from, r }, transfers(r));
   } catch (e) {
-    post({ i, j, type, error: `${e?.message || e}\n${e?.stack || ''}` }); // Safari's stack does not say what went wrong
+    post({ i, j, type, from, error: `${e?.message || e}\n${e?.stack || ''}` }); // Safari's stack does not say what went wrong
   }
 }
 // Where no worker starts, the page calls work() by itself.

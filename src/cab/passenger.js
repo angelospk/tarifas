@@ -535,8 +535,8 @@ export class Passenger {
     u.uSeed.value = who.seed;
     this.mesh.visible = true;
   }
-  /** voice: how loud they speak, 0 to 1. heard: the driver speaks to them. mood: how they like the ride, about -2 to 3. accel, lateral: of the cab, m/s². */
-  update(dt, { voice = 0, heard = false, mood = 0, accel = 0, lateral = 0 }) {
+  /** voice: how loud they speak, 0 to 1. heard: the driver speaks to them. mood: how they like the ride, about -2 to 3. accel, lateral: of the cab, m/s². seat: how far a bump presses them into it, metres. */
+  update(dt, { voice = 0, heard = false, mood = 0, accel = 0, lateral = 0, seat = 0 }) {
     if (this.work) for (const end = performance.now() + 3; this.work && performance.now() < end; ) if (this.work.next().done) this.work = null; // a few ms of each picture, or the cab would jerk
     if (!this.mesh.visible) return;
     const n = this.now, u = this.u, to = (k) => 1 - Math.exp(-dt * k), any = (a, b) => a + Math.random() * (b - a);
@@ -566,7 +566,7 @@ export class Passenger {
     n.lean += (Math.max(-7, Math.min(7, -lateral)) * 0.016 - n.lean) * to(5);
     n.bow += (Math.max(-8, Math.min(5, accel)) * -0.011 - n.bow) * to(5);
     this.mesh.rotation.set(n.lean * 0.8, 0, -n.bow * 0.8);
-    this.mesh.position.set(SEAT[0] + n.bow * 0.7, SEAT[1] + 0.0012 * Math.sin(n.t * 1.7), SEAT[2] + n.lean * 0.7);
+    this.mesh.position.set(SEAT[0] + n.bow * 0.7, SEAT[1] + 0.0012 * Math.sin(n.t * 1.7) - seat, SEAT[2] + n.lean * 0.7);
     u.uTurn.value.set(-n.lean * 0.7 + 0.05 * Math.sin(n.t * 0.37), -n.head[0], n.head[1] + n.bow * 0.5);
     const [y, p] = n.eyes;
     u.uGaze.value.set(Math.cos(p) * Math.cos(y), Math.sin(p), Math.cos(p) * Math.sin(y));

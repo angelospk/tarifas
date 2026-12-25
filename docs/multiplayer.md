@@ -21,6 +21,8 @@ With 5 cabs within 1.2 km the nearest is 500 m away. So:
 - fares keep people in the centre. Today a good driver is sent up to 6.5 km away. In the shared city a ride goes at most 2.5 km, and from outside the centre the next one leads back in
 - the paper map shows the other cabs, so that people can look for each other
 
+**With the southern suburbs** (`public/south`) the map is about 16 by 21 km, sea included. Everybody still starts in the centre. About one passenger in twelve goes to the south (`SOUTHWARD` in `src/game/fares.js`), and never one of a beginner. The city server always has the whole map; the traffic is only there where somebody drives. A step of it takes as long with 100 drivers in the centre as it did without the south, and almost half as long again when 50 of the 100 are in the south, for then fewer of them share the cars around them.
+
 **The wait can be predicted, as a range.** Simulated with 20 drivers and long-tailed shifts, in minutes (8 times out of 10):
 
 | | place 1 | place 5 | place 10 | place 20 |
@@ -55,7 +57,7 @@ One droplet, Docker Compose, four containers, and twice as many of `web` and `ci
 | `alive` when somebody touches something | `cabs [[licence, x, z, heading, speed, flags], …]`, 10 a second; once a second to those who wait. With `trams [[number, seconds of its trip, how fast they pass, seconds it has stood], …]` for those that are late |
 | `bump {licence, way, force}` | `bump`, to the one who was hit |
 | `hit car`, `walk [[x, z, heading, speed], …]`, `tail` | the cars around, 10 a second; `tail` |
-| `talk`, `over`, voice | `air {licence}`, voice |
+| `talk`, `over`, voice | `air {licence}`, voice; `mine {ears}` to an admin |
 | `radio on/off`, `mute licence` | `out {why}`, `settings` |
 | `dial on/off`, `heard at` | `ad {at, in, hash, secs, gain}` |
 
@@ -93,7 +95,7 @@ Every minute the city also notes in the table `crowd` how many drive, with a cod
 The rules:
 
 - Whoever has a code that is still good can always play, however many wait.
-- A code can be bought at any time, for 4 hours (€1.20) or for 48 (€2.70). `lib/passes.ts` holds the prices and the hours. The menu shows one ticket, «από 1,20 €», and the page behind it has a button for each length. The queue has both buttons. In both places the ticket of the finer one stands under them (`src/ui/finer.js`): in the queue it goes to the payment, in the menu to its own page. On the road the same pages open over the street (`src/game/shop.js`), and nothing opens by itself: whoever drives without a pass sees «Απαντήστε, με πάσο, από 1,20 €» where the button to talk would be, for a few seconds after the passenger has brought something up or when they press the talk key (not on their first ride), and a line in small print on the first receipt of a shift. While one of the pages is open the cab stands and the ride waits; whoever pays goes on with the same passenger, who hears them from then on.
+- A code can be bought at any time, for 4 hours (€1.80) or for 48 (€3.50). `lib/passes.ts` holds the prices and the hours. A page says which price it shows when somebody pays, so whoever has had it open since before a change pays the old one, for as long as `BEFORE` and `GONE` in that file say. The menu shows one ticket, «από 1,80 €», and the page behind it has a button for each length. The queue has both buttons. In both places the ticket of the finer one stands under them (`src/ui/finer.js`): in the queue it goes to the payment, in the menu to its own page. On the road the same pages open over the street (`src/game/shop.js`), and nothing opens by itself: whoever drives without a pass sees «Απαντήστε, με πάσο, από 1,80 €» where the button to talk would be, for a few seconds after the passenger has brought something up or when they press the talk key (not on their first ride), and a line in small print on the first receipt of a shift. While one of the pages is open the cab stands and the ride waits; whoever pays goes on with the same passenger, who hears them from then on.
 - There is a second, dearer one for seven days, with a better cab: see below.
 - Everybody else drives for nothing at any hour, and their passengers only say what was recorded: nothing is transcribed, written or spoken for them.
 - 20 play for nothing at the same time. In `/admin/city` that can be anything from 1 to 50. Whoever has a code does not count, bought or given.
@@ -155,6 +157,7 @@ In Greek it is **ο ασύρματος**. «Ραδιόφωνο» is already the 
 - **Sound goes over the same WebSocket.** The microphone code already delivers 16 kHz in pieces of 100 ms. `src/game/adpcm.js` brings it down to 8 kHz and 4 bits (ADPCM): 4 KB a second for each listener, the same in every browser, and it sounds like a cab radio. No WebRTC, no extra server. Delay about half a second. On an uneven line, the speaker's or the listener's, it grows to at most 1.3, so that nobody breaks up in the middle of a word (`Queue` in `src/game/adpcm.js`). The notes of a shift say how each one got through: `air` and `rough` in `lib/log.ts`.
 - While somebody transmits, the game's own voices are silent, as they already are when talking to a passenger.
 - **From the menu one can listen too** (`Ear` in `src/game/wireless.js`): a button, only there while the radio is on. It cannot speak, needs no microphone and takes no place in the queue: `listen` instead of `join`, at most 500 at a time (`EARS` in `server/index.ts`). Who then starts playing goes on listening in the queue. The page before the first shift and the privacy page say so. An admin hears it in the same way, on every page of `/admin` (`app/admin/(in)/listen.tsx`): who speaks, with a link to that driver on `/admin/city`, where they can be taken off the air.
+- **An admin can speak to all of them** (`src/game/desk.js`): on every page of `/admin`, for as long as the button «Κρατήστε και μιλήστε» is held, up to a minute at a time (`base` in `server/city.ts`). It goes out over the line on which they listen, and needs no licence. Where the number of a cab would be, drivers read «Κέντρο» (`BASE` in `src/game/wire.js`; pages from before this show it as well). It goes before everybody: whoever is speaking is cut off, and until it ends the others hear that somebody speaks. Nobody can mute it, only close the radio. What an admin says is not checked and not written down. The city believes a stamp that the web has signed a few seconds ago (`/admin/voice`), and the page asks for a new one at every press. It says how many hear them: drivers and the queue with the radio on, and those who listen from the menu.
 - **Three ways to be rid of it:** choose «Χωρίς ασύρματο» before starting, switch it off at any time (the server then stops sending), or mute one driver.
 - **No sound is ever kept.** Nor are the words, unless an admin has them checked (below). If three drivers mute the same one, that one is off the air for 10 minutes without anybody having to watch. An admin can take somebody off the air for a day, or switch the whole thing off, which works at once.
 - **AI can check what is said** (`moderate` in `lib/settings.ts`, off by default, the switch is in `/admin/wireless`). It is not about swear words: only attacks on another player, hatred and extreme obscenity are a strike. When somebody lets go of the key the city hands their words to `lib/moderate.ts`:
@@ -165,7 +168,7 @@ In Greek it is **ο ασύρματος**. «Ραδιόφωνο» is already the 
 
   It goes on behind the conversation, some seconds later: nothing that is said is ever held back. If one of them does not answer, nobody gets a strike, and the transcript says why.
 - **The transcript is deleted after 48 hours** (`talks`), whether the check is on or not. Of a strike only who, when and what kind stay, until it no longer counts. It is in no copy of the database, in no export and in no log. An admin reads it in `/admin/wireless`, a line each: looks for words (accents and capitals do not matter, `lib/find.ts`), goes to a time, or opens what was said before and after a line or a strike. They take a strike back, or let somebody speak again. Claude does the same with `read_wireless`, `search_wireless`, `forgive_strike` and `silence_driver`, and tries out made-up lines with `try_moderation`.
-- **Drivers know.** While it is on the page before the first word says so, and so does the privacy page. Whoever chose the radio before that reads it once, when they press the key, instead of speaking.
+- **Where drivers read it:** while it is on, on the privacy page and in the terms (`/aporrito`, `/oroi`), both linked from the menu. The game itself does not mention it until somebody gets a strike. So the page before the first word must not say that nothing is recorded.
 
 ## Adverts on the car's radio
 
@@ -190,7 +193,7 @@ The wireless has a page of its own. Nobody is on the air without having read it.
 >
 > Όσο κρατάτε το C, **η φωνή σας μεταδίδεται ζωντανά** σε όλους τους οδηγούς της πόλης, σε όσους περιμένουν στην ουρά και σε όποιον τον ανοίξει από την αρχική σελίδα.
 >
-> Μην πείτε ονόματα, τηλέφωνα ή διευθύνσεις. Δεν ηχογραφούμε, αλλά δεν ξέρουμε ποιος ακούει. *While it is checked:* Όσα λέτε γράφονται σε κείμενο, τα ελέγχει AI για επιθέσεις και χυδαιότητες, και σβήνονται σε 48 ώρες.
+> Μην πείτε ονόματα, τηλέφωνα ή διευθύνσεις. Δεν ξέρουμε ποιος ακούει.
 >
 > Όποιον δεν θέλετε να ακούτε τον βάζετε σε σίγαση. Τον ασύρματο τον κλείνετε εντελώς όποτε θέλετε, με το X.
 >
@@ -248,7 +251,7 @@ On the droplet, as root:
 
 `.github/workflows/tests.yml` runs all of `npm test` and a full build for every pull request, and once more for what came out of the merge. It takes about two minutes, and `passed` sums it up. The droplet waits for it (`tested` in `deploy/up.sh`): one whose tests failed does not go online, and the version before goes on. If GitHub does not say anything for ten minutes it goes online without.
 
-- **Building** takes both processors of the droplet for some minutes, and whoever was loading the game then often waited. So GitHub does it, in the same file (`image`), and the droplet fetches what has changed: mostly 20 MB. Whatever is in the image is public, like the repository, so the droplet first replaces the keys that `next build` made (`tools/keys.mjs`). If it does not come, the droplet builds it itself, as it did before.
+- **Building** takes both processors of the droplet for some minutes, and whoever was loading the game then often waited. So GitHub does it, in the same file (`image`), and the droplet fetches what has changed: mostly 20 MB. Whatever is in the image is public, like the repository, so the droplet first replaces the keys that `next build` made (`tools/keys.mjs`). If it does not come within some six minutes, the droplet builds it itself, as it did before. But if by then a newer commit is tested and has its image, the droplet leaves the one that is stuck and takes that one (`overtaken` in `deploy/up.sh`). At GitHub, fetching the code and building the image each have a time limit and a second try.
 - The next commit goes online as usual, so repair it there. When the commit was not to blame, run its failed tests again on GitHub: the droplet asks every few minutes, and puts it online once they have passed.
 - Now and then Node itself dies on WebAssembly («Fatal error in», [nodejs/node#67556](https://github.com/nodejs/node/issues/67556)), and so do the tests that have a database. Then everything runs once more by itself. A test that fails gets no second chance.
 - `UNTESTED=1 /srv/game/deploy/up.sh` puts a version online that fails them.

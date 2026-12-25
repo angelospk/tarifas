@@ -3,11 +3,13 @@
 // or a new line in the passenger's own voice right behind it, and marks for the tip.
 import { MOMENTS } from './moments.js';
 import { sends } from './out.js';
+import { declines } from './refuse.js';
 import { TERMS, scribe } from './scribe.js';
 import { Ears } from '../ui/ears.js';
 import { euros, fetchPass } from '../ui/pay.js';
 import { APP, DEAF, SAFARI, refused } from '../ui/where.js';
 import { ABROAD, ADVICE, ASK, HEAVY, NODS, OPENERS, OPENERS_EN, PARDON, PEOPLE, REACT, isGreek, worth } from './tales.js';
+import { OWNERS } from './workshop.js';
 
 const RATE = 24000; // of the live voice, as in lib/talk/voices.ts
 const LONGEST = 45; // seconds of holding the key
@@ -156,8 +158,10 @@ export class Ear {
       const u = new URL('wss://api.elevenlabs.io/v1/speech-to-text/realtime');
       const set = { model_id: 'scribe_v3_live', token, audio_format: 'pcm_16000', commit_strategy: 'manual' };
       for (const k in set) u.searchParams.set(k, set[k]);
-      // a tourist may be answered in either language
-      if (!english) u.searchParams.set('language_code', 'el'), TERMS.forEach((t) => u.searchParams.append('keyterms', t));
+      // a tourist may be answered in either language, but in no third one
+      u.searchParams.set('language_code', english ? 'en' : 'el');
+      if (english) u.searchParams.append('secondary_languages', 'el');
+      else TERMS.forEach((t) => u.searchParams.append('keyterms', t));
       const ws = (this.ws = new WebSocket(u));
       ws.onmessage = (e) => {
         const m = JSON.parse(e.data);
@@ -252,7 +256,7 @@ export class Talk {
   async streets(who) {
     if (this.can.speak || this.named.has(who)) return;
     this.named.add(who);
-    const all = await fetch('prompts/streets?who=' + who).then((r) => r.json()).catch(() => (this.named.delete(who), []));
+    const all = await fetch(`prompts/streets?who=${who}${this.g.nav.towns ? '&south' : ''}`).then((r) => r.json()).catch(() => (this.named.delete(who), []));
     for (const [text, plain, id, secs] of all) this.g.sound.learn(who, text, { url: 'spoken/' + id, secs, raw: true, street: plain || true });
   }
   /** Somebody came with a friend's link: the key in it goes into a cookie, and out of the address. */
@@ -410,7 +414,7 @@ export class Talk {
   // ---- a ride
   board(R, was) {
     this.leave();
-    const who = pick(PEOPLE.filter((p) => p.is === R.p.voice));
+    const who = pick((R.repair ? OWNERS : PEOPLE).filter((p) => p.is === R.p.voice));
     R.person = { ...who, woman: R.p.woman, facts: [...who.facts].sort(() => Math.random() - 0.5).slice(0, 2) };
     Object.assign(R, { talk: [], asked: [], used: new Set(), worth: 0, turns: 0, openAt: this.tales.length ? 14 + Math.random() * 7 : 11, still: 0, run: 0, shy: 0 });
     if (was) {
@@ -472,7 +476,7 @@ export class Talk {
     if (this.busy || this.f.hush > -0.7 || this.f.queue.length || this.f.asking) return (R.still = 0);
     if (this.saw(R, d)) return;
     R.still += dt;
-    if (d < 170 || R.told || this.f.turning) return; // not now: a turn is coming up, or the end of the ride
+    if (d < 170 || R.told || R.quits || this.f.turning || this.f.refusal.step) return; // not now: a turn is coming up, or the end of the ride
     if (R.waiting) {
       // no answer is an answer. The passenger rounds the thought off alone and looks out of the window.
       if (R.still < 14) return;
@@ -489,6 +493,8 @@ export class Talk {
     const s = this.g.street?.sights.at(-1), age = s && (performance.now() - s.time) / 1000;
     if (!s || s.said || age > 8 || age > R.t || d < 90 || this.f.turning) return false;
     s.said = true;
+    if (R.used.has(s.el)) return false; // the same thing again further on: they have said so
+    R.used.add(s.el);
     if ((R.seen = (R.seen || 0) + 1) > SEEN) return false;
     R.still = 0;
     R.waiting = null; // whatever was asked before can wait
@@ -616,25 +622,29 @@ export class Talk {
     return l;
   }
   /** What suits the passenger now, see RHYTHM in lib/talk/ask.ts: ask, tell something, ask... and after a few rounds let the subject go.
-      Once in a ride they bring back what the driver said, near the end, and once they say something odd to one who gives sensible answers. */
-  beat(R, asks) {
+      Once in a ride they bring back what the driver said, near the end, and once they say something odd to one who gives sensible answers.
+      told: the driver has just answered what the passenger brought up. That may be the story of the ride, and nothing comes in between. */
+  beat(R, asks, told) {
     const paying = this.f.state === 'paying';
-    if (R.turns > 2 && !R.recalled && (paying || R.left < Math.max(NEAR, R.dist / 3))) return 'back';
+    if (R.turns > 2 && !R.recalled && !asks && !told && (paying || R.left < Math.max(NEAR, R.dist / 3))) return 'back';
     if (paying || (R.run > 4 && !asks)) return 'rest';
-    if (R.sane > 1 && !R.baited && !asks) return 'odd';
+    if (R.sane > 1 && !R.baited && !asks && !told) return 'odd';
     return R.questioned ? 'give' : 'ask';
   }
   /** sound: what the microphone heard of it, for the tape. */
   async turn(text, heard, sound) {
     const R = this.f.ride, { tape } = this.f, my = (this.abort = new AbortController());
     this.note('d', text);
-    if (sends(text, this.f.here)) return (this.state = 'idle'), this.f.out();
+    const { refusal } = this.f, fresh = refusal.on, told = sends(text, this.f.here);
+    if (fresh && (told || declines(text, `${R.dest.el} ${R.dest.en}`))) return (this.state = 'idle'), refusal.no('voice');
+    if (told) return (this.state = 'idle'), this.f.out();
+    if (this.f.workshop.hears(R, text)) return void (this.state = 'idle');
     this.state = 'thinking';
     R.turns++;
     R.run++;
     R.shy = 0;
+    const asks = /[;?]\s*$/.test(text), rhythm = this.beat(R, asks, !!R.waiting);
     R.waiting = null;
-    const asks = /[;?]\s*$/.test(text), rhythm = this.beat(R, asks);
     R.questioned = rhythm !== 'give';
     const log = { heard, words: text.length, asks }, t0 = performance.now(), take = tape.heard(text, sound);
     await this.answer(R, rhythm, log, my);
@@ -675,7 +685,7 @@ export class Talk {
     try {
       // the oldest lines go twenty at a time: as long as the beginning stays the same, the server has it in its cache
       const from = Math.max(0, Math.ceil((R.talk.length - 40) / 20) * 20);
-      const q = { session: this.g.record.session, ride: R.key, prompt: R.topic, who: R.p.voice, english: !!R.tourist, person: R.person, scene: this.ride(R), talk: R.talk.slice(from), asked: R.asked, rumour: R.rumour, map: rhythm === 'alone' ? '' : this.f.facts(R), rhythm };
+      const q = { session: this.g.record.session, ride: R.key, prompt: R.topic, who: R.p.voice, english: !!R.tourist, person: R.person, scene: this.ride(R), talk: R.talk.slice(from), asked: R.asked, rumour: R.rumour, map: rhythm === 'alone' ? '' : this.f.facts(R), rhythm, ...(this.f.refusal.on && { fresh: true }) };
       const res = await post('turn', q, AbortSignal.any([my.signal, net.signal]));
       if (res.status === 429) return this.enough({ message: 'enough', ...(await res.json()) });
       if (!res.ok) throw new Error('talk ' + res.status);
@@ -685,6 +695,8 @@ export class Talk {
         if (m.t === 'enough') this.enough({ message: 'enough', who: m.who });
         else if (m.t === 'quick') {
           if (m.error) this.g.record.fault('talk quick', m.error);
+          const { refusal } = this.f, no = refusal.on && (m.way === 'no' || m.way === 'out');
+          if (!no && rhythm !== 'alone') refusal.settle(true); // whatever else they say to somebody who has just got in, they take them
           if (m.way) {
             // «από πού πάμε;» is a question for the passenger, not a story, unless there was one in it as well
             if (m.marks?.absurd > 3.5) this.mark(m.marks);
@@ -694,15 +706,18 @@ export class Talk {
               continue;
             }
             this.stop();
+            if (no || m.way === 'no') return void refusal.no('voice');
             return m.way === 'out' ? this.f.out() : this.f.ask(m.way);
           }
           if (m.theme && m.marks?.absurd > 3.5) this.g.street?.omen(m.theme); // the city has heard it too
           if (rhythm === 'alone') continue;
-          if (m.marks) (R.sane = m.marks.absurd < 2 ? (R.sane || 0) + 1 : 0), this.mark(m.marks);
+          if (m.marks) (R.sane = m.marks.absurd < 2 && m.mood !== 'cold' && m.mood !== 'shame' ? (R.sane || 0) + 1 : 0), this.mark(m.marks);
           else this.weigh();
           // a recorded word at once, but only one that fits. When in doubt a small «μμμ», and the answer itself does the rest.
           const fits = m.firm || !HEAVY.includes(m.mood) ? REACT[m.mood] : REACT.plain;
+          const spent = m.mood === 'cold' && REACT.cold.every((l) => R.used.has(l[0])); // «τι μαθαίνει κανείς…» is no answer to an insult: only the live line, then
           if (!m.reply) (log.short = true), astray ? react(ABROAD) : rhythm === 'ask' ? react(ASK[m.follow], true) : react(fits);
+          else if (spent) continue;
           else if (fits && m.firm && !astray && !log.asks && (m.mood !== 'curious' || rhythm === 'ask')) react(fits);
           else sound.say(pick(NODS)[R.tourist ? 1 : 0], R.p.voice, 'soft');
         } else if (m.t === 'say') {
@@ -748,7 +763,7 @@ export class Talk {
   }
   ride(R) {
     const { clock, weather, car } = this.g, h = Math.floor(clock.hour), m = Math.floor((clock.hour % 1) * 60), [k] = this.f.closest(car.x, car.z);
-    return `${h}:${String(m).padStart(2, '0')}, ${weather.rain > 0.3 ? 'raining' : weather.rain > 0.03 ? 'raining a little' : 'dry'}, minute ${Math.ceil(R.t / 60)} of the ride to ${R.dest.en}, ${Math.abs(car.v) < 1 ? 'standing still' : 'driving'} near ${k[1]}.${this.f.state === 'paying' ? ' They have arrived, and the passenger is about to pay and get out.' : ''}${R.hits ? ' The driver has already hit something.' : ''}${R.lost ? ' The driver seems lost.' : ''}`;
+    return `${h}:${String(m).padStart(2, '0')}, ${weather.rain > 0.3 ? 'raining' : weather.rain > 0.03 ? 'raining a little' : 'dry'}, minute ${Math.ceil(R.t / 60)} of the ride to ${R.dest.en}, ${Math.abs(car.v) < 1 ? 'standing still' : 'driving'} near ${k[1]}.${this.f.state === 'paying' ? ' They have arrived, and the passenger is about to pay and get out.' : ''}${R.quits?.what === 'had enough' ? ' The driver has crashed so often that the passenger wants to get out now.' : R.notice ? ' The driver has crashed again and again, and the passenger has said that at the next crash they get out.' : R.hits ? ' The driver has already hit something.' : ''}${R.lost ? ' The driver seems lost.' : ''}${R.extra ? ` The driver did not want to go there at first, and the passenger has promised ${R.extra} euros more.` : ''}`;
   }
 
   /** Lines with street names in them, which nobody could record beforehand, in the passenger's voice. False if there is no such voice. */

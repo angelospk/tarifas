@@ -8,8 +8,8 @@ export const streetLight = (x, z, big) => [big ? 8.8 : 7, ...(big || Math.abs(Ma
 /** The same for a lamp on the wall of a narrow street. */
 export const WALL_LIGHT = [6.2, ...AMBER];
 
-/** How high a light hangs over the pavement, from how far it reaches (see glows in chunk.worker.js). */
-export const height = (reach) => (reach > 8 ? 8.6 : reach > 6.5 ? 7 : reach > LAMP ? 5.6 : 1.9);
+/** How high a light hangs over the pavement, from how far it reaches (see glows in chunk.worker.js). The highest ones are the masts in the port (quay.js). */
+export const height = (reach) => (reach > 20 ? 23.6 : reach > 8 ? 8.6 : reach > 6.5 ? 7 : reach > LAMP ? 5.6 : 1.9);
 
 /** What a car shows to somebody at (x, z): [x, z, height, r, g, b] for each light, written to out. Close by there are two of them, further off one will do. */
 export function carLights(c, x, z, out = []) {

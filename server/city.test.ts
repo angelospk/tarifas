@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { City, FLAG, T, type ToPlayer, type Word } from './city';
 import { EXTRA, LAST } from '../lib/settings';
 import type { Spoken } from '../lib/moderate';
 import { SPAWNS, spawn } from './spawns';
+import { BASE } from '../src/game/wire.js';
 
 /** A city with a clock we turn by hand. got: everything it told each player. */
 function open(licences = 2, from = 0, ready = true) {
@@ -426,6 +428,17 @@ test('impossible jumps are not passed on, but a cab may be put back on the road'
   c.wait(4);
   assert.equal(c.city.cabs()[0][5] & FLAG.idle, FLAG.idle);
 });
+test('a cab is seen by the others wherever there is a street, also at the far end of the southern suburbs', () => {
+  const nodes: [number, number][] = ['map', 'south'].flatMap((of) => JSON.parse(readFileSync(new URL(`../public/${of}/graph.json`, import.meta.url), 'utf8')).nodes);
+  const last = (k: 0 | 1, way: 1 | -1) => nodes.reduce((a, b) => (b[k] * way > a[k] * way ? b : a)).map((n) => Math.round(n / 10)); // the files have tenths of a metre
+  for (const [x, z] of [last(0, 1), last(0, -1), last(1, 1), last(1, -1)]) {
+    const c = open();
+    c.drive('a', 'b');
+    c.city.at('a', [x, z, 0, 0, 0, c.t]), c.city.at('b', [x + 4, z, 0, 0, 0, c.t]);
+    assert.deepEqual(c.city.cabs().map((cab) => cab.slice(1, 3)), [[x, z], [x + 4, z]], `at ${x}, ${z}`);
+    assert.deepEqual(c.city.drivers.map((d) => d.at), [[x, z], [x + 4, z]]);
+  }
+});
 test('the others see a finer cab for as long as the web says, and the next city knows it too', () => {
   const c = open(), fine = () => c.city.cabs().map((cab) => !!(cab[5] & FLAG.fine)), at = () => (c.city.at('a', [80, 45, 0, 3, 0, c.t]), c.city.at('b', [90, 45, 0, 3, 64, c.t]));
   c.city.join('a', undefined, { until: c.t + 48 * 3600e3, which: 'x', fine: c.t + 60e3 }), c.city.take('a');
@@ -605,13 +618,30 @@ test('an admin takes one driver off the air, or all of them, at once', () => {
   c.city.radio('a', true), c.city.talk('a'), c.city.sound('a', SOME), c.city.mute('a', 2, true), c.city.over('a');
   assert.equal(JSON.stringify(c.got), before); // as if there had never been one
 });
+test('an admin speaks before everybody else, a minute at most, and nobody can mute it', () => {
+  const c = radio(), air = (id: string) => c.got[id].flatMap((m) => (m.t === 'air' ? [m.licence] : []));
+  c.city.change({ licences: 3, radio: 5, moderate: true, quiet: {} });
+  c.city.talk('a'), c.city.sound('a', SOME);
+  assert.equal(c.city.base(), 3); // a, b and d: c has it off
+  assert.deepEqual([air('a'), air('b'), c.spoken.length], [[1, null, BASE], [1, null, BASE], 1]); // whoever was speaking hears that they do not any more
+  assert.equal(c.city.base(), null); // another admin
+  c.city.mute('a', BASE as never, true), c.city.mute('b', BASE as never, true), c.city.mute('d', BASE as never, true);
+  c.city.talk('b'), c.city.sound('a', SOME), c.city.sound(BASE, SOME);
+  assert.deepEqual([c.last('b', 'busy'), c.heard, c.city.voice], [{ t: 'busy' }, ['bd', 'abd'], BASE]);
+  for (let i = 0; i < T.base / 1000; i++) c.city.sound(BASE, SOME), c.wait(1);
+  assert.equal(c.city.voice, BASE);
+  c.city.sound(BASE, SOME), c.wait(1);
+  assert.deepEqual([c.city.voice, c.air('b'), c.spoken.length], [null, null, 1]); // and what an admin says is checked by nobody
+  assert.equal(c.city.base(), 3); // at once again
+  c.city.change({ licences: 3, radio: 0, moderate: false, quiet: {} });
+  assert.deepEqual([c.city.voice, c.city.base()], [null, null]);
+});
 test('while it is checked, all that somebody says goes on to be written down, and otherwise nothing', () => {
   const c = radio(), set = { licences: 3, radio: 5, quiet: {} }, say = (id: string, n: number) => { c.city.talk(id); for (let i = 0; i < n; i++) c.city.sound(id, Uint8Array.of(i)); };
   say('a', 5), c.city.over('a');
   assert.equal(c.spoken.length, 0);
-  c.wait(3), say('a', 2); // in the middle of it an admin switches it on: they did not know
+  c.wait(3), say('a', 2); // in the middle of it an admin switches it on: only from their next word on
   c.city.change({ ...set, moderate: true });
-  assert.deepEqual(c.last('a', 'set'), { t: 'set', licences: 3, radio: 5, checked: true });
   c.city.sound('a', SOME), c.city.over('a');
   assert.equal(c.spoken.length, 0);
   c.wait(3), say('a', 3), c.city.over('a');

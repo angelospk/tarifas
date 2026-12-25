@@ -1,5 +1,6 @@
 // The black screen between the menu and the street: who else is out there, the place in the queue, and why somebody was put out.
-import { dots } from './cabs.js';
+import { called } from '../game/driver.js';
+import { put } from './cabs.js';
 import { codeForm } from './code.js';
 import { lasts } from '../game/lasts.js';
 import { TICKET, finer } from './finer.js';
@@ -59,8 +60,8 @@ export class Door {
   buy(sale) {
     const { passes = [], busy } = sale || {};
     this.now.hidden = !passes.length;
-    this.now.innerHTML = passes.map((p) => `<button data-hours="${p.hours}"${busy ? ' disabled' : ''}><b>${lasts(p.hours)}</b><span>${busy === p.hours ? 'Ανοίγει…' : euros(p.cents)}</span></button>`).join('');
-    for (const b of this.now.querySelectorAll('button')) b.onclick = () => this.onBuy?.(+b.dataset.hours);
+    this.now.innerHTML = passes.map((p) => `<button data-hours="${p.hours}"${busy ? ' disabled' : ''}><b>${lasts(p.hours)}</b><span>${busy?.hours === p.hours ? 'Ανοίγει…' : euros(p.cents)}</span></button>`).join('');
+    for (const b of this.now.querySelectorAll('button')) b.onclick = () => this.onBuy?.(passes.find((p) => p.hours === +b.dataset.hours));
     finer(this.e, sale?.fine, false, busy === 'fine');
     this.e.querySelector('.fine').disabled = !!busy;
   }
@@ -102,7 +103,7 @@ export class Door {
     const behind = of - place;
     this.code.hidden = held;
     this.show('waiting', {
-      sign: place, head: place === 1 ? 'Είστε ο επόμενος στην ουρά.' : `Είστε στη θέση ${place} της ουράς.`,
+      sign: place, head: place === 1 ? `Είστε ${called('ο επόμενος', 'η επόμενη')} στην ουρά.` : `Είστε στη θέση ${place} της ουράς.`,
       says: held ? ['Η πόλη δεν χωράει άλλο ταξί αυτή τη στιγμή. Μπαίνετε μόλις βγει ένα.']
         : [licences === 1 ? 'Η πόλη έχει μία δωρεάν άδεια ταξί, και την έχει άλλος.' : `Η πόλη έχει ${licences} δωρεάν άδειες ταξί, και τις έχουν όλες άλλοι.`, eta && `<b>Μάλλον ${span(eta)}</b> θα έχετε ταξί.`, `Όταν έρθει η σειρά σας θα ακούσετε κόρνα. Μπορείτε ως τότε να ανοίξετε άλλη καρτέλα${behind > 0 ? `: πίσω σας ${behind === 1 ? 'περιμένει ένας ακόμη' : `περιμένουν ${behind}`}` : ''}.`, extra?.says, sale && `Αλλιώς <b>μπαίνετε τώρα με πάσο, από ${euros(sale.passes[0].cents)}</b>, και παίζετε χωρίς ουρά${sale.plain ? '. Τότε μιλάτε με τους πελάτες: όσο πιο τρελή η ιστορία, τόσο μεγαλύτερο το τιπ' : ''}. Όσο πληρώνετε, κρατάμε τη θέση σας εδώ. <a href="/oroi" target="_blank">Όροι</a>`, sale?.wrong && `<b>${sale.wrong}</b>`],
       also: extra?.button, back: 'Βγαίνω από την ουρά',
@@ -137,7 +138,7 @@ export class Door {
   /** The other cabs, while somebody waits. */
   cabs(list) {
     if (this.e.dataset.look !== 'waiting') return;
-    this.map.innerHTML = dots(list.map(([, x, z]) => [x, z])).map((d) => `<i style="left:${d.x}%;top:${d.y}%">${d.n > 1 ? d.n : ''}</i>`).join('');
+    put(this.map, list.map(([, x, z]) => [x, z]));
   }
   /** It is their turn, and they may be looking at something else. */
   call(on) {

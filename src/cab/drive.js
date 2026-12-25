@@ -1,13 +1,14 @@
 // Arcade-real driving: a bicycle model with grip limits, plus body movement and collisions.
 import * as THREE from 'three';
 import { apart, ROOM } from '../game/decks.js';
+import { HALF, Springs } from './springs.js';
 
 const G = 9.81;
-export const WHEELBASE = 2.7;
-const EASE = 2; // metres a second every second that a cab loses when nobody gives gas, see help.js
+const WHEELBASE = 2.7;
 const TALL = 1.6; // metres
+const KERB = 0.14;
 /** How far the front wheels turn at full lock, in radians: less and less with speed. */
-export const lockAt = (v) => 0.6 / (1 + v * v * 0.011);
+const lockAt = (v) => 0.6 / (1 + v * v * 0.011);
 const clamp = THREE.MathUtils.clamp;
 /** What a cab can do: how hard it pulls, how much the air holds it back, how it brakes and holds the road, where it stops pulling (metres a second), how fast its engine turns and how loud it is.
     fine: the one that comes with the finer pass, about a tenth better at everything, and quieter. */
@@ -16,11 +17,16 @@ export const TUNES = {
   fine: { pull: 1.14, drag: 0.8, brake: 1.12, grip: 1.1, most: 46, revs: 0.88, noise: 0.72 },
 };
 
+/** What a workshop does to any cab (game/workshop.js): brakes as good as those of the finer one, and no better than them on it, and tyres that lose only half as much on a wet road. */
+export const PARTS = { brakes: TUNES.fine.brake, tyres: 0.5 };
+const DRY = 0.95, WET = 0.34; // how well the tyres hold on to a dry road, and how much of that the rain takes
+
 export class Car {
   constructor(city, nav) {
     this.city = city;
     this.nav = nav;
     this.tune = TUNES.plain;
+    this.brakes = this.tyres = false; // from the workshop
     this.x = this.z = 0;
     this.h = 0; // heading: angle in the x,z plane, 0 = east, PI/2 = south
     this.v = 0; // forward speed m/s
@@ -33,9 +39,11 @@ export class Car {
     this.quat = new THREE.Quaternion();
     this.pos = new THREE.Vector3();
     this.up = new THREE.Vector3(0, 1, 0);
-    this.lean = { p: 0, vp: 0, r: 0, vr: 0, y: 0, vy: 0 };
+    this.lean = { p: 0, vp: 0, r: 0, vr: 0, y: 0, vy: 0 }; // from braking, turning and the asphalt
+    this.springs = new Springs(); // and from the bumps
     this.travel = 0;
-    this.lift = 0;
+    this.lift = 0; // on the pavement: how high that is
+    this.kerbs = [0, 0]; // the same under the front wheels and under the rear ones
     this.gear = 1;
     this.rpm = 0.8;
     this.hits = [];
@@ -62,7 +70,7 @@ export class Car {
 
   step(dt, input, wet, movers) {
     const c = Math.cos(this.h), s = Math.sin(this.h);
-    const mu = 0.95 - 0.34 * wet, T = this.tune;
+    const mu = DRY - WET * wet * (this.tyres ? PARTS.tyres : 1), T = this.tune, bite = this.brakes ? Math.max(T.brake, PARTS.brakes) : T.brake;
     const speed = Math.abs(this.v);
 
     // steering eases in, and full lock shrinks with speed
@@ -80,12 +88,12 @@ export class Car {
     let brake = 0;
     if (input.brake > 0) {
       // whoever brakes to a stop wants to stand there: it takes a second press, or patience, to go backwards
-      if (this.v > 0.4) (brake = input.brake * 9.2 * mu * T.brake), (this.hold = 1.2);
+      if (this.v > 0.4) (brake = input.brake * 9.2 * mu * bite), (this.hold = 1.2);
       else if (input.stay || (this.hold -= dt) > 0) brake = 9;
       else if (this.v > -7) a -= input.brake * 2.6; // reverse
     } else this.hold = 0;
     if (input.hand) brake = Math.max(brake, 5.2 * mu * (1 - 0.8 * Math.abs(input.steer)));
-    if (!input.gas && !input.brake) brake = Math.max(brake, speed < 0.35 ? 2.5 : input.ease ? EASE : 0);
+    if (!input.gas && !input.brake && speed < 0.35) brake = Math.max(brake, 2.5);
     if (brake) {
       const dv = brake * dt;
       if (speed <= dv) (this.v = 0), (a = 0);
@@ -106,7 +114,7 @@ export class Car {
     this.yaw += (yaw - this.yaw) * Math.min(1, dt * 11);
     const slip = Math.abs(latAcc) > grip * 0.92 ? clamp((Math.abs(latAcc) - grip * 0.92) * 0.18, 0, 2.6) : 0;
     this.side += (-Math.sign(this.steer * this.v) * slip - this.side) * Math.min(1, dt * (5 - 3.4 * this.drift));
-    this.slip = Math.abs(this.side) + (brake > 7.5 * mu * T.brake && speed > 7 ? 1 : 0);
+    this.slip = Math.abs(this.side) + (brake > 7.5 * mu * bite && speed > 7 ? 1 : 0);
     this.h += this.yaw * dt;
     // and while it slides it keeps going where it was going
     const turn = this.yaw * dt * this.drift, ct = Math.cos(turn), st = Math.sin(turn);
@@ -168,6 +176,7 @@ export class Car {
       };
       // walls belong to the square their building's middle is in, and a stadium reaches far out of it
       const walls = [this.city.rocks];
+      if (this.city.south?.rocks) walls.push(this.city.south.rocks);
       for (const ch of this.city.around(px, pz, 170)) walls.push(ch.walls), ch.rails && walls.push(ch.rails);
       for (const W of walls)
         for (const w of W?.query(px - R, pz - R, px + R, pz + R) || []) {
@@ -218,21 +227,24 @@ export class Car {
   settle(dt) {
     const c = Math.cos(this.h), s = Math.sin(this.h);
     this.deck = this.nav?.decks ? this.nav.decks.follow(this) : 0;
-    const off = this.nav ? this.nav.offRoad(this.x, this.z) : 0;
-    const lift = off ? 0.14 : 0;
-    if (Math.abs(lift - this.lift) > 0.1 && Math.abs(this.v) > 1.5) {
-      this.lean.vy += (lift > this.lift ? 0.7 : -0.5) * Math.min(1.4, Math.abs(this.v) * 0.12);
-      this.lean.vp += (Math.random() - 0.5) * 0.5;
-      this.kerb = Math.min(1, Math.abs(this.v) / 10);
-    }
-    this.lift = lift;
+    const v = Math.abs(this.v), step = [1, -1].map((k, i) => {
+      const up = this.nav?.offRoad(this.x + c * HALF * k, this.z + s * HALF * k) ? KERB : 0, by = up - this.kerbs[i];
+      if (by && v > 1.5) this.kerb = Math.max(this.kerb || 0, Math.min(1, v / 10) * (i ? 0.7 : 1));
+      this.kerbs[i] = up;
+      return by;
+    });
+    this.lift = (this.kerbs[0] + this.kerbs[1]) / 2;
     const at = (f, r) => this.road(this.x + c * f - s * r, this.z + s * f + c * r);
-    const f = at(1.35, 0), b = at(-1.35, 0), l = at(0, -0.8), r = at(0, 0.8);
-    const ty = (f + b + l + r) / 4 + lift;
+    const f = at(HALF, 0), b = at(-HALF, 0), l = at(0, -0.8), r = at(0, 0.8);
+    const ty = (f + b + l + r) / 4 + this.lift;
     this.y = dt >= 1 || this.y === undefined ? ty : this.y + (ty - this.y) * Math.min(1, dt * 16);
+    const side = Math.atan2(r - l, 1.6), S = this.springs;
+    const [x, z, h] = this.was || [this.x, this.z, this.h];
+    S.update(dt, f, b, side, step, Math.hypot(this.x - x, this.z - z) + 2 * HALF * Math.abs(Math.sin((this.h - h) / 2)));
+    this.was = [this.x, this.z, this.h];
+    if (S.thud > 0.8) this.kerb = Math.max(this.kerb || 0, Math.min(1, S.thud / 3));
     const L = this.lean;
     // small constant chatter from the road surface
-    const v = Math.abs(this.v);
     if (v > 1) {
       const t = this.travel;
       L.vy += (Math.sin(t * 2.7) * 0.5 + Math.sin(t * 6.1 + 1) * 0.3 + Math.sin(t * 0.9) * 0.7) * 0.016 * Math.min(v, 16) * dt * 6;
@@ -244,14 +256,14 @@ export class Car {
     L.p += L.vp * d;
     L.r += L.vr * d;
     L.y += L.vy * d;
-    const pitch = Math.atan2(f - b, 2.7) + L.p;
-    const roll = Math.atan2(r - l, 1.6) - L.r;
+    const pitch = Math.atan2(f + this.kerbs[0] - b - this.kerbs[1], 2 * HALF) + L.p + S.nod;
+    const roll = side - L.r + S.sway;
     const fx = new THREE.Vector3(c * Math.cos(pitch), Math.sin(pitch), s * Math.cos(pitch));
     const rt = new THREE.Vector3(-s * Math.cos(roll), Math.sin(roll), c * Math.cos(roll));
     const up = new THREE.Vector3().crossVectors(rt, fx).normalize();
     rt.crossVectors(fx, up);
     this.quat.setFromRotationMatrix(new THREE.Matrix4().makeBasis(fx, up, rt));
-    this.pos.set(this.x, this.y + L.y * 0.5, this.z);
+    this.pos.set(this.x, (f + b) / 2 + this.lift + S.up + L.y * 0.5, this.z);
   }
 
   /** Is it under a street? */

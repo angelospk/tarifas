@@ -21,6 +21,5 @@ test('a phone that cannot write a video, or cannot hand it on, is not offered on
 test('one that can gets the best kind it knows, in a size that it can draw', async () => {
   phone(({ files: [f] }) => f.type === 'video/mp4');
   encoder('avc1.42e01f', 'avc1.4d001f');
-  const { codec, width, height } = await able();
-  assert.deepEqual([codec, width, height], ['avc1.4d001f', 720, 1280]);
+  assert.deepEqual((await able()).map((c) => [c.codec, c.width, c.height]), [['avc1.4d001f', 720, 1280]]);
 });

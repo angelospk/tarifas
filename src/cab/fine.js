@@ -1,12 +1,13 @@
 // What comes with the finer pass, seen from the driver's seat: a packet on the dash, golden beads at the mirror, a star at the end of the bonnet, leather and a gold line.
 // Fetched by src/cab/better.js for those who have it. It wears the shaders the cab has already, so nothing has to be compiled for it.
 import * as THREE from 'three';
+import { bought } from '../game/bought.js';
 import { NAME, PICTURE } from '../game/fine.js';
 import { SMALL } from '../level.js';
 import { TOUCH } from '../ui/touch.js';
 import { U } from '../world/materials.js';
 import { deck } from './body.js';
-import { lerp, skin, sm, stuff, tube, V } from './kit.js';
+import { compiled, lerp, mesh, skin, sm, stuff, tube, V } from './kit.js';
 import { pack } from './pack.js';
 
 const W = 0.0857, H = 0.086, D = 0.017; // the packet, in metres: a flat, wide case for two rows of ten. The picture is as wide as it is high, almost
@@ -20,13 +21,6 @@ function like(m, more) {
   c.setValues(more);
   return c;
 }
-const mesh = (geo, mat, parent, shade = true) => {
-  const m = new THREE.Mesh(geo, mat);
-  m.castShadow = shade;
-  m.receiveShadow = true;
-  parent.add(m);
-  return m;
-};
 const lathe = (points, n) => new THREE.LatheGeometry(points.map(([r, y]) => new THREE.Vector2(r, y)), n);
 
 // ---------------------------------------------------------------- the packet
@@ -233,11 +227,7 @@ export class Extras {
     this.old = [...cabin.charm.children];
     cabin.scene.add(seat, this.star);
     cabin.charm.add(all);
-    const was = renderer.getRenderTarget();
-    renderer.setRenderTarget(cab);
-    const done = Promise.all([seat, all, this.star].map((o) => renderer.compileAsync(o, cabin.camera, cabin.scene)));
-    renderer.setRenderTarget(was);
-    await done;
+    await compiled({ renderer, cab }, cabin, [seat, all, this.star]);
     return this;
   }
   show(on) {
@@ -247,10 +237,11 @@ export class Extras {
   }
   update(dt, { lateral, accel, travel }) {
     const { at, box, seat, cabin } = this, d = Math.min(dt, 0.033), slip = Math.sign(lateral) * Math.max(0, Math.abs(lateral) - 2);
-    const left = TOUCH || cabin.camera.aspect < 1;
-    if (left !== this.left) {
+    const left = TOUCH || cabin.camera.aspect < 1, dog = !left && bought.has.has('dog');
+    if (left !== this.left || dog !== this.dog) {
       // it lies in the tray to the right of the icon. A phone held upright does not see that far, and on its side the pedals are there: then it leans against the notice that nobody smokes here
-      const [x, y, z, turn] = (this.left = left) ? [0.616, 0.901, -0.615, 0.02] : [0.72, 0.9, 0.3, -0.26];
+      this.dog = dog;
+      const [x, y, z, turn] = (this.left = left) ? [0.616, 0.901, -0.615, 0.02] : [0.72, 0.9, dog ? 0.355 : 0.3, -0.26]; // and makes room for the dog of trinkets.js
       seat.position.set(x, y, z);
       seat.rotation.y = turn - Math.PI / 2;
     }

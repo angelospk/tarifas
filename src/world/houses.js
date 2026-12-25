@@ -2,10 +2,11 @@
 // scarred side walls, arcades and open ground floors, scaffolding, houses left to fall down.
 // Everything follows from the house's own number and place, so that everybody sees the same. Called by chunk.worker.js; the pictures are in pictures.js.
 import { rnd } from '../../tools/geo.mjs';
+import { EXARCHIA, KOUKAKI, PLAKA, PORT } from './quarters.js';
 
 export const PICTURES = { aerial: 15, cloth: 16, things: 17, crest: 18, mural: 19, advert: 20, glazing: 21, mural2: 22, ghost: 23, scaffold: 24 };
 const X = PICTURES;
-const PLANT = 7, PLAIN = 0, CLOTHS = [0x2f6b4a, 0xc9782f, 0xd8cbb0, 0x2f5c86, 0xb9b39f, 0xd9b25c, 0xe6e0d0, 0x7d8f86];
+const PLANT = 7, PLAIN = 0, GLOBE = 14, CLOTHS = [0x2f6b4a, 0xc9782f, 0xd8cbb0, 0x2f5c86, 0xb9b39f, 0xd9b25c, 0xe6e0d0, 0x7d8f86];
 
 /** Inside a ring, or on its edge. */
 export function within(p, ring) {
@@ -27,7 +28,19 @@ function covers(o, p) {
 /** How far p is from the line between a and b. */
 export const beside = (p, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(a[0] + dx * t - p[0], a[1] + dz * t - p[1]); };
 /** Whether somebody looks after this house: the map has a shop in its walls (b.shops: where those of its piece are), or says what it is. */
-const kept = (b) => (b.kept ??= !!b.shops?.some((p) => b.rings[0].some((a, i) => beside(p, a, b.rings[0][(i + 1) % b.rings[0].length]) < 0.6)));
+export const kept = (b) => (b.kept ??= !!b.shops?.some((p) => b.rings[0].some((a, i) => beside(p, a, b.rings[0][(i + 1) % b.rings[0].length]) < 0.6)));
+/** How much goes on before a house: the busiest of its streets, from 0 to 3 (tools/chunk-worker.mjs counts the shops of the map within 45 m, and avenues are never quiet). */
+const bustle = (b) => b.rings[0].reduce((m, q) => Math.max(m, q[3] || 0), 0);
+/** Whether the map knows a shop within 45 m of a house, as far as its own piece of the map can tell. */
+const near = (b) => !!b.shops?.some((p) => b.rings[0].some((a, i) => beside(p, a, b.rings[0][(i + 1) % b.rings[0].length]) < 45));
+/** Flats down to the ground, where no street before the house is more than a quiet one and the map knows no shop in it: windows, a hedge or an open ground floor. One in ten keeps its
+    shops, for the grocer's round the corner. In the centre a street with a few shops, or with none but more cars, has such houses too, among others that have one. Nobody asks for the port,
+    where stores and workshops belong, nor for Εξάρχεια and Πλάκα, whose shutters and shops for tourists are their looks; and Κουκάκι has a café or a laundry in every side street. */
+export const homely = (b, south) => {
+  if (b.style !== 0 || b.levels < 2 || b.quiet || b.q === PORT || b.q === EXARCHIA || b.q === PLAKA || kept(b)) return false;
+  const busy = bustle(b);
+  return busy < (south ? 1 : 2) && rnd(b.seed, 97) > (!busy ? 0.1 : near(b) ? 0.45 : 0.15) + (b.q === KOUKAKI ? 0.3 : 0);
+};
 /** Old houses nobody lives in: windows bricked up, bushes on the cornice. */
 export const forsaken = (b) => b.style === 1 && ((b.seed & 255) * 37 + 11) % 100 < 9 && !kept(b);
 /** Houses behind scaffolding. */
@@ -64,7 +77,14 @@ export function lived(P, S, f, y, homes) {
       P.quad(at(u0, 0, low), at(u0, e, low), at(u0, e, top), at(u0, 0, top), [-R3[0], 0, -R3[2]], X.glazing, 0xffffff, 0.5, 1);
       continue;
     }
-    if (awnings) {
+    // a lamp under the balcony above, for whoever sits out there at night
+    const lamp = home && fine && f + 1 < b.floors && h(60) < 0.3;
+    if (lamp) {
+      const m = (u0 + u1) / 2, w = Math.min(1.7, l / 2), v = top + 0.05, up = h(61) * 0.6; // at supper time all of them are on, before dawn hardly one
+      P.quad(at(m - 0.13, D * 0.5, v - 0.09), at(m + 0.13, D * 0.5, v - 0.09), at(m + 0.13, D * 0.5, v), at(m - 0.13, D * 0.5, v), N3, GLOBE, 0xffffff).glow(up);
+      P.quad(at(m - w, 0, v), at(m + w, 0, v), at(m + w, D, v), at(m - w, D, v), [0, -1, 0], GLOBE, 0xb9b5ab).glow(up, true); // as the slab it covers
+    }
+    if (awnings && !lamp) {
       // rolled up, half out, all the way, or let down to the rail against the low sun
       const a = h(1), col = h(2) < 0.8 ? awnCol : CLOTHS[Math.floor(h(3) * CLOTHS.length)], r = l / 2.4, full = a < 0.3, half = a < 0.44, down = a < 0.62;
       if (full || half) {
@@ -75,7 +95,7 @@ export function lived(P, S, f, y, homes) {
       else if (a < 0.86) P.quad(at(u0, 0.16, top - 0.16), at(u1, 0.16, top - 0.16), at(u1, 0.16, top), at(u0, 0.16, top), N3, awnLayer, col, r, 0.15);
     }
     // washing on a rack, or carpets and quilts over the rail
-    const smart = b.q === 2, c = home && !smart ? h(6) * (b.q === 1 ? 0.7 : 1) : 1; // nobody hangs their washing out in Κολωνάκι
+    const smart = b.q === 2 || b.q === 9, c = home && !smart ? h(6) * (b.q === 1 ? 0.7 : 1) : 1; // nobody hangs their washing out in Κολωνάκι, or before the sea in Γλυφάδα
     if (c < 0.1) put(u0 + l * h(7), D - 0.32, yr, 1.5, 1.5, X.cloth, c < 0.05 ? 0 : 1);
     else if (c < 0.17) put(u0 + l * h(7), D + 0.02, yr + 0.18, 1.7, 0.92, X.cloth, c < 0.135 ? 2 : 3);
     // table and chairs, a cupboard with the broom, a bicycle; a dish on the rail
@@ -84,7 +104,7 @@ export function lived(P, S, f, y, homes) {
     if (home && !smart && h(10) < 0.09) put(h(11) < 0.5 ? u0 : u1, D + 0.06, yr + 0.72, 0.95, 0.95, X.things, 3);
     // pots, and boxes of flowers along the rail
     const g = h(12);
-    if (g < (smart ? 0.28 : b.q === 3 ? 0.7 : 0.16)) {
+    if (g < (smart ? 0.28 : b.q === 3 || b.q === 6 || b.q === 7 ? 0.7 : b.q === 10 ? 0.45 : 0.16)) {
       const a = u0 + 0.25 + h(13) * l * 0.3, m = Math.min(l - 0.5, 1.4 + 2 * h(14)), z = Math.min(u1 - 0.1, a + m), o = D + 0.02;
       for (let k = 0, n = Math.max(1, Math.round((z - a) / 1.1)); k < n; k++) P.quad(at(a + ((z - a) * k) / n, o, yr + 0.66), at(a + ((z - a) * (k + 1)) / n, o, yr + 0.66), at(a + ((z - a) * (k + 1)) / n, o, yr + 1.24), at(a + ((z - a) * k) / n, o, yr + 1.24), N3, PLANT, k % 2 ? 0xffffff : 0xdfe6cf).part(k % 2 ? 0.2 : 0.16, 0.3, 0.64, 0.6);
     }
@@ -172,7 +192,7 @@ const DEEP = { stoa: 2.9, open: 4.6 };
 export function recess(b, i, w, len, H, ox, oz) {
   if (b.levels < 4 || b.rings.length > 1 || w.flag !== 1 || len < 7.5 || (b.style !== 0 && b.style !== 2)) return null;
   const ring = b.rings[0], A = ring[i], B = ring[(i + 1) % ring.length], busy = A[3], q = rnd(b.seed, 240);
-  const kind = busy >= 2 && b.levels >= 6 && q < 0.26 ? 'stoa' : busy === 0 && b.style === 0 && b.levels < 9 && q > 0.72 && !kept(b) ? 'open' : null;
+  const kind = busy >= 2 && b.levels >= 6 && q < 0.26 ? 'stoa' : busy === 0 && b.style === 0 && b.levels < 9 && q > (b.homely ? 0.45 : 0.72) && !kept(b) ? 'open' : null;
   if (!kind) return null;
   // the longest front only: two of them would meet at the corner
   for (let k = 0; k < ring.length; k++) if (k !== i && ring[k][2] === 1) { const C = ring[(k + 1) % ring.length], l = Math.hypot(C[0] - ring[k][0], C[1] - ring[k][1]); if (l > len || (l === len && k < i)) return null; }

@@ -1,6 +1,6 @@
 'use client';
 import { startTransition, useActionState, useEffect, useRef, useState } from 'react';
-import { H, LIMIT, POSTERS, SHELTERS, W, spread } from '@/src/world/posters.js';
+import { H, LIMIT, POSTERS, W, shelters, spread } from '@/src/world/posters.js';
 import { advertise, hang, share, type Told } from '../../actions';
 
 const TYPES = ['image/png', 'image/jpeg', 'image/webp'], HEAVY = 20e6;
@@ -30,11 +30,11 @@ function round(at: [string, number][], whole: number): Record<string, number> {
   for (const a of [...l].sort((a, b) => b.x - b.n - (a.x - a.n))) if (left-- > 0) a.n++;
   return Object.fromEntries(l.map((a) => [a.id, a.n]));
 }
-/** Who hangs at how many of the shelters. Every field says what is so: a number somebody has set, or what the others leave for this one. The numbers are counted here by the rule the street goes by, while one types. */
-export function Shares({ ads }: { ads: { id: string; name: string; share: number | null }[] }) {
+/** Who hangs at how many of the shelters. Every field says what is so: a number somebody has set, or what the others leave for this one. The numbers are counted here by the rule the street goes by, while one types. south: whether the shelters there count as well. */
+export function Shares({ ads, south }: { ads: { id: string; name: string; share: number | null }[]; south: boolean }) {
   const [told, act, busy] = useActionState(share, null), [now, set] = useState<Record<string, string>>(Object.fromEntries(ads.flatMap((a) => (a.share ? [[a.id, String(a.share)]] : [])))); // only those that are set
   const parts = Object.fromEntries(Object.entries(now).flatMap(([id, n]) => (+n > 0 ? [[id, +n]] : []))), sum = Object.values(parts).reduce((a, b) => a + b, 0), free = ads.filter((a) => !(a.id in now)), much = sum > 100;
-  const at: Record<string, number> = spread(ads.map((a) => a.id), parts), rest = round(free.map((a) => [a.id, at[a.id]]), much ? 0 : 100 - sum), stops = round(Object.entries(at), SHELTERS);
+  const all = shelters(south), at: Record<string, number> = spread(ads.map((a) => a.id), parts, south), rest = round(free.map((a) => [a.id, at[a.id]]), much ? 0 : 100 - sum), stops = round(Object.entries(at), all);
   const loose = (id: string) => set(({ [id]: _, ...others }) => others);
   return (
     <form className="form shares" onSubmit={(e) => { e.preventDefault(); const f = new FormData(); for (const a of ads) f.set(`share ${a.id}`, now[a.id] || ''); startTransition(() => act(f)); }}>
@@ -54,8 +54,8 @@ export function Shares({ ads }: { ads: { id: string; name: string; share: number
         })}
       </ul>
       <p className={'total' + (much ? ' bad' : '')}>{much ? `Όσα έχετε γράψει κάνουν ${sum}%. Το πολύ 100%.`
-        : free.length || sum === 100 ? `Σύνολο: 100%, ${SHELTERS} στάσεις.${sum && free.length ? (sum < 100 ? ` Έχετε ορίσει ${sum}%, και ${100 - sum}% μένει για ${free.length === 1 ? 'τη μία' : `τις ${free.length}`} στο «αυτόματα».` : ' Για όσες είναι στο «αυτόματα» δεν μένει καμία.') : ''}`
-        : `Έχετε ορίσει ${sum}% και καμία δεν είναι στο «αυτόματα», οπότε και οι ${SHELTERS} στάσεις μοιράζονται με αυτή την αναλογία.`}</p>
+        : free.length || sum === 100 ? `Σύνολο: 100%, ${all} στάσεις.${sum && free.length ? (sum < 100 ? ` Έχετε ορίσει ${sum}%, και ${100 - sum}% μένει για ${free.length === 1 ? 'τη μία' : `τις ${free.length}`} στο «αυτόματα».` : ' Για όσες είναι στο «αυτόματα» δεν μένει καμία.') : ''}`
+        : `Έχετε ορίσει ${sum}% και καμία δεν είναι στο «αυτόματα», οπότε και οι ${all} στάσεις μοιράζονται με αυτή την αναλογία.`}</p>
       <button className="go" disabled={busy || much}>{busy ? 'Αποθηκεύεται…' : 'Αποθήκευση'}</button>
       <Says told={told} />
     </form>

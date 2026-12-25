@@ -8,7 +8,7 @@ import ClipperLib from 'clipper-lib';
 import * as G from './geo.mjs';
 import { lift } from './bridges.mjs';
 import { CLOSED, ctDifference, ctIntersection, ctUnion, offset, op, orient, ribbons, SC, slice, toC, tree, triangles } from './clip.mjs';
-import { decksOf, DECK_WALL, onGround, RAIL } from './decks.mjs';
+import { decksOf, DECK_WALL, lampsOf, onGround } from './decks.mjs';
 import { readHeights } from './gentle.mjs';
 import { liftAt, onStreet } from '../src/game/decks.js';
 import { Nav } from '../src/game/nav.js';
@@ -17,6 +17,7 @@ const Q = 50, TO = SC / Q; // stored units per metre, and how many of clipper's 
 const LAYERS = ['asphalt', 'walk', 'ped', 'grass', 'forest', 'pitch', 'water', 'rock', 'ground'], [ASPHALT, WALK, , GRASS, , , , , GROUND] = LAYERS.keys();
 const ROUND = 2.2; // metres: as far beside a street that has left the ground the kerbs of the others may be different ones
 const FLAT = 0.3; // metres up or down that whatever stands beside the street does not mind
+const FOOT = 25; // metres along the street from the foot of a ramp: nobody parks there
 const THINGS = [1.05, 0.75, 0.6, 0.5, 0.5, 0.9, 0.2, 0.3].map((far) => DECK_WALL + far); // metres: as far a scooter, a bin and so on reaches from its middle, see `stuff` in chunk-worker.mjs
 const EVEN = 0.02; // metres: the seams between the triangles of the map
 
@@ -58,17 +59,7 @@ for (const e of lifted) for (let s = 0, n = e.up.length - 1; s <= e.len; s += 2)
 }
 
 // ---- the lamps of the bridges, on their walls
-const lamps = [];
-for (const e of lifted) if (e.cls < 5) for (let s = 14, k = 0; s < e.len; s += 28, k++) {
-  const u = liftAt(e, s), [x, z, dx, dz] = nav.at(e, s);
-  if (u < 0.8) continue;
-  for (const side of e.one || k % 2 ? [1, -1] : [-1, 1]) {
-    const by = side * (e.hw + DECK_WALL - 0.15), px = x - dz * by, pz = z + dx * by;
-    if (lifted.some((f) => { const [d, t] = onStreet(f, px, pz); return f !== e && d < f.hw + 0.8 && Math.abs(liftAt(f, t) - u) < 3; }) || lamps.some((l) => Math.hypot(l[0] - px, l[1] - pz) < 14 && Math.abs(l[3] - u) < 3)) continue;
-    lamps.push([px, pz, Math.atan2(-dx * side, dz * side), u + RAIL]);
-    break;
-  }
-}
+const lamps = lampsOf(lifted);
 
 const T = { i2: Int16Array, u2: Uint16Array, u4: Uint32Array };
 function open(file) {
@@ -191,8 +182,10 @@ function patch(name) {
     markHigh.push(...row, Math.round(a * 100), Math.round(b * 100));
   }
   c.s.mark = Int16Array.from(mark);
-  const keep = (S, n, what, m, stays) => { if (!S) return S; const out = []; for (let k = 0; k < S.length; k += n) { if (on(X(S[k]), Z(S[k + 1]), m[S[k + 3]] ?? m) || (!stays && on(X(S[k]), Z(S[k + 1]), 0.1, 0)) || (d.filled.length && within(d.filled, S[k] * TO, S[k + 1] * TO))) count(gone, what); else out.push(...S.slice(k, k + n)); } return S.constructor.from(out); };
-  c.s.cars = keep(c.s.cars, 4, 'parked cars', 1.6, true), c.s.trees = keep(c.s.trees, 4, 'trees', DECK_WALL + 0.5), c.s.stuff = keep(c.s.stuff, 4, 'things on the pavement', THINGS), c.s.lamps = keep(c.s.lamps, 4, 'lamps', DECK_WALL + 0.15), c.s.signals = keep(c.s.signals, 5, 'traffic lights', DECK_WALL);
+  /** Is it on a street, or parked beside it, that goes up or down only a few metres further on? */
+  const foot = (x, z) => high.some((e) => { const [t, s] = onStreet({ pts: e.pts, cum: cumOf(e) }, x, z), near = (d) => Math.abs(liftAt(e.whole, e.from + s + d)) >= FLAT; if (t - e.hw > 1.6) return false; for (let d = -FOOT; d <= FOOT; d += 5) if (near(d)) return true; return false; });
+  const keep = (S, n, what, m, also) => { if (!S) return S; const out = []; for (let k = 0; k < S.length; k += n) { if (on(X(S[k]), Z(S[k + 1]), m[S[k + 3]] ?? m) || (also ? also(X(S[k]), Z(S[k + 1])) : on(X(S[k]), Z(S[k + 1]), 0.1, 0)) || (d.filled.length && within(d.filled, S[k] * TO, S[k + 1] * TO))) count(gone, what); else out.push(...S.slice(k, k + n)); } return S.constructor.from(out); };
+  c.s.cars = keep(c.s.cars, 4, 'parked cars', 1.6, foot), c.s.trees = keep(c.s.trees, 4, 'trees', DECK_WALL + 0.5), c.s.stuff = keep(c.s.stuff, 4, 'things on the pavement', THINGS), c.s.lamps = keep(c.s.lamps, 4, 'lamps', DECK_WALL + 0.15), c.s.signals = keep(c.s.signals, 5, 'traffic lights', DECK_WALL);
   const mine = lamps.filter(([x, z]) => x >= ox && x < ox + G.CHUNK && z >= oz && z < oz + G.CHUNK && !within(d.filled, (x - ox) * SC, (z - oz) * SC));
   if (mine.length) c.s.lamps = Int16Array.from([...(c.s.lamps || []), ...mine.flatMap(([x, z, a, up]) => [Math.round((x - ox) * Q), Math.round((z - oz) * Q), Math.round(a * 1000), 10 + Math.round(up * Q)])]);
   const W = c.s.wires || [], wires = [];

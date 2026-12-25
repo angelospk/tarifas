@@ -1,88 +1,28 @@
 // Two or three children with a triangle. While the cab stands still and nobody has anything important to say they run up to the driver's
-// window: «Να τα πούμε;». Yes costs a coin. They belong to this cab alone, like the people who hail it; what they sing follows the city's date.
-import { sink, walk } from '../actors/gait.js';
+// window: «Να τα πούμε;». Yes costs a coin. What they sing follows the city's date.
+import { sink } from '../actors/gait.js';
 import { look } from '../actors/people.js';
-import { beware, COIN, lasts, may, mouth, SAY, SONGS, sung } from '../game/carols.js';
+import { COIN, lasts, may, mouth, SAY, SONGS, sung } from '../game/carols.js';
 import { carol } from '../game/season.js';
+import { Caller } from './caller.js';
 
 const STORE = 'tarifas-kalanta', RUN = 2.5, PATIENCE = 11; // m/s; seconds until they give up
-const WINDOW = [[1.1, -1.45], [1.9, -1.5], [2.6, -1.85]]; // where they stand: metres ahead of the middle of the cab and to its right. The triangle is seen past the wing mirror without turning the head
 const COATS = [0xb3261e, 0x1e5fa8, 0xd8a31f, 0x2f7d4f, 0x7a3f8c, 0xd9652b], CAPS = 0.92; // how tall the cap sits, of a child
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const VOWEL = { a: [1000, 1650, 3500], e: [690, 2450, 3500], i: [410, 2950, 3900], o: [620, 1180, 3300], u: [450, 1020, 3200] }; // of small mouths
 
-export class Kalanta {
+export class Kalanta extends Caller {
   constructor(street, xmas) {
-    const { g } = street, { people } = g;
-    Object.assign(this, { st: street, xmas, g, kids: [], step: null, still: 0, shift: 0, wait: 0, t: 0, tries: 0 });
+    super(street, RUN);
+    this.xmas = xmas;
     this.last = +localStorage.getItem(STORE) || 0;
-    // whoever drives by stops for them as for anybody else on the road
-    g.traffic.people = { get walkers() { return kids().length ? [...people.walkers, ...kids()] : people.walkers; } };
-    const kids = () => this.kids;
   }
-  get facts() {
-    const { car, fares, hud, map, weather, clock, cabin, nav } = this.g, { first } = fares.g, R = fares.ride, T = fares.talk, at = (p) => Math.hypot(p.x - car.x, p.z - car.z);
-    return {
-      carol: carol(clock.now), hour: clock.hour, rain: weather.rain, still: this.still, since: Math.abs(clock.now - this.last) / 1000, shift: this.shift, done: fares.done, learning: !!first?.on,
-      busy: hud.busy || map.open || T.busy || !!fares.asking || !!fares.queue.length || fares.hush > -0.5 || !!R?.waiting || fares.turning || !!cabin.smoker?.on || !!cabin.crosser?.on || !!this.st.police?.holds || !!(nav.shut.on.length && nav.shut.has(nav.nearest(car.x, car.z, 20)?.e)), // nor against the drum of a march
-      state: fares.state, ride: R?.t ?? 0, left: R ? Math.min(at(R.dest), Math.hypot(R.dest.px - car.x, R.dest.pz - car.z)) : 1e9, hailer: Math.min(1e9, ...fares.hail.map(at)),
-    };
-  }
-
-  update(dt, playing) {
-    const { car } = this.g, v = Math.abs(car.v);
-    this.still = playing && v < 0.35 ? this.still + dt : 0;
-    if (playing) this.shift += dt;
-    if (this.step) this.play(dt, v, playing);
-    else if (playing && (this.wait -= dt) < 0 && !may(this.facts)) this.come();
-    this.move(dt);
+  may() {
+    const { now } = this.g.clock;
+    return !may({ ...this.facts, carol: carol(now), since: Math.abs(now - this.last) / 1000 });
   }
 
   // ---------------------------------------------------------------- the visit
-  /** A place beside the cab, u metres ahead and v to the right. */
-  at(u, v) {
-    const { car } = this.g, c = Math.cos(car.h), s = Math.sin(car.h);
-    return [car.x + c * u - s * v, car.z + s * u + c * v];
-  }
-  /** Can a child stand there? */
-  free(x, z) {
-    const { traffic, others } = this.g;
-    for (const o of [...traffic.cars, ...others.solid]) {
-      const dx = x - o.x, dz = z - o.z, c = Math.cos(o.h), s = Math.sin(o.h);
-      if (Math.abs(dx * c + dz * s) < (o.len ?? 4.6) / 2 + 0.35 && Math.abs(dz * c - dx * s) < (o.hw ?? 0.95) + 0.35) return false;
-    }
-    return this.st.places.clear(x, z, 0.22, 0.3);
-  }
-  /** From behind the driver's back along the nearest pavement and over to the window: on the left, or else round the bonnet or the boot. If the
-   *  traffic leaves no room there and the kerb is close, they stay on it and sing through the other window. */
-  way(n = this.tries++) {
-    const { nav } = this.g, kerb = (k) => { let d = 1.6; while (d < 13 && !(nav.offRoad(...this.at(1.7, k * d)) && nav.offRoad(...this.at(-6, k * d)))) d += 0.45; return d; };
-    // trees, signs and railings stand about: each time another line along the pavement is tried
-    const left = kerb(-1), right = kerb(1), v = [0.5, 1.3, 2.1][n % 3], from = [-10, -7, -5][Math.floor(n / 3) % 3], ways = [], add = (slots, ...way) => ways.push([slots, way]);
-    if (left < 13) add(WINDOW, [from, -Math.max(2.1, left + v)], [1.7, -Math.max(2.1, left + v)]);
-    if (right < 13) for (const u of [3.9, 3.3, -3.4, -4.4]) if (u > from) add(WINDOW, [from, right + v], [u, right + v], [u, -1.7]);
-    if (right < 3.4) add([[2.2, right + 0.1], [2.95, right + 0.2], [3.6, right + 0.35]], [from, right + v + 0.2], [1.6, right + v + 0.2]);
-    for (const [slots, way] of ways) {
-      const at = [...way, slots[0]].map((p) => this.at(...p)), to = slots.map((p) => this.at(...p));
-      if (to.every((p) => this.free(...p)) && at.every((p, i) => !i || this.along(at[i - 1], p)) && this.calm(at.slice(1))) return { way: at.slice(0, -1), to };
-    }
-    return null;
-  }
-  /** Nobody drives up to these places within three seconds. */
-  calm(places) {
-    const { traffic, others } = this.g;
-    for (const o of [...traffic.cars, ...others.solid]) {
-      if (Math.abs(o.v || 0) < 1.5) continue;
-      const c = Math.cos(o.h), s = Math.sin(o.h);
-      for (const [x, z] of places) { const u = (x - o.x) * c + (z - o.z) * s; if (u > 0 && u < Math.abs(o.v) * 3 + 5 && Math.abs((z - o.z) * c - (x - o.x) * s) < 2.4) return false; }
-    }
-    return true;
-  }
-  along([x0, z0], [x1, z1]) {
-    const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 0.7);
-    for (let j = 0; j <= n; j++) if (!this.free(x0 + ((x1 - x0) * j) / n, z0 + ((z1 - z0) * j) / n)) return false;
-    return true;
-  }
   come() {
     const found = this.way();
     this.wait = found ? 0 : 0.25; // no room now
@@ -95,14 +35,11 @@ export class Kalanta {
       const kid = { x, z, h: 0, look: l, phase: i * 2, stride: 0, wave: 0, umbrella: false, v: 0, on: false, way: [...way.slice(1), slot], home: [...way].reverse(), first: i === 0 };
       kid.cap = things.put('cap', x, -50, z, 0, { s: l.size, far: 60 });
       if (kid.first) kid.iron = things.put('triangle', x, -50, z, 0, { s: 1, far: 40 });
-      this.kids.push(kid), this.g.people.actors.push(kid);
+      this.who.push(kid), this.g.people.actors.push(kid);
     }
     this.go('come');
   }
-  back([[x0, z0], [x1, z1]], d) { const l = Math.hypot(x1 - x0, z1 - z0) || 1; return [x0 - ((x1 - x0) / l) * d, z0 - ((z1 - z0) / l) * d]; }
   remember() { localStorage.setItem(STORE, String(Math.round((this.last = this.g.clock.now)))); }
-  go(step) { (this.step = step), (this.t = 0); }
-
   play(dt, v, playing) {
     const { fares, hud } = this.g, S = this.step;
     this.t += dt;
@@ -111,7 +48,7 @@ export class Kalanta {
       if (stop) return this.hush(), S !== 'come' && drove && this.say('left'), S === 'sing' ? this.note({ yes: true, left: true }) : S === 'ask' && drove && this.note({ yes: false, left: true }), this.leave();
       if (S !== 'come') fares.hush = Math.max(fares.hush, 0.6); // the passenger listens as well
     }
-    if (S === 'come' && (this.kids.every((k) => !k.way.length) || this.t > 16)) {
+    if (S === 'come' && (this.who.every((k) => !k.way.length) || this.t > 16)) {
       if (this.t > 16 || this.g.fares.talk.busy) return this.leave();
       this.say('ask'), this.go('ask');
       hud.choices([['Πείτε τα!'], ['Όχι τώρα']]);
@@ -121,7 +58,7 @@ export class Kalanta {
       const { words, quaver } = this.song, t = (performance.now() - this.began) / 1000, line = words.findLastIndex(([at]) => at * quaver <= t);
       if (line > this.line) this.line = line, hud.subtitle(`♪ ${words[line][1].replace(/,$/, '')} ♪`, 'Τα παιδιά', (line + 1 < words.length ? words[line + 1][0] * quaver : lasts(this.song)) - words[line][0] * quaver + 0.5);
       if (t > lasts(this.song) + 0.7) this.paid();
-    } else if (S === 'bye' && this.t > 2.6 && (this.t > 10 || v > 0.9 || this.calm(this.kids[0].home))) this.leave();
+    } else if (S === 'bye' && this.t > 2.6 && (this.t > 10 || v > 0.9 || this.calm(this.who[0].home))) this.leave();
   }
   /** The driver's answer; true if it was for them. late: there was none. */
   answer(i, late) {
@@ -147,48 +84,11 @@ export class Kalanta {
     hud.subtitle(line, 'Τα παιδιά');
     if (!sound.listening) sound.say(line, 'kids', 'soft');
   }
-  /** Back the way they came, and on along the pavement for as long as there is room: nobody should vanish next to the cab. */
-  leave() {
-    if (this.step === 'ask') this.g.hud.choices(null);
-    const [near, far] = this.kids[0].home.slice(-2);
-    let d = 9;
-    while (d > 0 && !this.along(far, this.back([far, near], d))) d -= 1.5;
-    for (const k of this.kids) this.hold(k, false), (k.way = [...k.home, this.back([far, near], d)]), (k.off = true);
-    this.go('go');
-  }
-
-  // ---------------------------------------------------------------- on their feet
-  move(dt) {
-    if (!this.kids.length) return;
-    const { car, nav, city } = this.g, c = Math.cos(car.h), s = Math.sin(car.h);
-    for (const k of this.kids) {
-      const { wait, push } = beware((k.x - car.x) * c + (k.z - car.z) * s, (k.z - car.z) * c - (k.x - car.x) * s, car.v, dt);
-      (k.x -= s * push), (k.z += c * push);
-      const to = wait && k.off ? null : k.way[0], dx = to ? to[0] - k.x : car.x + c * -0.2 + s * 0.4 - k.x, dz = to ? to[1] - k.z : car.z + s * -0.2 - c * 0.4 - k.z, d = Math.hypot(dx, dz), want = to ? RUN : 0;
-      k.v += (want - k.v) * Math.min(1, dt * 7);
-      const th = Math.atan2(dz, dx) - k.h, turn = Math.atan2(Math.sin(th), Math.cos(th));
-      if (d > 0.05) k.h += turn * Math.min(1, dt * 9);
-      if (to) {
-        const go = push ? 0 : Math.min(d, k.v * dt);
-        (k.x += (dx / (d || 1)) * go), (k.z += (dz / (d || 1)) * go);
-        if (d < 0.12 + go) k.way.shift();
-        if (!k.way.length && !k.off && k.first) this.hold(k, true);
-      }
-      walk(k, dt);
-      if (this.step === 'sing' && !to) (k.reach = 0), (k.phase += dt * 7.4), (k.stride += (0.3 - k.stride) * Math.min(1, dt * 8)); // from one foot to the other, it is cold
-      k.on = !nav.offRoad(k.x, k.z);
-      k.y = city.H(k.x, k.z) + (k.on ? 0 : 0.14);
-      this.dress(k);
-    }
-    if (this.step === 'go' && this.kids.every((k) => !k.way.length || Math.hypot(k.x - car.x, k.z - car.z) > 60)) this.clear();
-  }
   /** The first one stands with both hands up: the triangle, and what one beats it with. */
-  hold(k, on) {
-    const { folk, g: { people } } = this.st;
-    if (!!k.held === on) return;
-    k.held = on;
-    if (on) people.actors = people.actors.filter((q) => q !== k), folk.hold.who.add(k);
-    else folk.hold.who.delete(k), people.actors.push(k);
+  there(k) { if (k.first) this.hold(k, true); }
+  off(k) { this.hold(k, false); }
+  stand(k, dt) {
+    if (this.step === 'sing') (k.reach = 0), (k.phase += dt * 7.4), (k.stride += (0.3 - k.stride) * Math.min(1, dt * 8)); // from one foot to the other, it is cold
   }
   dress(k) {
     const { things } = this.xmas, c = Math.cos(k.h), s = Math.sin(k.h), z = k.look.size;
@@ -198,26 +98,24 @@ export class Kalanta {
     Object.assign(k.iron, { x: k.x + (c * u - s * v) * z, y: k.y + (y + sink(k)) * z, z: k.z + (s * u + c * v) * z, h: k.h + 0.5, r: this.step === 'sing' ? 0.22 * Math.sin(this.t * 14) : 0 }), things.set(k.iron);
   }
   clear() {
-    const { people } = this.g;
-    for (const k of this.kids) this.st.folk.hold.who.delete(k), this.xmas.things.drop(k.cap), this.xmas.things.drop(k.iron);
-    people.actors = people.actors.filter((q) => !this.kids.includes(q));
-    (this.kids = []), (this.step = null), (this.wait = 5);
+    for (const k of this.who) this.xmas.things.drop(k.cap), this.xmas.things.drop(k.iron);
+    super.clear();
   }
 
   // ---------------------------------------------------------------- what is heard
   /** Three small voices, never quite together, and the triangle on every crotchet. */
   sing() {
-    const { x, z } = this.kids[0], { sounds } = this.st, { song } = this;
+    const { x, z } = this.who[0], { sounds } = this.st, { song } = this;
     sounds.once(x, z, 0.5, (A, t, out) => {
       this.out = out;
-      carolInto(A, t + 0.15, out, song, sounds, this.kids.length);
+      carolInto(A, t + 0.15, out, song, sounds, this.who.length);
     }, 7);
   }
   hush() {
     const { out } = this;
     if (out) out.gain.setTargetAtTime(0, out.context.currentTime, 0.09), (this.out = null);
   }
-  clink() { const { x, z } = this.kids[0]; this.st.sounds.once(x, z, 0.12, (A, t, o) => { for (const [k, f] of [[0, 3900], [0.09, 5200], [0.21, 4400]]) this.st.sounds.note(A, t + k, o, f, 0.3, 0.5), this.st.sounds.note(A, t + k, o, f * 1.51, 0.18, 0.3); }, 6); }
+  clink() { const { x, z } = this.who[0]; this.st.sounds.once(x, z, 0.12, (A, t, o) => { for (const [k, f] of [[0, 3900], [0.09, 5200], [0.21, 4400]]) this.st.sounds.note(A, t + k, o, f, 0.3, 0.5), this.st.sounds.note(A, t + k, o, f * 1.51, 0.18, 0.3); }, 6); }
 }
 
 /** The song on an audio context: S lends its two instruments, a note and a puff of air. */

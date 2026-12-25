@@ -1,0 +1,39 @@
+// Which shop is behind a window, for whoever writes the board over it (signs.js), builds the wall (chunk.worker.js) and draws what is inside (shop-pictures.js, `shopRoom` in materials.js).
+
+/** The rooms, by their place in the picture. No more than sixteen: four bits for every bay of a wall. */
+export const ROOM = { empty: 0, pharmacy: 1, bakery: 2, cafe: 3, taverna: 4, grill: 5, butcher: 6, fruit: 7, clothes: 8, books: 9, hair: 10, small: 11, tools: 12, flowers: 13, market: 14, office: 15 };
+/** Who has white tubes in the ceiling, a bit for each; the others have warm lamps. */
+export const COLD = ['pharmacy', 'butcher', 'small', 'market', 'office'].reduce((n, k) => n | (1 << ROOM[k]), 0);
+/** Who has tables on the pavement. */
+export const SEATS = [ROOM.bakery, ROOM.cafe, ROOM.taverna, ROOM.grill];
+/** How many bays of a ground floor find room in the four numbers a corner of a wall has for them. */
+export const BAYS = 8;
+
+// The first that fits. Without accents, in capitals: as on the boards, and names from the map are made so.
+const WORDS = [
+  ['pharmacy', /ΦΑΡΜΑΚΕΙ|PHARMAC/],
+  ['grill', /ΣΟΥΒΛ|ΨΗΤΟΠ|ΟΒΕΛΙΣ|(^|[^Α-Ω])ΓΥΡΟ|ΚΑΛΑΜΑΚ|ΣΟΥΤΖΟΥΚΑΚ|ΚΟΤΟΠΟΥΛ|SOUVLAK|GYRO|GRILL|BURGER|PIZZA|ΠΙΤΣΑ|KEBAB|CHICKEN/],
+  ['flowers', /(^|[^Α-Ω])ΑΝΘ[ΗΟ]|ΛΟΥΛΟΥΔ|FLOWER|ΦΥΤΑ/],
+  ['bakery', /ΦΟΥΡΝ|ΑΡΤΟ|ΖΑΧΑΡΟΠ|ΓΛΥΚ|ΠΑΤΙΣΕΡΙ|ΠΑΓΩΤ|GELATO|ΛΟΥΚΟΥΜ|ΤΥΡΟΠΙΤ|ΜΠΟΥΓΑΤΣ|ΚΟΥΛΟΥΡ|ICE CREAM|BAKER|PATISS|SWEET|CAKE|CHOCO|ΣΟΚΟΛΑΤ/],
+  ['fruit', /ΟΠΩΡ|ΦΡΟΥΤ|ΜΑΝΑΒ|ΛΑΧΑΝ/],
+  ['butcher', /ΚΡΕΟΠ|ΚΡΕΑΤ|ΙΧΘΥ|ΠΑΣΤΟΥΡΜ|ΑΛΛΑΝΤ|BUTCHER/],
+  ['taverna', /ΤΑΒΕΡΝ|ΟΥΖΕΡ|ΜΕΖΕΔ|ΟΙΝΟΜΑΓ|ΚΑΦΕΝΕΙ|ΡΑΚΑΔ|ΤΣΙΠΟΥΡ|ΜΟΥΣΑΚ|ΜΑΓΕΙΡ|ΘΑΛΑΣΣΙΝ|ΟΣΤΡΑΚ|ΕΣΤΙΑΤΟΡ|ΚΟΥΖΙΝ|ΚΟΥΤΟΥΚ|ΣΤΕΚΙ|ΣΥΛΛΟΓΟΣ|TAVERN|RESTAUR|KITCHEN|TRATTORIA|SUSHI|ASIAN|THAI|INDIAN/],
+  ['cafe', /ΚΑΦΕ|CAFE|COFFEE|ESPRESSO|BRUNCH|BRASSERIE|ΜΠΑΡ|\bBAR\b|COCKTAIL|SNACK|BISTRO|\bPUB\b|WINE/],
+  ['hair', /ΚΟΜΜ[ΩΟ]|ΚΟΥΡΕΙ|ΑΙΣΘΗΤ|\bSPA\b|HAIR|BARBER|NAIL|BEAUTY|ΔΕΡΜΑΤΟΛ|ΜΑΛΛΙΩΝ|TATTOO/],
+  ['small', /ΟΠΤΙΚ|ΓΥΑΛΙ|ΚΟΣΜΗΜ|ΩΡΟΛΟΓ|ΧΡΥΣΟ|ΔΙΑΜΑΝΤ|(^|[^Α-Ω])ΑΣΗΜ|ΚΟΜΠΟΛΟΓ|ΑΡΩΜΑΤ|ΚΑΛΛΥΝΤ|ΚΕΡΑΜΙΚ|ΑΝΤΙΚΕΣ|OPTIC|JEWEL|SILVER|GALLERY|ART SPACE|ΠΑΛΑΙΟΠ|ΓΚΑΛΕΡΙ|(^|[^Α])ΚΙΝΗΤΑ|ΥΠΟΛΟΓΙΣΤ|MOBILE|COSMOTE|VODAFONE|ΓΕΡΜΑΝΟΣ|\bNOVA\b/],
+  ['books', /ΒΙΒΛΙ|ΕΚΔΟΣ|ΚΟΜΙΚΣ|ΔΙΣΚΟΙ|ΒΙΝΥΛ|ΦΩΤΟΤΥΠ|ΣΧΟΛΙΚΑ|BOOK|RECORDS|ΚΙΘΑΡ|ΜΟΥΣΙΚ|ΤΥΠΟΓΡ|ΜΕΤΑΞΟΤΥΠ|ΑΦΙΣ/],
+  ['tools', /ΧΡΩΜΑΤ|ΣΙΔΗΡ|ΕΡΓΑΛΕΙ|ΚΛΕΙΔ|ΗΛΕΚΤΡ[ΟΙ]|ΦΩΤΙΣΤ|ΥΔΡΑΥΛ|ΥΓΙΕΙΝ|ΑΛΟΥΜΙΝ|ΤΖΑΜ|ΝΑΥΤΙΛΙΑΚΑ ΕΙΔΗ|ΣΧΟΙΝΙ|SHIP SUPPL|ΣΚΑΦ|ΑΛΙΕΙΑΣ|YACHT|ΣΥΝΕΡΓ|ΕΛΑΣΤ|ΑΝΤΑΛΛ|ΜΟΤΟ|ΠΟΔΗΛΑΤ|ΤΑΠΕΤΣ|ΞΥΛΟΥΡΓ|ΜΗΧΑΝΟΥΡΓ|ΕΦΟΔΙΑΣΜ|ΕΠΙΣΚΕΥ|ΕΝΙΣΧΥΤ/],
+  ['clothes', /ΥΠΟΔ|ΕΝΔΥΜ|ΓΥΝΑΙΚΕΙ|ΠΑΙΔΙΚΑ|ΕΣΩΡ|ΥΦΑΣΜ|ΛΕΥΚΑ ΕΙΔΗ|ΚΟΥΡΤΙΝ|ΝΥΦΙΚ|ΚΑΘΑΡΙΣΤ|ΠΛΥΝΤΗΡ|LAUNDR|ΓΟΥΝ|ΡΑΠΤΙΚ|ΒΡΑΔΥΝ|BOUTIQUE|ATELIER|MAISON|COLLECTION|FASHION|SHOE|VINTAGE|ΜΑΓΙΟ|SWIM|SURF|ΘΑΛΑΣΣΗΣ|ΔΕΡΜΑΤΙΝ|LEATHER|ΣΑΝΔΑΛ|ΣΤΟΛΕΣ|ΧΑΛΙ|ΒΑΛΙΤΣ/],
+  ['market', /ΨΙΛΙΚ|ΜΑΡΚΕΤ|MARKET|ΠΑΝΤΟΠ|ΛΑΧΕΙ|ΠΡΟΓΝΩΣΤ|ΟΠΑΠ|ΣΟΥΠΕΡ|ΚΑΒΑ|ΠΟΤΑ|SOUVENIR|ΔΩΡΩΝ|ΕΝΘΥΜ|GREEK ART|ΛΑΙΚΗ|ΜΠΑΧΑΡ|MINI|ΣΚΛΑΒΕΝΙΤ|ΜΑΣΟΥΤ|\bPET\b/],
+  ['office', /ΑΚΙΝΗΤ|REAL ESTATE|ΑΣΦΑΛ|ΛΟΓΙΣΤ|ΤΑΞΙΔ|TRAVEL|ΦΡΟΝΤΙΣΤ|ΓΛΩΣΣ|ΣΧΟΛΗ|ΕΙΣΙΤΗΡ|TICKET|ΠΡΑΚΤΟΡ|ΝΑΥΤΙΛΙΑΚΗ|SHIPPING|ΝΗΟΓΝ|ΣΥΝΑΛΛΑΓΜ|EXCHANGE|ΑΠΟΣΚΕΥ|LUGGAGE|ΣΥΜΒΟΛΑΙ|ΤΡΑΠΕΖ|ROOMS|ΔΩΜΑΤΙΑ|APARTM|ROOF GARDEN|HOTEL|ΞΕΝΟΔ|ΓΡΑΦΕΙ|ΙΑΤΡ|ΟΔΟΝΤ|ΚΛΙΝΙΚ|ΧΕΙΡΟΥΡΓ|DENTAL|BANK|ΔΙΚΗΓΟΡ/],
+];
+const pick = (a, q) => a[Math.min(a.length - 1, Math.floor(q * a.length))];
+const bare = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+/** What a shop with these words over it has in its window; nothing if they do not say. */
+export function roomOf(words) {
+  const w = bare(words), hit = WORDS.find(([, re]) => re.test(w));
+  return hit && ROOM[hit[0]];
+}
+const SOME = [ROOM.clothes, ROOM.clothes, ROOM.small, ROOM.office, ROOM.market, ROOM.books, ROOM.cafe];
+/** The same for a shop that is on the map: what sort of place that calls it (`kind` in tools/build-map.mjs), or else its name, or else q, a number from 0 to 1. */
+export const known = (name, kind, q) => (kind === 1 ? ROOM.pharmacy : kind === 4 || kind === 5 ? ROOM.office : roomOf(name) || (kind === 2 ? (q < 0.7 ? ROOM.cafe : ROOM.taverna) : kind === 3 ? ROOM.market : pick(SOME, q)));

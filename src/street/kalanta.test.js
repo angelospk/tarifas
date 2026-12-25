@@ -25,22 +25,22 @@ function street(clear = () => true) {
   xmas.on = true, xmas.raise();
   return { car, g, xmas, kids, notes };
 }
-const come = (kids, n) => (kids.tries = n, kids.come(), kids.kids);
+const come = (kids, n) => (kids.tries = n, kids.come(), kids.who);
 
 test('they leave the way they came, and vanish behind the cab and not next to it', () => {
   for (let n = 0; n < 9; n++) {
-    const { car, kids } = street(), group = come(kids, n), [from] = beside(car, kids.kids[0].home.at(-1));
+    const { car, kids } = street(), group = come(kids, n), [from] = beside(car, kids.who[0].home.at(-1));
     kids.leave();
     for (const k of group) assert.ok(beside(car, k.way.at(-1))[0] < from - 8, `they came from ${from.toFixed(1)} m and end at ${beside(car, k.way.at(-1))[0].toFixed(1)}`);
-    for (let t = 0; t < 40 && kids.kids.length; t += 0.05) kids.update(0.05, true);
-    assert.equal(kids.kids.length, 0);
+    for (let t = 0; t < 40 && kids.who.length; t += 0.05) kids.update(0.05, true);
+    assert.equal(kids.who.length, 0);
   }
 });
 test('where the pavement ends behind the cab they go no further', () => {
   const { car, kids } = street((u) => u > -12);
   come(kids, 0);
   kids.leave();
-  const [u] = beside(car, kids.kids[0].way.at(-1));
+  const [u] = beside(car, kids.who[0].way.at(-1));
   assert.ok(u > -12.5 && u <= -10, `${u.toFixed(1)} m`);
 });
 test('when Christmas ends while they stand at the window, only the lights are taken down', () => {

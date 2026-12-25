@@ -6,25 +6,42 @@ export const APP = named(ua);
 const ANDROID = /Android/.test(ua), APPLE = /iPhone|iPad/.test(ua);
 /** And every other browser on an iPhone or an iPad, which is Safari inside. An iPad says that it is a Mac. */
 export const SAFARI = /^Apple/.test(navigator.vendor);
+/** Where the browsers made of Chrome have the switch for the graphics card, on a computer. No page may open that address: it has to be typed. Others keep it elsewhere, so nothing for them. */
+export const system = (ua, brave) => (/Mobile|Android/.test(ua) || !/Chrome\//.test(ua) ? '' : `${/Edg\//.test(ua) ? 'edge' : /OPR\//.test(ua) ? 'opera' : brave ? 'brave' : 'chrome'}://settings/system`);
+export const SYSTEM = system(ua, navigator.brave);
 /** On Android none of them has ever given it. */
 export const DEAF = /; wv\)/.test(ua);
 /** The code in the link of the letter that whoever has paid gets (lib/mail.ts). It waits for a hand: see there. */
 export const posted = () => new URLSearchParams(location.hash.slice(1)).get('code')?.slice(0, 20) || '';
-/** Opens the same address there, with the code that is in it by now. The one from a letter as well: there it is taken at once, because a hand has just pressed this. */
-export function chrome() {
+/** This address for another browser, with the code that is in it by now. The one from a letter as well: there it is taken at once, because a hand has just pressed something to get there. */
+function along() {
   const u = new URL(location), code = posted();
   if (code) u.searchParams.set('code', code);
-  return `intent://${u.host}${u.pathname}${u.search}#Intent;scheme=https;package=com.android.chrome;end`;
+  u.hash = '';
+  return u;
+}
+const intent = (u) => `intent://${u.host}${u.pathname}${u.search}#Intent;scheme=https;package=com.android.chrome;end`;
+/** Opens it in Chrome. */
+export const chrome = () => intent(along());
+/** The way out of an app, to the phone's own browser. plain: the address, for whoever takes it there by hand; it says which app they come from, because no browser will. to: what opens it at a press.
+    An app on an iPhone does not say how: Twitter's follows Safari's own word for it, and Instagram has one of its own and asks once more. Both were read about, not tried (25 Dec 2026). */
+export function outside(app, android = ANDROID) {
+  const u = along();
+  for (const k of ['fbclid', 'browser']) u.searchParams.delete(k); // what the app has added, and what only shows the page that leads out
+  u.searchParams.set('app', app);
+  const plain = String(u);
+  if (android) return { plain, to: intent(u), name: 'στον Chrome' };
+  return app === 'Instagram' ? { plain, to: `instagram://extbrowser/?url=${encodeURIComponent(plain)}`, name: 'στον browser' } : { plain, to: 'x-safari-' + plain, name: 'στο Safari' };
 }
 
 let from;
-/** Where they came from: the site and the app, the receipt that somebody sent them (lib/share.ts), or a link that we have put somewhere (VIA in lib/site.ts). reload: the page was open already. It leaves the address, so that nobody passes it on. */
+/** Where they came from: the site and the app, also one that they have left for this browser (`outside`), the receipt that somebody sent them (lib/share.ts), or a link that we have put somewhere (VIA in lib/site.ts). reload: the page was open already. It leaves the address, so that nobody passes it on. */
 export function came() {
   if (from) return from;
-  const u = new URL(location), take = (k) => [u.searchParams.get(k)?.slice(0, 20), u.searchParams.delete(k)][0];
-  from = { sent: take('sent'), via: take('via'), fb: !!take('fbclid'), app: APP, from: (document.referrer && new URL(document.referrer).host) || '', ...(performance.getEntriesByType('navigation')[0]?.type === 'reload' && { reload: true }) };
+  const u = new URL(location), take = (k) => [u.searchParams.get(k)?.slice(0, 20), u.searchParams.delete(k)][0], left = take('app');
+  from = { sent: take('sent'), via: take('via'), fb: !!take('fbclid'), app: APP || left, ...(left && !APP && { left: true }), from: (document.referrer && new URL(document.referrer).host) || '', ...(performance.getEntriesByType('navigation')[0]?.type === 'reload' && { reload: true }) };
   if (from.sent) from.from = letter()?.from || ''; // the page of the receipt was in between
-  if (from.sent || from.via || from.fb) history.replaceState(history.state, '', u);
+  if (from.sent || from.via || from.fb || left) history.replaceState(history.state, '', u);
   return from;
 }
 /** What the page of that receipt has left here: { code, stars, from }. */

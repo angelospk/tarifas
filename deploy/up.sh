@@ -122,9 +122,9 @@ change() { # <version of the web> <version of the city>
 }
 
 # GitHub tests every commit and builds its image (.github/workflows/tests.yml). What it says about one of the two: success, failure, or nothing yet. It answers 60 questions an hour, so there are pauses between them
-github() { # <check>
+github() { # <check> [commit, if not this one]
   local says
-  says=$(curl -fsS -m 10 "https://api.github.com/repos/christosporios/tarifas/commits/$(git rev-parse HEAD)/check-runs?check_name=$1" 2> /dev/null || true)
+  says=$(curl -fsS -m 10 "https://api.github.com/repos/christosporios/tarifas/commits/${2:-$(git rev-parse HEAD)}/check-runs?check_name=$1" 2> /dev/null || true)
   sed -n 's/.*"conclusion":"\([a-z_]*\)".*/\1/p' <<< "${says//[[:space:]]/}"
 }
 # One whose tests fail does not go online. If GitHub has nothing to say for ten minutes it goes online without: better that than never
@@ -144,10 +144,22 @@ tested() {
   done
   say "nobody knows how its tests went: online without"
 }
+IMAGE=ghcr.io/christosporios/tarifas
+# Whether the newest commit has its image already, and has passed its tests, while this one still waits for its own. Never for somebody who puts a version online by hand: they want that one
+overtaken() {
+  local this new
+  this=$(git rev-parse HEAD)
+  if [ -n "${UNTESTED:-}" ] || [ "$this" != "$(cat "$SRV/tried" 2> /dev/null)" ]; then return 1; fi # `follow` writes down which one it has given us
+  timeout 60 git fetch -q --depth 1 origin "$(cat "$SRV/branch")" 2> /dev/null || return 1
+  new=$(git rev-parse FETCH_HEAD)
+  [ "$new" != "$this" ] || return 1
+  timeout 60 docker manifest inspect "$IMAGE:$new" > /dev/null 2>&1 || return 1 # asks where the image is, and not GitHub, which counts our questions
+  [ "$(github passed "$new")" = success ]
+}
 # Building takes both processors for minutes, and whoever is loading the game then waits. So it is fetched, of which nobody notices anything, and only built here if it does not come
 fetch() { # <version>
   local from
-  from=ghcr.io/christosporios/tarifas:$(git rev-parse HEAD)
+  from=$IMAGE:$(git rev-parse HEAD)
   [ "$SITE_URL" = https://www.tarifas.cab ] || return 1 # it is built for one address
   for _ in {1..12}; do
     if docker pull -q "$from" > /dev/null 2>&1; then
@@ -158,7 +170,11 @@ USER node" || return 1
       docker rmi "$from" > /dev/null # only the name
       return 0
     fi
-    [ "$(github image)" != failure ] || return 1
+    if overtaken; then
+      say "$1 has no image yet, and a newer one has: that one instead"
+      exit 1 # not online. `follow` is back in a minute, and takes the newest
+    fi
+    case $(github image) in failure | cancelled | timed_out) return 1 ;; esac
     sleep "${PAUSE:-30}"
   done
   return 1
@@ -197,7 +213,7 @@ deploy() {
   fi
   # The city has a version of its own: whatever it is made of, and what it is told
   city=$({ git ls-tree -r HEAD server lib db/schema.ts package-lock.json deploy/Dockerfile deploy/compose.yaml \
-    src/breathe.js src/files.js src/game/{adpcm,check,clock,decks,doors,errands,fine,flow,lifts,nav,onair,out,shut,tales,tram,wire}.js tools/geo.mjs public/map/{graph,places,stops}.json; cat "$SRV/env"; } | sha256sum | cut -c1-12)
+    src/breathe.js src/files.js src/game/{adpcm,check,clock,decks,doors,errands,fine,flow,lifts,lines,narrow,nav,onair,out,sheets,shut,tales,tram,wire}.js src/world/port.js tools/geo.mjs public/{map,south}/{graph,places,stops}.json; cat "$SRV/env"; } | sha256sum | cut -c1-12)
   docker image inspect "tarifas-city:$city" > /dev/null 2>&1 || docker tag "tarifas:$web" "tarifas-city:$city"
 
   # The database first, while the old version is still online: see «Zero downtime» in docs/multiplayer.md. If this fails nothing has changed.

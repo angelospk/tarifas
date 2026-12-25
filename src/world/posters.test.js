@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import fs from 'node:fs';
 import { CHUNK, X0, Z0 } from '../../tools/geo.mjs';
-import { MOST, POSTERS, QUARTERS, SHELTERS, STEP, hang, quarter, shown, spread } from './posters.js';
+import { MOST, POSTERS, QUARTERS, SHELTERS, SOUTHERN, STEP, hang, quarter, shelters, shown, spread } from './posters.js';
 
 const OWN = POSTERS.map((p) => p.id), at = (on, n, side = 0, where = 0) => { const h = hang(on); return h.layers[shown(n, side, where, h)]; };
 test('every advert gets its share of the panels, on either side, and no shelter shows the same one twice', () => {
@@ -44,13 +44,29 @@ test('without anybody to take the rest, those with a percentage share it', () =>
   assert.ok(n.a1 + n.a2 === SHELTERS && Math.abs(n.a1 - SHELTERS / 4) <= 0.5, String([n.a1, n.a2]));
   assert.deepEqual([spread(['a1'], {}), spread([], {})], [{ a1: SHELTERS }, {}]);
 });
-test('the shelters are those of the map', () => {
-  const dir = new URL('../../public/map/c/', import.meta.url), found = new Map();
+test('in the southern suburbs a percentage is as much as in the centre, and while they are open their shelters count', () => {
+  const [from, many] = SOUTHERN, on = [...OWN, 'a1'], far = [...Array(many).keys()].map((i) => from + i);
+  for (let a = 0; a < 60; a += 4) for (let pc = 1; a + pc <= 100; pc += 3) {
+    const h = hang(on, { sheep: a, a1: pc }), n = far.filter((s) => h.layers[shown(s, 0, 0, h)] === 'a1').length;
+    assert.ok(Math.abs((n / many) * 100 - pc) < 0.5, `${pc} % after ${a} %: ${n} of ${many}`);
+  }
+  const centre = spread(on, { a1: 20 }), all = spread(on, { a1: 20 }, true), sum = (n) => Object.values(n).reduce((x, y) => x + y);
+  assert.deepEqual([sum(centre), sum(all)], [shelters(false), shelters(true)]);
+  assert.ok(Math.abs(all.a1 - shelters(true) / 5) < 3 && on.every((id) => all[id] > centre[id] || id === 'exarchiada' || id === 'tzogo'), JSON.stringify(all));
+});
+/** The shelters of a map by their number, with the quarter of each side. */
+function onMap(map) {
+  const dir = new URL(`../../public/${map}/c/`, import.meta.url), found = new Map();
   for (const f of fs.readdirSync(dir)) {
     const text = fs.readFileSync(new URL(f, dir)), n = text.readUInt32LE(0), { halts } = JSON.parse(text.subarray(4, 4 + n)).d ?? JSON.parse(text.subarray(4, 4 + n)), [i, j] = f.match(/\d+/g).map(Number);
     for (const [x, z, , s] of halts || []) if (s >= 0) found.set(s, [0, 1].map((side) => quarter(X0 + i * CHUNK + x / 50, Z0 + j * CHUNK + z / 50, side)));
   }
+  return found;
+}
+test('the shelters are those of the map', () => {
+  const found = onMap('map'), south = onMap('south');
   assert.equal(found.size, SHELTERS);
+  assert.deepEqual([Math.min(...south.keys()), Math.max(...south.keys()) - SOUTHERN[0] + 1, south.size, [...south.values()].flat().some(Boolean)], [...SOUTHERN, SOUTHERN[1], false]);
   assert.equal(new Set([...found.keys()].map((s) => (s * STEP) % SHELTERS)).size, SHELTERS);
   assert.deepEqual([...found].filter(([, q]) => q[0] || q[1]).sort((a, b) => a[0] - b[0]), [...QUARTERS].sort((a, b) => a[0] - b[0]));
 });

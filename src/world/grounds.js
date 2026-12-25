@@ -1,4 +1,5 @@
 // Irodou Attikou with the two mansions and the barracks, the National Garden behind its fence, and the Zappeion: what the map does not know about them.
+// Also the gardens of the Gennadius Library and of the two schools of archaeology in Kolonaki, the American and the British, which the map has as bare ground.
 // The workers lay it over the pieces of the map as they come in, so nobody has to load the map again. Nothing here needs a material, a shader
 // or a draw call of its own: it goes into the props, the trees and the ground of the piece it stands in. All places in world metres.
 import { CHUNK, rnd, X0, Z0 } from '../../tools/geo.mjs';
@@ -8,6 +9,7 @@ import { foot, statue, STATUES } from './statues.js';
 const Q = 1 / 50, KERB = 0.14, hyp = Math.hypot;
 const PLAIN = 0, BARS = 1, GLOBE = 14;
 const PIC = { spears: -1, hedge: -2, ashlar: -3 }; // ours: `layer` says which they are in the end
+export const HEDGE = PIC.hedge;
 /** They come after those of houses.js, and weak machines have fewer of these. */
 export const layer = (p, fine) => (p < 0 ? (fine ? PICTURES.scaffold : PICTURES.advert) - p : p);
 const GROUND = 8, GRASS = 3, FOREST = 4, WALK = 1, PED = 2, LAYERS = ['asphalt', 'walk', 'ped', 'grass', 'forest', 'pitch', 'water', 'rock', 'ground'];
@@ -59,6 +61,8 @@ const KINDS = {
   ring: { base: 0.3, wall: PLAIN, stone: 0xcfc8b8, rail: 0.7, bars: BARS, iron: 0x1f3d2c, post: null, hedge: [0.45, 0.5] }, // round the fountain of the Zappeion
   clip: { base: 0.12, wall: PLAIN, stone: 0xdcd6c9, rail: 0, post: null, hedge: [0.55, 0.9] }, // round its lawns
   front: { base: 0.7, wall: PLAIN, stone: 0xe6e2d8, rail: 0, post: null, hedge: [1.25, 0.8] }, // before the blocks of flats
+  school: { base: 0.95, wall: PIC.ashlar, stone: 0xd6c8ac, rail: 1.25, bars: PIC.spears, iron: 0x1c2622, post: [0.3, 2.5, 16], hedge: null }, // the schools of archaeology
+  library: { base: 0.65, wall: PIC.ashlar, stone: 0xe4dfd2, rail: 1.15, bars: PIC.spears, iron: 0x1c2622, post: [0.32, 2.05, 13], hedge: [0.25, 0.6] }, // low, for the library to be seen
 };
 /** [kind, line; what is fenced in lies to the right of it] */
 const FENCES = [
@@ -84,6 +88,11 @@ const FENCES = [
   ['front', 492.9, 168, 494.3, 158], ['front', 490.9, 182, 492.2, 173], ['front', 489.2, 194.5, 490.3, 187],
   // hedges below the walls to either side of the Unknown Soldier
   ['court', 125.3, 57, 130.7, 28.1], ['court', 135.3, 3.3, 140.7, -25.6],
+  // the Gennadius Library: down Αναπήρων Πολέμου, along Σουηδίας, and round the bend behind it
+  ['library', 1222.4, -545, 1236.2, -500, 1237.6, -494, 1235.6, -489.4, 1229.6, -487.7, 1190.4, -475.8], ['library', 1185.2, -474.2, 1139.6, -460.4, 1138.9, -468.4], ['library', 1135.4, -481.2, 1127.6, -489.2, 1131.2, -494.8, 1133.9, -500, 1136.5, -510, 1140.4, -525, 1141.6, -529.8],
+  ['clip', 1181.1, -494.4, 1185.6, -478.6], ['clip', 1188.8, -479.5, 1184.3, -495.4],
+  // the American and the British School, one large garden: along Σουηδίας, down Γενναδίου, and back along Υψηλάντου
+  ['school', 1080.6, -427.6, 1095.4, -432], ['school', 1100.2, -433.5, 1158.2, -451.1], ['school', 1163, -452.5, 1184.4, -459, 1186.6, -457.6, 1188.7, -450, 1217.4, -350, 1218.4, -346, 1217.4, -343.9, 1208.6, -341.4, 1104, -310.6],
 ];
 /** What is built by others (tomb.js), and only stops a cab: the steps to his monument. */
 const BARE = [[130.7, 28.1, 126.7, 27, 131.2, 2.8, 135.3, 3.3], [125.3, 57, 132.8, 58.4], [140.7, -25.6, 148.1, -24.2]];
@@ -93,6 +102,7 @@ const GATES = [
   ['garden', 372, -18.6, 376.3, -17.9, 1.35, 1.35], ['garden', 66.3, 171.58, 67.49, 164.48, 1.4, 1.4], ['garden', 42.7, 342.2, 37.9, 342.4, 1.35, 1.35], ['garden', 252.6, 390.9, 250.7, 389.8, 1.35, 1.35],
   ['maximos', 489.5, 198.6, 488.1, 204.9, 0, 1.2], ['maximos', 484.75, 234.2, 484.05, 240.4, 0, 0],
   ['palace', 479.7, 261.3, 478.8, 267.5, 1.2, 1.2], ['palace', 468.2, 339.1, 467.4, 345.9, 0, 0],
+  ['library', 1190.4, -475.8, 1185.2, -474.2, 1.3, 1.3], ['school', 1095.4, -432, 1100.2, -433.5, 0, 0], ['school', 1158.2, -451.1, 1163, -452.5, 0, 1.2],
 ];
 /** Ground laid anew: [with what, instead of what, corners of a convex piece]. */
 const LAID = [
@@ -107,6 +117,9 @@ const LAID = [
   [WALK, [GRASS], 493, 153, 506, 154.6, 505.6, 158.6, 492.6, 157.8], [WALK, [GRASS], 491, 168, 504, 169.6, 503.6, 173.4, 490.6, 172.8], [WALK, [GRASS], 489.6, 182, 502.4, 183.6, 502, 187, 489, 186.8], [WALK, [GRASS], 512, 66, 520, 67, 516, 92.5, 509, 91.6], [WALK, [GRASS], 509.6, 101, 514, 101.6, 511, 126, 506.4, 125.4],
   [WALK, [GRASS], 503, 146, 508, 146.6, 500.5, 199, 496.6, 198.4], [GRASS, [GROUND, PED], 479, 266, 512, 275, 512, 335, 468, 340],
   [GRASS, [GROUND, PED], 129.3, 27.9, 132.6, 28.5, 127.2, 57.3, 123.9, 56.7], [GRASS, [GROUND, PED], 133.9, 2.9, 137.1, 3.5, 142.5, -25.3, 139.3, -25.9],
+  // the court of the Gennadius Library is paved, round the lawn it has; the rest is garden, and so is that of the two schools, but for what leads from the gates to the doors
+  [PED, [GROUND], 1155.7, -514.2, 1195.5, -525.6, 1200.9, -505.7, 1161.1, -494.3], [GRASS, [GROUND], 1141.7, -530.2, 1217, -552.2, 1222.6, -545, 1236.4, -500, 1235.7, -489.3, 1139.4, -460.3, 1135.2, -481, 1136.6, -511], [GRASS, [GROUND], 1136.6, -511, 1134, -500, 1127.4, -489, 1135.2, -481],
+  [PED, [GROUND], 1158.6, -451, 1162.8, -452.3, 1162.8, -421, 1158.6, -421], [PED, [GROUND], 1096, -432, 1099.7, -433.1, 1109, -409, 1105, -408], [GRASS, [GROUND], 1080.6, -427.4, 1186.5, -458.8, 1218.2, -344.6, 1100, -309.8],
 ];
 /** Nobody leaves a scooter, a skip or a bollard here, and the trees and lamps on the pavements are ours: corners of a convex piece. */
 const CLEAR = [[488, -12, 512, -12, 509, 50, 486, 50], [483, 45, 508, 45, 498, 136, 474, 134], [475, 130, 498, 137, 490, 252, 456, 250], [457, 245, 483, 248, 470, 350, 440, 345], [440, 335, 471, 335, 453, 492, 428, 490], [60, 160, 72, 161, 70, 181, 57, 179]];
@@ -136,6 +149,12 @@ const TREES = [
   [CYPRESS, 1.42, 138.3, 467.4], [CYPRESS, 1.55, 140.8, 467.9], [CYPRESS, 1.35, 142.6, 469.5], [CYPRESS, 1.45, 166.0, 481.5], [CYPRESS, 1.55, 164.1, 479.7], [CYPRESS, 1.4, 161.6, 479.1],
   // round the barracks
   [PINE, 1.2, 478, 4], [CYPRESS, 1.1, 489.6, 1], [PALM, 1.15, 485, 10], [PINE, 1.1, 446, 12], [CYPRESS, 1.15, 432.5, 16], [PLANE, 1.05, 466, 46], [PINE, 1.1, 452, 48], [CYPRESS, 1.1, 481, 18],
+  // the Gennadius Library: cypresses on both sides of the way up to it and at its corners, pines and olives in the lawns
+  ...[[5.4, 29], [5.4, 38]].flatMap(([s, t], k) => [-1, 1].map((e) => [CYPRESS, 0.94 + 0.05 * ((k + (e > 0)) % 3), 1175.6 + 0.273 * t + 0.962 * s * e, -519.9 + 0.962 * t - 0.273 * s * e])),
+  [CYPRESS, 1.35, 1166.4, -512.6], [CYPRESS, 1.35, 1189.2, -519.1], [MULBERRY, 0.85, 1166, -487.5], [MULBERRY, 0.75, 1158, -480], [MULBERRY, 0.85, 1202.5, -494.5], [MULBERRY, 0.78, 1210, -489], [PINE, 1.35, 1150, -474], [PINE, 1.2, 1141.5, -493], [PINE, 1.3, 1145, -508], [CYPRESS, 1.2, 1139.5, -503], [CYPRESS, 1.1, 1144.5, -518],
+  [PINE, 1.45, 1218.5, -518], [PINE, 1.3, 1226, -508], [PINE, 1.35, 1216, -502], [MULBERRY, 0.9, 1228, -495.5], [CYPRESS, 1.3, 1226.5, -526], [CYPRESS, 1.2, 1231, -512], [BUSH, 1.6, 1170, -482], [BUSH, 1.5, 1197, -488], [BUSH, 1.5, 1148, -467],
+  // the lawn before the American School
+  [PINE, 1.6, 1149, -434], [PINE, 1.45, 1140, -418], [CYPRESS, 1.35, 1155, -426.5], [CYPRESS, 1.35, 1166.6, -427], [MULBERRY, 0.9, 1168.6, -440], [MULBERRY, 0.85, 1151, -443], [PINE, 1.5, 1136, -396], [PINE, 1.4, 1152, -392], [PLANE, 1.5, 1146, -404], [CYPRESS, 1.3, 1114, -414], [CYPRESS, 1.2, 1096.5, -410],
 ];
 /** Where an old garden stands behind its railings, one does not look through: the line of the fence, the garden to the right of it. */
 const EDGES = [
@@ -144,6 +163,7 @@ const EDGES = [
   ['back', 250.7, 389.8, 209.2, 369.8, 162.1, 353.8, 111.4, 344.1, 57.9, 341.6, 42.7, 342.2], ['back', 435.8, 420.2, 408.9, 450.7, 382.2, 461.3, 354.8, 457.4, 313.4, 429.5, 252.6, 390.9],
   ['grove', 134, 167.5, 101, 162, 72, 157.8], ['grove', 67, 182.6, 97, 187.4, 130, 190.6], ['grove', 141, 196, 145, 165], // what closes the view behind the palms
   ['park', -120, 489, -59, 396], ['park', -32, 571, -106, 531], // the trees of the Zappeion, which has no fence
+  ['school', 1080.6, -427.6, 1158.2, -451.1], ['school', 1163, -452.5, 1184.4, -459], ['school', 1188.7, -450, 1217.4, -350], ['school', 1208.6, -341.4, 1104, -310.6],
 ];
 /** Row by row away from the fence: how deep, how far apart, which sorts, how large; the first is only for strong machines. */
 const BELTS = {
@@ -151,6 +171,7 @@ const BELTS = {
     [1.5, 2.3, [BUSH], 1, 1.9], [4.6, 5, [THICKET], 0.72, 1.1], [10, 7.5, [THICKET], 1, 1.5],
     [7, 8, [PLANE, PINE, CYPRESS, PLANE, MULBERRY, PINE, PALM], 1.35, 1.9], [15, 10, [PLANE, PINE, PLANE, CYPRESS, PINE], 1.4, 2.1], [22, 11, [THICKET, PLANE, THICKET, PINE], 1.2, 1.8],
   ],
+  school: [[1.4, 2.6, [BUSH], 0.9, 1.6], [3, 6.5, [CYPRESS, MULBERRY, PINE, CYPRESS, PLANE, MULBERRY], 0.95, 1.35], [8, 9, [PINE, THICKET, PINE, PLANE, CYPRESS], 1.2, 1.75]],
   back: [[7, 11, [PLANE, PINE, CYPRESS, PINE], 1.3, 1.8], [5, 8, [THICKET], 0.8, 1.3]],
   grove: [[1.5, 3, [BUSH], 1.1, 2], [3.5, 5, [THICKET], 0.9, 1.3], [9, 7, [THICKET, PLANE, THICKET], 1.1, 1.7], [7, 8, [PLANE, PINE, CYPRESS, PINE], 1.5, 2.1]],
   park: [[4, 4.5, [BUSH], 1.1, 2], [6, 8, [PINE, MULBERRY, PINE, CYPRESS, PLANE], 1.05, 1.5], [14, 7, [THICKET, PINE, THICKET, PLANE], 0.9, 1.4], [23, 8, [THICKET, PLANE, PINE], 1.1, 1.7]],
@@ -173,6 +194,8 @@ const COPS = [[500.5, 251, 0.124]];
 
 /** Houses the map has as blocks of flats with shops: [sort, height, colour]; the barracks and the café are low, under tiles. The rest keep their floors but have no shops: there are none in this street. */
 const HOUSES = {
+  // the two schools of archaeology were built between 1886 and 1930: two or three floors under tiles. Which floor ends where is a guess
+  '22_25': { 5428: [1, 10.8, 0xeadfc8], 5431: [1, 7.4, 0xeadfc8], 26048: [1, 10.2, 0xe9d3a6], 5438: [1, 7.6, 0xefe6d4], 5424: [1, 10.4, 0xe6cfa0] },
   // the map took every hut in the garden for a block of flats: the children's library, the café, what Parliament keeps behind it, Aigli, two clubs
   '17_28': { 15298: [1, 3.2] }, '18_29': { 6472: [1, 6.6, 0xe9e2d2] }, '19_29': { 15839: [1, 6.4, 0xe6ded0] }, '19_28': { 13454: [1, 3.6] },
   '18_27': { 15305: [1, 3.6], 15318: [1, 3.8], 15910: [1, 3.8], 15990: [1, 4], 10884: [1, 4.6, 0xeadfc8] }, '18_28': { 5215: [1, 3.8], 15994: [1, 3.6], 13455: [1, 7.2, 0xf0e6cf], 10233: [1, 5.2, 0xe8d9b4] },
@@ -203,11 +226,12 @@ export function along(line, step, f) {
 }
 
 /** Cuts a convex piece out of the ground and lays something else there. */
-function lay(c, ox, oz, to, from, poly) {
+export function lay(c, ox, oz, to, from, poly) {
   const flip = poly.reduce((s, v, i, p) => (i % 2 ? s : s + v * p[(i + 3) % p.length] - p[(i + 2) % p.length] * p[i + 1]), 0) < 0, R = [];
   for (let i = 0; i < poly.length; i += 2) R.push([(poly[i] - ox) / Q, (poly[i + 1] - oz) / Q]);
   if (flip) R.reverse();
   const b = bound(R.flat()), add = [];
+  if (b[2] < 0 || b[3] < 0 || b[0] > CHUNK / Q || b[1] > CHUNK / Q) return;
   for (const l of from) {
     const P = c.s[LAYERS[l] + 'P'], I = c.s[LAYERS[l] + 'I'];
     if (!P) continue;
@@ -239,7 +263,7 @@ function lay(c, ox, oz, to, from, poly) {
   if (add.length) put(c, LAYERS[to], add);
 }
 /** More triangles for one sort of ground; stay: those of the old ones that are still there, if not all. */
-function put(c, name, tris, stay = c.s[name + 'I'] || []) {
+export function put(c, name, tris, stay = c.s[name + 'I'] || []) {
   const had = c.s[name + 'P'] || [], first = had.length / 2, at = new Map(), P = [], I = [];
   for (const t of tris) {
     const v = t.map(([x, z]) => { const X = Math.round(x), Z = Math.round(z), k = X * 65536 + Z; let i = at.get(k); if (i === undefined) at.set(k, (i = first + P.length / 2)), P.push(X, Z); return i; });
@@ -271,10 +295,10 @@ function open(c, ox, oz) {
 /** Changes a piece of the map as it comes in. i, j: which one. */
 export function tend(c, i, j, fine) {
   const ox = X0 + i * CHUNK, oz = Z0 + j * CHUNK, k = i + '_' + j;
-  if (ox + CHUNK < BOX[0] || ox > BOX[2] || oz + CHUNK < BOX[1] || oz > BOX[3]) return;
+  if (!near(ox, oz)) return;
   if (HOUSES[k]) c.known = [...Object.entries(HOUSES[k]).map(([n, w]) => [Number(n), ...w]), ...(c.known || [])];
   if (GONE[k]) c.gone = [...GONE[k], ...(c.gone || [])];
-  c.quiet = QUIET;
+  if (meets(AREAS[0], ox, oz)) c.quiet = QUIET;
   for (const [to, from, ...poly] of LAID) if (meets(bound(poly), ox, oz)) lay(c, ox, oz, to, from, poly);
   const clear = CLEAR.filter((p) => meets(bound(p), ox, oz)), free = (x, z) => !clear.some((p) => inside(p, x, z));
   const bald = BALD.filter((p) => meets(bound(p), ox, oz)), green = (x, z) => !bald.some((p) => inside(p, x, z));
@@ -300,12 +324,15 @@ export function tend(c, i, j, fine) {
   if (cars.length) c.s.cars = Int32Array.from([...(c.s.cars || []), ...cars]);
   if (more.length) c.s.trees = Int16Array.from([...(c.s.trees || []), ...more]);
 }
-const BOX = bound([...FENCES.flatMap((f) => f.slice(1)), ...LAID.flatMap((l) => l.slice(2)), ...CLEAR.flat(), ...BALD.flat(), ...STATUES.flatMap((q) => q.slice(1, 3))]);
+const PLACES = [...FENCES.map((f) => f.slice(1)), ...LAID.map((l) => l.slice(2)), ...CLEAR, ...BALD, ...STATUES.map((q) => q.slice(1, 3))];
+/** Round the National Garden, and round the schools of archaeology: no other piece of the map is looked at twice. */
+const AREAS = [PLACES.filter((p) => p[0] < 800), PLACES.filter((p) => p[0] >= 800)].map((l) => l.map(bound).reduce((a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]));
+const near = (ox, oz, m) => AREAS.some((b) => meets(b, ox, oz, m));
 
 /** What stops a cab: [ax, az, bx, bz] of every fence and gate in this piece. */
 export function walls(i, j) {
   const ox = X0 + i * CHUNK, oz = Z0 + j * CHUNK, out = [];
-  if (!meets(BOX, ox, oz)) return out;
+  if (!near(ox, oz)) return out;
   for (const [, ...line] of [...FENCES, ...GATES.map((g) => g.slice(0, 5)), ...BARE.map((l) => ['', ...l])]) for (let q = 0; q + 3 < line.length; q += 2) {
     const [ax, az, bx, bz] = line.slice(q, q + 4), n = Math.ceil(hyp(bx - ax, bz - az) / 20), at = (k) => [ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n];
     for (let k = 0; k < n; k++) { const a = at(k), b = at(k + 1); if (here((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, ox, oz)) out.push([...a, ...b]); }
@@ -316,7 +343,7 @@ export function walls(i, j) {
 /** Everything that is built: P collects it (Props in chunk.worker.js), ground(x, z) is how high the pavement is there, fine: a machine with room for more. Returns [lamps, round things in the way]. */
 export function build(P, i, j, H, fine) {
   const ox = X0 + i * CHUNK, oz = Z0 + j * CHUNK, glows = [], spots = [];
-  if (!meets(BOX, ox, oz, 20)) return { glows, spots };
+  if (!near(ox, oz, 20)) return { glows, spots };
   const ground = (x, z) => H(x, z) + KERB;
   /** A long box along a line: between two offsets to its right, and two heights above the ground at each end. */
   const slab = (a, b, o0, o1, y0, y1, pic, col, u, v, top = true, ya = a[2], yb = b[2]) => {
