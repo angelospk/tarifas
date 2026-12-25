@@ -222,6 +222,7 @@ test('codes', async () => {
   await good('switch_item', { what: 'code', ids: [mine.id], on: false });
   assert.equal((await good('list_codes', { kind: 'press' })).codes.find((c: Got) => c.id === mine.id).state, 'taken back');
   await good('delete_item', { what: 'code', id: mine.id });
+  assert.equal((await good('give_codes', { for: 'Story', kind: 'prize', hours: 4 })).codes.length, 1); // as long as the cheapest pass
   for (const wrong of [{ kind: 'paid' }, { hours: 25 }, { count: 51 }, { for: '' }]) await bad('give_codes', { for: 'x', ...wrong }, /nvalid/);
 });
 test('the city', async () => {
