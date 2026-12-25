@@ -10,7 +10,7 @@ import { answers } from './rally.js';
 const WIDE = 5.6; // metres, a banner
 const ROWS = [0, 14, 31, 48, 65, 82]; // how far behind the first people the banners are
 const HOLD = 5; // people at each of them
-const THICK = 6.4; // people to each metre of the march, where the computer is fast enough
+const THICK = 7.6; // people to each metre of the march, where the computer is fast enough
 const BIG = { b: 7.6, wide: 2.5 }; // what four of them carry behind the first banner, and how much room it needs
 const BURNS = 40_000, EVERY = 23_000; // milliseconds: red smoke, and how often somebody lights another
 const RIOT = { top: 0x23302a, legs: 0x1e2824 }, TRAFFIC = { top: 0xa9bfd2, legs: 0x18202e };
@@ -157,10 +157,10 @@ export class March {
     for (const [b, by] of [[-1.35, -0.93], [-1.35, 0.93], [1.35, -0.93], [1.35, 0.93]]) this.folk.push(man(BIG.b + b, by, { ...all, by, phase: 0 }));
     this.rows.push({ ...BIG, name: 'big' + o.cause, v: 0, w: BIG.wide, whole: this.folk.at(-1) });
     // everybody else, however many there are: close together behind each banner, and then fewer and fewer
-    const full = [1.6, 1.25, 1, 0.85, 0.7, 0.6], blocks = from.map((b, n) => [b + 1.4, (from[n + 1] ?? o.tail + 0.8) - 0.9, full[n]]), sum = blocks.reduce((s, [a, b, f]) => s + (b - a) * f, 0), many = THICK * o.tail * k ** 1.35;
+    const full = [1.5, 1.25, 1.1, 1, 0.9, 0.7], blocks = from.map((b, n) => [b + 1.4, (from[n + 1] ?? o.tail + 0.8) - 0.9, full[n]]), sum = blocks.reduce((s, [a, b, f]) => s + (b - a) * f, 0), many = THICK * o.tail * k ** 1.35;
     let j = 0;
     for (const [a, z, f] of blocks) for (let n = Math.round((many * (z - a) * f) / sum); n > 0; n--) {
-      const b = a + (z - a) * ((++j * 0.6180339) % 1) ** 1.35, q = chance(seed, j);
+      const b = a + (z - a) * ((++j * 0.6180339) % 1) ** 1.2, q = chance(seed, j);
       let v = (((j * 0.7548777) % 1) * 2 - 1) * half;
       if (Math.abs(b - BIG.b) < 2.4 && Math.abs(v) < 1.7) v = Math.sign(v) * (1.7 + Math.abs(v) * ((half - 1.7) / 1.7)); // around what is carried
       this.folk.push(man(b + (chance(seed, j + 5000) - 0.5) * 0.4, v, q < 0.17 ? { hold: true, thing: 'placard' + (o.cause * 4 + (j % 4)) } : q < 0.25 ? { hold: true, thing: 'flag' + o.cause, tilt: chance(seed, j + 7000) * 1.6 - 0.8 } : { fist: chance(seed, j + 9000) < 0.55 }));
