@@ -195,3 +195,27 @@ test('nearly there, or on the first ride, they stay in and pay', async () => {
     assert.ok(paid(r), `${x}`);
   }
 });
+test('every kilometre costs what its own hour does, also when the tariff changes on the way', () => {
+  const meter = (...legs) => {
+    const { f } = ride({ x: 5000 }), drawn = [];
+    Object.assign(f.ride, { km: 0, dist: 20000, dest: { ...f.ride.dest, px: 0 } });
+    f.g.cabin = { drawMeter: (fare, tariff) => drawn.push([fare, tariff]) };
+    for (const [hour, km] of legs) {
+      f.g.clock.hour = hour;
+      for (let i = 0; i < 100; i++) (f.g.car.travel += km * 10), f.riding(0.1, 10);
+    }
+    return { most: f.ride.most, drawn, last: drawn.at(-1) };
+  };
+  for (const [hour, fare, tariff] of [[12, 3.6, 1], [23.9, 3.6, 1], [0, 4.3, 2], [4.9, 4.3, 2], [5, 3.6, 1]]) {
+    const { last } = meter([hour, 2]);
+    assert.ok(Math.abs(last[0] - fare) < 0.051 && last[1] === tariff, `${hour}: ${last}`);
+  }
+  const late = meter([23.9, 2], [0.1, 2]), early = meter([4.9, 2], [5, 2]);
+  for (const m of [late, early]) {
+    assert.ok(Math.abs(m.last[0] - 6.1) < 0.051, `${m.last[0]}`);
+    assert.ok(m.drawn.every(([fare], i) => !i || (fare >= m.drawn[i - 1][0] && fare - m.drawn[i - 1][0] < 0.11)), 'it neither jumps nor goes back');
+    assert.ok(Math.abs(m.most - 6.1) < 0.01);
+  }
+  assert.deepEqual([late.last[1], early.last[1]], [2, 1]);
+  assert.deepEqual(meter([23.9, 1], [0, 0]).last[1], 2, 'the meter says so at midnight, also when the cab stands');
+});

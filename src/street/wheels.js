@@ -72,11 +72,11 @@ export class Wheels {
         continue;
       }
       Object.assign(t, { x: c.x, z: c.z, y: 0 });
-      sounds.keep('scrap', c.x, c.z, 0.12, 16);
+      sounds.keep('scrap', c.x, c.z, 0.12, 30);
       if ((c.call -= dt) < 0) {
-        c.call = 7 + Math.random() * 5;
         const far = Math.hypot(c.x - car.x, c.z - car.z);
-        if (far < 75) this.st.shout('scrap', 1 - far / 90) || sounds.call?.(); // no call yet before the first click
+        const secs = far < 75 ? sounds.call?.() : 0; // none before the first click, or while the recordings are on their way
+        c.call = secs ? secs + 1.5 + Math.random() * 3 : 1;
       }
     }
   }
