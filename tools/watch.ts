@@ -33,7 +33,7 @@ async function game(html: string) {
   const names = (text: string) => [...new Set(text.match(/static\/chunks\/[\w.~-]+\.js/g))].map((f) => `/_next/${f}`), first = names(html);
   const found = [...first, ...(await Promise.all(first.map((f) => get(f)))).flatMap((r) => names(r.body))];
   for (const f of new Set(found)) {
-    const map = (await get(f)).body.match(/"map":"([0-9a-f]{10})"/)?.[1];
+    const map = (await get(f)).body.match(/"map\/places\.json":"([0-9a-f]{8})"/)?.[1];
     if (map) return { chunk: f, map };
   }
   throw new Error('there is no game in this page');
