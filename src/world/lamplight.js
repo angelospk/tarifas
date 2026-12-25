@@ -27,7 +27,7 @@ function splat(S, L, k, x0, z0, base, cell) {
 const halves = (from, to, at = 0) => { for (let q = 0; q < from.length; q++) to[at + q] = THREE.DataUtils.toHalfFloat(Math.max(-60000, Math.min(60000, from[q]))); };
 
 /** Two maps in one picture: above, what is round the cab, a metre to a texel; below, the street lamps alone for some four hundred metres round it, more coarsely.
-    Without the second the houses and trees of an avenue light up one after the other as one drives towards them. far: whether there is one. Phones do without, see SOFT in materials.js. */
+    Without the second the houses and trees of an avenue light up one after the other as one drives towards them. far: whether there is one. Some iPhones do without, see PLAIN in level.js. */
 export class LampLight {
   constructor(far = true) {
     this.maps = far ? 2 : 1;

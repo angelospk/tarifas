@@ -36,7 +36,7 @@ test('before the details of a piece are there, its street lamps shine all the sa
   assert.ok(near(l, 60, 0) > 2);
 });
 
-test('a phone has the first map alone, and its shader knows of no other', () => {
+test('whoever does without the second map has the first one alone, and a shader that knows of no other', () => {
   const l = new LampLight(false);
   l.update(0, 0, [{ d: { glows: lamp(20, 0) } }], 1, flat);
   l.further(0, 0, () => assert.fail('nobody needs the lamps'), 1, flat, 410);
