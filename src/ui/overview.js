@@ -1,7 +1,11 @@
 // The map in /admin: the paper one of the game (hud.js), with all that goes on in the city at the moment. Which streets are closed, where a march
 // is and where the trams are follows from the city's clock, as everywhere: only the cabs have to be asked for.
+import { inSteps } from '../breathe.js';
+import { load } from '../files.js';
 import { dayAt, hourAt, momentOf, skyAt } from '../game/clock.js';
+import { Nav } from '../game/nav.js';
 import { stand } from '../game/sent.js';
+import { both } from '../game/sheets.js';
 import { Shut } from '../game/shut.js';
 import { LONG } from '../game/tram.js';
 import { FONT, PaperMap } from './hud.js';
@@ -10,6 +14,13 @@ const FRAME = 100, STEP = 0.25; // milliseconds from one picture to the next, an
 const TRAIL = 90, FAR = 150; // places that we remember of a cab, two seconds apart, and metres that nobody drives in that time
 const CLICK = 5, NEAR = 17, BESIDE = 12; // pixels: a hand may shake that much, and how close to a cab and to a closed street it has to be
 const RED = '#b3261e', INK = '#16150f', TRAM = '#0f6f5c', PEOPLE = '#6a2c91', BLUE = '#1d3fae';
+
+/** The whole map at once. The game only has what is near, piece by piece: ../game/pieces.js. south: with the southern suburbs. */
+export async function streets(south) {
+  const sheet = async (name) => { const [graph, places] = await Promise.all(['graph', 'places'].map((f) => load(`${name}/${f}.json`, 'json'))); return { graph, places, stops: [] }; };
+  const [centre, more] = await Promise.all([sheet('map'), south && sheet('south')]), { graph, places } = more ? both(centre, more) : centre;
+  return inSteps(new Nav().reading(graph, places));
+}
 
 export class Overview extends PaperMap {
   taxis = new Map(); // by their number: what the city says, x and z where they are drawn, and where they have been
@@ -21,6 +32,7 @@ export class Overview extends PaperMap {
   /** pick(what): somebody has pointed at something. */
   constructor(root, nav, pick) {
     super(root, nav);
+    if (nav.towns) this.least = 0.02; // all of it, from Patisia down to Voula
     this.view = { x: 0, z: -150, k: Math.min(this.c.clientWidth, this.c.clientHeight) / 4600 };
     let from = null;
     this.c.addEventListener('pointerdown', (e) => (from = this.fingers.size > 1 ? null : [e.clientX, e.clientY]));

@@ -38,7 +38,7 @@ export default async function Page() {
           <button className={south ? 'plain' : 'go'}>{south ? 'Κλείστε τα' : 'Ανοίξτε τα για όλους'}</button>
         </form>
       </div>
-      <City drivers={cabs} radio={!!radio} />
+      <City drivers={cabs} radio={!!radio} south={south} />
       <Fresh />
     </>
   );

@@ -344,6 +344,7 @@ const SMALL = 0.17; // pixels to a metre: with fewer the map has no side streets
 /** A fold-out paper map. It shows where the others are, and the two ends of a ride. Where you are it says only once, when a shift begins.
     from: { x, z, el }, mark: { x, z, el } where the passenger goes, here: { x, z, h } you, as long as the first page is open. */
 export class PaperMap {
+  least = 0.07; // pixels to a metre: nobody can take it further away than that
   constructor(root, nav, pieces) {
     this.nav = nav;
     this.pieces = pieces; // who has the whole map, as the one in /admin does, has none
@@ -369,7 +370,7 @@ export class PaperMap {
       const [u, v, now] = grip(), { view } = this, box = this.c.getBoundingClientRect(), cx = box.x + box.width / 2, cy = box.y + box.height / 2;
       // what was under the fingers stays under them
       const wx = view.x + (x - cx) / view.k, wz = view.z + (y - cy) / view.k;
-      if (far > 20 && now > 20) view.k = Math.min(1.6, Math.max(0.07, (view.k * now) / far));
+      if (far > 20 && now > 20) view.k = Math.min(1.6, Math.max(this.least, (view.k * now) / far));
       view.x = wx - (u - cx) / view.k;
       view.z = wz - (v - cy) / view.k;
       this.moved();
@@ -377,7 +378,7 @@ export class PaperMap {
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) this.c.addEventListener(n, (e) => down.delete(e.pointerId));
     this.c.addEventListener('wheel', (e) => {
       e.preventDefault();
-      this.view.k = Math.min(1.6, Math.max(0.07, this.view.k * Math.exp(-e.deltaY * 0.0014)));
+      this.view.k = Math.min(1.6, Math.max(this.least, this.view.k * Math.exp(-e.deltaY * 0.0014)));
       this.moved();
     }, { passive: false });
   }

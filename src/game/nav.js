@@ -1,8 +1,7 @@
 // The street network: lookups, lane positions and routes.
 import { Hash, rnd } from '../../tools/geo.mjs';
-import { load } from '../files.js';
 import { amend } from './doors.js';
-import { atOnce, inSteps } from '../breathe.js';
+import { atOnce } from '../breathe.js';
 import { Checks } from './check.js';
 import { Decks, liftAt, onLevel } from './decks.js';
 import { LIFTS, STREETS } from './lifts.js';
@@ -34,12 +33,6 @@ export class Nav {
   tell(ms) {
     this.shut.set(ms), this.checks.set(ms);
   }
-  /** The whole map at once, for /admin. The game only has what is near, piece by piece: pieces.js. */
-  async load() {
-    const [g, p] = await Promise.all(['graph', 'places'].map((f) => load(`map/${f}.json`, 'json')));
-    return inSteps(this.reading(g, p));
-  }
-
   /** A network without streets, which pieces.js fills. first: its first.json. */
   begin({ edges, nodes, named, tram, boundary, famous, towns }) {
     this.names = [];
