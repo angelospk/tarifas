@@ -272,6 +272,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
               if (style == 0 && abs(c.x - floor(bld * vBal.z)) < .5) return 9;
             #endif
             if (style == 0 && vBal.w > ${HOMELY - 0.5}) return cell < .62 ? 20 : cell < .85 ? 1 : 0; // flats: \`homely\` in houses.js
+            if (style == 5 && vBal.w > ${HOMELY - 0.5}) return 2; // classrooms: yards.js
             if (style == 2 || style == 5) return bld < .5 || cell < .4 ? 21 : 7;
             vec4 F = ${FRONTS.map((f, k) => (k && `${f}` !== `${FRONTS[0]}` ? `part == ${k} ? vec4(${f}) : ` : '')).join('')}vec4(${FRONTS[0]});
             if (bld < .76) return cell < F.x ? 7 : cell < F.y ? 15 : cell < F.z ? 8 : cell < F.w ? 14 : 21;
@@ -603,7 +604,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
         attribute float layer; flat varying int vLayer; varying vec3 vWP; varying vec3 vWN;
         ${photo ? 'attribute float turn; flat varying float vTurn;' : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vLayer = int(layer + .5); vWP = (modelMatrix * vec4(position, 1.)).xyz; vWN = normal; ${photo ? 'vTurn = turn * 1.5708; if (vLayer == 10) { vLayer = 9; vTurn = 10. + turn * 3.14159; } // the strip for the blind: see guides() in chunk.worker.js' : ''}
+        vLayer = int(layer + .5); vWP = (modelMatrix * vec4(position, 1.)).xyz; vWN = normal; ${photo ? 'vTurn = turn * 1.5708; if (vLayer == 12) { vLayer = 9; vTurn = 10. + turn * 3.14159; } // the strip for the blind: see paving() in chunk.worker.js' : ''}
       `);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>

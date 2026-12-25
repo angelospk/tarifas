@@ -26,7 +26,8 @@ for (const name of fs.readdirSync(here('public/map/c'))) {
   const B = s('bld'), P = s('pedP'), I = s('pedI'), F = s('fences');
   for (let p = 0; p < B.length; ) {
     let rings = B[p + 5];
-    for (p += 6; rings--; ) { const m = B[p++], ring = []; for (let e = 0; e < m; e++, p += 3) ring.push([ox + B[p] / 50, oz + B[p + 1] / 50]); const xs = ring.map((q) => q[0]), zs = ring.map((q) => q[1]); houses.insert(Math.min(...xs) - 1, Math.min(...zs) - 1, Math.max(...xs) + 1, Math.max(...zs) + 1, ring); }
+    const own = { piece: `${i}_${j}`, style: B[p], seed: B[p + 3] };
+    for (p += 6; rings--; ) { const m = B[p++], ring = []; for (let e = 0; e < m; e++, p += 3) ring.push([ox + B[p] / 50, oz + B[p + 1] / 50]); const xs = ring.map((q) => q[0]), zs = ring.map((q) => q[1]); houses.insert(Math.min(...xs) - 1, Math.min(...zs) - 1, Math.max(...xs) + 1, Math.max(...zs) + 1, Object.assign(ring, own)); }
   }
   for (let k = 0; k < I.length; k += 3) { const t = [0, 1, 2].map((e) => [ox + P[I[k + e] * 2] / 50, oz + P[I[k + e] * 2 + 1] / 50]), xs = t.map((q) => q[0]), zs = t.map((q) => q[1]); paths.insert(Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs), t); }
   for (let k = 0; k < F.length; k += 6) { const [a, b] = [[ox + F[k] / 50, oz + F[k + 1] / 50], [ox + F[k + 2] / 50, oz + F[k + 3] / 50]]; put(there, a, b, { a, b }, 3); }
@@ -49,7 +50,7 @@ function cut(line, closed, drawn) {
   const runs = [[]];
   at.forEach((p, k) => {
     const a = at[Math.max(0, k - 1)], b = at[Math.min(at.length - 1, k + 1)], l = hyp(b[0] - a[0], b[1] - a[1]) || 1, d = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
-    let q = p, ok = p[1] < G.Z0 + G.NCZ * G.CHUNK - 1 && p[0] > G.X0 && !TAKEN.some(([w, n, e, s]) => p[0] > w && p[0] < e && p[1] > n && p[1] < s), seen = false;
+    let q = p, ok = p[0] > G.X0 + 1 && p[1] > G.Z0 + 1 && p[1] < G.Z0 + G.NCZ * G.CHUNK - 1, seen = false;
     for (let turn = 0; turn < 2 && ok; turn++) for (const s of around(streets, q, SEEN)) {
       const n = near(q, s), room = s.hw + s.walk + 0.12, l = hyp(s.b[0] - s.a[0], s.b[1] - s.a[1]) || 1, along = Math.abs(((s.b[0] - s.a[0]) * d[0] + (s.b[1] - s.a[1]) * d[1]) / l) > 0.8;
       if (n.d < SEEN && !s.small) seen = true;
@@ -60,7 +61,7 @@ function cut(line, closed, drawn) {
     }
     // nothing stands in the way of who walks, and nothing in a house
     const n = [-d[1], d[0]], side = (o) => onPath([q[0] + n[0] * o, q[1] + n[1] * o]);
-    ok &&= seen && !atHouse(q) && !(side(0.9) && side(-0.9)) && ![...around(there, q, 0.1)].some((s) => near(q, s).d < 2.5) && ![...around(drawn, q, 1.6)].some((s) => near(q, s).d < 1.6);
+    ok &&= seen && !TAKEN.some(([w, n, e, s]) => q[0] > w && q[0] < e && q[1] > n && q[1] < s) && !atHouse(q) && !(side(0.9) && side(-0.9)) && ![...around(there, q, 0.1)].some((s) => near(q, s).d < 2.5) && ![...around(drawn, q, 1.6)].some((s) => near(q, s).d < 1.6);
     if (ok) for (const s of around(streets, q, 12)) if (near(q, s).d < s.hw + 0.4) ok = false; // moved out of one street into the next
     if (ok && runs.at(-1).length && hyp(q[0] - runs.at(-1).at(-1)[0], q[1] - runs.at(-1).at(-1)[1]) > 3) runs.push([]);
     if (ok) runs.at(-1).push(q);
@@ -106,7 +107,7 @@ function called(name) {
   return s.length > 64 || /[A-Z]{3}/.test(s) ? '' : s;
 }
 
-const out = { lines: [], schools: [], groves: [] }, sum = {};
+const out = { lines: [], schools: [], groves: [], taught: {} }, sum = {};
 const drawn = new G.Hash(10);
 function lay(kind, seed, runs) {
   for (const r of runs) { for (let k = 1; k < r.length; k++) put(drawn, r[k - 1], r[k], { a: r[k - 1], b: r[k] }, 1.6); out.lines.push([KINDS.indexOf(kind), seed, ...steps(r)]); sum[kind] = (sum[kind] || 0) + long(r); }
@@ -118,6 +119,11 @@ for (const b of barriers) {
   lay(kind, seedOf(b.id), cut(line, closed, drawn));
 }
 for (const s of schools) {
+  const yard = ringOf(s.line);
+  for (const r of houses.query(Math.min(...yard.map((p) => p[0])), Math.min(...yard.map((p) => p[1])), Math.max(...yard.map((p) => p[0])), Math.max(...yard.map((p) => p[1])))) {
+    const c = [0, 1].map((k) => r.reduce((t, p) => t + p[k], 0) / r.length);
+    if ([0, 2, 5].includes(r.style) && G.pointInRing(...c, yard) && !out.taught[r.piece]?.includes(r.seed)) (out.taught[r.piece] ??= []).push(r.seed);
+  }
   const runs = cut(ringOf(s.line), true, drawn);
   if (!runs.length) continue;
   // the gate: where the map has one, or in the middle of the longest side to a street
@@ -148,8 +154,8 @@ for (const g of groves) {
   out.groves.push(steps([...r, ...thin(ring.slice((ring.length >> 1) - 1)).slice(1, -1)]));
 }
 const file = here('src/world/yards-map.js'), text = `// Made by tools/yards.mjs from the map of OpenStreetMap (ODbL): do not change it by hand. Places in decimetres, each corner as the step from the one before.
-// LINES: kind (KINDS in yards.js), a number that says how it looks, corners. SCHOOLS: the same number, the middle of the gate, its direction (street on the left), the name, a basket. GROVES: outlines.
+// LINES: kind (KINDS in yards.js), a number that says how it looks, corners. SCHOOLS: the same number, the middle of the gate, its direction (street on the left), the name, a basket. GROVES: outlines. TAUGHT: the houses inside the schools, by piece and number: the map took most of them for flats.
 ${Object.entries(out).map(([k, v]) => `export const ${k.toUpperCase()} = ${JSON.stringify(v)};`).join('\n')}
 `;
 fs.writeFileSync(file, text);
-console.log(Object.entries(sum).map(([k, v]) => `${k} ${Math.round(v)} m`).join(', '), '|', out.lines.length, 'lines,', out.schools.length, 'school gates,', out.schools.filter((s) => s.length > 5).length, 'with a basket,', out.groves.length, 'groves,', (text.length / 1024).toFixed(0), 'KB');
+console.log(Object.entries(sum).map(([k, v]) => `${k} ${Math.round(v)} m`).join(', '), '|', out.lines.length, 'lines,', out.schools.length, 'school gates,', out.schools.filter((s) => s.length > 5).length, 'with a basket,', out.groves.length, 'groves,', Object.values(out.taught).flat().length, 'school houses,', (text.length / 1024).toFixed(0), 'KB');

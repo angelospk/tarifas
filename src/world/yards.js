@@ -5,7 +5,7 @@
 import { CHUNK, pointInRing, rnd, X0, Z0 } from '../../tools/geo.mjs';
 import { layer, put } from './grounds.js';
 import { type } from './letters.js';
-import { GROVES, LINES, SCHOOLS } from './yards-map.js';
+import { GROVES, LINES, SCHOOLS, TAUGHT } from './yards-map.js';
 
 const Q = 1 / 50, KERB = 0.14, hyp = Math.hypot;
 const PLAIN = 0, BARS = 1, HEDGE = -2, ASHLAR = -3; // pictures of the props; the last two are those of grounds.js
@@ -50,8 +50,12 @@ function piece(i, j) {
   return pieces.get(i * 100 + j);
 }
 
-/** Changes a piece of the map as it comes in: the groves get their earth and their pines. */
+/** What a school is painted, walls and railings alike. */
+export const painted = (seed) => pick(SCHOOLS_IN, rnd(seed, 3, 5));
+
+/** Changes a piece of the map as it comes in: the groves get their earth and their pines, and the houses in the schools are told what they are. */
 export function tend(c, i, j, fine) {
+  c.taught = TAUGHT[`${i}_${j}`];
   const own = piece(i, j);
   if (!own?.groves.length) return;
   const ox = X0 + i * CHUNK, oz = Z0 + j * CHUNK, inside = (x, z) => own.groves.some((r) => pointInRing(x, z, r));
@@ -106,7 +110,7 @@ export function build(P, i, j, H, fine) {
       strip(0.35, -0.1, 0.3, K.hedge, n, HEDGE, 0xffffff, l / 1.5), strip(-0.3, K.hedge, -0.35, -0.1, back, HEDGE, 0xffffff, l / 1.5), strip(0.3, K.hedge - 0.04, -0.3, K.hedge - 0.04, up, HEDGE, 0xb8c4a8, l / 1.5, 0.6);
       continue;
     }
-    const pic = K.pic ?? PLAIN, u = K.pic ? l / 1.6 : 1, v = K.pic ? (K.base + 0.3) / 1.3 : 1;
+    const pic = K.pic ?? PLAIN, u = K.pic ? l / 1.1 : 1, v = K.pic ? (K.base + 0.3) / 0.9 : 1;
     strip(0.12, -0.3, 0.12, K.base, n, pic, K.wall, u, v), strip(-0.12, K.base, -0.12, -0.3, back, pic, K.wall, u, v);
     if (fine && !K.rail) strip(0.17, K.base - 0.01, 0.17, K.base + 0.07, n, PLAIN, K.cap), strip(-0.17, K.base + 0.07, -0.17, K.base - 0.01, back, PLAIN, K.cap);
     strip(0.17, K.base + 0.07, -0.17, K.base + 0.07, up, PLAIN, K.cap);
