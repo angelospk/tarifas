@@ -7,7 +7,7 @@ import { frame, Loose } from './loose.js';
 
 const AGAIN = [200, 420], FIRST = [60, 110], NEW = [5, 9]; // seconds: from one time to the next, and until the first one, or the first of one that has just been bought
 const WISH = 30; // seconds in which a hand has to be free for the sip that was asked for
-const SIP = 0.18, LAST = 0.1; // of a full cup. The last of it is never finished: whoever wants to can slurp at it all shift
+const SIP = 0.09, LAST = 0.1; // of a full cup. The last of it is never finished: whoever wants to can slurp at it all shift
 // What tools/freddo.py prints: where each sound begins in the file, and how long it is
 const FILE = new URL('./freddo.mp3', import.meta.url);
 export const SOUNDS = {
