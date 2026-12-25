@@ -1,4 +1,4 @@
-import { SIDES, bare, el, esc, euro, keyList, partOf, sideOf } from './bits.js';
+import { SIDES, bare, buttonList, cap, el, esc, euro, keyList, partOf, sideOf } from './bits.js';
 import { Menu } from './menu.js';
 import { hold } from './touch.js';
 import { SYSTEM } from './where.js';
@@ -29,22 +29,22 @@ export class Hud {
     this.pr = el('div', 'prompt');
     this.st = el('div', 'stats');
     this.rc = el('div', 'receipt');
-    this.kb = el('div', 'keys', '<button class="help" aria-expanded="false"><kbd>?</kbd>Πλήκτρα</button><a class="onair" target="_blank" rel="noopener" hidden></a>' +
+    this.kb = el('div', 'keys', `<button class="help" aria-expanded="false">${cap('menu', '?')}<span class="for-keys">Πλήκτρα</span><span class="for-pad">Κουμπιά</span></button><a class="onair" target="_blank" rel="noopener" hidden></a>` +
       `<a class="onair insta" href="${PAGE}" target="_blank" rel="me noopener" hidden><kbd>O</kbd><i>Ακολουθήστε αυτό το ταξί στο <span>Instagram</span></i></a><a class="onair insta update" target="_blank" hidden></a><div class="hint"></div>`);
     this.hint = this.kb.lastChild;
-    this.hp = el('div', 'allkeys', keyList());
+    this.hp = el('div', 'allkeys', `<div class="for-keys">${keyList()}</div><div class="for-pad">${buttonList()}</div>`);
     this.kb.firstChild.onclick = () => (this.kb.firstChild.blur(), this.help());
     this.hp.onclick = () => this.help(false);
     this.credit = el('div', 'credit', 'Χάρτης © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, Microsoft, ESA WorldCover');
     this.jb = el('div', 'job'); // the passenger's note: where to, and the button for the lost
     this.ar = el('div', 'arrow', '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 2 86 44H63V98H37V44H14Z"/></svg><b></b>');
     this.note = el('button', 'note');
-    this.new = el('button', 'new', '<kbd>T</kbd><span><b>Βέλος ως εκεί</b><i>μισή κούρσα</i></span>');
+    this.new = el('button', 'new', `${cap('up', 'T')}<span><b>Βέλος ως εκεί</b><i>μισή κούρσα</i></span>`);
     this.ch = el('div', 'choices');
     this.plate = el('div', 'plate');
     this.fl = el('div', 'flag', '<i>Ταξί!</i>');
     this.new.onclick = () => (this.new.blur(), this.onArrow?.());
-    this.tk = el('div', 'talkbar', '<button class="hold"><kbd></kbd><b></b><em aria-label="Τι αξίζει η κουβέντα ως τώρα"></em></button><button class="off" hidden>Οι φωνές είναι κλειστές. <u>Ανοίξτε τες</u></button>');
+    this.tk = el('div', 'talkbar', `<button class="hold">${cap('lb')}<b></b><em aria-label="Τι αξίζει η κουβέντα ως τώρα"></em></button><button class="off" hidden>Οι φωνές είναι κλειστές. <u>Ανοίξτε τες</u></button>`);
     this.tk.lastChild.onclick = () => (this.tk.lastChild.blur(), this.onVoices?.());
     this.ad = el('div', 'advice');
     root.append(this.fl, this.tk, this.ad, this.sub, this.pr, this.st, this.rc, this.kb, this.hp, this.credit, this.jb, this.ar, this.ch, this.plate);
@@ -66,6 +66,7 @@ export class Hud {
   }
   /** What the talk key does now. key: Space, or Tap on a phone. */
   mic(state, key, loud = 0) {
+    if (key === 'Tap' && this.pad?.on) key = 'Space'; // with a controller at a phone the button is held
     this.tk.classList.toggle('on', !!state);
     if (!state) return (this.micOn = null);
     if (state === 'listening') this.tk.style.setProperty('--loud', loud.toFixed(2));
@@ -149,7 +150,7 @@ export class Hud {
     this.ch.innerHTML = '';
     this.runs(0);
     says.forEach((text, i) => {
-      const b = el('button', '', `<kbd>${i + 1}</kbd><b>${esc(text)}</b>${i === silent ? '<i></i>' : ''}`);
+      const b = el('button', '', `${cap('ab'[i], i + 1)}<b>${esc(text)}</b>${i === silent ? '<i></i>' : ''}`);
       b.onpointerup = (e) => e.isPrimary || this.onAnswer?.(i); // with a thumb on the wheel there is no click
       b.onclick = () => (b.blur(), this.onAnswer?.(i));
       this.ch.append(b);
@@ -184,10 +185,16 @@ export class Hud {
       this.toT = setTimeout(() => (this.to.firstChild.textContent = ''), 600);
     }, secs * 1000);
   }
-  /** What the car's radio plays, and how loud: bars to slide over, with any finger or the mouse. onVolume gets where they stop. */
-  radio(text, volume, most) {
+  /** What the car's radio plays, and how loud: bars to slide over, with any finger or the mouse. onVolume gets where they stop. fixed: only the buttons of the device change that. And a button that switches it off, onSilence. */
+  radio(text, volume, most, fixed) {
     this.toast(text, 4);
     this.vo ??= this.to.appendChild(this.knob(most));
+    if (!this.shut) {
+      this.shut = this.to.appendChild(el('button', 'shut', `✕<kbd class="for-keys">0</kbd><span class="for-pad">${cap('b')}</span>`));
+      this.shut.ariaLabel = 'Κλείστε το ραδιόφωνο';
+      this.shut.onclick = () => (this.shut.blur(), this.onSilence?.()); // or Enter would press it again
+    }
+    this.vo.hidden = fixed;
     this.vo.firstChild.setAttribute('aria-valuenow', volume);
     this.vo.querySelectorAll('i').forEach((bar, i) => bar.classList.toggle('on', i < volume));
     this.to.classList.add('tuner');
@@ -274,9 +281,9 @@ export class Hud {
   visit() {
     this.kb.querySelector('.onair:not([hidden])')?.click();
   }
-  /** Something worth knowing, under the key for the list. */
-  tip(key, text) {
-    this.hint.innerHTML = `<span>${key ? `<kbd>${key}</kbd>` : ''}<i>${text}</i></span>`;
+  /** Something worth knowing, under the key for the list. pad: the button of a controller, for whoever drives with one. */
+  tip(key, text, pad) {
+    this.hint.innerHTML = `<span>${pad ? cap(pad, key) : key ? `<kbd>${key}</kbd>` : ''}<i>${text}</i></span>`;
     this.hint.classList.add('on');
     clearTimeout(this.hintT);
     this.hintT = setTimeout(() => this.hint.classList.remove('on'), 9000);
@@ -309,7 +316,7 @@ export class Hud {
       <div class="total"><span>ΣΥΝΟΛΟ</span><span>${euro(r.fare + r.tip + (r.extra || 0) + (story?.sum || 0) - r.cut - (r.bumps || 0) - r.half)}</span></div>
       <p class="stars" aria-label="${r.stars} στα 5">${'★'.repeat(Math.floor(r.stars))}${r.stars % 1 ? '½' : ''}</p>
       ${r.rank ? `<p class="rank"><b>${r.rank.el}</b><br>${r.rank.what}</p>` : ''}${story?.el ? `<div class="tale"><b>«${esc(story.el)}»</b>${story.remark ? `<i>${esc(story.remark)}</i>` : ''}</div>` : r.remark ? `<div class="tale"><b>«${esc(r.remark)}»</b></div>` : ''}
-      ${!r.rank && r.next?.fares === 1 ? `<p class="next">Μία καλή κούρσα ακόμη για «${r.next.el}»</p>` : ''}${r.pass ? `<p class="charge">Η κουβέντα χρεώνεται χωριστά. <button><kbd>Enter</kbd>Πάσο από ${r.pass}</button></p>` : ''}${r.sends ? `<button><kbd>P</kbd>${r.sends === 'clip' ? 'Στείλτε το βίντεο της κούρσας' : 'Στείλτε την σε φίλο'}</button>` : ''}`;
+      ${!r.rank && r.next?.fares === 1 ? `<p class="next">Μία καλή κούρσα ακόμη για «${r.next.el}»</p>` : ''}${r.pass ? `<p class="charge">Η κουβέντα χρεώνεται χωριστά. <button>${cap('lb', 'Enter')}Πάσο από ${r.pass}</button></p>` : ''}${r.sends ? `<button><kbd>P</kbd>${r.sends === 'clip' ? 'Στείλτε το βίντεο της κούρσας' : 'Στείλτε την σε φίλο'}</button>` : ''}`;
     const b = this.rc.querySelector(':scope > button'), pass = this.rc.querySelector('.charge button');
     if (b) b.onclick = () => (b.blur(), this.onSend?.());
     this.rc.querySelector('.shut button').onclick = () => this.receipt(null); // on a phone it lies over the middle of the street
@@ -495,7 +502,7 @@ export class PaperMap {
     this.c = el('canvas', 'map');
     this.spot = el('div', 'spot', '<p></p><b></b><p></p><button>Πάμε</button>');
     this.spot.setAttribute('role', 'dialog');
-    this.shut = el('button', 'fold', '✕ Κλείσιμο<kbd class="for-keys">M</kbd>');
+    this.shut = el('button', 'fold', `✕ Κλείσιμο${cap('b', 'M')}`);
     // at the touch: with another finger on the pedals phones never make a click of it
     for (const b of [this.spot.lastChild, this.shut]) b.onclick = b.onpointerdown = () => this.toggle(false);
     root.append(this.c, this.spot, this.shut);
@@ -548,6 +555,13 @@ export class PaperMap {
     this.view ??= this.mark ? this.both() : { ...this.part, k: Math.min(innerWidth, innerHeight) / 6200 };
     this.draw();
     this.onOpen?.();
+  }
+  /** With the sticks of a controller. x and y: pixels over the paper. by: so many times as large. */
+  push(x, y, by) {
+    this.view.x += x / this.view.k;
+    this.view.z += y / this.view.k;
+    this.zoom(by);
+    this.moved();
   }
   /** Without a ride it opens on the part of the city they are in. As long as they stay in it, it stays as they left it. */
   turn() {

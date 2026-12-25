@@ -29,9 +29,9 @@ export function moment(text: string): number | null {
   return t ? t - ahead(t - ahead(t)) : null;
 }
 
-/** The columns of so many days up to now: where the first one begins, how long each is, and how many there are. */
-export function stretch(days: Range) {
-  const step = RANGES[days] * MIN, now = Date.now(), off = ahead(now), n = (days * 1440) / RANGES[days];
+/** The columns of so many days up to now: where the first one begins, how long each is, and how many there are. minutes: to a column. */
+export function stretch(days: Range, minutes: number = RANGES[days]) {
+  const step = minutes * MIN, now = Date.now(), off = ahead(now), n = (days * 1440) / minutes;
   return { start: (Math.floor((now + off) / step) - n + 1) * step - off, step, n };
 }
 

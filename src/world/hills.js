@@ -6,7 +6,7 @@ import { SMALL } from '../level.js';
 import { sure, whole } from '../files.js';
 import { inSteps } from '../breathe.js';
 import { CLEAR } from './sky.js';
-import { HALF, settle, unfold } from './hills-shape.js';
+import { brim, brimmed, ENDS, HALF, settle, unfold } from './hills-shape.js';
 import { spent } from './photo.js';
 
 const FILES = { shape: new URL('./hills/shape.bin', import.meta.url), colour: new URL('./hills/colour.avif', import.meta.url), relief: new URL('./hills/relief.avif', import.meta.url), colour512: new URL('./hills/colour-512.avif', import.meta.url), relief512: new URL('./hills/relief-512.avif', import.meta.url) };
@@ -67,9 +67,17 @@ export class Hills {
   async settle(south) {
     this.south = south;
     if (!this.position) return; // it will be asked for once they are here
-    const { heights, position: p } = this, has = south ? (x, z) => CITY(x, z) || SUBURBS(x, z) : CITY;
-    await inSteps(sunk(p, heights, has, this.H, () => this.south === south));
+    const { heights, position: p } = this, has = south ? (x, z) => CITY(x, z) || SUBURBS(x, z) : CITY, ends = ENDS[south ? 1 : 0];
+    await inSteps(sunk(p, heights, has, this.H, brimmed(ends), () => this.south === south));
     p.needsUpdate = true;
+    if (this.south === south) this.hem(ends);
+  }
+  /** What lies right round the city: brim() says why. */
+  hem(ends) {
+    if (this.around) this.scene.remove(this.around), this.around.geometry.dispose();
+    const { points, index } = brim(ends, this.H), g = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(points, 3)).setIndex(new THREE.BufferAttribute(index, 1));
+    g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array((points.length / 3) * 4).fill(127), 4, true));
+    this.scene.add((this.around = new THREE.Mesh(g, this.material)));
   }
 
   patch(s) {
@@ -100,9 +108,9 @@ export class Hills {
 }
 
 /** Puts all corners where settle() wants them, some at a time, for as long as they are to be there. */
-function* sunk(p, heights, has, H, still) {
+function* sunk(p, heights, has, H, brimmed, still) {
   for (let k = 0; k < p.count && still(); k++) {
-    p.setY(k, settle(p.getX(k), heights[k], p.getZ(k), has, H));
+    p.setY(k, settle(p.getX(k), heights[k], p.getZ(k), has, H, brimmed));
     if (k % 500 === 499) yield;
   }
 }

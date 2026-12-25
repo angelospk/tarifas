@@ -19,6 +19,7 @@ import { SPANS, allow as allowPass, drop as dropPass, everyCode, holders, link, 
 import { CLAUDE, HOME, connected, disconnect, holder, stranger, type Who } from './connect';
 import { left, short } from './credits';
 import { RANGES, history, moment, type Range } from './crowd';
+import { type Away, LONG_RIDE, RINGS, afar } from './afar';
 import { db, rows } from './db';
 import { DID, KINDS, type Kind, met, talk } from './events';
 import { HEAVY, Refused, file, fit, loudness } from './files';
@@ -99,13 +100,14 @@ export const TOOLS: Record<string, Tool> = {
   // ---- reading
   get_stats: tool({
     title: 'Statistics', reads: true,
-    about: 'The numbers of the panel: players, new players, hours, rides, stories and answers in the last 7, 14, 30 or 90 days next to the same time before; how far players get; when and how long they play; devices; how much of the time was played on each level of picture quality; how fast the game loaded and ran in each of the last 24 hours; the 15 questions with the best stories; what came in and what was left of it each day, in euros; what today has cost in dollars; whether drivers talk to each other on the wireless; how many met the small things that happen on the road, such as children with carols and alcohol tests, and what they made of them; and how many were driving and waiting over the last 1, 7 or 30 days. To see who is driving right now use get_city.',
-    takes: z.strictObject({ days: z.union([z.literal(7), z.literal(14), z.literal(30), z.literal(90)]).default(30), crowd_days: z.union([z.literal(1), z.literal(7), z.literal(30)]).default(1).describe('How far back the list of how many were in the city goes') }),
+    about: 'The numbers of the panel: players, new players, hours, rides, stories and answers in the last 7, 14, 30 or 90 days next to the same time before; how far players get; when and how long they play; devices; how much of the time was played on each level of picture quality; how fast the game loaded and ran in each of the last 24 hours; the 15 questions with the best stories; what came in and what was left of it each day, in euros; what today has cost in dollars; whether drivers talk to each other on the wireless; how many met the small things that happen on the road, such as children with carols and alcohol tests, and what they made of them; how many were driving and waiting over the last 1, 7 or 30 days; and how far from the centre they drove and how far the rides went in the same time. To see who is driving right now use get_city.',
+    takes: z.strictObject({ days: z.union([z.literal(7), z.literal(14), z.literal(30), z.literal(90)]).default(30), crowd_days: z.union([z.literal(1), z.literal(7), z.literal(30)]).default(1).describe('How far back the lists of how many were in the city, and how far from its centre, go') }),
     async run({ days, crowd_days }) {
-      const [s, now, crowd, hours, small, cash, air] = await Promise.all([stats(days), live(), history(crowd_days as Range), hourly(), met(days), money(days), talk(days)]), top = s.asked.slice(0, 15), known = cash.list.filter((d) => cash.since && d.day >= cash.since);
+      const [s, now, crowd, hours, small, cash, air, away] = await Promise.all([stats(days), live(), history(crowd_days as Range), hourly(), met(days), money(days), talk(days), afar(crowd_days as Range)]), top = s.asked.slice(0, 15), known = cash.list.filter((d) => cash.since && d.day >= cash.since);
       const sums = (d: Day) => [d.sold, ...[d.paid, d.vat, d.stripe, d.claude, d.voice, d.server, d.profit].map((v) => n1(v, 2))];
       const names = new Map(top.length ? (await (await db()).select({ id: prompts.id, el: prompts.el }).from(prompts).where(inArray(prompts.id, top.map((q) => q.id)))).map((p) => [p.id, p.el]) : []);
       const percent = (of: Shares) => of.map((v) => (v === null ? null : n1(v * 100)));
+      const far = (a: Omit<Away, 'from' | 'to'>) => [n1(a.hours), n1(a.far), ...[...RINGS, 0].map((_, i) => (a.rings.length ? Math.round(a.rings[i] * 100) : null)), a.rides, n1(a.km, 2), a.long === null ? null : Math.round(a.long * 100)];
       const all = (t: typeof s.now) => ({ players: t.players, new_players: t.fresh, shifts: t.shifts, hours: n1(t.hours), median_minutes_of_a_shift: n1(t.median), paid_rides: t.paid, answers: t.answers, average_story_of_3: n1(t.score, 2), came_back_another_day: n1(t.back, 2) });
       return {
         days, playing_now: now.n, these_days: all(s.now), the_same_time_before: all(s.before), how_far_they_get: s.steps,
@@ -138,6 +140,11 @@ export const TOOLS: Record<string, Tool> = {
           what_they_did: { columns: ['what', 'players', 'times'], rows: how.map((h) => [h.how, h.players, h.times]) }, by_day: { columns: ['day', 'players', 'times'], rows: by.map((d) => [d.day, d.players, d.times]) },
         })), nobody_yet: (Object.keys(KINDS) as Kind[]).filter((k) => !small.some((m) => m.what === k)).map((k) => KINDS[k][1]) },
         in_the_city: { minutes_per_row: RANGES[crowd_days as Range], columns: ['from', 'most driving', 'most waiting'], rows: crowd.list.map((m) => [when(m.from), m.online, m.waiting]), queue_counted_since: when(crowd.since) },
+        from_the_centre: {
+          means: `How far from Syntagma people drove, and how far the rides went, over the same days as in_the_city. hours: driven by all together. half_within_km: half of that time was nearer. then the percent of it in each ring round Syntagma. rides: paid ones. half_of_rides_under_km: driven, not as the crow flies. percent_of_rides_over_${LONG_RIDE}_km: the long ones`,
+          columns: ['from', 'hours', 'half_within_km', ...RINGS.map((k, i) => `percent_${RINGS[i - 1] ?? 0}_to_${k}_km`), `percent_beyond_${RINGS.at(-1)}_km`, 'rides', 'half_of_rides_under_km', `percent_of_rides_over_${LONG_RIDE}_km`],
+          rows: away.list.filter((a) => a.hours || a.rides).map((a) => [when(a.from), ...far(a)]), all_together: far(away.all),
+        },
       };
     },
   }),

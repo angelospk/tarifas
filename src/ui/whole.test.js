@@ -5,7 +5,7 @@ import { test } from 'node:test';
 const on = {}, kept = {}, asked = [];
 let young = true;
 const hear = (is, f, { signal } = {}) => { (on[is] ??= new Set()).add(f); signal?.addEventListener('abort', () => on[is].delete(f)); };
-const tell = (is, e = {}) => { for (const f of [...(on[is] || [])]) f(e); };
+const tell = (is, e = {}) => { e.isTrusted ??= true; for (const f of [...(on[is] || [])]) f(e); };
 const screen = (e) => ((document.fullscreenElement = e), tell('fullscreenchange'));
 Object.assign(globalThis, {
   document: { fullscreenEnabled: true, fullscreenElement: null, hidden: false, body: { classList: { add() {} } }, addEventListener: hear, exitFullscreen: async () => screen(null), documentElement: { requestFullscreen: async (o) => { asked.push(o); if (!young) throw new TypeError('no gesture'); screen({}); } } },
@@ -39,6 +39,20 @@ test('Esc closes what is open first, and only then the screen, whoever hears of 
   assert.equal(whole(), true);
   await press('Escape');
   assert.equal(whole(), false);
+});
+test('a controller goes back with Esc too, but never gives up the screen, and cannot ask for it', async () => {
+  await fresh();
+  await fill();
+  await press('Escape', { isTrusted: false });
+  assert.equal(whole(), true);
+  await leave();
+  young = false;
+  await fill();
+  young = true;
+  await press('Digit1', { isTrusted: false });
+  assert.equal(whole(), false);
+  await press('KeyW');
+  assert.equal(whole(), true);
 });
 test('a press that is too old is made up for by the next one, once, and not by Esc', async () => {
   await fresh();
