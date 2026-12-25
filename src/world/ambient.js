@@ -7,6 +7,7 @@ import { Quad } from '../picture/quad.js';
 import { X0, Z0, CHUNK, CELL, CENTRE, SOUTH } from '../../tools/geo.mjs';
 
 const N = 160, STEP = 2; // points across, metres between them
+const LENT = 0.03; // the weight of a point inside a house, beside one in the street that has 1
 const HEIGHTS = [0.5, 2.2, 4.6, 8, 12.5, 18.5, 26, 38];
 const M = CHUNK * 4; // the city map wraps round every four chunks, one texel to the metre
 export const RASTER = CHUNK + 50; // what the worker sends: a chunk with 25 m to spare on each side
@@ -166,7 +167,16 @@ export class Ambient {
     this.laid ??= new Quad(new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, vertexShader: quad, uniforms: { a: { value: null }, b: { value: null }, c: { value: null }, d: { value: null } },
       fragmentShader: `precision highp float; uniform sampler2D a, b, c, d; out vec4 o;
-        void main(){ ivec2 p = ivec2(gl_FragCoord.xy); int k = p.y / ${N * 2}; p.y -= k * ${N * 2}; o = k == 0 ? texelFetch(a, p, 0) : k == 1 ? texelFetch(b, p, 0) : k == 2 ? texelFetch(c, p, 0) : texelFetch(d, p, 0); }`,
+        vec4 at(int k, ivec2 p){ return k == 0 ? texelFetch(a, p, 0) : k == 1 ? texelFetch(b, p, 0) : k == 2 ? texelFetch(c, p, 0) : texelFetch(d, p, 0); }
+        void main(){
+          ivec2 p = ivec2(gl_FragCoord.xy); int k = p.y / ${N * 2}; p.y -= k * ${N * 2}; o = at(k, p);
+          if (texelFetch(a, p, 0).a > .5) return;
+          // inside a house nothing is known, and a pavement along its wall may lie between four such points. So the outermost
+          // ones take what the street beside them has, but count for next to nothing where a point of the street is near
+          ivec2 lo = p / ${N} * ${N}; vec4 sum = vec4(0.); float n = 0.;
+          for (int i = 0; i < 4; i++) { ivec2 q = clamp(p + ivec2(i % 2, 1 - i % 2) * (1 - i / 2 * 2), lo, lo + ${N - 1}); if (texelFetch(a, q, 0).a > .5) sum += at(k, q), n++; }
+          if (n > 0.) { sum *= ${LENT} / n; o = k == 1 ? vec4(sum.rgb, o.a) : sum; }
+        }`,
     }));
     this.now.textures.forEach((t, q) => (this.laid.material.uniforms['abcd'[q]].value = t));
     this.run(this.flat, this.laid);
@@ -295,8 +305,8 @@ void ambientAt(vec3 p, vec3 n){
   float f = clamp((h - H[k]) / (H[k + 1] - H[k]), 0., 1.);
   vec2 u = (g + vec2(k % 4, k / 4) * ${N}.) * S, v = (g + vec2((k + 1) % 4, (k + 1) / 4) * ${N}.) * S;
   vec4 c = mix(aRead(u, 0.), aRead(v, 0.), f);
-  if (c.a < .02) { ambK = 0.; return; }
-  ambK *= smoothstep(.02, .15, c.a); // where nothing was measured the plain light of the sky takes over, and not from one pixel to the next
+  if (c.a < ${(LENT * 0.1).toFixed(4)}) { ambK = 0.; return; }
+  ambK *= smoothstep(${(LENT * 0.1).toFixed(4)}, ${(LENT * 0.7).toFixed(4)}, c.a); // where nothing was measured the plain light of the sky takes over, and not from one pixel to the next
   vec4 y = mix(aRead(u, 2.), aRead(v, 2.), f);
   aL0 = c.rgb / c.a; aY = y.rgb / c.a; aOpen = y.a / c.a;
   aX = mix(aRead(u, 1.).rgb, aRead(v, 1.).rgb, f) / c.a;

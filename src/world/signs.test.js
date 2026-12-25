@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { bayOf, lookOf, trade } from './signs.js';
+import { bayOf, lift, lookOf, trade } from './signs.js';
 
 test('the boards hang over the shops that the wall shader draws', () => {
   const glsl = fs.readFileSync(new URL('./materials.js', import.meta.url), 'utf8'), sum = (name) => glsl.match(new RegExp(`\\n\\s+${name} = (mod\\(.*100\\.);`))[1].replaceAll('c.x', 'k');
@@ -22,4 +22,14 @@ test('there is a trade for every sort of front, and never the same as next door'
     assert.ok(a.word && a.col && lookOf(a, r) >= 0);
     assert.notEqual(a.t, b.t);
   }
+});
+
+test('names hang higher only where the plate of a traffic sign stands before them', () => {
+  // the corner at 0, 0 with one street along x and the other along z; who comes along z reads the name that points along x
+  const corner = [0, 0, 0, 'ΕΔΩ', 'Edo', 1571, 'ΕΚΕΙ', 'Ekei'], stop = (x, z, a) => [[x * 50, z * 50, a, [[1]]]];
+  assert.ok(lift(corner, stop(0.8, 1, 1571)) > 1);
+  assert.ok(lift(corner, stop(0.8, -1, -1571)) > 1); // from the other side
+  assert.equal(lift(corner, stop(-0.8, 1, 1571)), 0); // beside it
+  assert.equal(lift(corner, stop(0.8, 6, 1571)), 0); // far before it
+  assert.equal(lift(corner, undefined), 0);
 });
