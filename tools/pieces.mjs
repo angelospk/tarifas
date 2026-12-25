@@ -9,7 +9,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 const at = (f) => new URL(f, import.meta.url), raw = (f, sheet = 'map') => readFileSync(at(`../public/${sheet}/${f}`)), read = (f, sheet) => JSON.parse(raw(`${f}.json`, sheet));
 Object.assign(globalThis, { localStorage: { getItem: () => null, setItem() {} }, matchMedia: () => ({ matches: false }), location: new URL('http://localhost/?q=light') }); // some of what is read here thinks it is in a page
 const { Flow } = await import('../src/game/flow.js'), { LONG, square, toSteps } = await import('../src/game/pieces.js'), { Nav } = await import('../src/game/nav.js');
-const { fromSteps, SOUTH } = await import('./geo.mjs'), { FAR } = await import('../src/world/gone.js'), { LOW } = await import('../src/world/known.js'), { pack: packed, large, upTo } = await import('../src/world/far.js');
+const { fromSteps, SOUTH } = await import('./geo.mjs'), { FAR, FAR_SOUTH } = await import('../src/world/gone.js'), { LOW } = await import('../src/world/known.js'), { pack: packed, large, upTo } = await import('../src/world/far.js');
 const { border } = await import('../src/game/south.js'), { both } = await import('../src/game/sheets.js');
 const { dressed } = await import('../src/street/xmas.js'), { closing } = await import('../src/game/shut.js'), { SPOTS } = await import('../src/game/check.js');
 
@@ -92,7 +92,7 @@ const WITH = 1200; // metres from the border within which the ground, the houses
 const there = (l) => { const most = Math.round(border(l) + WITH); return { ...l, seen: most < (l.seen || 2200) ? most : l.seen }; };
 /** The houses far away: src/world/far.js. all, groups: far.bin and far.json. sheet: that of the south, which counts in its own way. */
 export function houses(all, groups, sheet) {
-  const files = new Map(), first = [], index = [], high = new Map(), out = new Set(sheet ? [] : FAR); // out: famous buildings stand there now
+  const files = new Map(), first = [], index = [], high = new Map(), out = new Set(sheet ? FAR_SOUTH : FAR); // out: famous buildings stand there now
   if (!sheet) for (let i = 0, k = 0; i < LOW.length; i += 2) high.set((k += LOW[i]), LOW[i + 1] * 10);
   if (sheet) all = Float64Array.from(all, (v, i) => (i % 8 < 2 ? Math.round((v / sheet.at[2] + sheet.at[i % 8]) * 5) : v)); // to fifths of a metre from Syntagma, as in the centre
   for (const [k, [from, count]] of groups.entries()) {
@@ -108,12 +108,12 @@ export function houses(all, groups, sheet) {
 }
 
 if (process.argv[1] === import.meta.filename) {
-  const began = performance.now(), to = at('../public/pieces/'), more = JSON.parse(readFileSync(at('../src/world/more.json'), 'utf8'));
-  for (const l of more) for (const p of l.parts) p[8].forEach(fromSteps);
+  const began = performance.now(), to = at('../public/pieces/'), [more, moreSouth] = ['more', 'more-south'].map((n) => JSON.parse(readFileSync(at(`../src/world/${n}.json`), 'utf8')));
+  for (const l of [...more, ...moreSouth]) for (const p of l.parts) p[8].forEach(fromSteps);
   const sheet = (name) => ({ graph: read('graph', name), places: read('places', name), stops: read('stops', name) }), centre = sheet('map'), south = sheet('south'), whole = both(centre, south), old = read('landmarks');
   const far = (name, sheet) => { const b = raw('far.bin', name); return houses(new Int16Array(b.buffer, b.byteOffset, b.length / 2), read('far', name), sheet); };
   const files = new Map([...cut(centre.graph, centre.places, centre.stops), ...famous(old, more), ...far('map')]), all = files.size;
-  for (const [k, v] of [...cut(whole.graph, whole.places, whole.stops), ...famous(old, more, read('landmarks', 'south')), ...far('south', SOUTH)]) files.set(/^(first|landmarks|far|far\.bin)$/.test(k) ? `notia/${k}` : k, v);
+  for (const [k, v] of [...cut(whole.graph, whole.places, whole.stops), ...famous(old, more, [...read('landmarks', 'south'), ...moreSouth]), ...far('south', SOUTH)]) files.set(/^(first|landmarks|far|far\.bin)$/.test(k) ? `notia/${k}` : k, v);
   rmSync(to, { recursive: true, force: true });
   let sum = 0;
   for (const [name, v] of files) {
