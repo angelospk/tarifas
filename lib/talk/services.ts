@@ -109,14 +109,14 @@ export function services(key: (name: string) => string, spent: (what: string, n:
     async *think(q: Question, signal: AbortSignal, begun = () => {}, { model = MODEL, effort = 'low', rules = PASSENGER, add = '', thinks = true }: Trial = {}) {
       const { kept, now: last } = scene(q), now = last + (add && '\n' + add), text = (t: string) => ({ type: 'text' as const, text: t }), cache_control = { type: 'ephemeral' as const };
       const s = (await client()).beta.messages.stream({
-        // nobody stands in for the small one. After an empty line it would go on with what it thinks of its own line, and only a tourist's has a second part
-        ...(model === SMALL ? { model, ...(!q.english && { stop_sequences: ['\n\n'] }), ...(!thinks && { thinking: { type: 'disabled' as const } }) } : { ...ONCE, model }), max_tokens: 1500, output_config: { effort },
+        // nobody stands in for the small one
+        ...(model === SMALL ? { model, ...(!thinks && { thinking: { type: 'disabled' as const } }) } : { ...ONCE, model }), max_tokens: 1500, output_config: { effort },
         // two marks for the cache. What is the same for every passenger and every player stays for an hour: it was read in anew after every five quiet minutes. This conversation so far stays for five minutes
         system: [{ ...text(rules), cache_control: { ...cache_control, ttl: '1h' } }],
         messages: [{ role: 'user', content: [...kept.map((t, i) => ({ ...text(t), ...(i === kept.length - 1 && { cache_control }) })), text(now)] }],
       }, { signal });
       // dropped half way it costs what was read and written until then; before the first word of it arrives, that is a guess
-      let u: Used = { input_tokens: Math.round((now.length + kept.at(-1)!.length) / 3), cache_creation_input_tokens: 0, cache_read_input_tokens: Math.round((rules.length + kept.join('').length) / 3), output_tokens: 0 };
+      let said = '', u: Used = { input_tokens: Math.round((now.length + kept.at(-1)!.length) / 3), cache_creation_input_tokens: 0, cache_read_input_tokens: Math.round((rules.length + kept.join('').length) / 3), output_tokens: 0 };
       try {
         for await (const e of s) {
           if (e.type === 'message_start') (u = { ...e.message.usage, output_tokens: 0 }), begun();
@@ -126,6 +126,13 @@ export function services(key: (name: string) => string, spent: (what: string, n:
           }
           if (e.type === 'content_block_delta' && e.delta.type === 'text_delta') {
             u.output_tokens += Math.ceil(e.delta.text.length / 2);
+            // below its line the small one sometimes writes what it thinks of it. Only a tourist's line has a second part
+            const line = model === SMALL && !q.english && /^\s*\S.*(?=\n)/.exec(said + e.delta.text)?.[0];
+            if (line) {
+              yield line.slice(said.length);
+              return;
+            }
+            said += e.delta.text;
             yield e.delta.text;
           }
         }
