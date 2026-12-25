@@ -29,3 +29,8 @@ test('a tap on a key to drive does not close it, staying on the gas does', (t) =
     assert.deepEqual([v.g.hud.card, v.notes.at(-1)[1].shut], [null, 'back']);
   }
 });
+test('whoever has paid hears the street again, and that the passenger hears them', async () => {
+  const done = [], shop = new Shop({ sound: { start: () => done.push('sound') }, fares: { ride: {}, talk: { asks: async (what) => void done.push(what) } } }, { children: [] });
+  await shop.hears();
+  assert.deepEqual(done, ['sound', 'Ο πελάτης σάς ακούει. Πείτε του κάτι.']);
+});
