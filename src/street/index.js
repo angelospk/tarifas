@@ -107,7 +107,7 @@ export class Street {
     this.sounds.update(dt, car);
     this.places.update(dt, playing ? 0.7 : 4);
     this.xmas?.update(this.frame, playing);
-    for (const c of [this.kalanta, this.seller, this.washer].filter(Boolean).sort((a, b) => a.came - b.came)) c.update(dt, playing); // whoever has not been there for longest may come first
+    for (const c of [this.kalanta, this.washer, this.seller].filter(Boolean).sort((a, b) => a.came - b.came)) c.update(dt, playing); // whoever has not been there for longest may come first, and of those who have not been there at all the washer before the seller: most shifts have one long red light and no more
     this.nuts.update(dt, playing);
     this.fireworks?.update(playing);
     this.wheels.update(playing ? dt : 0);

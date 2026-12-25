@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { watchRings } from './rings.js';
 import { oneSun, RINGS } from './sun.js';
+import { lowBeam } from './headlights.js';
 import { CSM } from 'three/examples/jsm/csm/CSM.js';
 import { LampLight } from './lamplight.js';
 import { noises, facadeTextures, surfaceTextures, propTextures, leafTexture, noiseTexture, SURF_SCALE, SHOP } from './textures.js';
@@ -107,6 +108,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
   });
   csm.fade = true;
   THREE.ShaderChunk.lights_fragment_begin = oneSun(THREE.ShaderChunk.lights_fragment_begin); // where CSM has put its own
+  THREE.ShaderChunk.lights_pars_begin = lowBeam(THREE.ShaderChunk.lights_pars_begin);
   watchRings(csm);
   for (const l of csm.lights) l.shadow.normalBias = 0.06;
 
@@ -590,6 +592,12 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
             fGlow = fPane * mix(t.rgb * on * lamp * uNight * .62, seen, clear);
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.004), clear);
           }
+          if (layer < 6 && layer != 0 && layer != 3 || layer == 10 || layer == 20) {
+            // whoever is at home behind closed blinds: some of the light comes out between the slats. How much of the picture is gaps follows from its height as it is,
+            // without any threshold, so that from afar it turns into an even glimmer and never into dots
+            float gap = clamp(((layer < 6 ? .44 : .5) - m.a) / .07, 0., 1.) * smoothstep(.47, .54, m.b);
+            fGlow += (1. - fPane) * gap * on * lamp * uNight * .75 * smoothstep(.2, .8, h21(cell * 5.1 + seed));
+          }
           // light from the street washes over the lower floors
           fLampK = fCave;
         }`)
@@ -1034,7 +1042,10 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform float uNight; varying vec2 vGlow;')
         .replace('#include <alphatest_fragment>', PLAIN ? '' : DOTS('vGlow.y'))
-        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * uNight * (.16 + vGlow.x * 1.25);');
+        .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += diffuseColor.rgb * uNight * (.16 + max(vGlow.x, 0.) * 1.25);
+          #if NUM_SPOT_LIGHTS > 0
+            fThrown = 1. + max(-vGlow.x, 0.); // the sheet of a traffic sign throws the headlights back
+          #endif`);
     }, { relief: [PEEL, 0.35, 0.1, 0.3] });
 
   // ------------------------------------------------------------ trees
@@ -1057,7 +1068,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform vec3 uSun; uniform float uDay, uNight, uWet; varying vec3 vWP; varying vec2 vTint;')
         .replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\n' + DOTS('vTint.y'))
-        .replace('#include <color_fragment>', '#include <color_fragment>\nfloat fruit = step(diffuseColor.g * 1.35, diffuseColor.r); diffuseColor.rgb *= mix(vTint.x, 1., fruit) * (1. - .25 * uWet);')
+        .replace('#include <color_fragment>', '#include <color_fragment>\nfloat fruit = step(diffuseColor.g * 2.2, diffuseColor.r); diffuseColor.rgb *= mix(vTint.x, 1., fruit) * (1. - .25 * uWet);')
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .28, max(uWet, fruit * .6));')
         .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
           vec3 leafN = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));

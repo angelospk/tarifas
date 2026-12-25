@@ -1022,12 +1022,13 @@ function fronts(c, ox, oz) {
 
 /** Everything with writing on it, in one picture and one mesh per block. */
 function signsMesh(c, ox, oz, P, shops) {
+  const SHEET = -12, NAMES = -5; // of traffic signs, and of the names of the streets
   const W = 2048, RH = 64, jobs = [], cache = new Map(), pos = [], nrm = [], uv = [], glow = [], idx = [];
   const want = (key, w, h, draw) => {
     if (!cache.has(key)) cache.set(key, { w, h, draw, use: [] }), jobs.push(cache.get(key));
     return cache.get(key);
   };
-  /** An outline (a, b from -1 to 1) at x, y, z; r is the right hand of whoever reads it. */
+  /** An outline (a, b from -1 to 1) at x, y, z; r is the right hand of whoever reads it. lit: how strongly it glows by itself; below 0, how strongly it throws headlights back. */
   const flat = (j, x, y, z, r, hw, hh, lit = 0, pts = SQUARE) => {
     const nx = -r[1], nz = r[0], k = pos.length / 3;
     j.use.push([k, pts]);
@@ -1056,7 +1057,7 @@ function signsMesh(c, ox, oz, P, shops) {
         g.fillText(en.replace(/['’]?\s+(street|avenue|square|st)\.?$/i, ''), 128, 52, 236); // as on the real signs: Latin letters, not English
       });
       const d = [Math.cos(a / 1000), Math.sin(a / 1000)];
-      both(j, px + d[0] * 0.78, y + up + h, pz + d[1] * 0.78, d, 0.72, 0.18, 0);
+      both(j, px + d[0] * 0.78, y + up + h, pz + d[1] * 0.78, d, 0.72, 0.18, NAMES);
     });
   }
   for (const b of [boards, yards.boards, airfield.boards].flatMap((of) => of((ox - X0) / CHUNK, (oz - Z0) / CHUNK, H))) b.gap ? both(want(b.key, b.w, b.h, b.draw), b.x, b.y, b.z, b.r, b.hw, b.hh, b.lit, SQUARE, b.gap) : flat(want(b.key, b.w, b.h, b.draw), b.x, b.y, b.z, b.r, b.hw, b.hh, b.lit);
@@ -1117,14 +1118,14 @@ function signsMesh(c, ox, oz, P, shops) {
       }
       const lines = on[0][1], h = 0.2 + 0.62 * lines.length, hw = 1.1, rows = lines.length * 80 + 10;
       for (const s of [-0.8, 0.8]) P.box([x + r[0] * s, y - 0.1, z + r[1] * s], r, f, 0.038, 0.034, 2.5 + h, L.plain, 0x83888b);
-      plate(want('w' + lines, 280, rows, (g) => paintWay(g, 280, rows, lines)), y + 2.4 + h / 2, hw, h / 2, SQUARE, 0.15), rear(y + 2.4 + h / 2, hw, h / 2, SQUARE);
+      plate(want('w' + lines, 280, rows, (g) => paintWay(g, 280, rows, lines)), y + 2.4 + h / 2, hw, h / 2, SQUARE, SHEET), rear(y + 2.4 + h / 2, hw, h / 2, SQUARE);
       continue;
     }
     let top = y + 2.95 + 0.08 * rnd(sx, sz, 3);
     const foot = top;
     for (const [kind, value] of on) {
       const [pts, hw] = PLATES[kind], hh = hw;
-      plate(want('t' + kind + (value || ''), 80, 80, (g) => paintPlate(g, 80, kind, value)), top - hh, hw, hh, pts, 0.08), rear(top - hh, hw, hh, pts);
+      plate(want('t' + kind + (value || ''), 80, 80, (g) => paintPlate(g, 80, kind, value)), top - hh, hw, hh, pts, SHEET), rear(top - hh, hw, hh, pts);
       top -= hh * 2 + 0.04;
     }
     P.box([x, y - 0.1, z], r, f, 0.026, 0.026, foot - y + 0.05, L.plain, 0x83888b);
