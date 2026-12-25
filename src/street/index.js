@@ -18,6 +18,7 @@ import { Xmas } from './xmas.js';
 import { Kalanta } from './kalanta.js';
 import { Seller, tray } from './seller.js';
 import { Chestnuts, cone } from './chestnuts.js';
+import { bottle, flatcap, mop, Washer } from './washer.js';
 import { Fireworks } from './fireworks.js';
 import { fir } from './fir.js';
 import { evzone, Evzones } from './evzones.js';
@@ -43,7 +44,7 @@ export class Street {
     this.today();
     const print = printSheet();
     yield;
-    this.things = new Things(g.scene, streetMaterial(g.mats, print), { ...(yield* models(g.city.lamp.head)), fir: fir(), ...(yield* guardModels()), ...(yield* checkModels()), tray: tray(), cone: cone() }, Math.round(1100 * this.k), g.vehicles.blobMat, g.city);
+    this.things = new Things(g.scene, streetMaterial(g.mats, print), { ...(yield* models(g.city.lamp.head)), fir: fir(), ...(yield* guardModels()), ...(yield* checkModels()), tray: tray(), cone: cone(), bottle: bottle(), mop: mop(), flatcap: flatcap() }, Math.round(1100 * this.k), g.vehicles.blobMat, g.city);
     yield;
     this.puffs = new Puffs(g.scene, g.sky, 150);
     this.folk = new Folk(g.scene, g.people, this.k);
@@ -66,6 +67,7 @@ export class Street {
     this.police = new Police(this);
     this.seller = new Seller(this);
     this.nuts = new Chestnuts(this);
+    this.washer = new Washer(this);
     yield;
     this.evzones = new Evzones(this, [yield* evzone(true), yield* evzone(false)]);
     yield;
@@ -103,8 +105,7 @@ export class Street {
     this.sounds.update(dt, car);
     this.places.update(dt, playing ? 0.7 : 4);
     this.xmas?.update(this.frame, playing);
-    this.kalanta?.update(dt, playing);
-    this.seller.update(dt, playing);
+    for (const c of [this.kalanta, this.seller, this.washer].filter(Boolean).sort((a, b) => a.came - b.came)) c.update(dt, playing); // whoever has not been there for longest may come first
     this.nuts.update(dt, playing);
     this.fireworks?.update(playing);
     this.wheels.update(playing ? dt : 0);

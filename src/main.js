@@ -223,7 +223,7 @@ view.onThin = () => {
   const { radius, detail, skyline, cars, people: walkers } = LEVELS[about];
   Object.assign(Q, { radius, detail, skyline });
   Object.assign(traffic, { most: cars }), Object.assign(people, { count: walkers }), (city.sx = NaN); // the skyline is counted again
-  record.note('thin', { to: about, scale: Math.round(view.scale * 100) / 100 });
+  record.thin(about, view.scale);
 };
 /** As far as the level says while somebody waits for the city, and further once it is there. Not on a machine that has to draw fewer pixels as it is, and no longer on one that has to from now on. */
 const NEAR = Q.radius, sees = (far) => { if (about === LEVEL) Q.radius = far && Q.further && view.scale >= 0.8 ? Q.further : NEAR; };
@@ -716,7 +716,7 @@ function look(dt, now, car, gaze) {
   const lights = U.night.value > 0.2 || weather.rain > 0.1;
   cabin.update(dt, {
     wheelAngle: car.steer * 5.2 * (1 + Math.abs(car.v) * 0.05), accel: car.accel, lateral: car.lateral, push: car.springs.push, rain: weather.felt, quat: car.quat,
-    sunlit, flash: flash.lit && !film ? flash.side : 0, travel: car.travel, speed: Math.abs(car.v), onWipe: () => playing && !film && sound.wipe(),
+    sunlit, flash: flash.lit && !film ? flash.side : 0, travel: car.travel, speed: Math.abs(car.v), film: !!film, onWipe: () => playing && !film && sound.wipe(),
   }, sky);
   if (now - dialAt > 50) {
     dialAt = now;

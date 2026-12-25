@@ -9,6 +9,7 @@ import { DOORS, PLACES, SOUTHERN, asks, asksEn } from '../src/game/doors.js';
 import { HALT, PUTOUT } from '../src/game/out.js';
 import { LINES } from '../src/game/refuse.js';
 import { SAY as SOLD, VOICES as SELLERS } from '../src/game/seller.js';
+import { SAY as WASHED, VOICES as WASHERS } from '../src/game/washer.js';
 import { LINES as REPAIRS } from '../src/game/workshop.js';
 import { ABROAD, REACT } from '../src/game/tales.js';
 import { PIECES } from '../src/game/way.js';
@@ -32,6 +33,7 @@ export const LATER: Line[] = [
   ...LINES.flatMap(([el, en]) => [greek(el), english(en)]), // to a driver who will not go there
   ...REPAIRS.map(([el]) => greek(el)), // a passenger who owns a workshop, and is no tourist
   ...Object.values(SOLD).flat().map((el) => ({ ...greek(el, SELLERS), ...(el === SOLD.magnet[0] && { aloud: el.replace(/[«»]/g, '') }) })), // the street seller. The magnet: its first recording did not say «Μαγνητάκι» clearly
+  ...Object.values(WASHED).flat().map((el) => greek(el, WASHERS)), // he who washes windscreens at a red light
   ...TREATS.flatMap(([el, en]) => [greek(el), english(en)]), // a passenger who sees chestnuts
   ...Object.values(ROASTED).flat().map((el) => greek(el, [SHOUTS.chestnut[1]])), // and the one who sells them, in the voice that calls out
 ];

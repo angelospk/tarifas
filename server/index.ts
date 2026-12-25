@@ -51,6 +51,7 @@ const city = new City({
     const what = m instanceof Uint8Array ? Buffer.concat([VOICE, m]) : JSON.stringify(m), self = m instanceof Uint8Array && city.voice === BASE ? desk : null; // nobody hears themselves
     for (const l of ears) if (l.ws.readyState === 1 && l.ws.bufferedAmount < SLOW && l !== self) l.ws.send(what);
   },
+  ears: (): number => new Set([...ears].flatMap((l) => (city.people.has(l.player) ? [] : [l.player]))).size, // people, not pages
   close: (id) => {
     const l = here.get(id);
     here.delete(id);

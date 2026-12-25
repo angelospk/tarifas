@@ -34,6 +34,7 @@ export class Record {
     this.stats = stats;
     this.ready = new Promise((ok) => (this.go = ok));
     this.secs = this.km = this.at = 0;
+    this.thinned = {}; // of these seconds, those on a lower level of detail than the shift began with
     this.input = performance.now(); // when somebody last touched anything
     this.visit = uuid(); // this one time that the page is open
     this.log = []; // what happened and has not been sent yet
@@ -94,6 +95,11 @@ export class Record {
     this.known.add(why);
     if (this.known.size <= 40) this.note('fault', { where, why: why.slice(0, 200) });
   }
+  /** From here on there is less in the picture: about what this level has. */
+  thin(to, scale) {
+    this.level = to;
+    this.note('thin', { to, scale: Math.round(scale * 100) / 100 });
+  }
   /** A button or key, counted. */
   use(id) {
     this.uses[id] = (this.uses[id] || 0) + 1;
@@ -145,6 +151,7 @@ export class Record {
     const now = performance.now();
     if (!this.there) return;
     this.secs += dt;
+    if (this.level) this.thinned[this.level] = (this.thinned[this.level] || 0) + dt;
     this.km += metres / 1000;
     if (dt > 0.05) this.slow++;
     if (now - this.trailAt > 5e3) (this.trailAt = now), this.trail.push([Math.round(now / 1000), Math.round(this.car.x), Math.round(this.car.z), Math.round(Math.abs(this.car.v) * 3.6)]), this.alive();
@@ -156,9 +163,10 @@ export class Record {
     const log = this.pack();
     if (!this.session) return void (log && this.pass('log', log, last)); // somebody who never got to play
     if (last && this.secs < 1 && !log) return;
-    const data = { session: this.session, seconds: this.secs, km: this.km, frameMs: this.stats.ms, ...this.place, log };
+    const data = { session: this.session, seconds: this.secs, km: this.km, frameMs: this.stats.ms, ...(this.level && { thinned: this.thinned }), ...this.place, log };
     this.total += this.secs;
     this.secs = this.km = 0;
+    this.thinned = {};
     this.pass('beat', data, last);
   }
   get place() {
