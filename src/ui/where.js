@@ -6,8 +6,14 @@ export const APP = named(ua);
 const ANDROID = /Android/.test(ua), APPLE = /iPhone|iPad/.test(ua);
 /** On Android none of them has ever given it. */
 export const DEAF = /; wv\)/.test(ua);
-/** Opens the same address there, with the code that is in it by now. */
-export const chrome = () => `intent://${location.host}${location.pathname}${location.search}#Intent;scheme=https;package=com.android.chrome;end`;
+/** The code in the link of the letter that whoever has paid gets (lib/mail.ts). It waits for a hand: see there. */
+export const posted = () => new URLSearchParams(location.hash.slice(1)).get('code')?.slice(0, 20) || '';
+/** Opens the same address there, with the code that is in it by now. The one from a letter as well: there it is taken at once, because a hand has just pressed this. */
+export function chrome() {
+  const u = new URL(location), code = posted();
+  if (code) u.searchParams.set('code', code);
+  return `intent://${u.host}${u.pathname}${u.search}#Intent;scheme=https;package=com.android.chrome;end`;
+}
 
 let from;
 /** Where they came from: the site and the app, the receipt that somebody sent them (lib/share.ts), or a link that we have put somewhere (VIA in lib/site.ts). reload: the page was open already. It leaves the address, so that nobody passes it on. */
