@@ -78,8 +78,10 @@ test('whoever gets out of a bridge or an underpass, where the walls have a gap o
     if (Math.abs(liftAt(e, dir > 0 ? at : e.len - at)) < ROOM) continue;
     car.place(x, z, Math.atan2(dz, dx)), (car.h += turn), (car.v = 9);
     for (let t = 0; t < 4; t += 0.04) {
+      const was = car.deck;
       car.update(0.04, { gas: 0.7, brake: 0, steer: 0 }, 0, []);
       back += car.hits.length > 0;
+      assert.ok(Math.abs(car.deck - was) < 1.6, `falls from ${was.toFixed(1)} to ${car.deck.toFixed(1)} m beside ${e.i}, at ${Math.round(car.x)},${Math.round(car.z)}`);
       if (Math.abs(car.deck) <= ROOM) break; // down at the end of the ramp
       const off = Math.min(...nav.decks.near(car.x, car.z).map((o) => { const [d, s] = onStreet(o, car.x, car.z); return Math.abs(liftAt(o, s) - car.deck) < ROOM ? d - o.hw : Infinity; }));
       assert.ok(off < 3.6, `${off.toFixed(1)} m beside ${e.i}, at ${Math.round(car.x)},${Math.round(car.z)} and ${car.deck.toFixed(1)} m high`);

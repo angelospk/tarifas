@@ -8,7 +8,10 @@ const WHEELBASE = 2.7;
 const TALL = 1.6; // metres
 const KERB = 0.14;
 const LEVEL = 1.6; // metres: a road further above or below us is another one
-const LOST = 2, BETWEEN = 3.5; // metres beside the lanes of a bridge or underpass: there its asphalt has ended, however wide it is, and how far it can go on between two that run side by side
+// Metres beside the lanes of a bridge or underpass:
+const LOST = 2; // there its asphalt has ended, however wide it is,
+const BETWEEN = 3.5; // but between two that run side by side it can go on so far,
+const FAR = 6; // and this is too far to have come from there
 /** How far the front wheels turn at full lock, in radians: less and less with speed. */
 const lockAt = (v) => 0.6 / (1 + v * v * 0.011);
 const clamp = THREE.MathUtils.clamp;
@@ -210,15 +213,15 @@ export class Car {
   stay() {
     const near = Math.abs(this.deck) > LEVEL && this.nav?.decks?.near(this.x, this.z);
     if (!near) return;
-    let road = null, roads = 0;
+    let road = null, beside = 0;
     for (const e of near) {
       const [d, s] = onStreet(e, this.x, this.z), over = d - e.hw;
-      if (over > BETWEEN || Math.abs(liftAt(e, s) - this.deck) > LEVEL) continue;
-      roads++;
+      if (over > FAR || Math.abs(liftAt(e, s) - this.deck) > LEVEL) continue;
+      if (over < BETWEEN && s > 0 && s < e.len) beside++; // and not one that only begins or ends here
       if (!(road?.over <= over)) road = { e, d, s, over };
     }
     if (!road) return void (this.deck = undefined); // no road is as high as we are, however that came about: settle() finds the one that is here, or the ground
-    if (road.over < (roads > 1 ? BETWEEN : LOST)) return;
+    if (road.over < (beside > 1 ? BETWEEN : LOST)) return;
     const [x, z] = this.nav.at(road.e, road.s);
     this.hit((x - this.x) / road.d, (z - this.z) / road.d, road.over + 1, 'wall');
   }
