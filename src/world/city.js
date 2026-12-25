@@ -16,7 +16,10 @@ import { metres, normals } from './heights.js';
 import { fit } from './photo.js';
 import { Boats } from './boats.js';
 import { Far } from './far.js';
+import { Sea } from './sea.js';
+import { shelter, waves } from './waves.js';
 import { mirrored } from './round.js';
+import { between } from './between.js';
 import { buildMaterial } from './build.js';
 
 /** Who builds the pieces. They are asked for as soon as the page runs, before the files: only the browser can fetch them, and where a connection falls silent it goes on waiting
@@ -105,7 +108,11 @@ export class City {
     await breathe();
     const had = this.scene.children.length;
     await this.addTerrain(new Uint8Array(cover), grid, SOUTH);
-    this.addSea();
+    const ground = new Uint8Array(cover), wet = (x, z) => ground[Math.round((z - SOUTH.z0) / CELL) * SOUTH.nx + Math.round((x - SOUTH.x0) / CELL)] === OPEN_SEA;
+    south.sea = new Sea(this.q, this.sky, ambient.tCity, await inSteps(waves()), await inSteps(shelter(ground, OPEN_SEA, SOUTH, boats, grid)), wet);
+    await this.prepare?.(south.sea.mesh);
+    this.scene.add(south.sea.mesh);
+    await breathe();
     south.meshes.push(...this.scene.children.slice(had).filter((o) => o.userData.south));
     south.houses = await this.far.begin(...houses);
     this.sink(true);
@@ -121,6 +128,7 @@ export class City {
     for (const m of south.meshes) this.scene.remove(m), m.geometry.dispose();
     if (south.houses) this.far.leave(south.houses);
     south.boats?.drop();
+    south.sea?.drop();
     this.sink(false);
   }
   /** From now on another sheet has this piece, or none. */
@@ -239,23 +247,6 @@ export class City {
       this.scene.add(m);
       await breathe();
     }
-  }
-
-  /** One sheet of water from here to the horizon, under all of the land. The ground's shader knows it by its height, so it costs no other. */
-  addSea() {
-    const at = [0, 20, 60, 160, 400, 1000, 3000, 9000, 40000], line = [...at.slice(1).reverse().map((v) => -v), ...at], n = line.length, g = new THREE.BufferGeometry(), idx = [];
-    for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i; idx.push(a, a + n, a + 1, a + 1, a + n, a + n + 1); }
-    g.setAttribute('position', attr(Float32Array.from({ length: n * n * 3 }, (_, k) => [line[Math.floor(k / 3) % n], 0, line[Math.floor(k / 3 / n)]][k % 3]), 3));
-    g.setAttribute('normal', attr(Int8Array.from({ length: n * n * 4 }, (_, k) => (k % 4 === 1 ? 127 : 0)), 4, true));
-    g.setAttribute('layer', attr(new Uint8Array(n * n).fill(6), 1));
-    if (NEW) g.setAttribute('turn', attr(new Uint8Array(n * n), 1, true));
-    g.setIndex(idx);
-    const m = new THREE.Mesh(g, this.m.ground);
-    m.frustumCulled = false;
-    m.renderOrder = 1; // after the land that hides most of it
-    m.receiveShadow = true;
-    m.userData.south = true;
-    this.scene.add((this.south.sea = m));
   }
 
   /** Leaves only the points that somebody uses. */
@@ -425,7 +416,7 @@ export class City {
     this.dressing?.bulbs.color.setRGB(0.8, 0.79, 0.74).lerp(this.warm ??= new THREE.Color().setRGB(4.6, 3.5, 2.2), U.night.value);
     (U.crown.value.x = x), (U.crown.value.y = z);
     for (const l of this.lods) l.update(x, z);
-    this.south?.sea?.position.set(Math.round(x), 0, Math.round(z));
+    this.south?.sea?.update(x, z);
     if (U.night.value > 0.01) lamplight.update(x, z, [...this.around(x, z, 150), { d: this.dressing }, { d: this.south }], this.version, this.H.bind(this));
     this.pending = want.length + this.ready.length + this.workers.reduce((s, w) => s + w.asked.size, 0);
     for (let b = 0; b < budget && this.ready.length; b++) this.mount(this.ready.shift());
@@ -463,7 +454,7 @@ export class City {
       g.setIndex(attr(r.surf.idx, 1));
       mirrored(mk(g, this.m.ground, false));
       if (r.decks) {
-        const { built, rails, dark } = r.decks;
+        const { built, dark } = r.decks;
         g = new THREE.BufferGeometry();
         g.setAttribute('position', attr(built.pos, 3));
         g.setAttribute('normal', attr(built.nrm, 4, true));
@@ -471,13 +462,12 @@ export class City {
         g.setAttribute('info', attr(built.info, 4));
         g.setIndex(attr(built.idx, 1));
         mirrored(casts(mk(g, (this.m.built ??= buildMaterial(this.m, null)), true), CLOSE | MIDDLE | WIDE));
-        c.rails = new Hash(12);
-        for (let q = 0; q < rails.length; q += 6) {
-          const [ax, az, bx, bz, from, to] = rails.subarray(q, q + 6);
-          c.rails.insert(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz), [ax, az, bx, bz, to, from]);
-        }
         if (dark.length) c.roof = new Uint8Array(CHUNK * CHUNK);
         for (let q = 0; q < dark.length; q += 3) c.roof[dark[q + 1] * CHUNK + dark[q]] = 1;
+      }
+      for (const rails of [r.decks?.rails, r.bars]) for (let q = 0; q < rails?.length; q += 6) {
+        const [ax, az, bx, bz, from, to] = rails.subarray(q, q + 6);
+        (c.rails ??= new Hash(12)).insert(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz), [ax, az, bx, bz, to, from]);
       }
       if (r.marks.idx.length) {
         g = new THREE.BufferGeometry();
@@ -657,5 +647,9 @@ export class City {
         if (c?.base === 'on') found.push(c);
       }
     return found;
+  }
+  /** Does a rail run between two places, such as the one down the middle of an avenue? */
+  barred(ax, az, bx, bz) {
+    return this.around((ax + bx) / 2, (az + bz) / 2, Math.hypot(bx - ax, bz - az) / 2).some(({ rails }) => rails && between(rails, ax, az, bx, bz));
   }
 }

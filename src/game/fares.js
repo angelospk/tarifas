@@ -89,7 +89,7 @@ export class Fares {
     this.bound = null; // where the next one goes, see `expect`: { tourist, x, z, until, to }
     this.lately = JSON.parse(localStorage.getItem(LATELY) || '[]'); // where the last passengers went, newest last
     this.known = [...game.nav.places.famous.filter((f) => !unrecorded(f[1])).map((f) => [f[0].split(',')[0], f[1], f[2] / 10, f[3] / 10]), ...EXTRA];
-    this.ways = new Way(game.nav, this.known);
+    this.ways = new Way(game.nav, this.known, game.city);
     this.tape = new Tape();
     this.talk = new Talk(this);
   }
@@ -253,7 +253,7 @@ export class Fares {
         sgn = ex * Math.cos(car.h) + ez * Math.sin(car.h) > 0 ? 1 : -1;
       }
       const [x, z, dx, dz] = this.g.people.side(e, s, sgn, 0.38);
-      if (this.hail.some((h) => Math.hypot(h.x - x, h.z - z) < 60) || Math.hypot(x - car.x, z - car.z) < min * 0.6) continue;
+      if (this.hail.some((h) => Math.hypot(h.x - x, h.z - z) < 60) || Math.hypot(x - car.x, z - car.z) < min * 0.6 || this.g.city?.barred(car.x, car.z, x, z)) continue;
       const p = { x, z, h: Math.atan2(-dx * sgn, dz * sgn), look: dressed(look(), quarter(x, z)), wave: 0, phase: 0, stride: 0, umbrella: false, hail: true, street: e.name };
       this.hail.push(p);
       this.g.people.actors.push(p);
@@ -420,7 +420,7 @@ export class Fares {
       let near = null, bd = 130;
       for (const p of this.hail) {
         const d = Math.hypot(p.x - car.x, p.z - car.z);
-        if (d < bd) (bd = d), (near = p);
+        if (d < bd && !this.g.city?.barred(car.x, car.z, p.x, p.z)) (bd = d), (near = p); // nobody climbs over the rail of an avenue
       }
       if (near && speed < 10 && bd < 70) void this.expect(near);
       const ahead = near && (near.x - car.x) * Math.cos(car.h) + (near.z - car.z) * Math.sin(car.h) > -5;
@@ -944,6 +944,7 @@ export class Fares {
     people.setRider(null);
     const c = Math.cos(car.h), s = Math.sin(car.h);
     const p = Object.assign(R.p, { x: car.x - c * 0.75 - s * 1.45, z: car.z - s * 0.75 + c * 1.45, h: car.h + Math.PI / 2, wave: 0, stride: 0, phase: 0, t: 3 });
+    if (to && this.g.city?.barred(car.x, car.z, ...to[0])) to = null; // not through the rail of an avenue
     // to the door of the house if the way there is known; if that is on the other side of the road, round behind the cab
     const over = to && (to[0][1] - car.z) * c - (to[0][0] - car.x) * s < 1.5;
     // or on to the pavement by the door, and away like anybody else

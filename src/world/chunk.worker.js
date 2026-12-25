@@ -9,6 +9,7 @@ import { GONE } from './gone.js';
 import { KNOWN } from './known.js';
 import { build, tend, walls } from './grounds.js';
 import { PIECES } from '../game/lifts.js';
+import { bars, draw, palms } from './median.js';
 import { spans } from './spans.js';
 import { periptero } from './kiosk.js';
 import { aged, AWNINGS, CLOTH, dishes, EXARCHIA, KOLONAKI, local, OLD, paint, paintDishes, paintSheet, PASALIMANI, plant, quarter, rack, RIVIERA, roller, SHEETS } from './quarters.js';
@@ -28,7 +29,9 @@ async function load(i, j, from = 'map') {
   const c = await fetched(name, 'arrayBuffer', unpack);
   (c.gone = GONE[k]), (c.known = KNOWN[k]);
   (c.ox = X0 + i * CHUNK), (c.oz = Z0 + j * CHUNK);
-  tend(c, i, j, FINE), plant(c, c.ox, c.oz, Q);
+    tend(c, i, j, FINE);
+    plant(c, c.ox, c.oz, Q);
+    palms(c, i, j);
   files.set(name, c);
   if (files.size > 120) files.delete(files.keys().next().value);
   return c;
@@ -360,6 +363,16 @@ function raster(c, ox, oz) {
       }
     }
   }
+  // and where the land ends: the sea has foam there (sea.js)
+  const W = c.s.quay || NONE, FOAM = 12;
+  for (let k = 0; k < W.length; k += 4) {
+    const [ax, az, bx, bz] = [W[k], W[k + 1], W[k + 2], W[k + 3]].map((v) => v * Q), dx = bx - ax, dz = bz - az, ll = dx * dx + dz * dz || 1;
+    for (let j = Math.max(0, Math.floor(Math.min(az, bz) - FOAM)); j < Math.min(CHUNK, Math.max(az, bz) + FOAM); j++)
+      for (let i = Math.max(0, Math.floor(Math.min(ax, bx) - FOAM)); i < Math.min(CHUNK, Math.max(ax, bx) + FOAM); i++) {
+        const x = i + 0.5 - ax, z = j + 0.5 - az, t = Math.min(1, Math.max(0, (x * dx + z * dz) / ll)), o = ((j + 25) * S + i + 25) * 4;
+        if (!out[o + 3]) out[o + 1] = Math.max(out[o + 1], 255 * (1 - Math.hypot(x - t * dx, z - t * dz) / FOAM));
+      }
+  }
   // under a street there is no house: that tells how dark it is there
   const D = c.s.dark || NONE;
   for (let k = 0; k < D.length; k += 3) { const o = ((D[k + 1] + 25) * S + D[k] + 25) * 4; if (!out[o + 3]) out.fill(D[k + 2], o, o + 3); }
@@ -508,6 +521,11 @@ function buildings(c, ox, oz) {
   }
   part = 255;
   fences(c, ox, oz, tri, idx, p, col);
+  draw((ox - X0) / CHUNK, (oz - Z0) / CHUNK, H, FINE, (a, b, d, e, n, tint) => {
+    const v = p.length / 3;
+    for (const [x, y, z] of [a, b, d, e]) tri(x - ox, y, z - oz, ...n, (x + z) / 3, 0.5, 40, 1, 0, 1, blank, tint);
+    idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
+  });
   return {
     pos: Float32Array.from(p), nrm: Int8Array.from(nr), uv: Float32Array.from(uv), info: Uint8Array.from(info),
     bal: Uint8Array.from(bal), tint: Uint8Array.from(tint), idx: Uint32Array.from(idx), col: Float32Array.from(col),
@@ -574,7 +592,7 @@ function base(c, i, j) {
     return m;
   });
   const decks = spans(c, ox, oz);
-  return { surf: surfaces(c, ox, oz, decks?.road), decks: decks && { ...decks, road: null }, tombs, marks: markings(c, ox, oz), bld: buildings(c, ox, oz), trees, solid: Float32Array.from(solid), rast: NEW ? raster(c, ox, oz) : null };
+  return { surf: surfaces(c, ox, oz, decks?.road), decks: decks && { ...decks, road: null }, bars: bars(i, j, H), tombs, marks: markings(c, ox, oz), bld: buildings(c, ox, oz), trees, solid: Float32Array.from(solid), rast: NEW ? raster(c, ox, oz) : null };
 }
 
 // ------------------------------------------------------------------ detail (only near the player)
