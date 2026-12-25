@@ -6,7 +6,7 @@ import { sends } from './out.js';
 import { TERMS, scribe } from './scribe.js';
 import { Ears } from '../ui/ears.js';
 import { euros, fetchPass } from '../ui/pay.js';
-import { APP, DEAF, refused } from '../ui/where.js';
+import { APP, DEAF, SAFARI, refused } from '../ui/where.js';
 import { ABROAD, ADVICE, ASK, HEAVY, NODS, OPENERS, OPENERS_EN, PARDON, PEOPLE, REACT, isGreek, worth } from './tales.js';
 
 const RATE = 24000; // of the live voice, as in lib/talk/voices.ts
@@ -67,23 +67,38 @@ const NO_MIC = {
   NotFoundError: 'Δεν βρέθηκε μικρόφωνο. Συνδέστε ένα και πατήστε ξανά.',
   NotReadableError: 'Το μικρόφωνο το κρατάει άλλο πρόγραμμα. Κλείστε το και πατήστε ξανά.',
 };
+const HAS_MIC = 'Τώρα έχετε μικρόφωνο. Μιλήστε στον πελάτη.';
+const SLOW = 1500, STUCK = 4000; // milliseconds until we say what the microphone is waiting for, and until another press asks for it anew
+const WAITS = { permission: 'Ο browser περιμένει την άδειά σας για το μικρόφωνο.', module: 'Το μικρόφωνο αργεί να ανοίξει. Πατήστε ξανά σε λίγο.' };
 
 /** The microphone, as 16 kHz pieces of a tenth of a second. It is open while there is a passenger, but only what is said with the key down goes anywhere. */
-class Mic {
+export class Mic {
+  wide() {} // fills the screen again, see main.js
   id = localStorage.getItem('tarifas-mic') || ''; // the one the driver has chosen
   just = []; // the last moment before the key: people start talking as they press it
-  /** However often it is asked for, only one is opened. */
+  /** However often it is asked for, only one is opened. But one question that gets no answer must not swallow every press after it: a later one asks anew, and the first answer counts. */
   allow(ctx) {
-    return (this.asked ??= this.start(ctx).finally(() => (this.asked = null)));
+    if (this.asked && performance.now() - this.since < STUCK) return this.asked;
+    this.since = performance.now();
+    const asked = (this.asked = this.start(ctx).finally(() => this.asked === asked && (this.asked = null)));
+    return asked;
   }
   async start(ctx) {
     if (this.node) return;
     if (!navigator.mediaDevices) throw Object.assign(new Error('no microphone on this page'), { name: 'NotFoundError' });
+    const { id } = this, full = SAFARI && !!document.fullscreenElement;
+    this.waits = 'permission';
+    // Safari asks behind a page that fills the screen, where nobody sees it, and waits (bugs.webkit.org/show_bug.cgi?id=274820)
+    if (full) await document.exitFullscreen().catch(() => {});
     // As it comes. With the browser's own clean-up switched on, Firefox takes the voice for noise and hands over silence.
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1, ...(this.id && { deviceId: this.id }) } });
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1, ...(id && { deviceId: id }) } }).finally(() => full && this.wide());
+    const late = () => (this.node || id !== this.id) && (stream.getTracks().forEach((t) => t.stop()), true); // another press has opened one meanwhile, or they have chosen another one
+    if (late()) return;
+    this.waits = 'module';
     const url = URL.createObjectURL(new Blob([TAP], { type: 'text/javascript' }));
     await ctx.audioWorklet.addModule(url);
     URL.revokeObjectURL(url);
+    if (late()) return;
     this.tracks = stream.getAudioTracks();
     for (const t of this.tracks) t.onended = () => this.drop(); // unplugged: the next press opens another
     this.listen(ctx, ctx.createMediaStreamSource(stream));
@@ -98,6 +113,7 @@ class Mic {
     this.id = id;
     localStorage.setItem('tarifas-mic', id);
     this.drop();
+    this.asked = null;
     return this.allow(ctx);
   }
   listen(ctx, source) {
@@ -332,11 +348,22 @@ export class Talk {
       console.warn('[talk] microphone:', e.name, e.message);
       return NO_MIC[e.name] || refused();
     }
-    this.g.record.note('mic', 'ok');
+    if (this.noted !== this.mic.node) (this.noted = this.mic.node), this.g.record.note('mic', 'ok'); // once, however many presses have waited for it
     this.quiet = false;
     this.mic.open(!!this.f.ride?.person);
     if (!this.next) this.pass();
     return '';
+  }
+  /** The same in the middle of a shift, where one is told how it went. done: what to say when there is one. */
+  async asks(done) {
+    const { mic, g: { hud, record } } = this, late = setTimeout(() => {
+      if (!mic.asked) return;
+      hud.toast(WAITS[mic.waits], 7);
+      if (this.noted !== mic.asked) (this.noted = mic.asked), record.note('mic', 'waits: ' + mic.waits);
+    }, SLOW);
+    const why = await this.allow();
+    clearTimeout(late);
+    hud.toast(why || done, 7);
   }
   /** No microphone, and they drive all the same: passengers keep to their small talk. The talk key asks for it again. */
   without() {
@@ -516,11 +543,11 @@ export class Talk {
     const { hud, sound } = this.g, R = this.f.ride;
     if (this.state === 'air') return;
     if (this.state === 'listening') return this.latched && this.release();
-    if (this.quiet && this.can.think) return void this.allow().then((why) => hud.toast(why || 'Τώρα έχετε μικρόφωνο. Μιλήστε στον πελάτη.', 7));
+    if (this.quiet && this.can.think) return void this.asks(HAS_MIC);
     if (this.plain) return this.g.tips?.unheard(this);
     if (!this.on) return hud.toast('Η κουβέντα είναι κλειστή προς το παρόν');
     if (!R?.person) return this.g.record.use('talk without a passenger'), hud.toast('Δεν έχετε κανέναν να τα πείτε. Βρείτε πρώτα πελάτη.');
-    if (!this.mic.node) return void this.allow().then((why) => why && hud.toast(why, 7));
+    if (!this.mic.node) return void this.asks(HAS_MIC);
     const just = sound.speaking ? [] : this.mic.just; // not the end of what the passenger was saying
     this.stop();
     this.f.hold();

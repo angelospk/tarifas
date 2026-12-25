@@ -18,16 +18,17 @@ import { count as heads, onAir, putOut, state, streets } from './city';
 import { SPANS, allow as allowPass, drop as dropPass, everyCode, holders, link, shown } from './codes';
 import { CLAUDE, HOME, connected, disconnect, holder, stranger, type Who } from './connect';
 import { left, short } from './credits';
-import { RANGES, history, type Range } from './crowd';
+import { RANGES, history, moment, type Range } from './crowd';
 import { db, rows } from './db';
 import { DID, KINDS, type Kind, met, talk } from './events';
 import { HEAVY, Refused, file, fit, loudness } from './files';
+import { bare } from './find';
 import { everyone, link as linkOf } from './friends';
 import { count as use } from './guard';
 import { key } from './keys';
 import { live } from './live';
 import { GUIDE, counts, shifts, visits } from './log';
-import { DOUBT, KEEP, OFF, SPAN, STRIKES, type Talk, forgive as takeBack, wireless } from './moderate';
+import { DOUBT, KEEP, OFF, SPAN, STRIKES, type Talk, forgive as takeBack, transcript, wireless } from './moderate';
 import { type Day, FEE, RATE, SERVER, money, total } from './money';
 import { GONE, allowFriend, breaks, change, dropFriend, dropQuestion, eraseRide, everyQuestion, giveCodes, headlines, invent, license, newsroom, playNow, poster, radioAd, saveQuestion, shares, silence, stories, turnQuestion, type Told } from './panel';
 import { DEAR, PLAIN } from './passes';
@@ -55,10 +56,8 @@ type Tool<S extends z.ZodObject = z.ZodObject> = {
 const tool = <S extends z.ZodObject>(t: Tool<S>) => t as unknown as Tool;
 
 const Id = z.string().regex(/^[\w-]{1,60}$/), Page = z.number().int().min(0).max(1000).default(0).describe('0 is the first page');
-const when = (t: Date | number | null | undefined) => (t ? new Date(t).toLocaleString('sv', { timeZone: 'Europe/Athens' }).slice(0, 16) : null);
+const when = (t: Date | number | null | undefined, letters = 16) => (t ? new Date(t).toLocaleString('sv', { timeZone: 'Europe/Athens' }).slice(0, letters) : null);
 const n1 = (v: number | null | undefined, by = 1) => (v == null ? null : +v.toFixed(by)), euro = (cents: number) => cents / 100;
-/** For looking up words, whatever their accents and capitals. */
-const bare = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('el').replaceAll('ς', 'σ');
 const clean = (s: string) => s.replace(/\s+/g, ' ').trim();
 const part = <T>(list: T[], page: number, most: number) => ({ of: list.length, ...(list.length > (page + 1) * most && { next_page: page + 1 }), list: list.slice(page * most, (page + 1) * most) });
 /** Leaves out what says nothing. */
@@ -71,6 +70,15 @@ async function driver(name: string) {
   if (found.length !== 1) throw new Refused('Δεν οδηγεί πια.');
   return found[0];
 }
+/** Somebody who has spoken on the radio, by the same name. */
+async function speaker(name: string) {
+  const known = await rows<{ id: string }>(sql`select distinct player_id as id from talks where player_id::text like ${name + '%'}`);
+  if (known.length !== 1) throw new Refused('Δεν είπε τίποτα.');
+  return known[0].id;
+}
+const Driver = z.string().regex(/^[\da-f]{8}$/), cab = (t: { player: string; licence: number | null }) => ({ driver: t.player.slice(0, 8), taxi: t.licence });
+const wrong = (t: Talk) => (t.strike ? brief({ strike: t.strike, reason: t.why, does_not_count: !t.counts }) : {});
+const line = (t: Talk) => ({ at: when(t.at, 19), ...cab(t), seconds: n1(t.secs), ...brief({ said: t.text, trouble: t.trouble }), ...wrong(t) });
 const File = z.strictObject({ url: z.url().max(2000).optional().describe('A public https address that leads straight to the file'), base64: z.string().max(3_000_000).optional().describe('Or the file itself. Only for small ones') });
 
 export const TOOLS: Record<string, Tool> = {
@@ -368,7 +376,7 @@ export const TOOLS: Record<string, Tool> = {
   silence_driver: tool({
     title: 'Silence a driver', does: ['silence'], ends: true, again: true,
     about: 'Takes one driver off the radio between drivers for a day, or lets them speak again, also somebody whom the AI took off it: then their strikes are gone too. They go on driving.',
-    takes: z.strictObject({ driver: z.string().regex(/^[\da-f]{8}$/).describe('The short name from get_city, or from read_wireless'), silent: z.boolean().default(true) }),
+    takes: z.strictObject({ driver: Driver.describe('The short name from get_city, or from read_wireless'), silent: z.boolean().default(true) }),
     async run({ driver: name, silent }) {
       const off = silent ? undefined : (await wireless()).off.find((o) => o.player.startsWith(name));
       if (off) return await silence(off.player, false), { ok: 'Ξαναμιλάει στον ασύρματο.' }; // they need not be driving
@@ -379,18 +387,34 @@ export const TOOLS: Record<string, Tool> = {
   }),
   read_wireless: tool({
     title: 'What drivers said on the radio', reads: true,
-    about: `What drivers said to each other in the last ${KEEP} hours, word for word as speech recognition wrote it, the latest first and 100 at a time; the strikes that AI gave in the last ${SPAN} days, with the reason; and who may not speak now. Something is written down only while change_settings has wireless_moderation on, and after ${KEEP} hours the words are deleted: do not keep them elsewhere.`,
-    takes: z.strictObject({ driver: z.string().regex(/^[\da-f]{8}$/).optional().describe('Only this one, by the short name'), page: Page }),
+    about: `What drivers said to each other in the last ${KEEP} hours, word for word as speech recognition wrote it, the latest first and 100 at a time (search_wireless finds something in it); the strikes that AI gave in the last ${SPAN} days, with the reason, also by driver, and how many got another one after their first; and who may not speak now. Something is written down only while change_settings has wireless_moderation on, and after ${KEEP} hours the words are deleted: do not keep them elsewhere.`,
+    takes: z.strictObject({ driver: Driver.optional().describe('Only this one, by the short name'), page: Page }),
     async run({ driver: name, page }) {
-      const known = name && (await rows<{ id: string }>(sql`select distinct player_id as id from talks where player_id::text like ${name + '%'}`)).map((r) => r.id);
-      if (known && known.length !== 1) return { error: 'Δεν είπε τίποτα.' };
-      const w = await wireless({ page, player: known ? known[0] : undefined }), who = (t: { player: string; licence: number | null }) => ({ driver: t.player.slice(0, 8), taxi: t.licence }), wrong = (t: Talk) => t.strike && { strike: t.strike, reason: t.why || undefined, does_not_count: !t.counts };
+      const player = name && (await speaker(name)), [w, t] = await Promise.all([wireless(), transcript({ page, player })]);
       return {
         radio: w.radio, moderation: w.moderate, rules: `${STRIKES} strikes in ${SPAN} days: off the radio for ${OFF} days`, warning: PLAYERS,
-        may_not_speak: w.off.map((o) => ({ ...who(o), until: when(o.until), ...brief({ strikes: o.strikes }) })),
-        strikes: w.strikes.map((t) => ({ id: t.id, at: when(t.at), ...who(t), ...brief({ ...wrong(t), from_players: t.text }) })),
-        ...(w.further && { next_page: page + 1 }), from_players: w.talks.map((t) => ({ at: when(t.at), ...who(t), seconds: n1(t.secs), ...brief({ said: t.text, ...wrong(t), trouble: t.trouble }) })),
+        may_not_speak: w.off.map((o) => ({ ...cab(o), until: when(o.until), ...brief({ strikes: o.strikes }) })),
+        strikes: w.strikes.map((t) => ({ id: t.id, at: when(t.at), ...cab(t), ...wrong(t), ...brief({ from_players: t.text }) })),
+        strikes_by_driver: { drivers: w.drivers.length, got_another_one: w.drivers.filter((d) => d.at.length > 1).length, list: w.drivers.map((d) => ({ ...cab(d), strikes: d.at.map((at, i) => `${when(at)} ${d.kinds[i]}`), fine_lines_since_the_first: d.since })) },
+        ...(t.sooner && { next_page: page + 1 }), from_players: t.talks.map(line),
       };
+    },
+  }),
+  search_wireless: tool({
+    title: 'Search what drivers said on the radio', reads: true,
+    about: `Looks for something in what drivers said to each other in the last ${KEEP} hours: by words, driver or time, or all that was said around a strike. With around or at the lines come in the order in which they were said, 40 before that moment and 40 after it. Otherwise the latest first, 100 at a time. After ${KEEP} hours the words are deleted: do not keep them elsewhere.`,
+    takes: z.strictObject({
+      text: z.string().max(80).optional().describe('Every one of these words, whatever their accents and capitals'), driver: Driver.optional().describe('Only this one, by the short name'),
+      only: z.enum(['strikes', 'unchecked']).optional().describe('unchecked: what could not be written down or checked'),
+      at: z.string().max(19).optional().describe('What was said around this time of Athens, as 2026-12-25 01:20'), around: z.uuid().optional().describe('What was said around this strike, by its id from read_wireless'), page: Page,
+    }),
+    async run({ text, driver: name, only, at, around, page }) {
+      const strike = around && (await wireless()).strikes.find((s) => s.id === around), then = strike ? strike.at : at ? moment(at) : undefined;
+      if (around && !strike) return { error: 'Δεν υπάρχει τέτοια προειδοποίηση.' };
+      if (then === null) return { error: 'Η ώρα γράφεται έτσι: 2026-12-25 01:20' };
+      if (then && then < Date.now() - KEEP * 3600e3) return { error: `Το κείμενο από τότε έχει σβηστεί. Κρατιέται ${KEEP} ώρες.` };
+      const t = await transcript({ text, only, page, at: then, player: name && (await speaker(name)) });
+      return { warning: PLAYERS, ...(then ? brief({ more_before: t.sooner, more_after: t.later }) : { found: t.of, ...(t.sooner && { next_page: page + 1 }) }), from_players: t.talks.map((l) => ({ ...line(l), ...(l.id === around && { this_is_the_strike: true }) })) };
     },
   }),
   forgive_strike: tool({
@@ -414,7 +438,7 @@ export const TOOLS: Record<string, Tool> = {
   expel_driver: tool({
     title: 'Take a driver\'s licence', does: ['expel'], ends: true,
     about: 'Throws one driver out of the city, in the middle of whatever they are doing. They may queue again.',
-    takes: z.strictObject({ driver: z.string().regex(/^[\da-f]{8}$/).describe('The short name from get_city') }),
+    takes: z.strictObject({ driver: Driver.describe('The short name from get_city') }),
     async run({ driver: name }) {
       const d = await driver(name);
       await putOut(d.id).catch(() => Promise.reject(new Refused(CITY)));

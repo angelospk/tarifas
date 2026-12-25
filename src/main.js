@@ -278,6 +278,7 @@ hud.onPaid = async (renew) => {
 };
 hud.hears();
 hud.onAllow = () => (sound.start(), fares.talk.allow());
+if (TOUCH) fares.talk.mic.wide = Touch.wide;
 hud.onQuiet = () => fares.talk.without();
 const voices = () => (record.use('voices'), sound.quiet(!sound.mute), hud.voices(!sound.mute), hud.toast(sound.mute ? 'Χωρίς φωνές' : 'Με φωνές'));
 hud.onVoices = voices;
