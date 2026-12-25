@@ -118,7 +118,7 @@ export class Loose {
     // a hand in the air is never quite still, and leans with the car
     const k = n.free * (s.to === 'lips' || b.to === 'lips' ? 0.35 : 1), { car } = this.g, t = this.t;
     this.sway ??= V();
-    this.sway.lerp(V(-car.accel * 0.0016, car.lean.vy * 0.05, car.lateral * (this.k ? 0.0018 : -0.0018)), Math.min(1, dt * 7));
+    this.sway.lerp(V(-car.accel * 0.0016, car.lean.vy * 0.05 - car.springs.seat, car.lateral * (this.k ? 0.0018 : -0.0018)), Math.min(1, dt * 7));
     n.p.addScaledVector(this.sway, k);
     n.q.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler((Math.sin(t * 1.3) * 0.016 + Math.sin(t * 2.9) * 0.007) * k, Math.sin(t * 0.9 + 1) * 0.013 * k, Math.sin(t * 1.1 + 2) * 0.016 * k)));
     // fingers close when they are there and open before they leave

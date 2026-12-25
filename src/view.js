@@ -290,7 +290,7 @@ const ENLARGE = /* glsl */ `
     gl_FragColor = vec4(clamp(sum / all, min(min(F, G), min(J, K)), max(max(F, G), max(J, K))), 1.);
   }`;
 const SHARPEN = /* glsl */ `
-  uniform sampler2D t; uniform float k; uniform vec2 film; varying vec2 u;
+  uniform sampler2D t; uniform float k, lift; uniform vec2 film; varying vec2 u;
   /** Two throws of the dice, so that most specks are faint and few are strong. */
   float speck(uvec3 v){ v = v * 1664525u + 1013904223u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; v ^= v >> 16u; v.x += v.y * v.z; v.y += v.z * v.x; return float(v.x >> 8u) / 16777216. + float(v.y >> 8u) / 16777216. - 1.; }
   void main(){
@@ -304,7 +304,7 @@ const SHARPEN = /* glsl */ `
     vec3 c = ((b + d + f + h) * w + e) / (4. * w + 1.);
     // film grain: in the darker half of the picture, gone in black and white
     if (film.x > 0.) { float l = dot(c, L); c += speck(uvec3(p, uint(film.y))) * film.x * sqrt(max(l, 0.)) * (1.15 - l); }
-    gl_FragColor = vec4(c, 1.);
+    gl_FragColor = vec4(c + lift * c * (1. - c), 1.); // a film gets a little more light in the shade: it has no eyes that open for it
   }`;
 
 /** The driver's eyes: measure how bright the street looks, and the picture follows. All of it stays on the graphics card. Chrome on a Mac
@@ -407,7 +407,7 @@ export class View {
         }`,
     }));
     this.enlarge = new Quad(new THREE.ShaderMaterial({ uniforms: { t: { value: null } }, depthTest: false, depthWrite: false, vertexShader: FS, fragmentShader: ENLARGE }));
-    this.sharpen = new Quad(new THREE.ShaderMaterial({ uniforms: { t: { value: null }, k: { value: 0.8 }, film: { value: new THREE.Vector2(q.fine ? 0.03 : 0, 0) } }, depthTest: false, depthWrite: false, vertexShader: FS, fragmentShader: SHARPEN }), true);
+    this.sharpen = new Quad(new THREE.ShaderMaterial({ uniforms: { t: { value: null }, k: { value: 0.8 }, lift: { value: 0 }, film: { value: new THREE.Vector2(q.fine ? 0.03 : 0, 0) } }, depthTest: false, depthWrite: false, vertexShader: FS, fragmentShader: SHARPEN }), true);
     this.frame = 0;
     // The commands go to the graphics card in pieces, as soon as each part of the picture is described. Firefox shows a picture
     // only once the card has finished it, so a card that waits for the last command before it starts makes the game stutter.
@@ -422,25 +422,26 @@ export class View {
     this.resize();
   }
 
-  /** film: the size of its pictures, or nothing for the size of the page (src/clip). */
-  shoot(film) {
-    this.film = film;
+  /** film: the size of its pictures, or nothing for the size of the page (src/clip). fine: how finely the street in them is drawn, 1 is every pixel, or as many as there is memory for. */
+  shoot(film, fine = 1) {
+    this.film = film && [...film, fine];
+    this.sharpen.material.uniforms.lift.value = film ? 0.28 : 0;
     this.resize();
   }
   resize() {
     // the canvas has every pixel of the screen; the street may be drawn smaller and enlarged at the end
-    const { film } = this, [w, h] = film ?? [innerWidth, innerHeight], upTo = (n) => Math.sqrt((n || Infinity) / (w * h)), full = film ? 1 : Math.min(devicePixelRatio, 2, upTo(this.q.screen));
-    const base = Math.min(full, upTo(this.q.most), Math.max(this.q.pixelRatio, Math.sqrt((this.q.pixels || 0) / (w * h))));
+    const { film } = this, [w, h, scale = this.scale] = film ?? [innerWidth, innerHeight], upTo = (n) => Math.sqrt((n || Infinity) / (w * h)), full = film ? 1 : Math.min(devicePixelRatio, 2, upTo(this.q.screen));
+    const base = Math.min(full, upTo(this.q.most), film ? 1 : Math.max(this.q.pixelRatio, Math.sqrt((this.q.pixels || 0) / (w * h))));
     if (!film) this.pace.upTo(this.q.sharp ? Math.min(full, upTo(this.q.sharp)) / base : 1);
-    const pr = film ? base : base * this.scale, sharp = this.scale > 1;
-    const out = this.scale < 0.79 && !film ? Math.min(full, pr * 1.3) : full; // a slow card is spared the last enlargement as well
+    const pr = film ? Math.min(base, scale) : base * scale, sharp = scale > 1;
+    const out = scale < 0.79 && !film ? Math.min(full, pr * 1.3) : full; // a slow card is spared the last enlargement as well
     this.renderer.setPixelRatio(out);
     this.renderer.setSize(w, h, false);
     // the more it is enlarged, the less, or edges break into dashes; edges put together from many pictures hold
     this.sharpen.material.uniforms.k.value = this.rebuild ? 1 : THREE.MathUtils.clamp(1.15 - 0.4 * out / pr, 0.35, 0.7);
     // Made afresh each time: resizing a target that owns a depth texture leaves it broken.
     // Above what the level says the street itself has no more pixels than there: it is put together finer. Down to the last of them, as the canvas is counted, or it is enlarged for nothing.
-    const W = Math.floor(w * pr + 1e-6), H = Math.floor(h * pr + 1e-6), fine = (this.fine = this.q.fine ? Math.min(0.96, this.q.fine / this.scale ** (sharp ? 1 : 0.6)) : 1), w2 = Math.round(W * fine), h2 = Math.round(H * fine);
+    const W = Math.floor(w * pr + 1e-6), H = Math.floor(h * pr + 1e-6), fine = (this.fine = this.q.fine ? Math.min(0.96, this.q.fine / scale ** (sharp ? 1 : 0.6)) : 1), w2 = Math.round(W * fine), h2 = Math.round(H * fine);
     const target = (mips, W, H, samples) => {
       const t = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples, depthTexture: new THREE.DepthTexture(W, H, THREE.UnsignedIntType) });
       if (mips) (t.texture.generateMipmaps = true), (t.texture.minFilter = THREE.LinearMipmapLinearFilter);
@@ -449,7 +450,7 @@ export class View {
     for (const t of [...this.pair, this.cab]) t?.depthTexture.dispose(), t?.dispose();
     this.pair = [0, 1].map(() => target(true, w2, h2, this.rebuild ? 0 : this.q.msaa));
     this.current = this.pair[0];
-    this.cab = target(false, W, H, this.scale > 1.2 ? Math.min(2, this.q.msaa) : this.q.msaa); // finer pixels, half as many samples in each: about as many in all
+    this.cab = target(false, W, H, scale > 1.2 ? Math.min(2, this.q.msaa) : this.q.msaa); // finer pixels, half as many samples in each: about as many in all
     this.air.setSize(w2, h2);
     this.motion?.setSize(w2, h2);
     this.rebuild?.setSize(W, H, w2);
