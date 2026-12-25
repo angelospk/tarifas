@@ -30,7 +30,15 @@ body:not(.touch) .playing:has(> .air:not([hidden])) > .toast { bottom: 84px; } /
 .air[data-now=shut] .key span { text-decoration: line-through; } /* in words it would lie over the brake of a small phone */
 .air .key i { position: absolute; left: 0; bottom: 0; height: 3px; width: calc(var(--left, 0) * 100%); background: #fff; }
 .air kbd { font: inherit; padding: 0 7px; border-radius: 3px; background: rgba(255,255,255,.2); }
+.air:is([data-now=theirs], [data-now=mine]) .key { min-width: var(--wide, 0); } /* as wide as it was: whoever reaches for it when somebody comes on finds it, and neither ✕ nor «Σίγαση» */
+.air .mute { order: -1; }
 .touch .air { right: auto; left: 24px; bottom: 100px; }
+.touch .air .mute { position: absolute; left: calc(100% + 12px); height: 100%; } /* before the others it would push them away from under the thumb */
+.touch .air .off { margin-left: 6px; }
+@media (orientation: portrait) {
+  .touch .air { bottom: 118px; } /* above the brake: whoever braked at its top used to switch this off */
+  .touch .air .mute { left: 0; bottom: calc(100% + 8px); }
+}
 .touch .air kbd { display: none; }
 .touch .air button { min-height: 44px; }
 .touch .air .key { padding-block: 5px; }
@@ -233,7 +241,7 @@ export default class Wireless {
     this.css = document.head.appendChild(Object.assign(document.createElement('style'), { textContent: LOOKS }));
     const e = (this.e = document.createElement('div'));
     e.className = 'air';
-    e.innerHTML = '<button class="mute" hidden></button><button class="key"><kbd>C</kbd><p><span></span><small></small></p><i></i></button><button class="off" aria-label="Κλείστε τον ασύρματο">✕</button>';
+    e.innerHTML = '<button class="key"><kbd>C</kbd><p><span></span><small></small></p><i></i></button><button class="off" aria-label="Κλείστε τον ασύρματο">✕</button><button class="mute" hidden>Σίγαση</button>';
     this.g.hud.root.append(e);
     this.key = e.querySelector('.key');
     this.help = document.createElement('div');
@@ -486,13 +494,13 @@ export default class Wireless {
     const shut = !this.on && !this.asked, { ears } = this.seat, now = shut ? 'shut' : this.mine ? 'mine' : this.theirs ? 'theirs' : 'free', { e } = this, mute = e.querySelector('.mute');
     // One thing at a time: somebody new first learns to drive. Whoever has closed it finds it with the L key, and with thumbs there is only this button to open it again
     e.hidden = shut ? !this.g.touch : !this.on && !this.g.fares.done;
+    if (e.dataset.now === 'free' && now !== 'free') e.style.setProperty('--wide', `${this.key.offsetWidth}px`);
     e.dataset.now = now;
     this.key.querySelector('span').textContent = { mine: ears ? `Σας ${ears === 1 ? 'ακούει' : 'ακούν'} ${ears}` : 'Είστε στον αέρα', theirs: this.theirs === BASE ? BASE : `Ταξί ${this.theirs}`, free: 'Ασύρματος', shut: 'Ασύρματος' }[now];
     this.key.querySelector('small').textContent = now === 'free' ? hearing(ears) : '';
     this.key.ariaLabel = shut ? 'Ανοίξτε τον ασύρματο' : null;
     e.querySelector('.off').hidden = this.asked || shut || now === 'mine';
     mute.hidden = now !== 'theirs' || this.theirs === BASE;
-    mute.textContent = 'Σίγαση';
     this.seat.air();
   }
   update() {
