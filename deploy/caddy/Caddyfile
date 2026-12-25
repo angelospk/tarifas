@@ -26,7 +26,7 @@ http://localhost:5999 {
 		}
 	}
 	# A page that was opened before the last change still wants its own files. The web before this one has them, for an hour.
-	# After that it gets what there is: the map of today, and no longer to be kept under the name of the old one.
+	# After that, or two versions later, it gets what there is: see `today`.
 	@files path /_next/static/* /map/* /levels/* /pieces/* /photo/* /voices/*
 	handle @files {
 		reverse_proxy {args[0]}:5180 {
@@ -50,9 +50,25 @@ http://localhost:5999 {
 		}
 	}
 }
+# What no web has any more: a piece of the map, or of the code, of the last day as it was (`keep` in deploy/up.sh). Otherwise the map of today, and no longer to be kept under the name of the old one.
 (today) {
-	uri query -v
-	reverse_proxy {args[0]}:5180
+	@kept file {
+		root /etc/caddy/kept
+	}
+	handle @kept {
+		header Cache-Control "public, max-age=31536000, immutable"
+		request_header -If-None-Match
+		request_header -If-Modified-Since
+		file_server {
+			root /etc/caddy/kept
+			precompressed br
+			status 200 # this may be the answer to an error: the web before is no longer there
+		}
+	}
+	handle {
+		uri query -v
+		reverse_proxy {args[0]}:5180
+	}
 }
 (online) {
 	{$SITE_HOST} {
