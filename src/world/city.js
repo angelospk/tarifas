@@ -672,6 +672,7 @@ export class City {
     this.version++;
     d.solid = r.solid;
     d.spots = r.spots;
+    d.doors = r.doors;
     c.detail = 'on';
   }
 
