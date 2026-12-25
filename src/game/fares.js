@@ -56,7 +56,7 @@ const EARLY = { reach: 36, stray: 200, sure: 2.5, moan: 20, lead: 3, most: 2 }; 
 const SPARSE = { free: 3, ride: 2, again: 8, start: [110, 220] }, FIRST = { free: 7, ride: 3, quiet: 3, again: 0, start: [45, 95] };
 const GONE = 250; // metres: those further off have left when there are too many
 // Whoever likes to drive around does so in peace: a passenger says a few things, less and less often, and then looks out of the window.
-const SMALL = [17, 40, 80], MOANS = 2, MISSED = 3, AGAIN = 25; // seconds before each bit of small talk, complaints about the way, turns not taken before they stop telling, seconds within which asking the way again means that the answer was no help
+const SMALL = [17, 40, 80], MOANS = 2, MISSED = 3, TWICE = 25; // seconds before each bit of small talk, complaints about the way, turns not taken before they stop telling, seconds within which asking the way again means that the answer was no help
 
 export const OUCH = [
   ['Προσέχετε, άνθρωπέ μου!', 'Watch it, man!'],
@@ -833,7 +833,7 @@ export class Fares {
     const R = this.ride;
     if (this.state !== 'ride') return;
     R.ask = null;
-    const which = kind !== 'far' && kind !== 'again', plain = which && kind !== 'place' && R.t - R.askedAt < AGAIN; // they did not follow, or did not know the streets
+    const which = kind !== 'far' && kind !== 'again', plain = which && kind !== 'place' && R.t - R.askedAt < TWICE; // they did not follow, or did not know the streets
     if (which) R.askedAt = R.t;
     this.g.record.note('way', { kind, cost: which ? this.price(R) : 0, ...(plain && { plain }) });
     if (kind === 'again') return this.repeat();
