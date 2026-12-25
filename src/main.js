@@ -32,7 +32,7 @@ import { Others } from './actors/others.js';
 import { People } from './actors/people.js';
 import { Hud, PaperMap } from './ui/hud.js';
 import { Door } from './ui/door.js';
-import { APPLE, BELOW, FEW, HELD, HELP, LEAN, LEVEL, LEVELS, PLAIN, SOON, lower, restart, restarted, SMALL } from './level.js';
+import { APPLE, BELOW, FEW, HELD, HELP, LEAN, LEVEL, LEVELS, PLAIN, lower, restart, restarted, SMALL } from './level.js';
 import { lighter } from './world/lean.js';
 import { TOUCH, Touch, hold } from './ui/touch.js';
 import { buy } from './ui/pay.js';
@@ -48,7 +48,7 @@ import { Updates } from './game/updates.js';
 import { Shop } from './game/shop.js';
 import { Streets } from './game/streets.js';
 import { Record } from './game/record.js';
-import { ahead, gently, AWAY, BEHIND, done, steps, warmUp } from './warm.js';
+import { ahead, AWAY, BEHIND, done, steps, warmUp } from './warm.js';
 import { breathe, hushed, inSteps } from './breathe.js';
 import { arriving, early, load, sure } from './files.js';
 import { MBPS, PHOTOS } from './world/photo.js';
@@ -133,12 +133,11 @@ try {
 for (const n of ['KHR_parallel_shader_compile', 'WEBGL_multi_draw', 'WEBGL_clip_cull_distance', 'EXT_color_buffer_float', 'EXT_color_buffer_half_float', 'OES_texture_float_linear']) renderer.extensions.has(n);
 // Firefox does not have it: there the page stands still for each shader, and what should come while one drives would stop the cab every time
 const few = FEW && renderer.extensions.has('KHR_parallel_shader_compile');
-let soon = SOON && few; // until the shaders are asked for in earnest
 renderer.toneMapping = THREE.AgXToneMapping;
 {
   const gl = renderer.getContext(), more = gl.getExtension('WEBGL_debug_renderer_info');
   const card = String(gl.getParameter(more ? more.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).slice(0, 90);
-  record.note('picture', { level: LEVEL, ...(few && { few: true }), ...(soon && { soon }), ...(HELD && { held: true }), ...(HELP && { help: true }), ...(PLAIN && { plain: true }), card });
+  record.note('picture', { level: LEVEL, ...(few && { few: true }), ...(HELD && { held: true }), ...(HELP && { help: true }), ...(PLAIN && { plain: true }), card });
   // Windows draws in place of the card, at less than two pictures a second: better to say what to switch on than to let them load all of it for that
   if (/Basic Render/.test(card)) await stuck('flat', 'picture', new Error('drawn without a graphics card'));
 }
@@ -184,13 +183,12 @@ const lean = LEAN && lighter(cabin.scene, 0.0007); // less than a pixel, at arm'
 hud.onDriver = (woman) => cabin.dress(woman);
 view.glass = cabin.glass;
 view.resize();
-if (!APPLE || soon) sky.set(clock.hour, 0), cabin.refreshEnv(sky), await breathe(); // the first light: no shader can be made without it
+if (!APPLE) sky.set(clock.hour, 0), cabin.refreshEnv(sky), await breathe(); // the first light: no shader can be made without it
 /** What is there by now goes to the card, which has the longest work of all, while the rest arrives.
     Not on iPhones: one after another lost its graphics half way, with the shaders and the map at the same time. Android phones save six seconds and more. */
 const behind = few && (was?.spot ? [] : BEHIND), later = behind && (was?.spot ? [] : [...BEHIND, ...AWAY]);
 const shaders = () => APPLE || (ahead(renderer, view.cab, cabin.scene, cabin.camera, later), ahead(renderer, view.current, scene, camera, later));
 shaders();
-if (soon) void gently(renderer, view.cab, cabin.scene, cabin.camera, () => soon);
 
 const city = new City(scene, mats, Q);
 city.sky = sky;
@@ -825,7 +823,6 @@ if (DEBUG) {
 shaders();
 while (![...city.chunks.values()].some((c) => c.detail === 'on')) await new Promise((go) => setTimeout(go, 30));
 if (lean) await Promise.race([lean, new Promise((go) => setTimeout(go, 3000))]); // best before anything is made of it. A slow one gets them while it drives
-soon = false;
 next('compile');
 bringRest = await warmUp(renderer, worlds(), (whole) => ((view.frame = 2), view.render(0.016, mirror, whole)), () => record.fault('picture', 'shaders take over a minute'), next, photos, behind);
 next('light');
