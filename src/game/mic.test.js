@@ -1,0 +1,75 @@
+// Asking for the microphone in the middle of a shift, in a browser that takes its time. This one is Safari on an iPad.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+const page = { fullscreenElement: null, exitFullscreen: async () => void (page.fullscreenElement = null) };
+let ask;
+const box = { connect: (to) => to, disconnect() {} };
+Object.assign(globalThis, { location: new URL('http://localhost/'), localStorage: { getItem: () => null, setItem() {} }, document: page });
+Object.assign(globalThis, { BiquadFilterNode: function () { return { ...box }; }, AudioWorkletNode: function () { return { ...box, port: {} }; } });
+Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'Macintosh Safari', vendor: 'Apple Computer, Inc.', mediaDevices: { getUserMedia: () => ask() } } });
+const { Mic, Talk } = await import('./talk.js');
+
+const stream = () => { const t = { stop() { t.stopped = true; } }; return { t, getTracks: () => [t], getAudioTracks: () => [t] }; };
+const soon = () => new Promise((ok) => setImmediate(ok));
+/** Somebody with a pass who has no microphone yet. module: what comes of loading the part that listens. */
+function set({ module = async () => {} } = {}) {
+  const told = [], notes = [], ctx = { audioWorklet: { addModule: () => module() }, createMediaStreamSource: () => ({ ...box }) }, t = Object.create(Talk.prototype);
+  const g = { sound: { ctx }, hud: { toast: (text) => told.push(text) }, record: { note: (...n) => notes.push(n.join(' ')) } };
+  Object.assign(t, { g, f: { ride: { person: {} } }, can: { think: true, hear: true }, mic: new Mic(), next: {}, state: 'idle' });
+  return { t, told, notes, mic: t.mic };
+}
+
+test('Safari asks where one can see it, and the screen is filled again afterwards', async () => {
+  const { t, mic, told } = set(), s = stream(), seen = [];
+  mic.wide = () => seen.push('wide');
+  page.fullscreenElement = {};
+  ask = async () => (seen.push(page.fullscreenElement ? 'behind the page' : 'in sight'), s);
+  await t.asks('ok');
+  assert.deepEqual([seen, told, !!mic.node], [['in sight', 'wide'], ['ok'], true]);
+});
+test('a question without an answer is said, and does not swallow the presses after it', async (c) => {
+  c.mock.timers.enable({ apis: ['setTimeout'] });
+  let now = 0;
+  c.mock.method(performance, 'now', () => now);
+  const { t, mic, told, notes } = set(), first = stream(), second = stream(), answers = [], n = () => answers.length;
+  ask = () => new Promise((ok) => answers.push(ok));
+  t.press(), t.press();
+  await soon();
+  c.mock.timers.tick(1500);
+  assert.deepEqual([n(), told.length, notes], [1, 2, ['mic waits: permission']]);
+  assert.match(told[0], /άδειά σας/);
+  now = 5000;
+  t.press();
+  await soon();
+  assert.equal(n(), 2);
+  answers[1](second);
+  await soon(), await soon();
+  assert.ok(mic.node && !second.t.stopped);
+  assert.deepEqual([told.length, notes.at(-1)], [3, 'mic ok']);
+  answers[0](first);
+  await soon(), await soon();
+  assert.deepEqual([first.t.stopped, second.t.stopped, notes.length], [true, undefined, 2], 'one is enough');
+});
+test('nor does a module that never loads', async (c) => {
+  let now = 0, tries = 0;
+  c.mock.method(performance, 'now', () => now);
+  const { t, mic } = set({ module: () => (tries++ ? Promise.resolve() : new Promise(() => {})) });
+  ask = async () => stream();
+  void t.asks('ok');
+  await soon();
+  assert.deepEqual([mic.waits, mic.node], ['module', undefined]);
+  now = 5000;
+  await t.asks('ok');
+  assert.ok(mic.node);
+});
+test('another microphone, chosen while the first one is awaited, is the one that opens', async () => {
+  const { t, mic } = set(), first = stream(), second = stream(), answers = [];
+  ask = () => new Promise((ok) => answers.push(ok));
+  void t.asks('ok');
+  await soon();
+  const other = mic.change(t.g.sound.ctx, 'usb');
+  answers[0](first), answers[1](second);
+  await other, await soon();
+  assert.deepEqual([first.t.stopped, second.t.stopped, mic.tracks], [true, undefined, [second.t]]);
+});

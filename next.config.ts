@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { PHASE_PRODUCTION_BUILD } from 'next/constants';
 
-const FOLDERS = ['map', 'levels', 'south', 'pieces', 'photo', 'voices'], PACKED = ['map', 'levels', 'south', 'pieces']; // these as tools/pack.mjs has compressed them, where it has been
+const FOLDERS = ['map', 'levels', 'pieces', 'photo', 'voices'], PACKED = ['map', 'levels', 'pieces']; // these as tools/pack.mjs has compressed them, where it has been
 /** Changes whenever anything in one of the big folders of public/ does. */
 function version(folder: string) {
   const hash = createHash('sha1'), dir = `${import.meta.dirname}/public/${folder}`;
@@ -34,7 +34,7 @@ export default function config(phase: string): NextConfig {
     env: { FILE_VERSIONS: process.env.FILE_VERSIONS || '', BUILD: (process.env.BUILD_SHA || process.env.VERCEL_GIT_COMMIT_SHA || 'home').slice(0, 7) },
     serverExternalPackages: ['@electric-sql/pglite', 'mpg123-decoder'], // the database at home; on Vercel it is a real Postgres. And what opens an MP3 (lib/files.ts)
     outputFileTracingExcludes: { '/*': ['node_modules/@electric-sql/**', 'public/**', 'data/**', '.data/**', '.env*', 'tools/**'] },
-    // On our own server the web before this one runs on for an hour (deploy/). A page from before asks for its own map: this web does not have it, and says so, and Caddy asks the other one.
+    // On our own server the web before this one runs on for an hour (deploy/). A page from before asks for its own map: this web does not have it, and says so, and Caddy asks the other one, and then looks among the files that were kept.
     rewrites: async () => ({ beforeFiles: [
       ...(process.env.BUILD_SHA ? Object.entries(files).map(([f, value]) => ({ source: `/${f}/:file*`, has: [{ type: 'query' as const, key: 'v' }], missing: [{ type: 'query' as const, key: 'v', value }], destination: '/not-here' })) : []),
       ...small.map((ask) => ({ ...ask, destination: `/packed${ask.source}.br` })),

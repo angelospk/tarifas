@@ -23,6 +23,11 @@ export function most(spans: Span[], start: number, step: number, n: number): num
 }
 /** Milliseconds that Athens is ahead, so that columns begin on its hours. */
 const ahead = (t: number) => Date.parse(new Date(t).toLocaleString('sv', { timeZone: 'Europe/Athens' }).replace(' ', 'T') + 'Z') - Math.floor(t / 1000) * 1000;
+/** The moment that somebody means with a day and an hour of Athens, as 2026-12-25 01:20 or with a T between them. Null: that is none. */
+export function moment(text: string): number | null {
+  const [, day, hour] = text.match(/^(\d{4}-\d\d-\d\d)[T ](\d\d:\d\d(?::\d\d)?)$/) || [], t = Date.parse(`${day}T${hour}Z`);
+  return t ? t - ahead(t - ahead(t)) : null;
+}
 
 /** The columns of so many days up to now: where the first one begins, how long each is, and how many there are. */
 export function stretch(days: Range) {

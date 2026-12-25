@@ -11,7 +11,11 @@ export const KINDS = {
   check: ['Αλκοτέστ', 'alcohol_test', { blew: 'φύσηξαν', again: 'πέρασαν με ένα νεύμα', left: 'έφυγαν στη μέση', ran: 'δεν σταμάτησαν' }],
   market: ['Λαϊκή', 'street_market', { in: 'μπήκαν μέσα' }],
   march: ['Πορεία', 'march', { in: 'μπήκαν μέσα' }],
-  omen: ['Παράξενα στον δρόμο', 'strange_sights', { aliens: 'είδαν ιπτάμενο δίσκο' }],
+  // all of them by name: with one alone under it, the number of the row was read as the number of that one
+  omen: ['Παράξενα στον δρόμο, 12 είδη μαζί', 'strange_sights', {
+    aliens: 'ιπτάμενος δίσκος ή τρία φώτα', ghosts: 'φαντάσματα', agents: 'πράκτορες', moustache: 'ο μουστάκιας με την εφημερίδα', cats: 'γάτες', birds: 'περιστέρια', under: 'κάτι στο φρεάτιο', phones: 'πιάτα και καρτοτηλέφωνα',
+    power: 'λάμπες και διακόπτης', money: 'λεφτά στον δρόμο', football: 'διαιτητής', spray: 'αεροπλάνα',
+  }],
   air: ['Ασύρματος', 'wireless', { spoke: 'μίλησαν', heard: 'άκουσαν' }],
   smoke: ['Τσιγάρο', 'cigarette', {}],
   cross: ['Σταυρός έξω από εκκλησία', 'crossed_themselves', {}],
@@ -21,7 +25,7 @@ export type Kind = keyof typeof KINDS;
 /** The same for whoever reads get_stats. */
 export const DID = {
   carols: 'coin: let them sing and paid. free: let them sing and had no money yet. no: said no, or nothing. left: let them sing and drove off in the middle. gone: drove off while they asked; until 24 Dec 2026, 20:30 a few of these are under left', alcohol_test: 'blew: took it. again: waved through, they had just been at another one. left: drove off in the middle. ran: did not stop',
-  street_market: 'near: came by. in: and drove into it', march: 'near: came by. in: and drove into it', strange_sights: 'by the theme of the story that they prove; aliens are flying saucers',
+  street_market: 'near: came by. in: and drove into it', march: 'near: came by. in: and drove into it', strange_sights: 'players and times of the whole are of all twelve kinds together. By the theme of the story that they prove; only aliens are flying saucers, or three lights at night',
 };
 const MOST = 40; // rows from one report. Half a minute of driving has two or three
 const word = (v: unknown) => (typeof v === 'string' && /^[a-z]{1,20}$/.test(v) ? v : 'other');

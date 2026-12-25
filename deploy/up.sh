@@ -2,7 +2,7 @@
 # Puts this checkout online, next to what is there, and nobody notices. The droplet runs it for every new commit (`follow`, in deploy/first-boot.sh).
 #   deploy/up.sh        fetches it, or builds it, starts it, and sends everybody there once it is healthy. Until then, and if it never is, the old one goes on
 #   deploy/up.sh back   goes back to what was online before. Once more, and it is forward again
-#   deploy/up.sh tidy   stops what is not online. Comes by itself an hour after a change: until then open pages still get their files from it
+#   deploy/up.sh tidy   stops what is not online. Comes by itself an hour after a change: until then open pages still get their files from it, and for a day those that `keep` puts aside
 # A version whose tests fail does not go online. If it has to: UNTESTED=1 deploy/up.sh
 # How it went: http://<address>/ until the game has port 80, and always `journalctl -u follow`.
 set -Eeuo pipefail
@@ -56,6 +56,22 @@ tidy() {
   docker rm tarifas-web-1 tarifas-city-1 > /dev/null 2>&1 || true # from before there were two of each. What runs stays
 }
 
+# What an open page asks for late, for a day after its version went: the pieces of the map, and the code that comes only when somebody needs it. Their names say what is in them, so what did not change
+# is there once, however many versions had it. Caddy looks here when neither web has something (caddy/Caddyfile), and may read this folder already. All of it is copied before any of it counts.
+KEPT=deploy/caddy/kept
+keep() { # <web>
+  local new=$KEPT.new app="tarifas-$1-1:/app"
+  rm -rf "$new"
+  if [ "$(df --output=avail -m . | tail -n 1)" -lt "${ROOM:-10000}" ]; then rm -rf "$KEPT"; return 1; fi # the disk is getting full
+  if mkdir -p "$new/_next" "$KEPT" && docker cp "$app/public/pieces" "$new/" && docker cp "$app/public/packed/pieces/." "$new/pieces/" && docker cp "$app/.next/static" "$new/_next/" &&
+    find "$new/pieces" -type f -regextype posix-extended ! -regex '.*\.[0-9a-f]{6}\.[a-z]+(\.br)?' -delete && # these change under the same name
+    find "$new" -type f -exec touch {} + && cp -alf "$new/." "$KEPT/"; then # the day begins anew for what it had in common with those before
+    find "$KEPT" -type f -mmin +1440 -delete
+    find "$KEPT" -mindepth 1 -type d -empty -delete
+    rm -rf "$new"
+  else rm -rf "$new"; return 1; fi
+}
+
 # Something went wrong, or somebody stopped us: as it was.
 undo() {
   trap - ERR
@@ -77,6 +93,7 @@ change() { # <version of the web> <version of the city>
   tidy
   trap undo EXIT
 
+  [ -d "$KEPT" ] || keep "$web1" || say "no files kept of the web before the last" # nobody has done it yet, and it makes room now
   new=("$web1")
   if [ "$city1" != "$city0" ]; then new+=("$city1"); fi
   if runs "$city0"; then from=http://$city0:5181; fi
@@ -98,6 +115,7 @@ change() { # <version of the web> <version of the city>
     if [ "$city0" = city ]; then echo "$(version "$web0") $city"; else echo "$(version "$web0") $(version "$city0")"; fi > "$SRV/before"
   fi
   if [ "$city1" != "$city0" ] && runs "$city0"; then docker stop "tarifas-$city0-1" > /dev/null; fi
+  keep "$web0" || say "no files kept of the web before"
   systemctl stop tarifas-tidy.timer tarifas-tidy.service 2> /dev/null || true
   systemd-run --quiet --collect --unit=tarifas-tidy --on-active="${STAY:-1h}" --setenv=SRV="$SRV" "$PWD/deploy/up.sh" tidy || say "the web before stays until the next time"
   say "online: $web, city $city"
@@ -179,7 +197,7 @@ deploy() {
   fi
   # The city has a version of its own: whatever it is made of, and what it is told
   city=$({ git ls-tree -r HEAD server lib db/schema.ts package-lock.json deploy/Dockerfile deploy/compose.yaml \
-    src/breathe.js src/files.js src/game/{adpcm,check,clock,decks,doors,errands,fine,flow,lifts,lines,nav,onair,out,sheets,shut,tales,tram,wire}.js tools/geo.mjs public/{map,south}/{graph,places,stops}.json; cat "$SRV/env"; } | sha256sum | cut -c1-12)
+    src/breathe.js src/files.js src/game/{adpcm,check,clock,decks,doors,errands,fine,flow,lifts,nav,onair,out,shut,tales,tram,wire}.js tools/geo.mjs public/map/{graph,places,stops}.json; cat "$SRV/env"; } | sha256sum | cut -c1-12)
   docker image inspect "tarifas-city:$city" > /dev/null 2>&1 || docker tag "tarifas:$web" "tarifas-city:$city"
 
   # The database first, while the old version is still online: see «Zero downtime» in docs/multiplayer.md. If this fails nothing has changed.

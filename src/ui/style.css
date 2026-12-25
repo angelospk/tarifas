@@ -4,8 +4,9 @@
 :root {
   --plate: #123f94; --paper: #f6f1e4; --ink: #1b1a17; --cab: #f2b008;
   --panel: rgba(12,15,21,.94); /* behind every word over the street: dark enough for a white pavement at noon */
-  --cond: "Avenir Next Condensed", "Helvetica Neue", "Arial Narrow", Arial, sans-serif;
-  --text: "Avenir Next", "Helvetica Neue", Arial, sans-serif;
+  /* Never Avenir Next: on a Mac its heavy and condensed weights have only μ, π, Δ and Ω of the Greek letters, and those stand out among the rest, which come from another font. */
+  --text: Commissioner, "Helvetica Neue", Arial, sans-serif;
+  --cond: var(--text);
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: #0d1016; overflow: hidden; font-family: var(--text); color: #fff; }
@@ -86,7 +87,7 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 .go:hover:not(:disabled) { background: #ffc528; }
 
 /* the menu: a poster. The city is not touched; one flat shape is cut along the pillar of the windscreen, and the name breaks out of it */
-.menu, .sheet { --red: #d8301a; --paper: #fffdf4; --text: Commissioner, "Avenir Next", "Helvetica Neue", Arial, sans-serif; --cond: var(--text); --left: clamp(24px, 3.6vw, 60px); font-family: var(--text); }
+.menu, .sheet { --red: #d8301a; --paper: #fffdf4; --left: clamp(24px, 3.6vw, 60px); font-family: var(--text); }
 .menu, .sheet { --title: min(14vw, 20vh); }
 .menu { --edge: clamp(410px, 50vw - 39vh, 620px); position: absolute; inset: 0; overflow-y: auto; display: grid; padding: clamp(24px, 5vh, 52px) var(--left); color: var(--ink); transition: transform .65s cubic-bezier(.6,0,.8,.3); }
 .menu::before { content: ''; position: fixed; inset: 0; background: var(--cab); clip-path: polygon(0 0, var(--edge) 0, calc(var(--edge) + 17vh) 100%, 0 100%); animation: slide .7s cubic-bezier(.2,.8,.2,1) backwards; }
@@ -101,8 +102,6 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 .menu h1 span { display: inline-block; vertical-align: top; animation: drop .6s .15s cubic-bezier(.2,.8,.2,1) backwards; }
 .menu h1 span + span { animation-delay: .25s; font-size: 1.105em; margin-left: -.01em; } /* both lines come out equally wide. Inline, and broken by the width alone: as two blocks they read as two words to Google, which takes the name of the site from here too */
 .lead { width: calc(100% + 4.5vh); margin: 16px 0 0; font-size: 18px; line-height: 1.36; font-weight: 500; text-wrap: pretty; }
-.fresh { width: max-content; max-width: 100%; margin: 14px 0 0; font-size: 16px; line-height: 1.35; font-weight: 700; } /* what is new in the game, in one line */
-.fresh b { margin-right: 8px; padding: 1px 7px 2px; background: var(--red); color: #fff; font-weight: 800; }
 .set { width: calc(100% + 7vh); } /* the shape is wider down there */
 .set p { margin: 0; }
 .pal { padding-bottom: 12px; font-size: 15px; line-height: 1.4; font-weight: 700; text-wrap: pretty; }
@@ -650,7 +649,7 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 @media (orientation: portrait) and (max-height: 600px) { .touch .sub { bottom: 212px !important; font-size: 16px; } }
 
 /* the black screen between the menu and the street */
-.door { --cab: #ffc400; --ink: #16150f; --text: Commissioner, "Avenir Next", "Helvetica Neue", Arial, sans-serif; position: fixed; inset: 0; z-index: 15; display: grid; place-items: center; padding: max(28px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left)); overflow-y: auto; background: #0b0b0a; color: #f3eee0; font-family: var(--text); visibility: hidden; opacity: 0; transition: opacity .7s, visibility 0s .7s; pointer-events: auto; }
+.door { --cab: #ffc400; --ink: #16150f; position: fixed; inset: 0; z-index: 15; display: grid; place-items: center; padding: max(28px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left)); overflow-y: auto; background: #0b0b0a; color: #f3eee0; font-family: var(--text); visibility: hidden; opacity: 0; transition: opacity .7s, visibility 0s .7s; pointer-events: auto; }
 .door.on { visibility: visible; opacity: 1; transition: opacity .35s; }
 .door > div { width: min(100%, 590px); }
 .door p { margin: 0; }

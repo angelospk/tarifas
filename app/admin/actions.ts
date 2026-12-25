@@ -1,5 +1,5 @@
 'use server';
-// What the forms in /admin send. The work itself is in lib/, where Claude does the same (lib/mcp.ts): whoever adds an action here adds it to a tool there, and lib/mcp.test.ts looks out for it.
+// What the forms in /admin send. The work itself is in lib/, where Claude does the same (lib/mcp.ts): whoever adds an action here adds a tool for it there, in the same pull request, and lib/mcp.test.ts looks out for it.
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { after } from 'next/server';
@@ -133,11 +133,6 @@ export async function finer(f: FormData) {
 export async function wireless(f: FormData) {
   await requireAdmin();
   await changeCity({ radio: text(f, 'to') === 'on' });
-  revalidatePath('/admin/city');
-}
-export async function south(f: FormData) {
-  await requireAdmin();
-  await changeCity({ south: text(f, 'to') === 'on' });
   revalidatePath('/admin/city');
 }
 export async function silence(f: FormData) {
