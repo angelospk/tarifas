@@ -1,5 +1,6 @@
 // Draws the last of a ride once more, picture by picture, and writes it down as a video. A slow phone needs longer for it, and the film is the same.
 import { Output, Mp4OutputFormat, BufferTarget, EncodedVideoPacketSource, EncodedPacket, AudioBufferSource, canEncodeAudio } from 'mediabunny';
+import { Springs } from '../cab/springs.js';
 import { FPS } from './able.js';
 import { LOOKS, Road, lips } from './plan.js';
 import { Paint, letters } from './paint.js';
@@ -10,7 +11,7 @@ const breath = () => new Promise((ok) => setTimeout(ok));
 
 /** The same cab for the camera. Ours stays where it is. */
 function double(car) {
-  return Object.assign(Object.create(Object.getPrototypeOf(car)), car, { quat: car.quat.clone(), pos: car.pos.clone(), lean: { p: 0, vp: 0, r: 0, vr: 0, y: 0, vy: 0 }, hits: [] });
+  return Object.assign(Object.create(Object.getPrototypeOf(car)), car, { quat: car.quat.clone(), pos: car.pos.clone(), lean: { p: 0, vp: 0, r: 0, vr: 0, y: 0, vy: 0 }, springs: new Springs(), kerbs: [0, 0], hits: [] });
 }
 
 /**
@@ -44,7 +45,7 @@ export async function shoot(set, film, clip, { config, show, done, signal }) {
     set.glints.update(time);
     people.update(dt, cab, weather.rain);
     people.setRider(clip.who, -cab.lateral, set.winter);
-    passenger.update(dt, { voice, heard: asked || talks?.who === 'd', mood: clip.mood, accel: cab.accel, lateral: cab.lateral });
+    passenger.update(dt, { voice, heard: asked || talks?.who === 'd', mood: clip.mood, accel: cab.accel, lateral: cab.lateral, seat: cab.springs.seat });
     weather.update(dt, cab, sky);
     sky.set(set.clock.hour, weather.cover);
     view.renderer.toneMappingExposure *= look.gain;

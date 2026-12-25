@@ -26,7 +26,7 @@ const LOOKS = `
 `;
 let looks;
 
-/** The page over the street. While it is open the cab drives itself nowhere: whoever steps on the gas has seen enough of it. todo: [label, what it does, how it is counted], the first one is the one that is meant. */
+/** The page over the street. While it is open the cab drives itself nowhere: whoever steps on the gas has seen enough of it. todo: [label, what it does, how it is counted, { signs: drawn after the label, half: two of them side by side }], the first one is the one that is meant. */
 export function lay(hud, { head, says, alt, shape, todo }, note) {
   looks ??= document.head.appendChild(Object.assign(document.createElement('style'), { textContent: LOOKS }));
   const e = el('div', 'send', `<div role="dialog" tabindex="-1" aria-modal="true" aria-label="${esc(head)}"><button class="shut" aria-label="Κλείσιμο">×</button><figure style="--shape:${shape}"><span>Τυπώνεται…</span></figure><div class="do"><h2>${esc(head)}</h2><p>${esc(says)}</p></div></div>`);
@@ -53,15 +53,15 @@ export function lay(hud, { head, says, alt, shape, todo }, note) {
     fail: (why) => figure.replaceChildren(el('span', '', esc(why))),
     figure, box,
   };
-  const buttons = todo.map(([label, act, id]) => {
-    const b = el('button', '', esc(label));
+  const buttons = todo.map(([label, act, id, more]) => {
+    const b = el('button', more?.half ? 'half' : '', `<span>${esc(label)}</span>${more?.signs || ''}`), text = b.firstChild;
     b.disabled = true;
     b.onclick = async () => {
       note('sent', id);
       const done = await act().catch((err) => (err.name === 'AbortError' ? '' : 'Δεν έγινε. Δοκιμάστε αλλιώς.')); // closed the phone's own list
       if (!done) return;
-      b.textContent = done;
-      setTimeout(() => (b.textContent = label), 2500);
+      text.textContent = done;
+      setTimeout(() => (text.textContent = label), 2500);
     };
     box.append(b);
     return b;
@@ -73,7 +73,7 @@ export function lay(hud, { head, says, alt, shape, todo }, note) {
   return card;
 }
 
-const copy = (text) => navigator.clipboard?.writeText(text).then(() => true, () => false) ?? Promise.resolve(false);
+export const copy = (text) => navigator.clipboard?.writeText(text).then(() => true, () => false) ?? Promise.resolve(false);
 const get = (url) => fetch(url).then((r) => (r.ok ? r.blob() : Promise.reject(new Error('HTTP ' + r.status))));
 
 /** Where a receipt can be seen from now on. The ride may be on its way to the server still. */

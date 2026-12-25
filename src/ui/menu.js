@@ -9,7 +9,7 @@ import { codeForm } from './code.js';
 import { buy, early, euros, till } from './pay.js';
 import { Sheets } from './sheet.js';
 import { TOUCH } from './touch.js';
-import { DEAF, beforehand, chrome, sentWord } from './where.js';
+import { DEAF, beforehand, chrome, posted, sentWord } from './where.js';
 
 /** Whose game it is, at the foot of it. */
 const MAIL = 'christos.porios@gmail.com', TWITTER = 'christosporios';
@@ -191,6 +191,14 @@ export class Menu {
     this.at('[data-page=own]').hidden = !own; // whoever has none yet finds the way on the page for codes
     if (!this.need.classList.contains('no')) this.need.textContent = [{ card: 'Τα γραφικά ζορίστηκαν και ξαναφόρτωσαν πιο ελαφριά.', map: 'Ο χάρτης ανανεώθηκε.' }[restarted], think && beforehand(!!paid || friend || own)].filter(Boolean).join(' ');
     this.label();
+    this.letter(paid);
+  }
+  /** Somebody has opened the link in the letter with their code: the page for it, where one press brings the pass here. Not if it is here already. */
+  letter(paid) {
+    const code = posted();
+    if (!code || DEAF) return; // there the way to Chrome takes it along
+    history.replaceState(history.state, '', location.pathname + location.search);
+    if (!this.gone && !this.sheets.e && paid?.code !== code) this.page('code', this.at('.start'), code);
   }
   /** What they have paid for, or were given: until when, and the code that brings it to another device. */
   pass(paid, think) {
@@ -231,18 +239,18 @@ export class Menu {
   }
 
   // ---- the pages behind the small buttons
-  page(kind, from) {
+  page(kind, from, code) {
     const { hud } = this;
-    hud.onUse?.('menu ' + kind);
+    hud.onUse?.(code ? 'code from a letter' : 'menu ' + kind);
     if (kind === 'how') return void this.sheets.show('how', from, HOW);
     if (kind === 'own') return this.own(this.sheets.show('own', from, OWN));
-    const e = this.sheets.show('code', from, '<div class="page"><h2>Έχω κωδικό</h2><p>Σας τον έδωσε φίλος, ή τον έχετε από την πληρωμή σας σε άλλη συσκευή.</p></div>');
+    const e = this.sheets.show('code', from, `<div class="page"><h2>Έχω κωδικό</h2><p>${code ? 'Με το κουμπί έρχεται εδώ το πάσο σας. Αν παίζετε με αυτό αλλού, εκεί σταματάει.' : 'Σας τον έδωσε φίλος, ή τον έχετε από την πληρωμή σας σε άλλη συσκευή.'}</p></div>`);
     e.querySelector('.page').append(codeForm(async (text) => {
       await hud.heard;
       const wrong = await hud.onCode(text);
       if (!wrong) this.sheets.back();
       return wrong;
-    }, true));
+    }, true, code));
     e.querySelector('.page').append(el('p', 'small', 'Οι πελάτες απαντούν και με δικά σας κλειδιά Anthropic και ElevenLabs. <button type="button">Βάλτε τα εδώ</button>'));
     e.querySelector('.small button').onclick = () => this.page('own', from);
   }

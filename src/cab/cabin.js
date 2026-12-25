@@ -1008,10 +1008,10 @@ export class Cabin {
     this.grip.rotation.z = -Math.tanh(s.wheelAngle * 0.8) * 0.62;
     this.column.updateWorldMatrix(true, true);
     if (Math.abs(s.wheelAngle - (this.posed ?? 9)) > 0.002) (this.posed = s.wheelAngle), this.poseArms(this.smoker?.on ? 1 : 0, this.crosser?.on ? 1 : 2); // a hand that is busy looks after its own sleeve
-    // beads and glass eye: a small pendulum pushed around by the car
-    const w = this.swing;
-    w.va += (-w.a * 62 - w.va * 1.5 - s.accel * 4.5) * dt;
-    w.vb += (-w.b * 62 - w.vb * 1.5 + s.lateral * 4.5) * dt;
+    // beads and glass eye: a small pendulum pushed around by the car. It hangs straight down, whichever way the car leans
+    const w = this.swing, nose = T.v.set(1, 0, 0).applyQuaternion(s.quat).y, side = T.v.set(0, 0, 1).applyQuaternion(s.quat).y;
+    w.va += (-(w.a + nose) * 62 - w.va * 1.5 - s.accel * 4.5) * dt;
+    w.vb += (-(w.b - side) * 62 - w.vb * 1.5 + s.lateral * 4.5) * dt;
     w.a = THREE.MathUtils.clamp(w.a + w.va * dt, -0.9, 0.9);
     w.b = THREE.MathUtils.clamp(w.b + w.vb * dt, -0.9, 0.9);
     this.charm.rotation.set(w.b, 0, w.a);

@@ -653,6 +653,7 @@ function look(dt, now, car, gaze) {
   local.setFromEuler(eul);
   eye.copy(EYE);
   eye.x += -car.accel * 0.004 - Math.abs(Math.sin(gaze.yaw)) * 0.02;
+  eye.y -= car.springs.seat; // pressed into the seat in a dip, and a little out of it over a crest
   eye.z += -car.lateral * 0.0045 + gaze.yaw * -0.05;
   cabin.camera.position.copy(eye);
   cabin.camera.quaternion.copy(local);
@@ -676,7 +677,7 @@ function look(dt, now, car, gaze) {
   if (now - sunAt > 90) (sunAt = now), (sunlit = car.checkSun(mats.csm.lightDirection.clone().negate()));
   const lights = U.night.value > 0.2 || weather.rain > 0.1;
   cabin.update(dt, {
-    wheelAngle: car.steer * 5.2 * (1 + Math.abs(car.v) * 0.05), accel: car.accel, lateral: car.lateral, rain: weather.felt, quat: car.quat,
+    wheelAngle: car.steer * 5.2 * (1 + Math.abs(car.v) * 0.05), accel: car.accel, lateral: car.lateral, push: car.springs.push, rain: weather.felt, quat: car.quat,
     sunlit, flash: flash.lit && !film ? flash.side : 0, travel: car.travel, speed: Math.abs(car.v), onWipe: () => playing && !film && sound.wipe(),
   }, sky);
   if (now - dialAt > 50) {
@@ -691,7 +692,7 @@ function look(dt, now, car, gaze) {
   const c = Math.cos(car.h), s = Math.sin(car.h);
   beam.intensity = lights ? 15 * Math.max(U.night.value, 0.1) : 0;
   beam.position.set(car.x + c * 0.4, car.y + 0.85, car.z + s * 0.4);
-  beam.target.position.set(car.x + c * 20, car.y - 0.4 + (car.road(car.x + c * 20, car.z + s * 20) - car.road(car.x, car.z)), car.z + s * 20);
+  beam.target.position.set(car.x + c * 20, car.y - 0.4 + (car.road(car.x + c * 20, car.z + s * 20) - car.road(car.x, car.z)) + 20 * car.springs.nod, car.z + s * 20); // the headlights nod with the cab
 }
 function sunlight() {
   mats.csm.update();
@@ -752,7 +753,7 @@ function tick(dt, now) {
   map.update(others.all);
   if (fares.ride) {
     people.setRider(fares.ride.p, -car.lateral, winter);
-    people.passenger.update(dt, { voice: sound.mouth(), heard: sound.listening, mood: fares.ride.mood, accel: car.accel, lateral: car.lateral });
+    people.passenger.update(dt, { voice: sound.mouth(), heard: sound.listening, mood: fares.ride.mood, accel: car.accel, lateral: car.lateral, seat: car.springs.seat });
   }
   weather.update(dt, car, sky);
   sky.set(clock.hour, weather.cover);
