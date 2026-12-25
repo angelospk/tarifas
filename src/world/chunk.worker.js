@@ -24,6 +24,8 @@ import { cinemasIn, marquee, stretch } from './cinema.js';
 import { paving, turns } from './paving.js';
 import { bin, free, own } from './bins.js';
 import * as lowly from './lowly.js';
+import { waiting, waits } from './unfinished.js';
+import { poles, polesIn, ready } from './poles.js';
 import { MAST, masts, pave } from './quay.js';
 import { aside } from '../street/late.js';
 import { PICTURES, within, beside, kept, forsaken, homely, works, flats, lived, rooftop, sideWalls, scaffold, recess, church } from './houses.js';
@@ -39,7 +41,7 @@ const files = new Map(), levels = new Set(PIECES.split(' ')); // those with brid
 async function load(i, j, from = 'map') {
   const k = i + '_' + j, name = `${from === 'map' && levels.has(k) ? 'levels' : from}/c/${k}.bin`;
   if (files.has(name)) return files.get(name);
-  const c = await fetched(name, 'arrayBuffer', unpack);
+  const [c] = await Promise.all([fetched(name, 'arrayBuffer', unpack), from === 'south' && ready(fetched)]);
   (c.gone = GONE[k]), (c.known = KNOWN[k]);
   (c.ox = X0 + i * CHUNK), (c.oz = Z0 + j * CHUNK);
     tend(c, i, j, FINE);
@@ -613,6 +615,7 @@ function base(c, i, j) {
     byKind[T[k + 2]].push([x, H(ox + x, oz + z) + KERB - 0.05, z, T[k + 3] / 100, k]);
     if (T[k + 2] < 6 || T[k + 2] === 8) solid.push(ox + x, oz + z, 0.22); // a bush gives way
   }
+  for (const { x, z } of polesIn(ox, oz)) solid.push(x, z, 0.12);
   const trees = byKind.map((list) => {
     const m = new Float32Array(list.length * 16);
     list.forEach(([x, y, z, s, k], n) => matrix(m, n * 16, x, y, z, rnd(k, i, j) * 6.28, s));
@@ -834,6 +837,7 @@ function facadeProps(P, b, ox, oz, c) {
         }
     }
   retire(P, b, { railLayer, railCol, awnLayer, awnCol });
+  if (NEW && waits(b, ox + b.rings[0][0][0], central(ox + b.rings[0][0][0], oz + b.rings[0][0][1]))) waiting(P, b, FINE);
   // rooftop: stair house, solar water heaters, aerials
   if (b.style === 0 && b.area > 75 && b.levels > 1) {
     const R = b.up.at(-1) || b.rings[0];
@@ -1447,6 +1451,7 @@ function afar(c, ox, oz) {
     box('posts', x + cs * 0.95, y + 5.63, z + sn * 0.95, a, 1.9, 0.1, 0.12);
     lights.push(x + cs * 1.75, y, z + sn * 1.75, ...WALL_LIGHT);
   }
+  for (const { x, z } of polesIn(ox, oz)) box('posts', x - ox, H(x, z) + KERB, z - oz, 0, 0.2, 7.9, 0.2);
   for (const [x, y, z, ...light] of masts(ox, oz, H)) box('posts', x, y, z, 0, 0.36, MAST, 0.36), box('posts', x, y + MAST - 0.5, z, 0, 3.8, 0.7, 1.5), lights.push(x, y, z, ...light);
   const signals = signalsOf(c, ox, oz);
   for (const [x, y, z, a, , , bare, arm] of signals) {
@@ -1510,7 +1515,8 @@ function detail(c, i, j) {
     glows.push(px, H(ox + px, oz + pz) + KERB, pz, Math.min(3.4, 1.8 + (s.u1 - s.u0) / 5), ...(t < 0.3 ? [2.1, 1.55, 0.95] : [1.5, 1.7, 1.8]));
   }
   for (const own of [build(P, i, j, H, FINE), seafront(P, i, j, H, FINE, c.s.quay), yards.build(P, i, j, H, FINE)]) glows.push(...own.glows), spots.push(...own.spots);
-  const WR = c.s.wires || NONE, wires = new Float32Array(WR.length);
+  const WR = c.s.wires || NONE, more = poles(P, c.list, ox, oz, (x, z) => H(x, z) + KERB, FINE), wires = new Float32Array(WR.length + more.length);
+  wires.set(more, WR.length);
   for (let k = 0; k < WR.length; k += 3) {
     wires[k] = WR[k] * Q;
     wires[k + 1] = H(ox + WR[k] * Q, oz + WR[k + 1] * Q) + WR[k + 2] / 10;
