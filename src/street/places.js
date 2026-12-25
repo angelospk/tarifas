@@ -2,6 +2,7 @@
 // and gone with them. All positions are tested against walls, trees, street furniture and the carriageway.
 import * as THREE from 'three';
 import { SHOUTS } from './lines.js';
+import { LONG } from './rally.js';
 
 const C = (h) => new THREE.Color(h);
 const FURS = [0xc98a4e, 0x2b2927, 0x9b958b, 0xefe8da, 0x7b6a58, 0xb9a58a, 0x4a4643].map(C), COATS = [0xc8a26a, 0x8a5f3a, 0xe3d2ae, 0x4b3a2c].map(C);
@@ -422,7 +423,9 @@ export class Places {
     const lead = stand(1.5, -3.1, { talk: 0.2 });
     if (lead) lead[3].h = h + Math.PI, this.put(bag, 'loudhailer', lead[0] - cs * 0.34, lead[1] + 1.52, lead[2] - sn * 0.34, h + Math.PI, { far: 60 });
     this.spot(c, ...spots);
-    this.tick(bag, () => this.st.sounds.keep('march', x, z, 0.16, 26));
+    const here = { x, z }, { sounds } = this.st;
+    // these few are here every day: one verse, and then they only talk for the next two
+    this.tick(bag, () => { const ms = this.nav.shut.now; sounds.rally.hear({ cause: 0, ms, horn: here, near: here, rear: here, loud: Math.floor(ms / 1000 / LONG) % 3 ? 0.05 : 0.35 }); });
     this.shout(bag, 'march', x, z, 45);
     bag.march = [x, z];
   }

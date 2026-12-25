@@ -576,7 +576,7 @@ function build(c) {
           const n = c.pois.reduce((s, q) => s + (Math.hypot(q.x - mx, q.z - mz) < 45), 0);
           busy = Math.min(3, Math.max(on.cls <= 2 ? 2 : on.cls === 3 ? 1 : 0, n >= 8 ? 3 : n >= 4 ? 2 : n ? 1 : 0) + (on.cls <= 2 && n > 2));
         }
-        recs.push(rel(p[0], ox), rel(p[1], oz), flag + busy * 4);
+        recs.push(rel(p[0], ox), rel(p[1], oz), flag + busy * 4 + (b.own?.wall === i && r === b.rings[0] ? (1 + Math.round(b.own.back * 10)) * 16 : 0)); // the front of a house that is made up (infill.mjs) says so, and how deep its yard is, in decimetres
       }
     }
     if (!own) continue;

@@ -23,9 +23,12 @@ import { roofNames } from './roofnames.js';
 import { cinemasIn, marquee, stretch } from './cinema.js';
 import { paving, turns } from './paving.js';
 import { bin, free, own } from './bins.js';
+import * as lowly from './lowly.js';
+import { waiting, waits } from './unfinished.js';
+import { poles, polesIn, ready } from './poles.js';
 import { MAST, masts, pave } from './quay.js';
 import { aside } from '../street/late.js';
-import { PICTURES, within, beside, forsaken, homely, works, flats, lived, rooftop, sideWalls, scaffold, recess, church } from './houses.js';
+import { PICTURES, within, beside, kept, forsaken, homely, works, flats, lived, rooftop, sideWalls, scaffold, recess, church } from './houses.js';
 
 const KERB = 0.14;
 const PARISH = [0xf0ebe0, 0xf0ebe0, 0xf0e6cd, 0xe9d8b4, 0xe6cfae, 0xe4c9b4]; // what churches are painted
@@ -38,7 +41,7 @@ const files = new Map(), levels = new Set(PIECES.split(' ')); // those with brid
 async function load(i, j, from = 'map') {
   const k = i + '_' + j, name = `${from === 'map' && levels.has(k) ? 'levels' : from}/c/${k}.bin`;
   if (files.has(name)) return files.get(name);
-  const c = await fetched(name, 'arrayBuffer', unpack);
+  const [c] = await Promise.all([fetched(name, 'arrayBuffer', unpack), from === 'south' && ready(fetched)]);
   (c.gone = GONE[k]), (c.known = KNOWN[k]);
   (c.ox = X0 + i * CHUNK), (c.oz = Z0 + j * CHUNK);
     tend(c, i, j, FINE);
@@ -204,7 +207,11 @@ function* readBuildings(c) {
     for (let r = 0; r < nr; r++) {
       const n = B[p++];
       const ring = [];
-      for (let i = 0; i < n; i++, p += 3) ring.push([B[p] * Q, B[p + 1] * Q, B[p + 2] & 3, B[p + 2] >> 2]); // x, z, sort of wall, how busy the street before it is
+      for (let i = 0; i < n; i++, p += 3) {
+        ring.push([B[p] * Q, B[p + 1] * Q, ...lowly.wall(B[p + 2])]); // x, z, sort of wall, how busy the street before it is
+        const back = lowly.yard(B[p + 2]);
+        if (back >= 0) b.own = { i, back };
+      }
       b.rings.push(ring);
     }
     // what the map's tags say it is, where the map took it for flats
@@ -223,6 +230,7 @@ function* readBuildings(c) {
     const taught = [0, 2, 5].includes(b.style) && c.taught?.includes(b.seed);
     if (taught) (b.style = 5), (b.kept = true), (b.paint = yards.painted(b.seed)); // a school has classrooms, not shops
     b.homely = taught || homely(b, !central(c.ox + b.rings[0][0][0], c.oz + b.rings[0][0][1]));
+    if (b.own) lowly.settle(b, kept(b));
     b.paint ??= paint(b);
     // where only the height was mapped, nobody has rooms of five metres and more
     if ((b.style === 0 || b.style === 2) && b.levels > 1 && (b.height - 4.1) / (b.levels - 1) > 4.6) b.levels = Math.round((b.height - 4.1) / 3.2) + 1;
@@ -240,7 +248,7 @@ function layout(b, ox, oz) {
   }
   b.y = sum / b.rings[0].length + KERB; // street level of the ground floor
   b.y0 = lo - 0.4;
-  b.gf = b.levels > 1 ? (b.style === 7 ? 4.9 : 4.1) : b.height;
+  b.gf = b.levels > 1 ? (b.style === 7 ? 4.9 : b.low ? 3.4 : 4.1) : b.height;
   b.fh = b.levels > 1 ? (b.height - b.gf) / (b.levels - 1) : 0;
   b.top = b.y + b.height;
   b.parapet = b.style === 1 ? 0.25 : b.style === 3 ? 0.4 : b.style === 7 ? 1.15 : b.style === 4 ? 0.25 : 0.95;
@@ -318,7 +326,7 @@ function wallPlan(b, w, len, up = false) {
   } else if (b.style === 2 && flag === 1 && r < 0.35 && n > 1) b1 = n;
   else if (b.style === 1 && flag === 1 && n >= 3 && b.levels > 1) (b0 = n >> 1), (b1 = b0 + 1);
   // the bay with the front door, counted from one
-  const door = NEW && b.style === 0 && flag === 1 && b.levels > 1 && !b.quiet ? 1 + Math.floor(rnd(b.seed, 52) * n) : 0;
+  const door = !NEW || flag !== 1 ? 0 : b.style === 0 && (b.levels > 1 || b.low) && !b.quiet ? 1 + Math.floor(rnd(b.seed, 52) * n) : b.style === 1 && b.low ? 1 + (n >> 1) : 0;
   return { flag, n, b0, b1, door, homely: b.homely && flag === 1 };
 }
 
@@ -484,7 +492,7 @@ function buildings(c, ox, oz) {
         if (len < 0.05) continue;
         const w = wallPlan(b, A[2], len);
         w.rooms = b.rooms?.[i + ri * 50];
-        if (left) w.door = 1; // an old house has no other use for this: it tells the shader to brick up the windows
+        if (b.style === 1) w.door = left ? 1 : w.door && b.levels < 2 ? 2 : 0; // an old house has its door in the middle, if it has an upper floor. So this tells the shader to brick up the windows, or that there is a door without one
         if (b.style !== 6) {
           // the ground floor, and the rest up to the edge of the roof in one piece, unless the top floors stand back
           const whole = !b.up.length || (w.b0 === w.b1 && stays(b, i, A, B)), back = FINE && ring === b.rings[0] ? recess(b, i, w, len, H, ox, oz) : null;
@@ -563,6 +571,7 @@ function buildings(c, ox, oz) {
 function fences(c, ox, oz, tri, idx, p, col) {
   const at = [(ox - X0) / CHUNK, (oz - Z0) / CHUNK];
   for (const [ax, az, bx, bz] of [...walls(...at), ...fenced(...at), ...yards.walls(...at), ...airfield.walls(...at)]) col.push(ax, az, bx, bz, Math.max(H(ax, az), H(bx, bz)) + 2);
+  for (const b of eachBuilding(c)) if (b.own) for (const [a, z] of lowly.walls(b)) col.push(ox + a[0], oz + a[1], ox + z[0], oz + z[1], b.y + 1.5);
   const W = c.s.quay || NONE; // nobody drives into the sea
   for (let k = 0; k < W.length; k += 4) { const [ax, az, bx, bz] = [W[k], W[k + 1], W[k + 2], W[k + 3]].map((v) => v * Q); col.push(ox + ax, oz + az, ox + bx, oz + bz, Math.max(H(ox + ax, oz + az), H(ox + bx, oz + bz)) + 0.6); }
   const F = c.s.fences || NONE, none = { flag: 0, n: 1, b0: 0, b1: 0, door: 0 };
@@ -606,6 +615,7 @@ function base(c, i, j) {
     byKind[T[k + 2]].push([x, H(ox + x, oz + z) + KERB - 0.05, z, T[k + 3] / 100, k]);
     if (T[k + 2] < 6 || T[k + 2] === 8) solid.push(ox + x, oz + z, 0.22); // a bush gives way
   }
+  for (const { x, z } of polesIn(ox, oz)) solid.push(x, z, 0.12);
   const trees = byKind.map((list) => {
     const m = new Float32Array(list.length * 16);
     list.forEach(([x, y, z, s, k], n) => matrix(m, n * 16, x, y, z, rnd(k, i, j) * 6.28, s));
@@ -740,7 +750,7 @@ function facadeProps(P, b, ox, oz, c) {
         } else if (b.style === 1) {
           ledge(b.top - 0.1, 0.42, 0.24, 0xf1eadb), ledge(b.top - 0.32, 0.22, 0.22, 0xf1eadb);
           // palmettes along the eaves; on the houses nobody looks after, bushes
-          if (!empty && rnd(b.seed, 67) < 0.6) P.quad(at(0, 0.34, b.top + 0.14), at(len, 0.34, b.top + 0.14), at(len, 0.34, b.top + 0.56), at(0, 0.34, b.top + 0.56), N3, PICTURES.crest, 0xe9d9bd, Math.max(1, Math.round(len / 1.7)), 1);
+          if (!empty && !b.own && rnd(b.seed, 67) < 0.6) P.quad(at(0, 0.34, b.top + 0.14), at(len, 0.34, b.top + 0.14), at(len, 0.34, b.top + 0.56), at(0, 0.34, b.top + 0.56), N3, PICTURES.crest, 0xe9d9bd, Math.max(1, Math.round(len / 1.7)), 1);
           if (empty) for (let u = 0.8 + 2 * rnd(b.seed, i, 68); u < len - 0.6; u += 1.6 + 3 * rnd(b.seed + i, u * 9, 69)) { const s = 0.4 + 0.7 * rnd(b.seed, u * 7, 70); P.quad(at(u - s, 0.2, b.top - 0.2), at(u + s, 0.2, b.top - 0.2), at(u + s, 0.45, b.top - 0.2 + s * 1.8), at(u - s, 0.45, b.top - 0.2 + s * 1.8), N3, L.plant, 0xd0d6b0); }
         }
         else if (b.style === 0 && b.levels > 1) ledge(b.eave + (b.up.length && b.railed ? 0.16 : b.parapet) - 0.1, 0.09, 0.12, 0xe3ddd0);
@@ -794,8 +804,9 @@ function facadeProps(P, b, ox, oz, c) {
             const y = b.y + b.gf + (f - 1) * b.fh + 2.2;
             P.box(at((k + 0.04) * bay + 0.35, 0.2, y), [rx, rz], [nx, nz], 0.4, 0.16, 0.56, L.plain, 0xdedcd4, L.ac, 0xffffff, false);
           }
-      if (b.homely && b.style === 0 && FINE && !hidden) back ? lit(P, back, b, bay, at, N3) : hedge(P, b, w, i, len, at, { R: [rx, rz], F: [nx, nz], N3, R3, LL, UP }, c, ox, oz);
-      if (NEW && w.flag === 1 && len > 2.4 && b.levels > 1 && b.style !== 7 && !back) doorway(P, b, w, i, len, at, { rx, rz, nx, nz, N3 }, ox, oz);
+      if (b.own?.i === i) lowly.court(P, b, len, at, { R: [rx, rz], F: [nx, nz], N3, R3, UP }, (u, o) => { const g = at(u, o, 0); return H(ox + g[0], oz + g[2]) + KERB; }, FINE);
+      if (b.homely && b.style === 0 && FINE && !hidden) back ? lit(P, back, b, bay, at, N3) : b.own || hedge(P, b, w, i, len, at, { R: [rx, rz], F: [nx, nz], N3, R3, LL, UP }, c, ox, oz);
+      if (NEW && w.flag === 1 && len > 2.4 && (b.levels > 1 || b.low) && b.style !== 7 && !back) doorway(P, b, w, i, len, at, { rx, rz, nx, nz, N3 }, ox, oz);
       // where the front door is, for the lamps round Φυλής (street/late.js); an old house has it in the middle, see pickLayer in materials.js
       const door = b.style === 1 ? (w.n >> 1) + 1 : w.door;
       if (door && w.flag === 1 && len > 2.4 && b.levels > 1 && b.style < 2 && !b.kept && !empty && !hidden && !back) {
@@ -826,6 +837,7 @@ function facadeProps(P, b, ox, oz, c) {
         }
     }
   retire(P, b, { railLayer, railCol, awnLayer, awnCol });
+  if (NEW && waits(b, ox + b.rings[0][0][0], central(ox + b.rings[0][0][0], oz + b.rings[0][0][1]))) waiting(P, b, FINE);
   // rooftop: stair house, solar water heaters, aerials
   if (b.style === 0 && b.area > 75 && b.levels > 1) {
     const R = b.up.at(-1) || b.rings[0];
@@ -1439,6 +1451,7 @@ function afar(c, ox, oz) {
     box('posts', x + cs * 0.95, y + 5.63, z + sn * 0.95, a, 1.9, 0.1, 0.12);
     lights.push(x + cs * 1.75, y, z + sn * 1.75, ...WALL_LIGHT);
   }
+  for (const { x, z } of polesIn(ox, oz)) box('posts', x - ox, H(x, z) + KERB, z - oz, 0, 0.2, 7.9, 0.2);
   for (const [x, y, z, ...light] of masts(ox, oz, H)) box('posts', x, y, z, 0, 0.36, MAST, 0.36), box('posts', x, y + MAST - 0.5, z, 0, 3.8, 0.7, 1.5), lights.push(x, y, z, ...light);
   const signals = signalsOf(c, ox, oz);
   for (const [x, y, z, a, , , bare, arm] of signals) {
@@ -1502,7 +1515,8 @@ function detail(c, i, j) {
     glows.push(px, H(ox + px, oz + pz) + KERB, pz, Math.min(3.4, 1.8 + (s.u1 - s.u0) / 5), ...(t < 0.3 ? [2.1, 1.55, 0.95] : [1.5, 1.7, 1.8]));
   }
   for (const own of [build(P, i, j, H, FINE), seafront(P, i, j, H, FINE, c.s.quay), yards.build(P, i, j, H, FINE)]) glows.push(...own.glows), spots.push(...own.spots);
-  const WR = c.s.wires || NONE, wires = new Float32Array(WR.length);
+  const WR = c.s.wires || NONE, more = poles(P, c.list, ox, oz, (x, z) => H(x, z) + KERB, FINE), wires = new Float32Array(WR.length + more.length);
+  wires.set(more, WR.length);
   for (let k = 0; k < WR.length; k += 3) {
     wires[k] = WR[k] * Q;
     wires[k + 1] = H(ox + WR[k] * Q, oz + WR[k + 1] * Q) + WR[k + 2] / 10;

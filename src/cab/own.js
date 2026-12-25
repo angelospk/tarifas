@@ -8,14 +8,14 @@ export class Own {
   constructor(game, view, load = () => import('./trinkets.js'), guide = () => import('./gps.js')) {
     Object.assign(this, { g: game, view, load, guide, trinkets: null, gps: null, busy: false, later: 0 });
   }
-  update(dt) {
+  update(dt, playing) {
     const { car } = this.g, { has } = bought;
     car.brakes = has.has('brakes');
     car.tyres = has.has('tyres');
     const { trinkets } = this, missing = SEEN.find((id) => has.has(id) && !trinkets?.made[id]) || (has.has('gps') && !this.gps && 'gps');
     if (missing && !this.busy && performance.now() > this.later) void this.fetch(missing);
     trinkets?.update(dt, car, has);
-    this.gps?.update(dt, has.has('gps'));
+    this.gps?.update(dt, has.has('gps'), playing);
     this.g.map.guide = this.gps?.ready && has.has('gps') ? this.gps.way : null; // a place on the map can be a destination now
   }
   async fetch(id) {

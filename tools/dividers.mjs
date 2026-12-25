@@ -95,7 +95,7 @@ export function dividers(nav) {
   return { runs, into };
 }
 /** The sides of an avenue from one end to the other: streets that go on in one another. */
-function chains(nav, all) {
+export function chains(nav, all) {
   const left = new Set(all), out = [], turn = (a, b) => { const [, , ax, az] = nav.at(a, a.len), [, , bx, bz] = nav.at(b, 0); return ax * bx + az * bz; };
   while (left.size) {
     let [e] = left;

@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { walk } from '../actors/gait.js';
 import { flush, pool, write } from '../actors/people.js';
 import { MIDDLE } from '../world/rings.js';
-import { posed } from '../actors/body.js';
+import { plain, posed } from '../actors/body.js';
 import { Kit, streetMaterial, Things } from './kit.js';
 import { Market, marketModels } from './market.js';
 import { March, marchModels } from './march.js';
@@ -28,19 +28,51 @@ const barrier = (pic) => {
 export const turn = (a, b, part) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * Math.min(1, part);
 
 // ---------------------------------------------------------------- people
+const deep = (k) => 8 + 18 * k; // metres: whoever is further away is one of many, and simpler still. Phones have the smaller picture
+/** Those far down the street. Each keeps a place in the pool, so that not all of them have to be written again for each picture. */
+export class Throng {
+  constructor(geo, mat, max) { Object.assign(this, { pool: pool(plain(geo), mat, max, MIDDLE, false), max, who: [] }); }
+  put(p, y, now) {
+    if (p.nth === undefined) {
+      if (this.who.length >= this.max) return;
+      p.nth = this.who.push(p) - 1;
+    }
+    p.drawn = now;
+    write(this.pool, p.nth, p, y);
+  }
+  /** The last one takes the place that becomes free. */
+  drop(p) {
+    const { who, pool: { mesh, a } } = this, last = who.pop(), to = p.nth;
+    p.nth = undefined;
+    if (last === p) return;
+    who[to] = last;
+    for (const { array, itemSize: n } of [mesh.instanceMatrix, ...Object.values(a)]) array.copyWithin(to * n, last.nth * n, last.nth * n + n);
+    last.nth = to;
+  }
+  /** Whoever has not been drawn for a while has gone. */
+  end(now) {
+    for (let i = this.who.length - 1; i >= 0; i--) if (now - this.who[i].drawn > 4) this.drop(this.who[i]);
+    if (this.who.length || this.pool.mesh.count) flush(this.pool, this.who.length);
+  }
+}
 class Crowd {
   constructor(scene, people, k, faces) {
-    const near = people.pool.mesh, far = people.lite.mesh, arms = [[0.55, 1.25, 0.2], [0.55, 1.25, 0.2]], most = Math.round(170 * k + 24);
+    const near = people.pool.mesh, far = people.lite.mesh, arms = [[0.55, 1.25, 0.2], [0.55, 1.25, 0.2]], most = Math.round(290 * k + 40);
     // both hands on a pole, and only the legs move
-    const still = (g) => { const l = g.attributes.limb; for (let i = 0; i < l.count; i++) if (l.getX(i) > 2.5 && l.getX(i) < 4.5) l.setX(i, 0); return g; };
-    this.pools = [pool(near.geometry, near.material, faces), pool(still(posed(near.geometry, arms)), near.material, faces), pool(far.geometry, far.material, most, MIDDLE), pool(still(posed(far.geometry, arms)), far.material, most, MIDDLE)];
+    const still = (g) => { const l = g.attributes.limb; for (let i = 0; i < l.count; i++) if (l.getX(i) > 2.5 && l.getX(i) < 4.5) l.setX(i, 0); return g; }, held = still(posed(far.geometry, arms));
+    this.pools = [pool(near.geometry, near.material, faces), pool(still(posed(near.geometry, arms)), near.material, faces), pool(far.geometry, far.material, most, MIDDLE), pool(held, far.material, most, MIDDLE)];
     this.max = [faces, faces, most, most];
-    for (const p of this.pools) scene.add(p.mesh);
-    Object.assign(this, { n: [0, 0, 0, 0], faces, close: 22, want: 0 });
+    this.deep = [far.geometry, held].map((g, i) => new Throng(g, far.material, Math.round((i ? 300 : 620) * k ** 1.2) + 40));
+    for (const p of this.meshes) scene.add(p);
+    Object.assign(this, { n: [0, 0, 0, 0], faces, close: 22, far: deep(k) ** 2, want: 0, now: 0 });
   }
-  begin() { this.n.fill(0), (this.want = 0); }
+  get meshes() { return [...this.pools, ...this.deep.map((t) => t.pool)].map((p) => p.mesh); }
+  begin() { this.n.fill(0), (this.want = 0), this.now++; }
   /** d2: how far it is from whoever looks, squared. */
   draw(p, y, d2) {
+    const throng = this.deep[p.hold ? 1 : 0];
+    if (d2 > this.far) return throng.put(p, y, this.now);
+    if (p.nth !== undefined) throng.drop(p);
     const near = d2 < this.close ** 2 && this.want++ < this.faces, i = (near ? 0 : 2) + (p.hold ? 1 : 0);
     if (this.n[i] < this.max[i]) write(this.pools[i], this.n[i]++, p, y);
   }
@@ -48,6 +80,7 @@ class Crowd {
     // in a dense crowd only those right in front of whoever looks have a face, and not the first ones in the list
     this.close = Math.max(5, Math.min(22, this.close * (this.want > this.faces ? 0.96 : this.want < this.faces * 0.8 ? 1.02 : 1)));
     this.pools.forEach((p, i) => (this.n[i] || p.mesh.count) && flush(p, this.n[i]));
+    for (const t of this.deep) t.end(this.now);
   }
 }
 
@@ -189,7 +222,7 @@ export class Closed {
   }
   /** See Street.warm. */
   warm(on) {
-    for (const m of [this.things.blob, ...this.crowd.pools.map((p) => p.mesh)]) {
+    for (const m of [this.things.blob, ...this.crowd.meshes]) {
       if (on) m.count ||= 1;
       else m.count = 0;
       m.visible = on;

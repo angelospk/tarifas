@@ -51,7 +51,7 @@ export function found(items: Note[]): Row[] {
     const m = (more && typeof more === 'object' ? more : {}) as Record<string, unknown>, add = (kind: Kind, how: string, secs?: number) => out.push({ t: Math.min(Math.max(t, 0), 1e6), what: kind, how, ...(secs !== undefined && { secs }) });
     if (what === 'kalanta') add('kalanta', m.left ? (m.yes ? 'left' : 'gone') : !m.yes ? 'no' : Number(m.coin) > 0 ? 'coin' : 'free');
     else if (what === 'seller') add('seller', m.left ? 'left' : m.yes ? word(m.ware) : 'no');
-    else if (what === 'washer') add('washer', m.left ? 'left' : m.yes ? 'paid' : 'no');
+    else if (what === 'washer') m.missed || add('washer', m.left ? 'left' : m.yes ? 'paid' : 'no');
     else if (what === 'mechanic') add('repair', m.yes ? 'yes' : 'no');
     else if (what === 'repaired') add('repair', word(m.part));
     else if (what === 'dealer') add('gps', m.soon ? 'soon' : m.yes ? 'yes' : 'no');

@@ -804,7 +804,7 @@ function tick(dt, now) {
   gaze.pitch += (gaze.tp - gaze.pitch) * Math.min(1, dt * (gaze.free ? 22 : 9));
   look(dt, now, car, gaze);
   better.update(dt, hud.mn?.shown === 'fine');
-  own.update(dt);
+  own.update(dt, playing);
   smoke.update(dt, playing); // smoking: after the cabin, before the sounds
   cross.update(dt, playing);
   freddo.update(dt, playing);

@@ -8,7 +8,7 @@ import { ANSWERS, ASKS, COIN, DONE, hand, may, SAY, VOICES } from '../game/washe
 import { Kit } from './kit.js';
 import { Seller } from './seller.js';
 
-const PACE = 2.7, SLOW = 14; // m/s; seconds that he may take to get there
+const PACE = 2.7, SLOW = 14; // m/s; seconds that he may take until he begins
 const AHEAD = 2.82, FROM = -0.6, TO = 0.1; // metres ahead of the middle of the cab, where nothing pushes him aside (carols.js), and to its right: he goes along the bumper with his work
 const LONG = 8, WAITS = 3; // seconds that the light has to stay red from when he sets out, though he may take longer, and for which he waits for an answer once he is done
 const HOLDS = [0.54, 1.22, 0.19]; // metres before him, above the ground and to either side: his hands, see folk.js
@@ -35,6 +35,12 @@ export class Washer extends Seller {
     super(street, { pace: PACE, says: SAY, who: 'Τζαμάς' });
     this.ware = 'glass';
   }
+  update(dt, playing) {
+    const { fares, cabin: { soap } } = this.g;
+    // some graphics cards need longer to get the foam ready than he needs to walk up: so it is made at the first red light, and he finds it there at one of the next
+    if (playing && !soap.making && this.still > 0.5 && fares.done > 0 && fares.red()) void soap.ready;
+    super.update(dt, playing);
+  }
   may() {
     const { fares, clock } = this.g;
     return !fares.ride?.repair && !may({ ...this.facts, busy: this.engaged, money: fares.money, since: bought.since('washer', clock.now), refused: bought.refused(['glass']), red: fares.red(LONG) });
@@ -52,8 +58,7 @@ export class Washer extends Seller {
     if (!found) return;
     const { way, to: [slot] } = found, [x, z] = way[0], l = look(), { fares, clock, sound, cabin } = this.g, { things } = this.st;
     this.again = bought.since('washer', clock.now) < Infinity;
-    bought.call('washer', clock.now);
-    void cabin.soap.ready; // made on the way, the first time
+    void cabin.soap.ready; // if it is not made yet
     (l.size = 1), (l.kind = [1.03, 0, 0, 0]), l.top.set(BLUE), l.legs.set(BLUE), l.skin.set(SKIN), l.hair.set(GREY);
     const him = { x, z, h: 0, look: l, phase: 0, stride: 0, wave: 0, umbrella: false, v: 0, on: false, lean: 0, way: [...way.slice(1), slot], home: [...way].reverse() };
     him.bottle = things.put('bottle', x, -50, z, 0, { far: 50 }), him.mop = things.put('mop', x, -50, z, 0, { far: 60 }), him.cap = things.put('flatcap', x, -50, z, 0, { far: 60 });
@@ -71,11 +76,14 @@ export class Washer extends Seller {
       const drove = v > 0.9;
       if (drove || !playing || /boarding|paying|leaving/.test(fares.state)) {
         if (S === 'wash' && drove) this.say('left'), this.note({ ...this.said, left: true });
-        return this.leave();
+        return S === 'come' ? this.miss(drove ? 'drove' : 'other') : this.leave();
       }
     }
     if (S === 'come' && (!this.who[0].way.length || this.t > SLOW)) {
-      if (this.t > SLOW || !soap.ready || fares.talk.busy) return this.leave();
+      const holds = this.who[0].way.length ? 'way' : !soap.ready ? 'foam' : fares.talk.busy ? 'talk' : '';
+      if (holds && this.t < SLOW && fares.red()) return; // he stands there with his sponge
+      if (holds) return this.miss(holds);
+      this.met();
       this.said = null, this.does = '', this.spoke = 0, this.put = false;
       soap.start(), this.go('wash');
     } else if (S === 'wash') {
@@ -92,6 +100,9 @@ export class Washer extends Seller {
       if (this.t >= DONE && this.said && this.spoke <= 0) this.finish();
     } else if (S === 'bye' && this.t > 2.6 && (this.t > 10 || v > 0.9 || this.calm(this.who[0].home))) this.leave();
   }
+  /** He has set out, but does not get to begin. That does not count as a visit: he may try again after the pause that is between any two who come to the window. */
+  miss(why) { this.note({ missed: why, secs: Math.round(this.t) }), this.leave(); }
+  met() { bought.call('washer', this.g.clock.now); }
   /** The driver's answer. late: there was none. */
   answer(i, late) {
     const { fares, hud } = this.g, yes = !i && fares.money >= COIN;
