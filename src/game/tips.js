@@ -18,6 +18,7 @@ const KEYS = { KeyN: 'radio', ShiftLeft: 'hand', ShiftRight: 'hand', KeyQ: 'glan
 const COUNTED = [...new Set([...Object.values(KEYS), ...TIPS.map((t) => t.id), 'volume', 'smoke'])];
 const FIRST = 40, EVERY = 80, STORE = 'tarifas-tips';
 const PRESSED = 9; // seconds that the way to a pass stands there
+const RIDES = 3; // with a keyboard the button for it is there for so many passengers, and then only when they bring something up or the space bar is pressed
 const PUSHED = 1.4, BACK = 3; // seconds of gas that lead nowhere before we say how to back out, and how many times we say it
 const PUSHES = 8, HELP = 25, JAM = 75, ROOM = 8; // seconds of trying to get out of one place, and seconds since the first touch, before somebody helps. In a queue it may just be a red light. Metres: as far as that is one place, for between a tree and a lorry there is room to go back and forth
 
@@ -106,6 +107,19 @@ export class Tips {
     if (!talk.offers(PRESSED) || this.told.has('pass')) return;
     this.told.add('pass');
     record.note('pass', { at: this.touch ? 'button' : 'key' }); // once a shift
+  }
+  /** Without a pass, with a keyboard: whether this passenger has the button that says one can talk to them. On a phone they all do. */
+  shows(R) {
+    if (R.button === undefined && (R.button = !(this.seen.pass >= RIDES))) {
+      this.seen.pass = (this.seen.pass || 0) + 1;
+      this.save();
+    }
+    return R.button;
+  }
+  /** They have opened the page about it, so they know: the next passenger does not have it. */
+  knows() {
+    this.seen.pass = RIDES;
+    this.save();
   }
   save() {
     try {
