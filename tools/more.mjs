@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as G from './geo.mjs';
-import { ARCHED, ARCHES, GLASS, LOUVRE, MARBLE, NEO, OFFICE, ROUGH, SHUTTERS, SLABS, SLOTS, Site, TILES, WHITE, circle, grow, portico, range, rect } from './site.mjs';
+import { ARCHED, ARCHES, GLASS, LOUVRE, MARBLE, NEO, OFFICE, PUNCHED, ROUGH, SHUTTERS, SLABS, SLOTS, Site, TILES, WHITE, circle, grow, portico, range, rect } from './site.mjs';
 import { archway, balcony, crown, flag, gable, hoods } from './centre.mjs';
 
 const IRON = 0x33363a, COPPER = 0x7fae9c;
@@ -717,6 +717,55 @@ function gasholder(S, x, z, r, n) {
   for (const E of S.around(circle(x, z, r - 0.55, m))) E.box(-0.16, 0.16, -0.16, 0.16, 1.2, h, 0x6d7672), E.slabs(0, E.L, [h - 0.3, h * 0.55], 0.22, -0.1, 0.1, 0x6d7672);
 }
 
+// ---------------------------------------------------------------- Kolonaki
+/** The Gennadius Library, Van Pelt and Thompson, 1926, white marble from Naxos: eight Ionic columns between two piers, small stoas to either side and the houses of
+ *  those who looked after the books. How wide and how deep it is: 24.2 by 16.9 m, says the history of the American School; how high is reckoned from its columns, and
+ *  that it has no gable is from memory. The wings to the south and the new one behind are later, and plain. */
+function gennadius(S, [b, linkW, linkE, west, east, stoaW, stoaE, wingW, wingE, late]) {
+  const naxos = 0xe9e5da, shade = 0xdcd6c8, bronze = 0x3a4038, R = b.rings[0], F = S.face(R[3], R[2], mid(R)), L = F.L, y0 = 1.5, y1 = 9.4, pier = 2.7, deep = 4.3, D = 17.2;
+  S.flood = 0.5, S.settle(R, 0.7);
+  // the hall with the books behind the columns, and light from above
+  S.prism(grow(R, 0.22), 0, 0.55, MARBLE), S.prism(R, 0.55, y0, MARBLE);
+  S.prism(F.quad(0, L, -D, -deep), y0, y1, naxos, { pat: [SLABS, 1.5, 0.66], from: y0 });
+  for (const u of [0, L - pier]) F.box(u, u + pier, -deep - 0.1, 0, y0, y1, naxos, { pat: [SLABS, 1.35, 0.66], from: y0 }), F.box(u - 0.08, u + pier + 0.08, -deep, 0.08, y1 - 0.4, y1, MARBLE), F.box(u - 0.08, u + pier + 0.08, -deep, 0.08, y0, y0 + 0.35, MARBLE);
+  const gap = (L - 2 * pier) / 9, us = range(pier + gap, L - pier - gap, 8), r = 0.42, at = -0.78;
+  F.box(pier, L - pier, -deep, -deep + 0.06, y0, y1, shade, { pat: [SLABS, 1.5, 0.66], from: y0, flood: 0.06 }); // at night the light is on the columns, not on the wall behind them
+  S.flood = 0.85, F.columns(us, at, r, y0, y1, MARBLE, 14), S.flood = 0.5;
+  for (const u of us) for (const s of [-1, 1]) F.box(u + s * 0.5 - 0.15, u + s * 0.5 + 0.15, at - 0.44, at + 0.44, y1 - 0.68, y1 - 0.24, MARBLE, { flood: 0.85 }); // the scrolls
+  S.prism(F.quad(0, L, -D, 0), y1, y1 + 1.15, MARBLE, { flood: 0.8 }), S.prism(grow(R, 0.1), y1 + 1.15, y1 + 1.3, MARBLE), S.prism(R, y1 + 1.3, y1 + 1.95, naxos, { flood: 0.8 });
+  F.box(-0.3, L + 0.3, 0, 0.35, y1 + 1.8, y1 + 1.95, shade), S.prism(grow(R, 0.62), y1 + 1.95, y1 + 2.4, MARBLE, { roof: 0xc9c2b4 }), S.prism(grow(R, -0.25), y1 + 2.4, y1 + 3.45, naxos, { roof: 0xb4aca0 }), S.prism(grow(R, -0.15), y1 + 3.45, y1 + 3.62, MARBLE, { roof: 0xb4aca0 });
+  S.prism(F.quad(5, L - 5, -13.4, -5.8), y1 + 3.6, y1 + 5, 0x9fb0b4, { shape: 2, rh: 1.1, roof: 0x8fa4aa });
+  // Isocrates: "Greeks we call those who share in our education"
+  F.sign('ΕΛΛΗΝΕΣ ΚΑΛΟΥΝΤΑΙ ΟΙ ΤΗΣ ΠΑΙΔΕΥΣΕΩΣ ΤΗΣ ΗΜΕΤΕΡΑΣ ΜΕΤΕΧΟΝΤΕΣ', L / 2, 0, y1 + 0.58, 0.58, 0x4a4032, { serif: 1 });
+  light(F, L / 2, 2.5, y0 + 0.05, y0 + 5.4, { v: -deep + 0.06, frame: MARBLE, glass: bronze, flat: true, door: true, rim: 0.42 }), F.box(L / 2 - 2, L / 2 + 2, -deep, -deep + 0.45, y0 + 5.85, y0 + 6.15, MARBLE);
+  for (const s of [-1, 1]) for (const k of [1, 2]) light(F, L / 2 + s * (k * 3.6 + 0.2), 1.35, y0 + 1.5, y0 + 5.2, { v: -deep + 0.06, frame: MARBLE, glass: 0x2f3a40, flat: true, rim: 0.24, bars: [0.68, 1.25], lit: 0.9 });
+  for (let k = 0; k < 6; k++) F.box(pier - 0.4 - k * 0.02, L - pier + 0.4 + k * 0.02, 0, 0.4 * (6 - k), 0, (k + 1) * 0.25, k % 2 ? MARBLE : 0xe6e0d2);
+  for (const u of [pier - 1.5, L - pier + 0.4]) F.box(u, u + 1.1, 0, 2.5, 0, y0, naxos);
+  S.block(F.quad(pier - 1.5, L - pier + 1.5, 0, 2.5));
+  for (const f of S.around(R).filter((f) => f.L < 20)) for (const k of [1, 2, 3]) light(f, (f.L * k) / 4, 1.3, 5.4, 8.6, { frame: MARBLE, glass: 0x2f3a40, flat: true, rim: 0.2, bars: [0.65, 1.1], lit: 0.7 });
+  // the two houses, and what ties them to the hall at the back
+  for (const l of [linkW, linkE]) S.prism(l.rings[0], 0, 4.4, naxos, { pat: [SLABS, 1.5, 0.66], roof: 0xb4aca0 }), S.prism(grow(l.rings[0], 0.2), 4.4, 4.75, MARBLE, { roof: 0xb4aca0 });
+  for (const h of [west, east]) {
+    const q = h.rings[0];
+    S.prism(grow(q, 0.12), 0, 0.9, MARBLE), S.prism(q, 0.9, 7.6, naxos, { pat: [SHUTTERS, 2.7, 3.35], from: 0.9 }), S.prism(grow(q, 0.1), 4.15, 4.35, MARBLE), S.prism(grow(q, 0.5), 7.4, 7.75, MARBLE);
+    S.prism(grow(q, 0.6), 7.75, 9.5, TILES, { shape: 2, rh: 1.7, roof: TILES });
+  }
+  // the stoas: open towards the court, a wall behind
+  for (const [h, open] of [[stoaW, [3, 4]], [stoaE, [2, 3]]]) {
+    const q = h.rings[0];
+    S.prism(q, 0, 0.75, MARBLE), S.prism(q, 4.1, 4.75, MARBLE, { flood: 0.7 }), S.prism(grow(q, 0.3), 4.75, 5, MARBLE, { roof: 0xb4aca0 });
+    S.around(q).forEach((f, i) => { if (open.includes(i)) f.columns(range(0.45, f.L - 0.45, Math.max(3, Math.round(f.L / 2.1))), -0.42, 0.24, 0.75, 4.1, MARBLE, 10); else f.box(0, f.L, -0.35, 0, 0.75, 4.1, naxos); });
+  }
+  // the later wings
+  for (const h of [wingW, wingE]) {
+    const q = h.rings[0];
+    S.prism(grow(q, 0.1), 0, 0.75, MARBLE), S.prism(q, 0.75, 6.3, naxos, { pat: [SLABS, 1.5, 0.66] }), S.prism(grow(q, 0.3), 6.3, 6.65, MARBLE, { roof: 0xb4aca0 });
+    for (const f of S.around(q)) if (f.L > 5) for (let k = 0, n = Math.round(f.L / 2.6); k < n; k++) light(f, (f.L * (k + 0.5)) / n, 1.15, 1.7, 5.1, { frame: MARBLE, glass: 0x2f3a40, flat: true, rim: 0.14, bars: [0.58, 1.15], lit: 0.8 });
+  }
+  const q = late.rings[0];
+  S.settle(q, 0.6), S.prism(q, 0, 11, 0xe4dccb, { pat: [PUNCHED, 3.1, 3.6], from: 0.4, roof: 0xb4aca0 }), S.prism(grow(q, 0.15), 11, 11.5, MARBLE, { roof: 0xb4aca0 });
+}
+
 /** Name, a place on the map near it, the outlines it replaces (the first is the main one), recipe, from how far a road has it in sight between the houses. */
 export const MORE = [
   ['Τζαμί Τζισταράκη', [-770, -52], ['w729674900'], mosque, 1000],
@@ -748,6 +797,7 @@ export const MORE = [
   ['Βυζαντινό Μουσείο', [866, 45], ['w32260836', 'w32260844'], byzantine, 600],
   ['Ωδείο Αθηνών', [802, 224], ['r1231214'], conservatoire, 1000],
   ['Θέατρο Λυκαβηττού', [1078, -947], ['r3003516'], lycabettus, 2200],
+  ['Γεννάδειος Βιβλιοθήκη', [1174, -525], ['w5471', 'w5434', 'w5440', 'w5462', 'w5460', 'w5466', 'w5468', 'w5455', 'w5453', 'w5465'], gennadius, 700],
 ];
 // and houses that stood in what the map already has as a famous building: the tower of the winds
 export const TWICE = [['r11199493', [-683, 145], 12]];

@@ -84,16 +84,25 @@ test('a recorded word is enough in the middle of a story, and once in a while in
   assert.ok(!enough(q({ rhythm: 'give' }), { mood: null, reply: false }));
   assert.ok(!enough(q({ rhythm: 'give' }), { mood: 'wow', reply: true }));
   assert.ok(!enough(q({ rhythm: 'give', talk: said('Εσείς τι λέτε;') }), { mood: 'wow', reply: false }));
-  assert.ok(enough(q(), { follow: 'then', reply: false }));
+  assert.ok(enough(q(), { follow: 'then', sure: true, reply: false }));
+  assert.ok(!enough(q(), { follow: 'then', reply: false }), 'it may be another question that fits');
   assert.ok(enough(q({ talk: long }), { follow: 'behind', sure: true, reply: true }));
   assert.ok(!enough(q({ talk: long, asked: ['And then?', 'Where did this happen?'] }), { follow: 'behind', sure: true, reply: true }));
   assert.ok(!enough(q({ talk: said('Εσείς τι λέτε;') }), { follow: 'behind', sure: true, reply: true }));
   assert.ok(!enough(q({ rhythm: 'rest' }), { follow: 'behind', sure: true, reply: false, mood: 'wow' }));
   assert.ok(!enough(q(), {}));
   // «και μετά;» after two words, or after something sensible, would be odd. So would any recorded word in place of what is said once in a ride
-  assert.ok(!enough(q({ talk: said('Ναι, βέβαια.') }), { follow: 'then', reply: false }));
-  assert.ok(!enough(q(), { follow: 'then', reply: false, marks: { ...marks, absurd: 0.4 } }));
+  assert.ok(!enough(q({ talk: said('Ναι, βέβαια.') }), { follow: 'then', sure: true, reply: false }));
+  assert.ok(!enough(q(), { follow: 'then', sure: true, reply: false, marks: { ...marks, absurd: 0.4 } }));
   for (const rhythm of ['odd', 'back'] as const) assert.ok(!enough(q({ rhythm }), { follow: 'then', sure: true, mood: 'wow', reply: false }));
+});
+test('an insult is never answered with a recorded word alone', () => {
+  for (const rhythm of ['ask', 'give'] as const) assert.ok(!enough(q({ rhythm }), { mood: 'cold', follow: 'do', sure: true, reply: false }));
+});
+test('something odd is about another thing every time, and nothing else is told what about', () => {
+  const now = (rhythm: Question['rhythm']) => scene(q({ rhythm })).now.match(/<rhythm>(.*)<\/rhythm>/)![1];
+  assert.ok(new Set(Array.from({ length: 60 }, () => now('odd'))).size > 5);
+  for (const rhythm of ['ask', 'give', 'odd', 'back', 'rest', 'alone'] as const) assert.ok(!now(rhythm).includes('{'), rhythm);
 });
 test('a tourist does not understand Greek: says so once, recorded, and then gets it wrong, but still answers about the way', () => {
   const x = (talk: Question['talk'], more: Partial<Question> = {}) => q({ english: true, map: undefined, talk, ...more }), sorry = said('Μιλάς ελληνικά;', ABROAD[0][1], 'Το γάλα είναι δηλητήριο.');

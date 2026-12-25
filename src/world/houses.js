@@ -2,7 +2,7 @@
 // scarred side walls, arcades and open ground floors, scaffolding, houses left to fall down.
 // Everything follows from the house's own number and place, so that everybody sees the same. Called by chunk.worker.js; the pictures are in pictures.js.
 import { rnd } from '../../tools/geo.mjs';
-import { PORT } from './quarters.js';
+import { EXARCHIA, KOUKAKI, PLAKA, PORT } from './quarters.js';
 
 export const PICTURES = { aerial: 15, cloth: 16, things: 17, crest: 18, mural: 19, advert: 20, glazing: 21, mural2: 22, ghost: 23, scaffold: 24 };
 const X = PICTURES;
@@ -29,9 +29,18 @@ function covers(o, p) {
 export const beside = (p, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(a[0] + dx * t - p[0], a[1] + dz * t - p[1]); };
 /** Whether somebody looks after this house: the map has a shop in its walls (b.shops: where those of its piece are), or says what it is. */
 export const kept = (b) => (b.kept ??= !!b.shops?.some((p) => b.rings[0].some((a, i) => beside(p, a, b.rings[0][(i + 1) % b.rings[0].length]) < 0.6)));
-/** Flats down to the ground, in the suburbs of the south, where no street before the house is more than a quiet one and the map knows no shop in it: windows, a hedge or an open
-    ground floor. One in ten keeps its shops, for the grocer's round the corner. Nobody asks for the port, where stores and workshops belong. */
-export const homely = (b, south) => south && b.style === 0 && b.levels > 1 && b.q !== PORT && !b.quiet && b.rings[0].every((q) => !q[3]) && !kept(b) && rnd(b.seed, 97) > 0.1;
+/** How much goes on before a house: the busiest of its streets, from 0 to 3 (tools/chunk-worker.mjs counts the shops of the map within 45 m, and avenues are never quiet). */
+const bustle = (b) => b.rings[0].reduce((m, q) => Math.max(m, q[3] || 0), 0);
+/** Whether the map knows a shop within 45 m of a house, as far as its own piece of the map can tell. */
+const near = (b) => !!b.shops?.some((p) => b.rings[0].some((a, i) => beside(p, a, b.rings[0][(i + 1) % b.rings[0].length]) < 45));
+/** Flats down to the ground, where no street before the house is more than a quiet one and the map knows no shop in it: windows, a hedge or an open ground floor. One in ten keeps its
+    shops, for the grocer's round the corner. In the centre a street with a few shops, or with none but more cars, has such houses too, among others that have one. Nobody asks for the port,
+    where stores and workshops belong, nor for Εξάρχεια and Πλάκα, whose shutters and shops for tourists are their looks; and Κουκάκι has a café or a laundry in every side street. */
+export const homely = (b, south) => {
+  if (b.style !== 0 || b.levels < 2 || b.quiet || b.q === PORT || b.q === EXARCHIA || b.q === PLAKA || kept(b)) return false;
+  const busy = bustle(b);
+  return busy < (south ? 1 : 2) && rnd(b.seed, 97) > (!busy ? 0.1 : near(b) ? 0.45 : 0.15) + (b.q === KOUKAKI ? 0.3 : 0);
+};
 /** Old houses nobody lives in: windows bricked up, bushes on the cornice. */
 export const forsaken = (b) => b.style === 1 && ((b.seed & 255) * 37 + 11) % 100 < 9 && !kept(b);
 /** Houses behind scaffolding. */

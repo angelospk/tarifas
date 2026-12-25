@@ -46,7 +46,7 @@ export class Record {
     this.since = Date.now();
     const by = came();
     quiet(send('open', by));
-    this.note('open', { build: process.env.BUILD, ...browser(), ...(south && { south }), ...(CALM && { calm: true }), ...(by.sent && { sent: true }), ...(by.via && { via: by.via }) });
+    this.note('open', { build: process.env.BUILD, ...browser(), ...(south && { south }), ...(CALM && { calm: true }), ...(by.sent && { sent: true }), ...(by.via && { via: by.via }), ...(by.left && { left: by.app }) });
     if (killed) this.note('killed', killed);
     this.alive();
     addEventListener('error', (e) => this.fault('page', `${e.message} ${e.filename?.split('?')[0].split('/').pop() || ''}:${e.lineno}:${e.colno}`));
@@ -106,7 +106,7 @@ export class Record {
     const kmh = (v) => Math.round(Math.abs(v) * 3.6), round = (a) => Math.round((Math.atan2(Math.sin(a), Math.cos(a)) * 18) / Math.PI) * 10;
     this.note('hit', {
       kind, force: +force.toFixed(1), kmh: kmh(car.v),
-      ...(way && { was: kmh(was), at: round(Math.atan2(way[1], way[0]) - car.h), foot: input.brake > 0.2 ? 'brake' : input.gas > 0.2 ? 'gas' : '', wheel: Math.round(input.steer * 10) / 10, ...(input.alone && { alone: true }) }),
+      ...(way && { was: kmh(was), at: round(Math.atan2(way[1], way[0]) - car.h), foot: input.brake > 0.2 ? 'brake' : input.gas > 0.2 ? 'gas' : '', wheel: Math.round(input.steer * 10) / 10 }),
       ...(them && { them: [kmh(them.v || 0), round((them.h || 0) - car.h)] }),
     });
   }
