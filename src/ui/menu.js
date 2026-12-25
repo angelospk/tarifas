@@ -122,7 +122,7 @@ export class Menu {
 
   /** The whole screen, on and off. */
   whole() {
-    const b = this.at('.whole'), says = () => (b.innerHTML = `<kbd>U</kbd>${whole() ? 'Έξοδος από πλήρη οθόνη' : 'Πλήρης οθόνη'}`);
+    const b = this.at('.whole'), says = () => (b.innerHTML = `<kbd class="for-keys">U</kbd>${whole() ? 'Έξοδος από πλήρη οθόνη' : 'Πλήρης οθόνη'}`);
     b.onclick = () => (b.blur(), this.hud.onUse?.('full screen'), void turn());
     document.addEventListener('fullscreenchange', says);
     says();
