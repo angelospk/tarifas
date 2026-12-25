@@ -1,6 +1,7 @@
-// What lies over the pictures of a film: the words, the address of the game, the receipt and the yellow card at the end. Everything is painted once and then only laid on top.
+// What lies over the pictures of a film: the words, the address of the game, the map with the way, the receipt and the yellow card at the end. Everything is painted once and then only laid on top.
 // Sizes are those of a picture 1080 across. What must be read stays clear of what TikTok puts there: 130 at the top, 370 at the bottom, 140 on the right.
 import { euro } from '../ui/bits.js';
+import { Route } from './route.js';
 
 const TEXT = 'Commissioner, "Helvetica Neue", Arial, sans-serif', PRINT = 'ui-monospace, "SF Mono", Menlo, "DejaVu Sans Mono", monospace';
 const INK = '#1b1a17', CAB = '#f2b008', BLUE = '#123f94', SHADE = 'rgba(18,18,22,.78)';
@@ -31,6 +32,11 @@ export class Paint {
     g.textBaseline = 'alphabetic';
     draw(g);
     return c;
+  }
+  /** The map: only once its streets are here. route: see route.js. */
+  unfold(route, nav, sea) {
+    this.route = route;
+    this.map = this.sheet(1080, 1920, (g) => route.map(g, nav, sea));
   }
   put(g, sheet, x, y) {
     g.drawImage(sheet, Math.round(x * this.k), Math.round(y * this.k));
@@ -114,6 +120,12 @@ export class Paint {
   /** Lays it all over the picture that is there. t: seconds; film: see plan.js. */
   over(g, t, film) {
     if (t >= film.end) return g.drawImage(this.card, 0, 0, this.w, this.h);
+    if (film.map !== null && t >= film.map) {
+      g.drawImage(this.map, 0, 0, this.w, this.h);
+      g.save(), g.scale(this.k, this.k);
+      this.route.line(g, Route.at(t, film));
+      g.restore();
+    }
     this.put(g, this.plate, 290, 158);
     if (t >= film.paper) {
       const u = 1 - Math.min(1, (t - film.paper) / 0.45);

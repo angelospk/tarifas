@@ -766,6 +766,7 @@ function tick(dt, now) {
     }
   }
   car.gaze = car.h - gaze.yaw;
+  if (fares.tape.on && fares.ride) fares.tape.trace(car);
   if (fares.tape.on && fares.ride && fares.talk.on) fares.tape.drive(dt, car, [...traffic.cars, ...others.near], traffic.time);
   others.update(dt, car, licence.away);
   traffic.update(dt, car, weather.wet, U.night.value, clock.hour, clock.frame / 1000, others.near);

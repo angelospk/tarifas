@@ -4,7 +4,7 @@ import { test } from 'node:test';
 globalThis.location = new URL('http://localhost/?q=phone');
 globalThis.document = { createElement: () => ({ getContext: () => null }) };
 globalThis.innerWidth = 390, (globalThis.innerHeight = 844), (globalThis.matchMedia = () => ({ matches: false }));
-const { Road, lips, pieces, plan } = await import('./plan.js'), { FPS } = await import('./able.js');
+const { Road, around, lips, metres, pieces, plan } = await import('./plan.js'), { FPS } = await import('./able.js');
 
 const p = (duration, text = 'Και τι έγινε;') => ({ who: 'p', text, gap: 0, sound: [{ duration, sampleRate: 1000, getChannelData: () => new Float32Array(duration * 1000).map((_, i) => Math.sin(i) * (i < 500 ? 0.4 : 0.02)) }] }), d = (secs, text = 'Τίποτα.') => ({ who: 'd', text, gap: 0, sound: [new Int16Array(secs * 16000)] });
 const drive = (secs, v = 10) => Array.from({ length: secs * 10 + 1 }, (_, i) => ({ t: i / 10, time: i / 10, x: i * 0.1 * v, z: 0, h: 0, v, steer: 0, accel: 0, lateral: 0, travel: i * 0.1 * v, rpm: 1, gear: 2, deck: i / 10, cars: [], moves: new Float32Array() }));
@@ -49,4 +49,16 @@ test('the other cars are where they were, and stay as they are for the game', ()
   assert.ok(Math.abs(o.x - 105.5) < 1e-3 && o !== c && c.x === 5);
   assert.ok(o.deck === -5 && Math.abs(new Road(road).at(0.55).deck - 0.55) < 1e-6); // on a bridge or below it
   assert.equal(o.licence, 0); // nobody's number is in somebody else's film
+});
+test('after the last word comes the map, longer for a longer way, and only if there is a way to see', () => {
+  const lines = [p(3), d(4)], way = (n) => Array.from({ length: n }, (_, i) => [i * 10, 0]), short = plan({ lines, road: drive(40), way: way(5) }), one = plan({ lines, road: drive(40), way: way(101) }), far = plan({ lines, road: drive(40), way: way(2000) });
+  assert.deepEqual([short.map, plan({ lines, road: drive(40) }).map], [null, null]);
+  assert.ok(one.map > one.says.at(-1).to && Math.abs(one.paper - one.map - 3.2) < 1e-9 && far.paper - far.map < 4.5);
+  assert.ok(Math.abs(one.at(one.map) - 40) < 1e-6); // the cab has arrived by then
+});
+test('the whole way is on the map, clear of its edges', () => {
+  const way = [[100, 100], [100, 500], [1300, 500]], { x, z, k } = around(way, [400, 700], [140, 70, 170, 50], 0.6), at = ([a, b]) => [(a - x) * k + 200, (b - z) * k + 350];
+  assert.deepEqual(metres(way), [0, 400, 1600]);
+  for (const [a, b] of way.map(at)) assert.ok(a > 49.9 && a < 330.1 && b > 139.9 && b < 530.1);
+  assert.equal(around([[0, 0], [5, 5]], [400, 700], [0, 0, 0, 0], 0.6).k, 0.6);
 });

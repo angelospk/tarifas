@@ -342,7 +342,117 @@ export class Hud {
   }
 }
 
-const SMALL = 0.17, TINY = 0.05; // pixels to a metre: with fewer the map has no side streets, and with fewer than that only the avenues and the main streets
+export const SMALL = 0.17, TINY = 0.05; // pixels to a metre: with fewer the map has no side streets, and with fewer than that only the avenues and the main streets
+/** The streets of a part of the city on paper, with the names that have room there. view: { x, z, k } its middle and how many pixels a metre gets. known: streets in red. shut: closed ones. taken: where
+    no name should stand, [x, y, how far around it] in pixels, for a place that is given as { X, Z }. Returns where a place is on it: { X(x), Z(z) }. Also at the end of a film of a ride (src/clip/paint.js). */
+export function chart(g, nav, { x, z, k }, [W, H], { sea, known = [], shut = [], taken = () => [] }) {
+  g.fillStyle = '#efe6cf';
+  g.fillRect(0, 0, W, H);
+  const X = (a) => (a - x) * k + W / 2, Z = (b) => (b - z) * k + H / 2;
+  if (sea) {
+    g.beginPath();
+    for (const ring of sea) for (let i = 0; i < ring.length; i += 2) i ? g.lineTo(X(ring[i]), Z(ring[i + 1])) : g.moveTo(X(ring[i]), Z(ring[i + 1]));
+    g.fillStyle = '#c9dbd9';
+    g.fill('evenodd');
+    g.strokeStyle = '#93b3b3';
+    g.lineWidth = 1.2;
+    g.stroke();
+  }
+  g.beginPath();
+  nav.boundary.forEach(([a, b], i) => (i ? g.lineTo(X(a), Z(b)) : g.moveTo(X(a), Z(b))));
+  g.closePath();
+  g.fillStyle = '#f7f1e1';
+  g.fill();
+  g.strokeStyle = '#b06a5a';
+  g.setLineDash([9, 5]);
+  g.lineWidth = 1.5;
+  g.stroke();
+  g.setLineDash([]);
+  g.lineJoin = g.lineCap = 'round';
+  const max = k > 0.55 ? 6 : k > SMALL ? 5 : k > TINY ? 4 : 3;
+  const seen = (e) => e.pts.some(([a, b]) => X(a) > -80 && X(a) < W + 80 && Z(b) > -80 && Z(b) < H + 80);
+  const list = nav.edges.filter((e) => e && e.cls < max && seen(e)).sort((a, b) => b.cls - a.cls);
+  const width = (e) => Math.max([5.5, 5, 3.8, 2.8, 1.1, 0.8, 0.6][e.cls], e.hw * 2 * k * 0.8);
+  for (const pass of [0, 1])
+    for (const e of list) {
+      if (!pass && e.cls > 3) continue;
+      g.beginPath();
+      e.pts.forEach(([a, b], i) => (i ? g.lineTo(X(a), Z(b)) : g.moveTo(X(a), Z(b))));
+      g.lineWidth = width(e) + (pass ? 0 : 1.6);
+      g.strokeStyle = pass ? ['#e2934a', '#eeb055', '#f5d27a', '#fffbe9', '#cfc4a8', '#d8cfb8', '#ddd5c0'][e.cls] : '#a58e63';
+      g.stroke();
+    }
+  // where they have driven, as far as the last passenger who paid
+  g.strokeStyle = '#c8261b';
+  g.lineWidth = Math.max(2.4, Math.min(4.5, k * 7));
+  g.beginPath();
+  for (const e of known) if (e && seen(e)) e.pts.forEach(([a, b], i) => (i ? g.lineTo(X(a), Z(b)) : g.moveTo(X(a), Z(b))));
+  g.stroke();
+  // closed streets, as they are on a real one: red and white, with the reason
+  for (const o of shut) for (const [ink, dash, more] of [['#b3261e', [], 3], ['#fff', [7, 9], 0]]) {
+    g.beginPath();
+    for (const { e, dir } of o.way) (dir > 0 ? e.pts : [...e.pts].reverse()).forEach(([a, b]) => g.lineTo(X(a), Z(b)));
+    g.strokeStyle = ink;
+    g.lineCap = 'butt';
+    g.setLineDash(dash);
+    g.lineWidth = Math.max(5, width(o.way[0].e)) + more;
+    g.stroke();
+    g.setLineDash([]);
+  }
+  // street names along their longest visible piece, important ones first
+  const best = new Map();
+  for (const e of list) if (e.name && (e.cls < 4 || k > 0.32)) {
+    const b = best.get(e.name);
+    if (!b || e.len > b.len) best.set(e.name, e);
+  }
+  const boxes = taken({ X, Z });
+  for (const { mid, title } of shut) boxes.push([X(mid.x), Z(mid.z) - 24, title.length * 4.5]); // see below
+  const free = (cx, cy, r) => boxes.every((b) => Math.hypot(b[0] - cx, b[1] - cy) > b[2] + r) && boxes.push([cx, cy, r]);
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.font = `700 13px ${FONT}`;
+  for (const f of nav.places.famous) {
+    const a = X(f[5] / 10), b = Z(f[6] / 10), t = signed(f[0]), w = g.measureText(t).width;
+    if (a < 0 || a > W || b < 0 || b > H || !free(a, b, w * 0.42)) continue;
+    g.fillStyle = '#a02c22';
+    g.beginPath();
+    g.arc(a, b, 3.4, 0, 7);
+    g.fill();
+    g.lineWidth = 3;
+    g.strokeStyle = '#f7f1e1';
+    g.strokeText(t, a, b - 11);
+    g.fillText(t, a, b - 11);
+  }
+  g.font = `600 11.5px ${FONT}`;
+  for (const e of [...best.values()].sort((a, b) => a.cls - b.cls || b.len - a.len)) {
+    const [mx, mz, dx, dz] = nav.at(e, e.len / 2, 1), a = X(mx), b = Z(mz), t = nav.names[e.name][0], w = g.measureText(t).width;
+    if (a < 10 || a > W - 10 || b < 10 || b > H - 10 || !free(a, b, w * 0.42)) continue;
+    let r = Math.atan2(dz, dx);
+    if (Math.abs(r) > Math.PI / 2) r += Math.PI;
+    g.save();
+    g.translate(a, b);
+    g.rotate(r);
+    g.lineWidth = 3;
+    g.strokeStyle = 'rgba(247,241,225,.85)';
+    g.strokeText(t, 0, 0);
+    g.fillStyle = '#3d3423';
+    g.fillText(t, 0, 0);
+    g.restore();
+  }
+  return { X, Z };
+}
+/** Where it has been folded. */
+export function folds(g, W, H) {
+  for (let i = 1; i < 6; i++) {
+    const fx = (W * i) / 6, gr = g.createLinearGradient(fx - 14, 0, fx + 14, 0);
+    gr.addColorStop(0, 'rgba(90,70,30,0)');
+    gr.addColorStop(0.5, `rgba(90,70,30,${i % 2 ? 0.16 : 0.09})`);
+    gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr;
+    g.fillRect(fx - 14, 0, 28, H);
+  }
+}
+
 /** A fold-out paper map. It shows where the others are, and the two ends of a ride. Where you are it says only once, when a shift begins.
     from: { x, z, el }, mark: { x, z, el } where the passenger goes, here: { x, z, h } you, as long as the first page is open. */
 export class PaperMap {
@@ -513,100 +623,9 @@ export class PaperMap {
     this.c.height = H * pr;
     const g = this.c.getContext('2d'), { x, z, k } = this.view;
     g.scale(pr, pr);
-    g.fillStyle = '#efe6cf';
-    g.fillRect(0, 0, W, H);
-    const X = (a) => (a - x) * k + W / 2, Z = (b) => (b - z) * k + H / 2;
-    if (this.sea) {
-      g.beginPath();
-      for (const ring of this.sea) for (let i = 0; i < ring.length; i += 2) i ? g.lineTo(X(ring[i]), Z(ring[i + 1])) : g.moveTo(X(ring[i]), Z(ring[i + 1]));
-      g.fillStyle = '#c9dbd9';
-      g.fill('evenodd');
-      g.strokeStyle = '#93b3b3';
-      g.lineWidth = 1.2;
-      g.stroke();
-    } else if (this.nav.towns) void this.shore();
-    g.beginPath();
-    this.nav.boundary.forEach(([a, b], i) => (i ? g.lineTo(X(a), Z(b)) : g.moveTo(X(a), Z(b))));
-    g.closePath();
-    g.fillStyle = '#f7f1e1';
-    g.fill();
-    g.strokeStyle = '#b06a5a';
-    g.setLineDash([9, 5]);
-    g.lineWidth = 1.5;
-    g.stroke();
-    g.setLineDash([]);
-    g.lineJoin = g.lineCap = 'round';
-    const max = k > 0.55 ? 6 : k > SMALL ? 5 : k > TINY ? 4 : 3;
-    const seen = (e) => e.pts.some(([a, b]) => X(a) > -80 && X(a) < W + 80 && Z(b) > -80 && Z(b) < H + 80);
-    const list = this.nav.edges.filter((e) => e && e.cls < max && seen(e)).sort((a, b) => b.cls - a.cls);
-    const width = (e) => Math.max([5.5, 5, 3.8, 2.8, 1.1, 0.8, 0.6][e.cls], e.hw * 2 * k * 0.8);
-    for (const pass of [0, 1])
-      for (const e of list) {
-        if (!pass && e.cls > 3) continue;
-        g.beginPath();
-        e.pts.forEach(([a, b], i) => (i ? g.lineTo(X(a), Z(b)) : g.moveTo(X(a), Z(b))));
-        g.lineWidth = width(e) + (pass ? 0 : 1.6);
-        g.strokeStyle = pass ? ['#e2934a', '#eeb055', '#f5d27a', '#fffbe9', '#cfc4a8', '#d8cfb8', '#ddd5c0'][e.cls] : '#a58e63';
-        g.stroke();
-      }
-    // where they have driven, as far as the last passenger who paid
-    g.strokeStyle = '#c8261b';
-    g.lineWidth = Math.max(2.4, Math.min(4.5, k * 7));
-    g.beginPath();
-    for (const e of this.known.on.values()) if (e && seen(e)) e.pts.forEach(([a, b], i) => (i ? g.lineTo(X(a), Z(b)) : g.moveTo(X(a), Z(b))));
-    g.stroke();
-    // closed streets, as they are on a real one: red and white, with the reason
+    if (!this.sea && this.nav.towns) void this.shore();
     this.turned = this.nav.shut.turn;
-    for (const o of this.nav.shut.on) for (const [ink, dash, more] of [['#b3261e', [], 3], ['#fff', [7, 9], 0]]) {
-      g.beginPath();
-      for (const { e, dir } of o.way) (dir > 0 ? e.pts : [...e.pts].reverse()).forEach(([a, b]) => g.lineTo(X(a), Z(b)));
-      g.strokeStyle = ink;
-      g.lineCap = 'butt';
-      g.setLineDash(dash);
-      g.lineWidth = Math.max(5, width(o.way[0].e)) + more;
-      g.stroke();
-      g.setLineDash([]);
-    }
-    // street names along their longest visible piece, important ones first
-    const best = new Map();
-    for (const e of list) if (e.name && (e.cls < 4 || k > 0.32)) {
-      const b = best.get(e.name);
-      if (!b || e.len > b.len) best.set(e.name, e);
-    }
-    const boxes = [];
-    for (const { mid, title } of this.nav.shut.on) boxes.push([X(mid.x), Z(mid.z) - 24, title.length * 4.5]); // see below
-    const free = (cx, cy, r) => boxes.every((b) => Math.hypot(b[0] - cx, b[1] - cy) > b[2] + r) && boxes.push([cx, cy, r]);
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.font = `700 13px ${FONT}`;
-    for (const f of this.nav.places.famous) {
-      const a = X(f[5] / 10), b = Z(f[6] / 10), t = signed(f[0]), w = g.measureText(t).width;
-      if (a < 0 || a > W || b < 0 || b > H || !free(a, b, w * 0.42)) continue;
-      g.fillStyle = '#a02c22';
-      g.beginPath();
-      g.arc(a, b, 3.4, 0, 7);
-      g.fill();
-      g.lineWidth = 3;
-      g.strokeStyle = '#f7f1e1';
-      g.strokeText(t, a, b - 11);
-      g.fillText(t, a, b - 11);
-    }
-    g.font = `600 11.5px ${FONT}`;
-    for (const e of [...best.values()].sort((a, b) => a.cls - b.cls || b.len - a.len)) {
-      const [mx, mz, dx, dz] = this.nav.at(e, e.len / 2, 1), a = X(mx), b = Z(mz), t = this.nav.names[e.name][0], w = g.measureText(t).width;
-      if (a < 10 || a > W - 10 || b < 10 || b > H - 10 || !free(a, b, w * 0.42)) continue;
-      let r = Math.atan2(dz, dx);
-      if (Math.abs(r) > Math.PI / 2) r += Math.PI;
-      g.save();
-      g.translate(a, b);
-      g.rotate(r);
-      g.lineWidth = 3;
-      g.strokeStyle = 'rgba(247,241,225,.85)';
-      g.strokeText(t, 0, 0);
-      g.fillStyle = '#3d3423';
-      g.fillText(t, 0, 0);
-      g.restore();
-    }
+    const { X, Z } = chart(g, this.nav, this.view, [W, H], { sea: this.sea, known: [...this.known.on.values()], shut: this.nav.shut.on });
     for (const { mid, title } of this.nav.shut.on) this.label(g, title, X(mid.x), Z(mid.z) - 24, '#b3261e');
     if (this.mark) {
       // the passenger circles the place in pen
@@ -653,15 +672,7 @@ export class PaperMap {
       g.restore();
       this.label(g, 'Είστε εδώ', a, b + 38, '#da2e1c'); // below: the name of the place is above
     }
-    // folds
-    for (let i = 1; i < 6; i++) {
-      const fx = (W * i) / 6, gr = g.createLinearGradient(fx - 14, 0, fx + 14, 0);
-      gr.addColorStop(0, 'rgba(90,70,30,0)');
-      gr.addColorStop(0.5, `rgba(90,70,30,${i % 2 ? 0.16 : 0.09})`);
-      gr.addColorStop(1, 'rgba(255,255,255,0)');
-      g.fillStyle = gr;
-      g.fillRect(fx - 14, 0, 28, H);
-    }
+    folds(g, W, H);
     g.fillStyle = 'rgba(61,52,35,.7)';
     g.textAlign = 'left';
     g.font = `500 12px ${FONT}`;
