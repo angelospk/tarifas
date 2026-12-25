@@ -15,6 +15,7 @@ import { streetLight, WALL_LIGHT } from './lights.js';
 import { periptero } from './kiosk.js';
 import { aged, AWNINGS, CLOTH, dishes, EXARCHIA, KOLONAKI, local, OLD, paint, paintDishes, paintSheet, PASALIMANI, plant, quarter, rack, RIVIERA, roller, SHEETS } from './quarters.js';
 import { boards, build as seafront, walls as fenced } from './seafront.js';
+import * as yards from './yards.js';
 import { PICTURES, within, beside, forsaken, works, flats, lived, rooftop, sideWalls, scaffold, recess, church } from './houses.js';
 
 const KERB = 0.14;
@@ -31,6 +32,7 @@ async function load(i, j, from = 'map') {
   (c.gone = GONE[k]), (c.known = KNOWN[k]);
   (c.ox = X0 + i * CHUNK), (c.oz = Z0 + j * CHUNK);
     tend(c, i, j, FINE);
+    yards.tend(c, i, j, FINE);
     plant(c, c.ox, c.oz, Q);
     palms(c, i, j);
   files.set(name, c);
@@ -88,13 +90,53 @@ function turns(P, I) {
   });
 }
 
+/** The strip of ribbed tiles for the blind, along the kerb of every pavement that is wide enough: two corners for each end of each stretch, x and z, and which way it runs.
+    It minds nothing that stands in its way, as in Athens. */
+const NEARER = 1.3, WIDTH = 0.4;
+function guides(c, ox, oz) {
+  const P = c.s.walkP, I = c.s.walkI, K = c.s.kerb || NONE, out = [];
+  if (!P || !NEW) return out;
+  const W = 500, by = new Map(); // squares of ten metres, and the pavement in each
+  for (let k = 0; k < I.length; k += 3) {
+    const t = [0, 1, 2].flatMap((e) => [P[I[k + e] * 2], P[I[k + e] * 2 + 1]]), [x0, x1, z0, z1] = [Math.min(t[0], t[2], t[4]), Math.max(t[0], t[2], t[4]), Math.min(t[1], t[3], t[5]), Math.max(t[1], t[3], t[5])];
+    for (let i = Math.floor(x0 / W); i <= x1 / W; i++) for (let j = Math.floor(z0 / W); j <= z1 / W; j++) { const n = i * 1000 + j; by.has(n) ? by.get(n).push(t) : by.set(n, [t]); }
+  }
+  const paved = (x, z) => by.get(Math.floor(x / W) * 1000 + Math.floor(z / W))?.some((t) => {
+    const s = (a, b) => (t[b] - t[a]) * (z - t[a + 1]) - (t[b + 1] - t[a + 1]) * (x - t[a]), u = s(0, 2), v = s(2, 4), w = s(4, 0);
+    return (u >= 0 && v >= 0 && w >= 0) || (u <= 0 && v <= 0 && w <= 0);
+  });
+  const inward = (n, p, o) => [p[0] + n[0] * o / Q, p[1] + n[1] * o / Q];
+  for (let k = 0, line = []; k < K.length; k += 4) {
+    const a = [K[k], K[k + 1]], b = [K[k + 2], K[k + 3]];
+    if (!line.length) line.push(a);
+    line.push(b);
+    if (K[k + 4] === b[0] && K[k + 5] === b[1]) continue;
+    // one unbroken kerb: at each of its corners the way in is half way between those of its two sides
+    const n = line.slice(1).map((q, e) => { const dx = q[0] - line[e][0], dz = q[1] - line[e][1], l = Math.hypot(dx, dz) || 1; return [dz / l, -dx / l]; });
+    const ends = line.map((p, e) => {
+      const [u, v] = [n[Math.max(0, e - 1)], n[Math.min(n.length - 1, e)]], x = u[0] + v[0], z = u[1] + v[1], f = 2 / Math.max(1.2, x * x + z * z), m = [x * f, z * f];
+      return { in: inward(m, p, NEARER), far: inward(m, p, NEARER + WIDTH), ok: paved(...inward(m, p, NEARER)) && paved(...inward(m, p, NEARER + WIDTH + 0.35)) };
+    });
+    for (let e = 1; e < ends.length; e++) {
+      const [f, g] = [ends[e - 1], ends[e]], dx = g.in[0] - f.in[0], dz = g.in[1] - f.in[1], [x, z] = [ox + f.in[0] * Q, oz + f.in[1] * Q];
+      if (!f.ok || !g.ok || Math.hypot(dx, dz) * Q < 0.15 || dx * -n[e - 1][1] + dz * n[e - 1][0] < 0) continue; // round a tight corner it would run backwards
+      if (rnd(Math.floor(x / 130), Math.floor(z / 130), 83) > 0.72 || unguided(x, z)) continue; // where the money ran out
+      out.push([f.in, g.in, g.far, f.far, Math.atan2(dz, dx)]);
+    }
+    line = [];
+  }
+  return out;
+}
+/** The Zappeion and the streets round it have marble. */
+const unguided = (x, z) => x > -160 && x < 570 && z > -90 && z < 680;
+
 function surfaces(c, ox, oz, road) {
   let nv = 0, ni = 0;
   for (const l of LAYERS) if (c.s[l + 'P']) (nv += c.s[l + 'P'].length / 2), (ni += c.s[l + 'I'].length);
   const K = c.s.kerb || NONE;
-  const nk = K.length / 4, per = NEW ? 2 : 1, W = c.s.quay || NONE;
-  nv += nk * 4 * per + W.length + (road ? road.pos.length / 3 : 0);
-  ni += nk * 6 * per + W.length * 1.5 + (road ? road.idx.length : 0);
+  const nk = K.length / 4, per = NEW ? 2 : 1, W = c.s.quay || NONE, strips = guides(c, ox, oz);
+  nv += nk * 4 * per + strips.length * 4 + W.length + (road ? road.pos.length / 3 : 0);
+  ni += nk * 6 * per + strips.length * 6 + W.length * 1.5 + (road ? road.idx.length : 0);
   const pos = new Float32Array(nv * 3), nrm = new Int8Array(nv * 4), lay = new Uint8Array(nv), turn = new Uint8Array(nv), idx = new Uint32Array(ni);
   let v = 0, q = 0;
   LAYERS.forEach((l, li) => {
@@ -149,6 +191,16 @@ function surfaces(c, ox, oz, road) {
       lay[v++] = 9;
     }
     idx.set([top, top + 1, top + 2, top, top + 2, top + 3], q);
+    q += 6;
+  }
+  for (const [f, g, G1, F1, a] of strips) {
+    const base = v, t = Math.round((((a / Math.PI) % 1) + 1) % 1 * 255);
+    for (const [px, pz] of [f, g, G1, F1]) {
+      const x = px * Q, z = pz * Q;
+      pos.set([x, H(ox + x, oz + z) + KERB + 0.008, z], v * 3);
+      (nrm[v * 4 + 1] = 127), (turn[v] = t), (lay[v++] = 10);
+    }
+    idx.set([base, base + 1, base + 2, base, base + 2, base + 3], q);
     q += 6;
   }
   // where the land ends a wall goes down into the sea
@@ -537,7 +589,7 @@ function buildings(c, ox, oz) {
 /** The walls of cemeteries, plastered, under a marble coping. Their gates are drawn with the other ironwork in detail(). */
 function fences(c, ox, oz, tri, idx, p, col) {
   const at = [(ox - X0) / CHUNK, (oz - Z0) / CHUNK];
-  for (const [ax, az, bx, bz] of [...walls(...at), ...fenced(...at)]) col.push(ax, az, bx, bz, Math.max(H(ax, az), H(bx, bz)) + 2);
+  for (const [ax, az, bx, bz] of [...walls(...at), ...fenced(...at), ...yards.walls(...at)]) col.push(ax, az, bx, bz, Math.max(H(ax, az), H(bx, bz)) + 2);
   const W = c.s.quay || NONE; // nobody drives into the sea
   for (let k = 0; k < W.length; k += 4) { const [ax, az, bx, bz] = [W[k], W[k + 1], W[k + 2], W[k + 3]].map((v) => v * Q); col.push(ox + ax, oz + az, ox + bx, oz + bz, Math.max(H(ox + ax, oz + az), H(ox + bx, oz + bz)) + 0.6); }
   const F = c.s.fences || NONE, none = { flag: 0, n: 1, b0: 0, b1: 0, door: 0 };
@@ -961,7 +1013,7 @@ function signsMesh(c, ox, oz, P, shops) {
       both(j, px + d[0] * 0.78, y + h, pz + d[1] * 0.78, d, 0.72, 0.18, 0);
     });
   }
-  for (const b of boards((ox - X0) / CHUNK, (oz - Z0) / CHUNK, H)) b.gap ? both(want(b.key, b.w, b.h, b.draw), b.x, b.y, b.z, b.r, b.hw, b.hh, b.lit, SQUARE, b.gap) : flat(want(b.key, b.w, b.h, b.draw), b.x, b.y, b.z, b.r, b.hw, b.hh, b.lit);
+  for (const b of [boards, yards.boards].flatMap((of) => of((ox - X0) / CHUNK, (oz - Z0) / CHUNK, H))) b.gap ? both(want(b.key, b.w, b.h, b.draw), b.x, b.y, b.z, b.r, b.hw, b.hh, b.lit, SQUARE, b.gap) : flat(want(b.key, b.w, b.h, b.draw), b.x, b.y, b.z, b.r, b.hw, b.hh, b.lit);
   let before = '';
   const made = []; // a block with very many shops has some of its boards twice, or the picture would get too big
   for (const s of shops) {
@@ -1396,7 +1448,7 @@ function detail(c, i, j) {
     const [px, pz] = s.at((s.u0 + s.u1) / 2, 1.4);
     glows.push(px, H(ox + px, oz + pz) + KERB, pz, Math.min(3.4, 1.8 + (s.u1 - s.u0) / 5), ...(t < 0.3 ? [2.1, 1.55, 0.95] : [1.5, 1.7, 1.8]));
   }
-  for (const own of [build(P, i, j, H, FINE), seafront(P, i, j, H, FINE)]) glows.push(...own.glows), spots.push(...own.spots);
+  for (const own of [build(P, i, j, H, FINE), seafront(P, i, j, H, FINE), yards.build(P, i, j, H, FINE)]) glows.push(...own.glows), spots.push(...own.spots);
   const WR = c.s.wires || NONE, wires = new Float32Array(WR.length);
   for (let k = 0; k < WR.length; k += 3) {
     wires[k] = WR[k] * Q;

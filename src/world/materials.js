@@ -601,7 +601,8 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
         attribute float layer; flat varying int vLayer; varying vec3 vWP; varying vec3 vWN;
         ${photo ? 'attribute float turn; flat varying float vTurn;' : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vLayer = int(layer + .5); vWP = (modelMatrix * vec4(position, 1.)).xyz; vWN = normal; ${photo ? 'vTurn = turn * 1.5708;' : ''}`);
+        vLayer = int(layer + .5); vWP = (modelMatrix * vec4(position, 1.)).xyz; vWN = normal; ${photo ? 'vTurn = turn * 1.5708; if (vLayer == 10) { vLayer = 9; vTurn = 10. + turn * 3.14159; } // the strip for the blind: see guides() in chunk.worker.js' : ''}
+      `);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
         precision highp sampler2DArray;
@@ -753,6 +754,15 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
               vec2 nl = m.xy * 2. - 1.; nl.y = -nl.y; nl = nl * M; nl.y = -nl.y; // back to the compass
               nl += (vec2(h21(id + 2.), h21(id + 6.)) - .5) * .05;
               m.xy = nl * .5 + .5; m.z = mix(.62, .9, m.z);
+            } else if (vLayer == 9 && vTurn > 9.) {
+              // yellow tiles with ribs along the way, for whoever feels it with a stick; walked on, faded, and now and then one was replaced by whatever was at hand
+              float c = cos(vTurn - 10.), s = sin(vTurn - 10.); vec2 q = vec2(c * p.x + s * p.y, c * p.y - s * p.x), w = vec2(length(gx) + length(gy)), id = floor(q / .4);
+              float h = h21(id + 17.), rib = abs(fract(q.y / .05) - .5) * 2., seen = 1. - smoothstep(.25, .9, w.y / .05), joint = smoothstep(.006 + w.x, .002, min(fract(q.x / .4), 1. - fract(q.x / .4)) * .4);
+              vec4 g = texture(tSurf, vec3(p * uScale[1], 1.)); float grain = dot(g.rgb, vec3(.34)) / .3, worn = clamp(.1 + .75 * b.g + .5 * (a.r - .5) + .25 * (h - .5), 0., .8);
+              t.rgb = mix(vec3(.60, .40, .075), vec3(.33, .29, .22), worn) * mix(1., grain, .5) * (.82 + .22 * h);
+              t.rgb = mix(t.rgb, vec3(.25, .245, .235) * grain, step(.945, h21(id + 3.)));
+              t.rgb *= 1. - seen * .34 * smoothstep(.55, .25, rib); t.rgb *= 1. - .45 * joint;
+              m = vec4(.5, .5, .8, .5);
             } else if (vLayer == 9) {
               float c = cos(vTurn), s = sin(vTurn); bool top = vWN.y > .5;
               float along = top ? c * p.x + s * p.y : (abs(vWN.x) > abs(vWN.z) ? p.y : p.x) * 1.15; vec2 q = top ? vec2(along, -s * p.x + c * p.y) : vec2(along, vWP.y);

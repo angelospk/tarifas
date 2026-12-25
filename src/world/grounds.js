@@ -239,7 +239,7 @@ function lay(c, ox, oz, to, from, poly) {
   if (add.length) put(c, LAYERS[to], add);
 }
 /** More triangles for one sort of ground; stay: those of the old ones that are still there, if not all. */
-function put(c, name, tris, stay = c.s[name + 'I'] || []) {
+export function put(c, name, tris, stay = c.s[name + 'I'] || []) {
   const had = c.s[name + 'P'] || [], first = had.length / 2, at = new Map(), P = [], I = [];
   for (const t of tris) {
     const v = t.map(([x, z]) => { const X = Math.round(x), Z = Math.round(z), k = X * 65536 + Z; let i = at.get(k); if (i === undefined) at.set(k, (i = first + P.length / 2)), P.push(X, Z); return i; });
