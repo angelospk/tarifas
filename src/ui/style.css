@@ -476,6 +476,8 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 .touch .onair kbd { display: none; }
 .touch .onair.insta { max-width: 172px; padding-left: 13px; line-height: 1.35; white-space: normal; text-wrap: balance; }
 .touch .playing:has(.onair:not([hidden])) .toast { top: 114px; }
+.touch .onair.update { max-width: 194px; padding-left: 13px; }
+.touch .playing:has(.update.late:not([hidden])) .toast { top: 152px; }
 .touch .credit { right: auto; left: 50%; bottom: 1px; translate: -50% 0; font-size: 9px; white-space: nowrap; }
 .touch .receipt { right: auto; left: 50%; translate: -50% 110vh; z-index: 2; font-size: 12px; padding: 12px 15px; line-height: 1.4; max-height: 96%; overflow: hidden auto; }
 .touch .receipt.on { translate: -50% -50%; }

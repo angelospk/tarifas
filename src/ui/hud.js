@@ -240,7 +240,7 @@ export class Hud {
     a.hidden = !what;
     if (!what) return;
     a.classList.toggle('late', what.late);
-    a.innerHTML = `<kbd>O</kbd><i><b>Νέο</b> ${what.late ? `${esc(what.title)}<br><span>Ανανεώστε τη σελίδα</span> για να το δείτε. Η βάρδια σας μένει.` : `<span>${esc(what.title)}</span>`}</i>`;
+    a.innerHTML = `<kbd>O</kbd><i><b>Νέο</b> ${what.late ? `${esc(what.title)}<br><span>Ανανεώστε τη σελίδα</span>. Η βάρδια σας μένει.` : `<span>${esc(what.title)}</span>`}</i>`;
     if (!what.late) return (a.href = '/nea'), this.opens(a, () => this.onUpdate?.());
     a.removeAttribute('href');
     a.onclick = () => this.onUpdate?.();
