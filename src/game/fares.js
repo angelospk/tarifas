@@ -140,6 +140,15 @@ export class Fares {
     hud.toast(`${name}: −${euros} €`, 4);
     return true;
   }
+  /** Half a star more on the worst of the rides that are kept. False if there is none below five. */
+  lift() {
+    const kept = this.stars.slice(-30), low = Math.min(...kept);
+    if (!(low < 5)) return false;
+    this.stars[this.stars.length - kept.length + kept.lastIndexOf(low)] = Math.min(5, low + 0.5);
+    this.save();
+    this.g.hud.stats(this);
+    return true;
+  }
   /** The first two passengers speak Greek: there is enough to learn already. */
   get fresh() {
     return this.done < 2;
