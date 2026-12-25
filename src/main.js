@@ -303,9 +303,10 @@ hud.onKeys = async (keys) => {
   if (!wrong) hud.talks(fares.talk.can);
   return wrong;
 };
-hud.onCode = async (text) => {
+hud.onCode = async (text, renew) => {
   const wrong = await fares.talk.redeem(text);
   if (!wrong) hud.talks(fares.talk.can);
+  if (!wrong && renew) licence.line.renew();
   return wrong;
 };
 hud.onTill = (is, more) => record.note('till', { is, ...more });
