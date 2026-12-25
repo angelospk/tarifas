@@ -33,14 +33,14 @@ test('it is there the next time as well, and gone when somebody starts all over'
   again.clear();
 });
 
-const calm = { ware: 'tree', hour: 12, rain: 0, still: 4, since: 1e9, refused: 0, shift: 500, done: 2, learning: false, busy: false, state: 'free', ride: 0, left: 1e9, hailer: 1e9 };
+const calm = { red: true, ware: 'tree', hour: 12, rain: 0, still: 4, since: 1e9, refused: 0, shift: 500, done: 2, learning: false, busy: false, state: 'free', ride: 0, left: 1e9, hailer: 1e9 };
 test('the seller comes when nothing else is going on, and less often to somebody who says no', () => {
   assert.equal(may(calm), '');
   assert.equal(may({ ...calm, state: 'ride', ride: 60, left: 900 }), '');
-  for (const no of [{ ware: undefined }, { hour: 3 }, { rain: 0.6 }, { since: 299 }, { since: 599, refused: 1 }, { shift: 30 }, { done: 0 }, { learning: true }, { still: 1 }, { busy: true }, { hailer: 20 }, { state: 'paying' }, { state: 'ride', ride: 5, left: 900 }, { state: 'ride', ride: 60, left: 100 }])
+  for (const no of [{ ware: undefined }, { hour: 3 }, { rain: 0.6 }, { since: 479 }, { since: 719, refused: 1 }, { red: false }, { shift: 30 }, { done: 0 }, { learning: true }, { still: 1 }, { busy: true }, { hailer: 20 }, { state: 'paying' }, { state: 'ride', ride: 5, left: 900 }, { state: 'ride', ride: 60, left: 80 }])
     assert.notEqual(may({ ...calm, ...no }), '', JSON.stringify(no));
-  assert.equal(may({ ...calm, since: 601, refused: 1 }), '');
-  assert.equal(may({ ...calm, since: 1801, refused: 40 }), '', 'he never stays away for good');
+  assert.equal(may({ ...calm, since: 721, refused: 1 }), '');
+  assert.equal(may({ ...calm, since: 1201, refused: 40 }), '', 'he never stays away for good');
 });
 test('there is something to say for everything, the price is the true one, and it is short', () => {
   const words = { 3: 'Τρία', 5: 'Πέντε', 10: 'Δέκα', 40: 'Σαράντα', 60: 'Εξήντα' };
