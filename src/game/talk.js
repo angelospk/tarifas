@@ -1,6 +1,7 @@
 // The talking half of the game. A passenger asks, the driver holds a key and tells them how things really are.
 // The words go to app/talk, which answers in three layers: a recorded reaction at once, a recorded follow-up question
 // or a new line in the passenger's own voice right behind it, and marks for the tip.
+import { hears } from './aloud.js';
 import { DEALERS } from './dealer.js';
 import { MOMENTS } from './moments.js';
 import { sends } from './out.js';
@@ -82,7 +83,7 @@ export class Mic {
   allow(ctx) {
     if (this.asked && performance.now() - this.since < STUCK) return this.asked;
     this.since = performance.now();
-    const asked = (this.asked = this.start(ctx).finally(() => this.asked === asked && (this.asked = null)));
+    const asked = (this.asked = this.start(ctx).finally(() => this.asked === asked && ((this.asked = null), hears(!!this.node))));
     return asked;
   }
   async start(ctx) {
@@ -90,6 +91,7 @@ export class Mic {
     if (!navigator.mediaDevices) throw Object.assign(new Error('no microphone on this page'), { name: 'NotFoundError' });
     const { id } = this, full = SAFARI && !!document.fullscreenElement;
     this.waits = 'permission';
+    hears(true);
     // Safari asks behind a page that fills the screen, where nobody sees it, and waits (bugs.webkit.org/show_bug.cgi?id=274820)
     if (full) await document.exitFullscreen().catch(() => {});
     // As it comes. With the browser's own clean-up switched on, Firefox takes the voice for noise and hands over silence.
@@ -109,6 +111,7 @@ export class Mic {
     for (const t of this.tracks || []) (t.onended = null), t.stop();
     this.node?.disconnect();
     this.node = this.tracks = null;
+    hears(false);
   }
   /** Another one of those that are plugged in. */
   change(ctx, id) {

@@ -34,7 +34,7 @@ test('who only listens hears that it has been switched off, once, and is off the
 });
 test('how a voice got through is noted: by whoever spoke, and by whoever heard holes', () => {
   const notes = [], used = [], queue = { holes: 0 };
-  const w = { on: true, theirs: null, mine: false, seat: { number: 3 }, speaker: { next: 0, queue, fresh() {} }, show() {}, click() {}, drop() { this.spoke = { secs: 4, page: 130, lost: 0 }, this.mine = false; }, g: { sound: { ctx: { currentTime: 1 } }, record: { note: (...n) => notes.push(n), use: (id) => used.push(id) } } };
+  const w = { on: true, theirs: null, mine: false, seat: { number: 3 }, speaker: { next: 0, queue, fresh() {} }, show() {}, click() {}, drop() { this.spoke = { secs: 4, page: 130, lost: 0 }, this.mine = false; }, g: { sound: { ctx: { currentTime: 1, state: 'running' } }, record: { note: (...n) => notes.push(n), use: (id) => used.push(id) } } };
   Object.setPrototypeOf(w, Wireless.prototype);
   w.mine = 1, w.hear({ t: 'air', licence: null, late: 640 });
   assert.deepEqual(notes.splice(0), [['air', { secs: 4, page: 130, lost: 0, city: 640 }]]);
@@ -42,6 +42,14 @@ test('how a voice got through is noted: by whoever spoke, and by whoever heard h
   assert.deepEqual([notes, used.splice(0)], [[], ['air heard']]);
   Object.assign(queue, { holes: 2, silent: 0.4321, need: 0.6 }), (w.theirs = 7), w.hear({ t: 'air', licence: null });
   assert.deepEqual(notes, [['rough', { licence: 7, holes: 2, silent: 0.4, late: 600 }]]);
+  used.length = 0, (w.g.sound.ctx.state = 'interrupted'), (w.theirs = 7), w.hear({ t: 'air', licence: null });
+  assert.deepEqual(used, ['air unheard']); // a call came in: the phone keeps the page silent
+});
+test('what nobody can hear now is not kept, to be told all at once later', () => {
+  const played = [], ctx = { state: 'interrupted' }, w = { on: true, theirs: 7, speaker: { play: (p) => played.push(p) }, g: { sound: { ctx } } };
+  Object.setPrototypeOf(w, Wireless.prototype);
+  w.sound('a'), (ctx.state = 'running'), w.sound('b');
+  assert.deepEqual(played, ['b']);
 });
 test('the finer copy goes out only if the city asks for it, and never at the cost of what the others hear', () => {
   const sent = [], line = { waiting: 0, send: (b) => sent.push(b) }, w = { on: true, seat: { number: 3, line }, show() {}, g: { hud: {} } };
@@ -93,7 +101,7 @@ test('the button says how many would hear it, and nothing as long as nobody know
     return [parts.span.textContent, parts.small.textContent].join('|');
   };
   assert.deepEqual([null, 0, 1, 12].map((n) => look(n)), ['ταξί 23', 'ταξί 23 · κανείς άλλος', 'ταξί 23 · 1 ακούει', 'ταξί 23 · 12 ακούν'].map((s) => `Ασύρματος|${s}`)); // and which cab they are, for whoever wants to find them
-  assert.equal(look(12, { on: false, asked: true }), 'Ασύρματος|ταξί 23 · 12 ακούν'); // also to whoever has never opened it
+  assert.deepEqual([null, 0, 12].map((n) => look(n, { on: false, asked: true })), ['κλειστός', 'κλειστός', 'κλειστός · 12 ακούν'].map((s) => `Ασύρματος|${s}`)); // whoever has never opened it does not wait to hear something
   assert.deepEqual([look(12, { theirs: 7 }), look(12, { on: false, g: { touch: {}, fares: { done: 1 } } })], ['Ταξί 7|', 'Ασύρματος|']); // but not beside the number of a cab, nor when it is closed
   assert.deepEqual([null, 0, 1, 12].map((n) => look(n, { mine: 1 })), ['στον αέρα', 'στον αέρα', 'σας ακούει 1', 'σας ακούν 12'].map((s) => `Είστε το ταξί 23|${s}`));
 });
