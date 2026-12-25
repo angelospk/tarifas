@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { City, FLAG, T, type ToPlayer, type Word } from './city';
+import { type Cab, City, FLAG, T, telling, type ToPlayer, type Word } from './city';
 import { EXTRA, LAST } from '../lib/settings';
 import type { Spoken } from '../lib/moderate';
 import { SPAWNS, spawn } from './spawns';
@@ -441,6 +441,19 @@ test('impossible jumps are not passed on, but a cab may be put back on the road'
   assert.deepEqual(at(), [900, 900]);
   c.wait(4);
   assert.equal(c.city.cabs()[0][5] & FLAG.idle, FLAG.idle);
+});
+test('a driver hears of the cabs nearby, and of all of them until we know where that driver is', () => {
+  const c = open(3), who = () => c.city.nearby('a', c.city.cabs()).map((cab) => cab[0]);
+  c.drive('a', 'b', 'c');
+  c.city.at('b', [700, 0, 0, 0, 0, c.t]), c.city.at('c', [900, 0, 0, 0, 0, c.t]);
+  assert.deepEqual(who(), [2, 3]);
+  c.city.at('a', [0, 0, 0, 0, 0, c.t]);
+  assert.deepEqual(who(), [1, 2]);
+});
+test('what is said about some of the cabs reads like any other list, also when there is none and no tram is late', () => {
+  const cabs: Cab[] = [[1, 0, 0.25, -1.5, 3, 1, 40], [2, 700, 0, 0, 0, 0, 9999]], rest = { t: 'cabs', now: 5, near: true, trams: [[3, 512, 8.2, 14]] };
+  for (const some of [cabs, cabs.slice(1), []]) assert.deepEqual(JSON.parse(telling(rest, cabs)(some)), { ...rest, cabs: some });
+  assert.deepEqual(JSON.parse(telling({ t: 'cabs', trams: undefined }, cabs)(cabs)), { t: 'cabs', cabs });
 });
 test('a cab is seen by the others wherever there is a street, also at the far end of the southern suburbs', () => {
   const nodes: [number, number][] = ['map', 'south'].flatMap((of) => JSON.parse(readFileSync(new URL(`../public/${of}/graph.json`, import.meta.url), 'utf8')).nodes);
