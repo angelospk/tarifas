@@ -1,5 +1,5 @@
 // The driver reaches for the radio: the left knob is the volume, the right one the stations. What was asked for happens when the fingers are there.
-// It is the hand that drinks, so the frappé is put down first. When the hand is needed for anything else it happens at once, as if by a button on the wheel.
+// It is the hand that drinks, so the freddo is put down first. When the hand is needed for anything else it happens at once, as if by a button on the wheel.
 import { TOUCH } from '../ui/touch.js';
 import { PIVOT } from './fingers.js';
 import { V } from './kit.js';
@@ -34,7 +34,7 @@ export class Dial extends Loose {
     if (!this.on) {
       const { drinker } = this.g.cabin;
       if (drinker?.on && !AT_ONCE) {
-        if (!this.todo.length) this.g.hud.toast('Μισό, να αφήσω τον φραπέ');
+        if (!this.todo.length) this.g.hud.toast('Μισό, να αφήσω τον φρέντο');
         drinker.hurry();
         return void this.todo.push(job);
       }

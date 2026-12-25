@@ -54,7 +54,7 @@ export function printSheet() {
     const [w, h] = area(name, back);
     text(s, w / 2, h * 0.7, 92, ink, w - 50, 900);
   }
-  for (const [name, lines, back, ink] of [['placard1', ['ΠΕΝΤΕ', 'ΛΕΠΤΑ', 'ΑΚΟΜΑ!'], '#efe9d9', '#1b1b1d'], ['placard2', ['ΚΑΤΩ ΤΑ', 'ΞΥΠΝΗ-', 'ΤΗΡΙΑ'], '#e3b51f', '#1b1b1d'], ['placard3', ['ΦΡΑΠΕ', 'ΚΑΙ', 'ΥΠΝΟΣ'], '#efe9d9', '#14508f']]) {
+  for (const [name, lines, back, ink] of [['placard1', ['ΠΕΝΤΕ', 'ΛΕΠΤΑ', 'ΑΚΟΜΑ!'], '#efe9d9', '#1b1b1d'], ['placard2', ['ΚΑΤΩ ΤΑ', 'ΞΥΠΝΗ-', 'ΤΗΡΙΑ'], '#e3b51f', '#1b1b1d'], ['placard3', ['ΦΡΕΝΤΟ', 'ΚΑΙ', 'ΥΠΝΟΣ'], '#efe9d9', '#14508f']]) {
     const [w, h] = area(name, back);
     lines.forEach((l, i) => text(l, w / 2, h * (0.3 + i * 0.27), 54, ink, w - 16, 900));
   }

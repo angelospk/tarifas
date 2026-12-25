@@ -19,17 +19,17 @@ const HORN = 'M3 10v4h4l6 5V5L7 10H3zm13.5 2a4 4 0 0 0-2-3.4v6.8a4 4 0 0 0 2-3.4
 const MAP = 'M9 4 3 6.2V20l6-2.2 6 2.2 6-2.2V4l-6 2.2L9 4zm.8 2.2 4.4 1.6v10l-4.4-1.6v-10z';
 const RADIO = 'M6.5 7 17 3.2l.6 1.6L11.4 7H20a1.6 1.6 0 0 1 1.6 1.6v9.8A1.6 1.6 0 0 1 20 20H4a1.6 1.6 0 0 1-1.6-1.6V8.6A1.6 1.6 0 0 1 4 7h2.5zM8 10.2a3.3 3.3 0 1 0 0 6.6 3.3 3.3 0 0 0 0-6.6zm5.6.6v1.8h5.4v-1.8h-5.4zm0 3.4V16h5.4v-1.8h-5.4z';
 const SMOKE = 'M2 15.4h13.4v3.4H2zm14.8 0h1.9v3.4h-1.9zm3.3 0H22v3.4h-1.9zM16.9 13.4c0-3.4-3.6-2.7-3.6-5.3 0-1.8 1.5-2.2 1.5-4.1h1.9c0 2.7-1.5 2.8-1.5 4 0 1.2 3.6 1 3.6 5.4z';
-const FRAPPE = 'M5.6 8.6h10.8l-1.3 12.9H6.9zM5 5.9h12v1.8H5zM10.6 5V3.4L15.8 1l.7 1.5-4.3 2V5z';
+const FREDDO = 'M5.6 8.6h10.8l-1.3 12.9H6.9zM5 5.9h12v1.8H5zM10.6 5V3.4L15.8 1l.7 1.5-4.3 2V5z';
 
 export class Touch {
-  /** on: { horn(down), map(), radio(), smoke(), frappe(), wheel(end) } */
+  /** on: { horn(down), map(), radio(), smoke(), freddo(), wheel(end) } */
   constructor(root, on) {
     this.gas = this.brake = this.steer = 0;
     const box = document.createElement('div');
     box.className = 'pads';
     box.innerHTML = `<div class="wheel" aria-label="Τιμόνι"><b><i></i></b></div>
       <button class="pedal brake" aria-label="Φρένο και όπισθεν"><b>Φρένο</b></button><button class="pedal gas" aria-label="Γκάζι"><b>Γκάζι</b></button>
-      <div class="extras"><button data-do="horn" aria-label="Κόρνα">${icon(HORN)}</button><button data-do="map" aria-label="Χάρτης">${icon(MAP)}</button><button data-do="radio" aria-label="Ραδιόφωνο: σταθμός και ένταση">${icon(RADIO)}</button><button data-do="smoke" aria-label="Τσιγάρο">${icon(SMOKE)}</button><button data-do="frappe" aria-label="Φραπές">${icon(FRAPPE)}</button></div>`;
+      <div class="extras"><button data-do="horn" aria-label="Κόρνα">${icon(HORN)}</button><button data-do="map" aria-label="Χάρτης">${icon(MAP)}</button><button data-do="radio" aria-label="Ραδιόφωνο: σταθμός και ένταση">${icon(RADIO)}</button><button data-do="smoke" aria-label="Τσιγάρο">${icon(SMOKE)}</button><button data-do="freddo" aria-label="Φρέντο">${icon(FREDDO)}</button></div>`;
     root.append(box);
     const wheel = box.querySelector('.wheel'), rail = wheel.firstChild, knob = rail.firstChild;
     let from = null, room = 0; // how far the knob can go
@@ -76,7 +76,7 @@ export class Touch {
     press(act('horn'), () => on.horn(true), null, () => on.horn(false));
     press(act('map'), on.map, null, () => {}); // not on a click: with the other thumb on the wheel or the gas there is none
     press(act('smoke'), on.smoke, null, () => {});
-    press(act('frappe'), on.frappe, null, () => {});
+    press(act('freddo'), on.freddo, null, () => {});
     act('radio').onclick = on.radio; // this one has to be a click, or iPhones play nothing
   }
   /** What the brake does now: when the cab stands, or already rolls back, it goes backwards. stuck: and that is what the driver needs. */

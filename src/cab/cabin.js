@@ -484,12 +484,12 @@ export class Cabin {
     const cup = (this.cup = new THREE.Group());
     cup.position.set(0.4, 0.522, 0.045);
     S.add(cup);
-    const frappe = canvas(8, 256);
-    const gr = frappe.g.createLinearGradient(0, 0, 0, 256);
-    [[0, '#dcb887'], [0.24, '#c89a62'], [0.33, '#94592c'], [0.5, '#5c2f14'], [1, '#3a1a0a']].forEach(([o, c0]) => gr.addColorStop(o, c0));
-    frappe.g.fillStyle = gr;
-    frappe.g.fillRect(0, 0, 8, 256);
-    cup.liquid = drink(frappe.t);
+    const freddo = canvas(8, 256);
+    const gr = freddo.g.createLinearGradient(0, 0, 0, 256);
+    [[0, '#efe3cf'], [0.26, '#e3cda9'], [0.36, '#9c6b41'], [0.55, '#4a2814'], [1, '#2a140a']].forEach(([o, c0]) => gr.addColorStop(o, c0));
+    freddo.g.fillStyle = gr;
+    freddo.g.fillRect(0, 0, 8, 256);
+    cup.liquid = drink(freddo.t);
     cup.liquid.position.y = 0.006;
     cup.liquid.castShadow = cup.liquid.receiveShadow = cup.liquid.userData.loose = true;
     cup.add(cup.liquid);

@@ -3,14 +3,14 @@ import test from 'node:test';
 
 const nothing = () => null;
 Object.assign(globalThis, { matchMedia: () => ({ matches: false, addEventListener() {} }), localStorage: { getItem: nothing, setItem() {} }, location: { search: '' }, document: { body: { classList: { add() {} } }, createElement: () => ({ getContext: nothing, style: {} }), addEventListener() {} } });
-const { Frappe, SOUNDS } = await import('./frappe.js');
+const { Freddo, SOUNDS } = await import('./freddo.js');
 const { drink } = await import('./cup.js');
 
 const top = (m) => Math.max(...m.geometry.attributes.position.array.filter((_, i) => i % 3 === 1));
 const wide = (m) => Math.max(...m.geometry.attributes.position.array.filter((_, i) => i % 3 === 0));
 const driver = (cabin = {}) => {
   const liquid = drink(null);
-  return Object.assign(Object.create(Frappe.prototype), { cup: { liquid }, fingers: { ready: false, twin: { ready: true }, make() {} }, sound() {}, g: { clock: { hour: 11 }, cabin: { smoker: {}, ...cabin } }, free: () => true });
+  return Object.assign(Object.create(Freddo.prototype), { cup: { liquid }, fingers: { ready: false, twin: { ready: true }, make() {} }, sound() {}, g: { clock: { hour: 11 }, cabin: { smoker: {}, ...cabin } }, free: () => true });
 };
 
 test('the drink goes down in a cup that is narrower below, and comes back full', () => {
@@ -21,7 +21,7 @@ test('the drink goes down in a cup that is narrower below, and comes back full',
   m.userData.fill(1);
   assert.deepEqual([top(m), wide(m)], full);
 });
-test('one frappé lasts all shift', () => {
+test('one freddo lasts all shift', () => {
   const f = driver();
   f.fill();
   for (let i = 0; i < 50; i++) f.sip(), assert.ok(f.to <= f.from), (f.level = f.to);

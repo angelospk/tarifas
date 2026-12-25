@@ -553,6 +553,8 @@ button.chrome { width: 100%; border: 0; text-align: left; cursor: pointer; } /* 
   .touch .playing:has(.talkbar.on .off:not([hidden])) .sub { bottom: 264px !important; }
   .touch .choices { bottom: 320px; width: 92%; }
   .touch .advice { top: 194px; width: calc(100% - 28px); max-width: none; }
+  /* the stars under the money: beside it they would stand under the buttons */
+  .touch .stats { flex-direction: column; gap: 4px; }
   /* one below the other: the buttons, the passenger's note, the sign, a message */
   .touch .job { top: 66px; }
   .touch :is(.prompt, .plate) { top: 70px; }
@@ -696,6 +698,8 @@ button.chrome { width: 100%; border: 0; text-align: left; cursor: pointer; } /* 
 }
 /* and in the window of another app there is less of everything */
 @media (orientation: portrait) and (max-height: 600px) { .touch .sub { bottom: 212px !important; font-size: 16px; } }
+@media (orientation: portrait) and (max-width: 389px) { .extras { right: 10px; gap: 3px; } }
+@media (orientation: portrait) and (max-width: 340px) { .extras { gap: 2px; } .extras button { width: 40px; } .touch .stats b { font-size: 22px; } }
 
 /* the black screen between the menu and the street */
 .door { --cab: #ffc400; --ink: #16150f; position: fixed; inset: 0; z-index: 15; display: grid; place-items: center; padding: max(28px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left)); overflow-y: auto; background: #0b0b0a; color: #f3eee0; font-family: var(--text); visibility: hidden; opacity: 0; transition: opacity .7s, visibility 0s .7s; pointer-events: auto; }

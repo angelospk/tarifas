@@ -1,4 +1,4 @@
-// The driver drinks his frappé, as every driver in Athens does: by day only, now and then by himself, and whenever the player asks for it.
+// The driver drinks his freddo, as every driver in Athens does: by day only, now and then by himself, and whenever the player asks for it.
 // It is the right hand's work, so that the left one can keep its cigarette. It means nothing for the game.
 import { whole } from '../files.js';
 import { lerp, V } from './kit.js';
@@ -7,9 +7,9 @@ import { frame, Loose } from './loose.js';
 const AGAIN = [200, 420], FIRST = [60, 110]; // seconds
 const DAY = [6, 20]; // hours: later than that nobody would sleep
 const WISH = 30; // seconds in which a hand has to be free for the sip that was asked for
-const SIP = 0.09, LAST = 0.1; // of a full cup. The last of it is never finished: a frappé has to last all shift
-// What tools/frappe.py prints: where each sound begins in the file, and how long it is
-const FILE = new URL('./frappe.mp3', import.meta.url);
+const SIP = 0.09, LAST = 0.1; // of a full cup. The last of it is never finished: a freddo has to last all shift
+// What tools/freddo.py prints: where each sound begins in the file, and how long it is
+const FILE = new URL('./freddo.mp3', import.meta.url);
 export const SOUNDS = {
   sip: [[0, 1.65], [1.8, 1.52], [3.47, 1.3], [4.92, 1.5], [6.57, 1.9]],
   empty: [[8.62, 1.58], [10.35, 1.15], [11.65, 2.5], [14.3, 1.8], [16.25, 1.45]], // foam and air: the noise that everybody in the café knows
@@ -20,7 +20,7 @@ const HELD = 0.066; // how high up the cup the hand holds it
 const TIP = V(0.0125, 0.2096, 0.006); // where the lips have the straw
 const between = ([a, b]) => a + Math.random() * (b - a);
 
-export class Frappe extends Loose {
+export class Freddo extends Loose {
   /** right: the fingers of the right hand, which it shares with the cross. */
   constructor(game, right) {
     super(game, 1, null, right);
@@ -152,7 +152,7 @@ export class Frappe extends Loose {
   start() {
     this.wish = 0;
     this.load();
-    this.g.record.use('frappe');
+    this.g.record.use('freddo');
     this.begin();
   }
 }

@@ -1,8 +1,8 @@
-"""The sips and the ice of the driver's frappé, cut out of recordings that are in the public domain (CC0), into src/cab/frappe.mp3.
+"""The sips and the ice of the driver's freddo, cut out of recordings that are in the public domain (CC0), into src/cab/freddo.mp3.
 
-  python3 tools/frappe.py <folder with the recordings as wav, 44.1 kHz, mono: 188191.wav and so on>
+  python3 tools/freddo.py <folder with the recordings as wav, 44.1 kHz, mono: 188191.wav and so on>
 
-It prints where each one is in the file, for SOUNDS in src/cab/frappe.js. Needs numpy, scipy and ffmpeg.
+It prints where each one is in the file, for SOUNDS in src/cab/freddo.js. Needs numpy, scipy and ffmpeg.
 https://freesound.org/s/188191  https://freesound.org/s/445523  https://freesound.org/s/817039  https://freesound.org/s/817040
 """
 import subprocess
@@ -49,4 +49,4 @@ for kind, (loud, cuts) in KINDS.items():
         at += len(x) + int(GAP * RATE)
     print(f'{kind}: {places},')
 pcm = (np.concatenate(parts) * 32767).astype('<i2').tobytes()
-subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 's16le', '-ar', str(RATE), '-ac', '1', '-i', '-', '-b:a', '96k', '-map_metadata', '-1', 'src/cab/frappe.mp3'], input=pcm, check=True)
+subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 's16le', '-ar', str(RATE), '-ac', '1', '-i', '-', '-b:a', '96k', '-map_metadata', '-1', 'src/cab/freddo.mp3'], input=pcm, check=True)
