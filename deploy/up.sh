@@ -211,7 +211,8 @@ deploy() {
   docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '^tarifas(-city)?:' | grep -vxF "$(docker ps -aq | xargs docker inspect -f '{{.Config.Image}}'
     if [ -f "$SRV/before" ]; then sed 's/^/tarifas:/; s/ /\ntarifas-city:/' "$SRV/before"; fi)" | xargs -r docker rmi > /dev/null || true
   docker image prune -f > /dev/null
-  docker builder prune -af --filter until=24h > /dev/null
+  # What building here leaves behind: half a gigabyte each time. It only makes the next one quicker, and that is rare since GitHub builds them. So with little room all of it goes at once
+  if [ "$(df --output=pcent . | tail -n 1 | tr -dc 0-9)" -lt "${FULL:-70}" ]; then docker builder prune -af --filter until=24h; else docker builder prune -af; fi > /dev/null
 }
 
 case ${1:-} in
