@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { shared } from '@/lib/site';
-import { AIRPORT, CHECKED, DAY, FLAG, FLAT, GAZETTE, LEAST, MINISTRY, NIGHT, SINCE, STATION, WAIT, WAYS, ride } from './fares';
+import { AIRPORT, CHECKED, DAY, FLAG, FLAT, GAZETTE, LEAST, MINISTRY, NIGHT, PORT, SINCE, STATION, WAIT, WAYS, ride } from './fares';
 
 const YEAR = CHECKED.slice(0, 4);
 const euro = (v: number) => `${v.toFixed(v % 1 ? 2 : 0).replace('.', ',')}\u00a0€`, about = (v: number) => `${v.toFixed(1).replace('.', ',')}0\u00a0€`;
@@ -35,7 +35,9 @@ export default function Page() {
         <thead><tr><th scope="col">Ως</th><td>Χλμ.</td><td>Μέρα</td><td>Νύχτα</td></tr></thead>
         <tbody>{WAYS.map(([to, km]) => <tr key={to}><th scope="row">{to}</th><td>{km.toFixed(1).replace('.', ',')}</td><td>{about(ride(km, DAY))}</td><td>{about(ride(km, NIGHT))}</td></tr>)}</tbody>
       </table>
-      <p>Περίπου, και χωρίς αναμονή. Τα χιλιόμετρα τα μετρήσαμε στον χάρτη του παιχνιδιού μας, που έχει τους αληθινούς δρόμους. Για αλλού: {euro(FLAG)}, και {euro(DAY)} για κάθε χιλιόμετρο. Μια κούρσα δέκα χιλιομέτρων, όσο περίπου ως τον Πειραιά, κάνει {about(ride(10, DAY))} τη μέρα και {about(ride(10, NIGHT))} τη νύχτα.</p>
+      <p>Περίπου, χωρίς αναμονή, και με την απλή ταρίφα ώσπου να πάει μεσάνυχτα. Τα χιλιόμετρα τα μετρήσαμε στον χάρτη του παιχνιδιού μας, που έχει τους αληθινούς δρόμους. Για αλλού: {euro(FLAG)}, και {euro(DAY)} για κάθε χιλιόμετρο.</p>
+      <h2>Από το λιμάνι του Πειραιά στο κέντρο</h2>
+      <p>Περίπου {about(ride(PORT, DAY) + STATION)} τη μέρα και {about(ride(PORT, NIGHT) + STATION)} τη νύχτα. Είναι λίγο παραπάνω από την ανάποδη κούρσα, γιατί όποιος μπαίνει στο ταξί από λιμάνι πληρώνει και {euro(STATION)} για το λιμάνι.</p>
       <h2>Έχει δώρο Χριστουγέννων το ταξί;</h2>
       <p>Τα Χριστούγεννα του 2026 όχι. Το υπουργείο Υποδομών και Μεταφορών το ξεκαθάρισε στις 15 Δεκεμβρίου: στις γιορτές δεν εισπράττεται δώρο και το κόμιστρο δεν αλλάζει. Φιλοδώρημα αφήνετε αν θέλετε. Αν ακούσατε και καλή ιστορία, το σκέφτεστε.</p>
       <h2>Και από την άλλη μεριά του ταξιμέτρου;</h2>
