@@ -2,7 +2,7 @@ import { and, eq, ne } from 'drizzle-orm';
 import { prompts } from '../db/schema';
 import { CROSS_LINES, SMOKE_LINES } from '../src/cab/lines.js';
 import { LINES as ADMIRED } from '../src/game/admire.js';
-import { ENOUGH, KEPT, LAST, LIGHT, STOP } from '../src/game/bumps.js';
+import { ENOUGH, HEAVY, KEPT, LAST, LIGHT, STOP, UNSEEN } from '../src/game/bumps.js';
 import { HER, HIS } from '../src/game/cast.js';
 import { QUEUE, SAY, VOICES } from '../src/game/check.js';
 import { LINES as TREATS, SAY as ROASTED } from '../src/game/chestnuts.js';
@@ -31,7 +31,7 @@ const greek = (el: string, by?: string[]) => ({ el, en: '', tourist: false, old:
 export const LATER: Line[] = [
   ...[...(DOORS as string[][]), ...(PLACES as unknown as string[][]), ...(SOUTHERN as string[][])].flatMap(([to, en]) => [...asks(to).slice(0, 2).map((el) => greek(el)), english(asksEn(en))]),
   ...ABROAD.map(([, en]) => english(en)),
-  ...([...PUTOUT, HALT, ...LIGHT, ...LAST, STOP, ...ENOUGH, KEPT, ...PIECES, ...QUEUE, ...REACT.plain, ...REACT.laugh.slice(1), REACT.shame[2], ...[...SMOKE_LINES, ...CROSS_LINES].map((l) => [l.el, l.en, 'her' in l ? l.her : undefined])] as Saying[])
+  ...([...PUTOUT, HALT, ...LIGHT, ...HEAVY, ...UNSEEN, ...LAST, STOP, ...ENOUGH, KEPT, ...PIECES, ...QUEUE, ...REACT.plain, ...REACT.laugh.slice(1), REACT.shame[2], ...[...SMOKE_LINES, ...CROSS_LINES].map((l) => [l.el, l.en, 'her' in l ? l.her : undefined])] as Saying[])
     .flatMap(([el, en, her]) => [...(her ? [greek(el, HIS), greek(her, HER)] : [greek(el)]), english(en)]),
   ...Object.values(SAY).flat().map((el) => greek(el, VOICES)), // the police, at an alcohol test
   ...LINES.flatMap(([el, en]) => [greek(el), english(en)]), // to a driver who will not go there

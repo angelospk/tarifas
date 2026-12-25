@@ -15,6 +15,7 @@ import { buildHands, dress, FOREARM, WRIST } from './hands.js';
 import { BARE, curve, felt, frame, hide, lerp, oval, pane, panel, puff, rbox, sheer, skin, sm, sown, stuff, sweep, textured, tube, V, weave } from './kit.js';
 import { packing } from './pack.js';
 import { paintMaterial } from './paint.js';
+import { MERCEDES, SKODA, badge } from '../actors/makes.js';
 import { Soap } from './soap.js';
 
 export const EYE = new THREE.Vector3(-0.24, 1.2, -0.37);
@@ -371,6 +372,8 @@ export class Cabin {
     add(crease(0.0655, 0.0475, 0.0165, 0.0008), M.void, 0, 0, 0, wheel);
     add(new THREE.TorusGeometry(0.0135, 0.0015, 10, 40), M.chrome, 0, 0.001, 0.0222, wheel);
     add(new THREE.CylinderGeometry(0.0125, 0.0125, 0.002, 36).rotateX(Math.PI / 2), M.gloss, 0, 0.001, 0.0212, wheel);
+    this.badge = add(new THREE.CircleGeometry(0.0125, 36), stuff({ map: this.paintBadge(SKODA), metalness: 0.6, roughness: 0.25 }), 0, 0.001, 0.0224, wheel);
+    this.badge.castShadow = false;
     // column shroud, stalks, key
     add(puff(0.056, 0.05, 0.1, 0.5, 0.45), M.plastic, 0, -0.012, -0.12, col);
     for (const s of [-1, 1]) {
@@ -792,6 +795,18 @@ export class Cabin {
     g.stroke();
   }
 
+  paintBadge(make) {
+    const { g, t } = canvas(128, 128);
+    g.fillStyle = '#08090a', g.fillRect(0, 0, 128, 128);
+    badge(g, make, 64, 64, 54);
+    return spent(t);
+  }
+  /** Which car this is: the finer cab is of another make. */
+  make(fine) {
+    const { material: m } = this.badge, old = m.map;
+    m.map = this.paintBadge(fine ? MERCEDES : SKODA);
+    old.dispose();
+  }
   /** The number that the others see on the roof: «Ποιο ταξί είμαι;» is what drivers asked each other. On the meter while nobody is in the back, and on the card. */
   carry(licence) {
     if (!this.card || licence === this.licence) return;
