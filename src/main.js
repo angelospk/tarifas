@@ -347,18 +347,17 @@ traffic.onHonk = others.onHorn = (c) => sound.toot(Math.hypot(c.x - car.x, c.z -
 people.onScare = (p) => sound.say('Έι! Πρόσεχε!', castFor(p), true);
 
 function onRoad({ e, s }) {
+  if (car.land(nav, { e, s })) return;
   const [x, z, dx, dz] = nav.at(e, s, 1), off = e.fwd.at(-1); // the lane by the kerb
   car.place(x - dz * off, z + dx * off, Math.atan2(dz, dx));
 }
 /** Out of a place that the driver does not get out of (tips.js): onto the nearest road where nobody stands. by: what holds them. In the traffic they are on one, so a bit further on; and what holds without touching is a slope, and an avenue has none. */
 game.free = (by) => {
-  const jam = by === 'car', all = [...traffic.cars, ...others.solid, ...trams.solid, ...street.closed.solid, ...street.police.solid], { x, z, h } = car, ok = (e) => (by ? e.cls < 5 : e.main) && !nav.shut.off(e);
+  const jam = by === 'car', all = [...traffic.cars, ...others.solid, ...trams.solid, ...street.closed.solid, ...street.police.solid], { x, z, h } = car, clear = (x, z) => !all.some((m) => Math.hypot(m.x - x, m.z - z) < 8 + m.len / 2), ok = (e) => (by ? e.cls < 5 : e.main) && !nav.shut.off(e);
   for (const R of jam ? [20, 35, 55, 80] : [0, 12, 25, 45, 70, 120])
     for (let k = 0; k < (R ? 8 : 1); k++) {
       const a = h + (k * Math.PI) / 4, q = nav.nearest(x + Math.cos(a) * R, z + Math.sin(a) * R, R ? 30 : 60, ok);
-      if (!q || all.some((m) => Math.hypot(m.x - q.x, m.z - q.z) < 8 + m.len / 2) || (jam && Math.hypot(q.x - x, q.z - z) < 12)) continue;
-      onRoad(q);
-      return true;
+      if (q && !(jam && Math.hypot(q.x - x, q.z - z) < 12) && car.land(nav, q, clear)) return true;
     }
   return false;
 };

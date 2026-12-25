@@ -96,3 +96,18 @@ test('nobody is moved who turns without touching anything, or while somebody get
   rock(g, tips, 24, 6, ['tree', 'wall']);
   assert.deepEqual([g.freed.length, g.notes.map(([n, m]) => n === 'freed' && m.free)], [2, [false, true]]);
 });
+test('whoever is in a house is brought out after a few seconds, also without trying, but not while somebody gets in', () => {
+  const g = Object.assign(game(), { fares: { state: 'free' } }), tips = new Tips(g, {});
+  g.car.against = null, (g.car.indoors = true);
+  push(tips, 1.5, 0);
+  assert.equal(g.freed.length, 0, 'not at once');
+  g.fares.state = 'boarding', push(tips, 10, 0);
+  assert.equal(g.freed.length, 0);
+  g.fares.state = 'free', push(tips, 4, 0);
+  assert.deepEqual([g.freed, g.notes.at(-1)], [['house'], ['freed', { by: 'house', free: true, at: [0, 0] }]]);
+  g.car.indoors = false, push(tips, 30, 0);
+  assert.equal(g.freed.length, 1);
+  g.car.indoors = true, (g.free = (by) => g.freed.push(by) < 0); // no empty road near by: tried again in a while, not every second
+  push(tips, 40, 0);
+  assert.equal(g.freed.length, 3);
+});
