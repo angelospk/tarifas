@@ -22,7 +22,7 @@ const TOUCH = 12; // metres: nobody runs into a car whose end is further away
 const CROSSING = 700; // milliseconds that we believe in somebody on a zebra without hearing of them again
 const HONK = 300; // milliseconds that a horn is passed on
 // Milliseconds that a tick may take on average, with everything that is told about it. Above that there are fewer cars for everybody, and below the second number slowly more again.
-const FULL = 50, EASY = 42, FEWEST = 0.35;
+const FULL = 70, EASY = 62, FEWEST = 0.45;
 const RUSH = 60; // tries at once to put a car around somebody who has just got here, four ticks long: more would keep the others waiting
 
 export function streets() {
@@ -124,8 +124,8 @@ export class Streets {
     const { flow } = this;
     this.cost += (this.spent - this.cost) * 0.03;
     this.spent = 0;
-    if (this.cost > FULL) flow.thin = Math.max(FEWEST, flow.thin - 0.002);
-    else if (this.cost < EASY) flow.thin = Math.min(1, flow.thin + 0.0005);
+    if (this.cost > FULL) flow.thin = Math.max(FEWEST, flow.thin - 0.001);
+    else if (this.cost < EASY) flow.thin = Math.min(1, flow.thin + 0.001);
   }
 
   /** A cab has just come into the street: whoever drove through that spot until now is not there. */
