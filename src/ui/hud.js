@@ -1,4 +1,4 @@
-import { SIDES, bare, el, esc, euro, keyList, sideOf } from './bits.js';
+import { SIDES, bare, el, esc, euro, keyList, partOf, sideOf } from './bits.js';
 import { Menu } from './menu.js';
 import { hold } from './touch.js';
 import { SYSTEM } from './where.js';
@@ -350,9 +350,11 @@ export class PaperMap {
   get least() {
     return this.nav.towns ? 0.02 : 0.07;
   }
-  constructor(root, nav, pieces) {
+  /** car: whose map it is. The one in /admin is nobody's. */
+  constructor(root, nav, pieces, car) {
     this.nav = nav;
     this.pieces = pieces; // who has the whole map, as the one in /admin does, has none
+    this.car = car;
     this.c = el('canvas', 'map');
     this.spot = el('div', 'spot', '<p></p><b></b><p></p><button>Πάμε</button>');
     this.spot.setAttribute('role', 'dialog');
@@ -396,9 +398,15 @@ export class PaperMap {
     if (this.pieces) this.pieces.ms = on ? 8 : 2; // who looks at the map waits for its streets, and does not drive
     if (!on && this.here) (this.here = null), this.spot.classList.remove('on');
     if (!on) return;
-    this.view ??= this.mark ? this.both() : { x: 250, z: -900, k: Math.min(innerWidth, innerHeight) / 6200 };
+    if (this.car && !this.mark) this.turn();
+    this.view ??= this.mark ? this.both() : { ...this.part, k: Math.min(innerWidth, innerHeight) / 6200 };
     this.draw();
     this.onOpen?.();
+  }
+  /** Without a ride it opens on the part of the city they are in. As long as they stay in it, it stays as they left it. */
+  turn() {
+    const { part: was } = this, part = (this.part = partOf(this.car));
+    if (!this.here && was && (part.x !== was.x || part.z !== was.z)) this.view = null;
   }
   /** Whoever steps on the gas, or steers, has seen enough of the map. What was already held down when it opened does not count. */
   free(driving) {

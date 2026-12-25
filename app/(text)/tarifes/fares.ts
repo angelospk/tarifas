@@ -8,5 +8,6 @@ export const FLAT = { day: 50, night: 65 }; // between the airport and the centr
 /** What the meter says at the end, without waiting. */
 export const ride = (km: number, perKm: number) => Math.max(LEAST, FLAG + km * perKm);
 
-/** From Syntagma, in km: the shortest legal way on the game's own map (Nav.route in src/game/nav.js). */
-export const WAYS: [string, number][] = [['Μοναστηράκι', 1], ['Ομόνοια', 1.3], ['Παγκράτι', 2.1], ['Αμπελόκηποι', 2.8], ['Γκάζι', 3], ['Κυψέλη', 3.8], ['Κάτω Πατήσια', 4.6], ['Εθνική Άμυνα', 5.4]];
+/** From Syntagma, in km: the shortest legal way on the game's own map (Nav.route in src/game/nav.js), the centre and the southern suburbs. */
+export const PORT = 11.2; // the port of Piraeus
+export const WAYS: [string, number][] = [['Μοναστηράκι', 1], ['Ομόνοια', 1.3], ['Παγκράτι', 2.1], ['Αμπελόκηποι', 2.8], ['Γκάζι', 3], ['Κυψέλη', 3.8], ['Κάτω Πατήσια', 4.6], ['Νέα Σμύρνη', 4.8], ['Εθνική Άμυνα', 5.4], ['Ίδρυμα Νιάρχος', 6.8], ['Μαρίνα Φλοίσβου', 7.7], ['Μικρολίμανο', 10.2], ['Ελληνικό, μετρό', 10.8], ['Πειραιάς, λιμάνι', PORT], ['Γλυφάδα', 15]];
