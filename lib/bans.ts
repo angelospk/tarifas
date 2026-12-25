@@ -43,3 +43,10 @@ export async function around(player: string, now = Date.now()): Promise<{ addres
   ]);
   return { addresses, near: others.map(({ id, last }) => ({ id, last, banned: out.includes(id) })), of: others[0]?.n || 0 };
 }
+/** How many people one address stands for: the addresses that are kept, those of one player alone, of two to four, and of more. Whoever wants to shut one should know whom else that would hit. */
+export async function sharing() {
+  const [r] = await rows<{ addresses: number; one: number; few: number; many: number }>(sql`
+    select count(*)::int as addresses, (count(*) filter (where n = 1))::int as one, (count(*) filter (where n between 2 and 4))::int as few, (count(*) filter (where n > 4))::int as many
+    from (select count(*) as n from addresses group by ip) as l`);
+  return r;
+}

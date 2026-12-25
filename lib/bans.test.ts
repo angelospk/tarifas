@@ -3,7 +3,7 @@ import { before, beforeEach, test } from 'node:test';
 import { sql } from 'drizzle-orm';
 
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '', SESSION_SECRET: 'x'.repeat(40), STRIPE_SECRET_KEY: '', STRIPE_WEBHOOK_SECRET: '' });
-const { db, rows } = await import('./db'), { DAYS, around, ban, banned, forget, seen, tidy } = await import('./bans');
+const { db, rows } = await import('./db'), { DAYS, around, ban, banned, forget, seen, sharing, tidy } = await import('./bans');
 const { claim } = await import('./pay'), { give } = await import('./codes'), { held } = await import('./hours'), { settle } = await import('./settings'), { EVER } = await import('./terms');
 
 before(async () => {
@@ -31,6 +31,11 @@ test('who else came from there is known, and whether they are kept out', async (
   const { addresses, near, of } = await around(A);
   assert.deepEqual([addresses.map((a) => a.ip).sort(), near.map((o) => [o.id, o.banned]), of], [['1.2.3.4', '5.6.7.8'], [[C, false], [B, true]], 2]);
   assert.deepEqual(await around(D), { addresses: [{ ip: '9.9.9.9', last: (await around(D)).addresses[0].last }], near: [], of: 0 });
+});
+test('how many players stand behind one address', async () => {
+  for (let n = 0; n < 5; n++) await seen(A.slice(0, -1) + n, '1.1.1.1');
+  await seen(A, '2.2.2.2'), await seen(B, '2.2.2.2'), await seen(C, '3.3.3.3'), await seen(D, '4.4.4.4');
+  assert.deepEqual(await sharing(), { addresses: 4, one: 2, few: 1, many: 1 });
 });
 test('it is gone after 30 days, but of whoever is kept out only when that ends', async () => {
   for (const id of [A, B, C]) await seen(id, '1.2.3.4');
