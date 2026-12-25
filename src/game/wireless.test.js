@@ -128,6 +128,8 @@ test('a strike says what it was for and what the last one brings', () => {
   assert.match(signs[0], /^Προειδοποίηση 1 από 3 .*: επίθεση σε άλλον παίκτη\. Στην 3η .* 7 μέρες/), assert.match(signs[1], /^3η προειδοποίηση .* Για 7 μέρες ακούτε/);
   w.hear({ t: 'quiet', secs: 7 * 86400 }), w.hear({ t: 'quiet', secs: 86400 }), w.hear({ t: 'quiet', secs: 600 });
   assert.deepEqual(said.map((s) => s.match(/για ([^.]+)\./)[1]), ['7 μέρες', '24 ώρες', '10 λεπτά']);
+  w.hear({ t: 'quiet', secs: 70 * 365 * 86400 });
+  assert.match(said.pop(), /ασύρματο\. Ακούτε/); // for good: nobody counts the days
   w.sign = {}, w.hear({ t: 'quiet', secs: 7 * 86400 });
   assert.equal(said.length, 3); // the sign says it already
 });

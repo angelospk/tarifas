@@ -108,6 +108,14 @@ test('all the well-known places of the south are there, and a cab gets to them f
   }
 });
 
+test('the hospitals of the south are where the buses stop for them', () => {
+  const nav = joined();
+  for (const [en, name] of [['Asklipieio Hospital', 'ΝΟΣΟΚΟΜΕΙΟ'], ['Tzaneio Hospital', 'ΤΖΑΝΕΙΟ']]) {
+    const [, , x, z] = nav.places.famous.find((f) => f[1] === en);
+    assert.ok(D.stops.some((s) => s[6] === name && Math.hypot(s[3] - x, s[4] - z) < 200), `${en} is not at the stop ${name}`); // in decimetres: 20 m
+  }
+});
+
 test('a passenger for the south is a rare one, and never one of a beginner', async () => {
   const nav = joined(), ends = async (n, x, z, more) => { const f = await driver(nav, x, z, more); return Array.from({ length: n }, () => f.destination()); };
   const down = (await ends(3600, 73, 40)).filter((d) => !away(d)), share = down.length / 3600;

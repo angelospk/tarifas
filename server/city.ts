@@ -57,7 +57,7 @@ export type ToPlayer =
   | { t: 'seat'; licence: number }
   | { t: 'back'; licence: number; at: Spot | null } // in the cab you had, where we last saw it, if we did
   | { t: 'warn'; secs: number | null } // null: never mind
-  | { t: 'out'; why: Out }
+  | { t: 'out'; why: Out; until?: number } // until: an admin keeps them out until then
   | { t: 'ticket'; ticket: string }
   | { t: 'set'; licences: number; radio?: number; ears?: number; thanks?: true } // since when. While the radio is off, not even its name goes out. ears: how many others would hear you on it, only to those who drive, and only when it has changed
   | { t: 'bump'; licence: number; way: [number, number]; force: number } // that cab has run into yours: which way you are pushed, and how fast it came, in metres a second
@@ -107,7 +107,7 @@ type Io = {
   waited?(place: number, eta: Eta, minutes: number): void; // somebody's turn has come: what they were told, and what it was
 };
 
-type Rules = Omit<Settings, 'fine' | 'south' | 'breaks' | 'thanks'>;
+type Rules = Omit<Settings, 'fine' | 'south' | 'breaks' | 'thanks' | 'banned'> & Partial<Pick<Settings, 'banned'>>;
 
 export class City {
   people = new Map<string, Person>();
@@ -186,6 +186,7 @@ export class City {
   }
   /** Somebody wants to pay: keeps a place for them meanwhile. False if there is none. */
   reserve(id: string) {
+    if (this.barred(id)) return false;
     const p = this.people.get(id);
     if (p && this.vip(p)) return true; // has one already, and wants the finer pass or more hours
     if (!this.room && !this.tills.has(id)) return false;
@@ -211,7 +212,13 @@ export class City {
     return { licences: this.settings.licences, driving: this.all('drive').length, offered: this.all('offer').length, waiting: this.all('wait').filter(this.near).length };
   }
 
+  /** Until when an admin keeps somebody out, or 0. */
+  private barred(id: string) {
+    const until = this.settings.banned?.[id] || 0;
+    return until > this.io.now() ? until : 0;
+  }
   join(id: string, ticket?: string, paid: Bought | null = null) {
+    if (this.barred(id)) return this.out(id, 'admin');
     const now = this.io.now(), old = this.people.get(id);
     if (paid && this.returned.has(paid.which)) paid = null; // the page has not heard of it yet
     if (old && this.vip(old) && (!paid || (old.paid!.at || 0) > (paid.at || 0))) paid = old.paid; // from a page that was opened before they had it, or before it changed
@@ -261,9 +268,10 @@ export class City {
     if (this.people.delete(id)) this.io.close(id), this.settle();
   }
   out(id: string, why: Out) {
+    const until = this.barred(id);
     this.over(id);
-    if (!this.people.delete(id)) return;
-    this.io.send(id, { t: 'out', why });
+    if (!this.people.delete(id) && !until) return;
+    this.io.send(id, { t: 'out', why, ...(until && { until }) });
     this.io.close(id);
     this.settle();
   }
@@ -315,6 +323,7 @@ export class City {
     if (this.air && (!settings.radio || settings.quiet[this.air.id] > this.io.now())) this.over(this.air.id);
     if (!settings.radio) for (const p of this.people.values()) p.radio = false;
     this.settings = settings;
+    for (const id of [...this.people.keys()]) if (this.barred(id)) this.out(id, 'admin');
     if (!same) for (const p of this.people.values()) this.io.send(p.id, this.set());
     this.settle();
   }
@@ -504,7 +513,7 @@ export class City {
     const now = this.io.now();
     return this.all('drive').sort((a, b) => a.licence - b.licence).map((p) => {
       const ride = !!((p.at?.[4] || 0) & FLAG.ride);
-      return { id: p.id, licence: p.licence, since: p.started, at: p.at && [Math.round(p.at[0]), Math.round(p.at[1])], h: p.at?.[2] || 0, v: p.at?.[3] || 0, ride, trip: ride ? p.trip : null, idle: now - p.touched > T.idle, away: this.gone(p, now), paid: this.vip(p), radio: p.radio, quiet: (this.settings.quiet[p.id] || 0) > now };
+      return { id: p.id, licence: p.licence, since: p.started, at: p.at && [Math.round(p.at[0]), Math.round(p.at[1])], h: p.at?.[2] || 0, v: p.at?.[3] || 0, ride, trip: ride ? p.trip : null, idle: now - p.touched > T.idle, away: this.gone(p, now), paid: this.vip(p), radio: p.radio, quiet: (this.settings.quiet[p.id] || 0) > now ? this.settings.quiet[p.id] : 0 };
     });
   }
   /** How the last change from one city to the next went for those who drove. Null if there was none since this one was started. */

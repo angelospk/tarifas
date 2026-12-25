@@ -1,0 +1,129 @@
+'use client';
+// A player, the same wherever they stand in /admin: <Who> is their number plate or name, which opens <Card>, the panel at the side with all there is to know about them, and <Acts> is what an admin can do to them.
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import type { Player } from '@/lib/player';
+import { EVER, TERMS, type Term, until } from '@/lib/terms';
+import { NAME } from '@/src/game/fine.js';
+import { ban, expel, silence } from '../actions';
+import { CLOCK, at, euro, n1 } from './say';
+
+type Asked = { id?: string; licence?: number | null };
+const OPEN = 'player', EVERY = 10_000; // milliseconds between two looks at somebody whose card is open
+const when = (t: number) => at(t, { day: 'numeric', month: 'short', ...CLOCK }), ends = (t: number) => (t >= EVER ? 'για πάντα' : `ως ${when(t)}`);
+const TASKS = ['quiet', 'banned', 'out'] as const;
+type Task = (typeof TASKS)[number];
+const ASK: Record<Task, string> = { quiet: 'Για πόσο να μη μιλάει στον ασύρματο;', banned: 'Για πόσο να μην μπαίνει στην πόλη;', out: 'Χάνει το ταξί τώρα. Μπορεί να ξαναμπεί από την ουρά.' };
+
+/** The number of a taxi, or with words in it a name: whoever presses it sees the player. id: who. Without it, whoever drives that taxi now. */
+export function Who({ id, licence, look = 'free', children }: Asked & { look?: string; children?: ReactNode }) {
+  return (
+    <button type="button" className={children ? 'whom' : `plate ${look}`} title="Δείτε τον παίκτη" aria-haspopup="dialog" onClick={(e) => (e.preventDefault(), dispatchEvent(new CustomEvent(OPEN, { detail: { id, licence, from: e.currentTarget } })))}>
+      {children ?? licence ?? '–'}
+    </button>
+  );
+}
+
+/** What can be done to a player, in a row or on a card. licence: the taxi that they drive now, if they do. quiet, banned: until when they may not speak or come in, or 0. only: one thing alone, for a list of those to whom it has been done. done: is called afterwards; the page is asked for anew in any case. */
+type Done = { id: string; licence?: number | null; quiet?: number; banned?: number; only?: 'quiet' | 'banned'; done?: () => void };
+export const Acts = (p: Done) => <Buttons key={p.id} {...p} />;
+function Buttons({ id, licence, only, done, ...said }: Done) {
+  const router = useRouter(), [asks, ask] = useState<Task | null>(null), [over, set] = useState<{ quiet?: number; banned?: number; out?: boolean }>({}), [wrong, tell] = useState('');
+  const server = `${said.quiet || 0} ${said.banned || 0} ${licence}`, [was, see] = useState(server);
+  if (was !== server) see(server), set({}); // it knows by now, and better
+  const quiet = over.quiet ?? said.quiet ?? 0, banned = over.banned ?? said.banned ?? 0, drives = !!licence && !over.out && !banned;
+  /** Shows it at once, and takes it back if it did not work. */
+  async function act(task: Task, term: Term | null) {
+    const before = over;
+    ask(null), tell(''), set({ ...over, ...(task === 'out' ? { out: true } : { [task]: term ? until(term) : 0 }) });
+    const r = await (task === 'quiet' ? silence(id, term) : task === 'banned' ? ban(id, term) : expel(id)).catch(() => ({ error: 'Δεν έγινε. Δοκιμάστε ξανά.' }));
+    if (r?.error) return set(before), tell(r.error);
+    router.refresh();
+    done?.();
+  }
+  return (
+    <div className="acts">
+      {!only && !!quiet && <p className="mute">Δεν μιλάει στον ασύρματο {ends(quiet)}.</p>}
+      {!only && !!banned && <p className="mute">Δεν μπαίνει στην πόλη {ends(banned)}.</p>}
+      {asks ? (
+        <fieldset className="act">
+          <legend>{ASK[asks]}</legend>
+          {asks === 'out' ? <button type="button" className="plain danger" onClick={() => act('out', null)}>Πάρτε την άδεια</button>
+            : (Object.keys(TERMS) as Term[]).map((t, i) => <button key={t} type="button" className="plain danger" autoFocus={!i} onClick={() => act(asks, t)}>{TERMS[t]}</button>)}
+          <button type="button" className="plain" autoFocus={asks === 'out'} onClick={() => ask(null)}>Άκυρο</button>
+        </fieldset>
+      ) : (
+        <div className="act">
+          {only !== 'banned' && (quiet ? <button type="button" className="plain" onClick={() => act('quiet', null)}>Να ξαναμιλάει</button> : <button type="button" className="plain" onClick={() => ask('quiet')}>Κόψτε τον ασύρματο</button>)}
+          {only !== 'quiet' && (banned ? <button type="button" className="plain" onClick={() => act('banned', null)}>Να ξαναμπαίνει</button> : <button type="button" className="plain danger" onClick={() => ask('banned')}>Αποκλείστε</button>)}
+          {!only && drives && <button type="button" className="plain" onClick={() => ask('out')}>Πάρτε την άδεια</button>}
+        </div>
+      )}
+      <p className="note bad" role="status">{wrong}</p>
+    </div>
+  );
+}
+
+/** In the layout, once: it stays open from one page to the next, and what is behind it can still be used. */
+export function Card() {
+  const [who, set] = useState<Asked | null>(null), [p, tell] = useState<Player | null>(null), [none, miss] = useState(''), box = useRef<HTMLElement>(null), from = useRef<HTMLElement | null>(null), now = useRef(0);
+  const close = useCallback(() => (set(null), from.current?.focus({ preventScroll: true })), []);
+  /** The number goes on to somebody else when its driver leaves, so it is only asked for once. */
+  const look = useCallback(async ({ id, licence }: Asked) => {
+    const turn = ++now.current, r = await fetch(`/admin/player?${id ? `id=${id}` : `taxi=${licence}`}`, { cache: 'no-store' }).catch(() => null), found = r?.ok ? ((await r.json()) as Player) : null;
+    if (turn !== now.current) return; // another one has been opened meanwhile
+    if (found) return tell(found), miss(''), id || set({ id: found.id, licence: found.taxi });
+    miss(r?.status === 404 ? (id ? 'Δεν υπάρχει πια.' : 'Δεν οδηγεί πια.') : r?.status === 401 ? 'Μπείτε ξανά με τον κωδικό σας.' : 'Δεν απαντάει ο διακομιστής.');
+  }, []);
+  useEffect(() => {
+    const open = (e: Event) => {
+      const { from: button, ...asked } = (e as CustomEvent<Asked & { from: HTMLElement }>).detail;
+      (from.current = button), tell(null), miss(''), set(asked);
+      requestAnimationFrame(() => box.current?.focus({ preventScroll: true }));
+    };
+    addEventListener(OPEN, open);
+    return () => removeEventListener(OPEN, open);
+  }, []);
+  useEffect(() => {
+    if (!who) return;
+    const again = () => void look(who), key = (e: KeyboardEvent) => e.key === 'Escape' && close();
+    again();
+    const t = setInterval(() => document.hidden || again(), EVERY);
+    addEventListener('keydown', key);
+    return () => (clearInterval(t), removeEventListener('keydown', key));
+  }, [who, look, close]);
+  if (!who) return null;
+  const taxi = p?.taxi ?? who.licence, small = () => matchMedia('(max-width: 620px)').matches && close(); // there it covers the page that the link leads to
+  return (
+    <aside className="player" role="dialog" aria-label="Παίκτης" tabIndex={-1} ref={box}>
+      <div className="top">
+        {taxi && <span className={`plate ${p && !p.here ? '' : p?.here?.ride ? 'ride' : 'free'}`}>{taxi}</span>}
+        <h2>{taxi ? `Ταξί ${taxi}` : 'Παίκτης'}</h2>
+        <button type="button" onClick={close} aria-label="Κλείσιμο">×</button>
+      </div>
+      {!p ? <p className="soft" role="status">{none || 'Φορτώνει…'}</p> : <>
+        <p className="soft">{p.here ? [p.here.away ? 'Χάθηκε η σύνδεση' : p.here.ride ? 'Οδηγεί τώρα, με πελάτη' : 'Οδηγεί τώρα', p.here.street, `από τις ${at(p.here.since, CLOCK)}`].filter(Boolean).join(', ') : `Δεν οδηγεί τώρα${p.last ? `. Τελευταία φορά ${when(p.last)}` : ''}`}.{none && ` ${none}`}</p>
+        <Acts id={p.id} licence={p.here && p.taxi} quiet={p.quiet} banned={p.banned} done={() => look(who)} />
+        <dl>
+          <dt>Κούρσες</dt><dd>{n1(p.rides)}{p.today > 0 && `, σήμερα ${n1(p.today)}`}</dd>
+          <dt>Βάρδιες</dt><dd>{n1(p.shifts)}{p.seconds > 0 && `, ${p.seconds < 5400 ? `${Math.round(p.seconds / 60)} λεπτά` : `${n1(p.seconds / 3600)} ώρες`}`}</dd>
+          {p.first && <><dt>Πρώτη φορά</dt><dd>{when(p.first)}</dd></>}
+          <dt>Έχει πληρώσει</dt><dd>{p.bought ? euro(p.bought / 100) : 'Τίποτα'}</dd>
+          {p.pass && <><dt>Πάσο</dt><dd>{p.pass.fine ? NAME : p.pass.kind === 'paid' ? 'Απλό' : `Δωρεάν${p.pass.name ? `, ${p.pass.name}` : ''}`}, ως {when(p.pass.until)}</dd></>}
+          {p.strikes > 0 && <><dt>Προειδοποιήσεις</dt><dd>{p.strikes} από {p.of}</dd></>}
+          <dt>Κωδικός παίκτη</dt><dd>{p.id.slice(0, 8)}</dd>
+        </dl>
+        {p.said.length > 0 && <section>
+          <h3>Τελευταία στον ασύρματο</h3>
+          <ul>{p.said.map((l) => <li key={l.id} className={l.strike ? 'bad' : undefined}><span className="soft">{at(l.at, CLOCK)}</span> {l.text || 'Δεν γράφτηκε.'}</li>)}</ul>
+        </section>}
+        <p className="links">
+          {p.lines > 0 && <Link href={`/admin/wireless?player=${p.id}#log`} onClick={small}>Όλα στον ασύρματο ({n1(p.lines)})</Link>}
+          {p.rides > 0 && <Link href={`/admin/stories?player=${p.id}`} onClick={small}>Κουβέντες με πελάτες</Link>}
+          {p.here && <Link href={`/admin/city#taxi-${p.taxi}`} onClick={small}>Στον χάρτη</Link>}
+        </p>
+      </>}
+    </aside>
+  );
+}

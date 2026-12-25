@@ -41,7 +41,7 @@ export async function POST(req: Request, { params }: RouteContext<'/play/[what]'
     if (what === 'log') return await keep(Log.parse(q), req.headers), ok(); // from people who have no cookie yet
     if (what === 'start') {
       if (await crowded(req.headers)) return Response.json({ error: 'enough' }, { status: 429 });
-      const s = await start(player, req.headers.get('x-vercel-ip-country'), Start.parse(q));
+      const s = await start(player, Start.parse(q));
       jar.set(PLAYER, seal(s.player, 'player'), { ...cookie, maxAge: 365 * 86400 });
       after(sweep);
       if (q.by) await count({ [`began:${source(q.by)}`]: 1 }).catch(() => {});

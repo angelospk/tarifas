@@ -2,6 +2,7 @@ import { requireAdmin } from '@/lib/admin';
 import { settled } from '@/lib/settings';
 import { leave } from '../actions';
 import { Listen } from './listen';
+import { Card } from './player';
 import { Pages, Tabs } from './tabs';
 
 export default async function Inside({ children }: { children: React.ReactNode }) {
@@ -16,6 +17,7 @@ export default async function Inside({ children }: { children: React.ReactNode }
       </header>
       <Pages />
       <main className="page">{children}</main>
+      <Card />
       {!!radio && <Listen />}
     </>
   );

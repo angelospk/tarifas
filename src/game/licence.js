@@ -161,7 +161,7 @@ export class Licence {
       if (this.state === 'drive') this.stop();
       this.state = 'out';
       g.fares.talk.check(null);
-      return door.out(m.why === 'refund' && this.g.fares.talk.can.paid?.free ? 'code' : m.why);
+      return door.out(m.why === 'refund' && this.g.fares.talk.can.paid?.free ? 'code' : m.why, m.until);
     }
     if (m.t === 'tail') return g.street.wheels.hear(m);
     if (m.t === 'bump') return this.bumped(m);
