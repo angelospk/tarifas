@@ -230,14 +230,25 @@ export function streetMaterial(mats, sheet) {
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _t = new THREE.Quaternion(), _p = V(), _s = V(), _e = new THREE.Euler(0, 0, 0, 'YZX'), _c = new THREE.Vector4(), _n = V();
 const WHITE = new THREE.Color(1, 1, 1);
 
+/** Whether the browser (Firefox) has to draw the copies one by one. Asked once, of a card's context that is given back at once: a phone has few of them. */
+let single;
+function oneByOne() {
+  if (single === undefined) {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    single = !gl?.getExtension('WEBGL_multi_draw');
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  }
+  return single;
+}
+
 export class Things {
   constructor(scene, mat, models, max, blobMat, city) {
     const list = Object.entries(models), sum = (f) => list.reduce((s, [, g]) => s + f(g), 0);
     this.mesh = new THREE.BatchedMesh(max, sum((g) => g.attributes.position.count), sum((g) => g.index.count), mat);
     this.ids = Object.fromEntries(list.map(([k, g]) => [k, this.mesh.addGeometry(g)]));
     // cull() decides what is drawn; testing every copy again in each shadow and mirror pass costs more than it saves, except
-    // where the browser (Firefox) has to draw them one by one
-    Object.assign(this.mesh, { sortObjects: false, perObjectFrustumCulled: !document.createElement('canvas').getContext('webgl2')?.getExtension('WEBGL_multi_draw'), frustumCulled: false, receiveShadow: true });
+    // where they are drawn one by one
+    Object.assign(this.mesh, { sortObjects: false, perObjectFrustumCulled: oneByOne(), frustumCulled: false, receiveShadow: true });
     casts(this.mesh, CLOSE | MIDDLE);
     if (LEAN) void lighterBatch(this.mesh, models, this.ids, 0.003);
     this.items = new Set();

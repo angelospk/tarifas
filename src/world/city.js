@@ -23,6 +23,7 @@ import { Hills, thinner } from './hills.js';
 import { Sea } from './sea.js';
 import { shelter, waves } from './waves.js';
 import { mirrored } from './round.js';
+import { flock, watchScene } from './sight.js';
 import { between } from './between.js';
 import { buildMaterial } from './build.js';
 
@@ -58,6 +59,7 @@ export class City {
   constructor(scene, mats, quality, moment = Date.now()) {
     this.scene = scene;
     this.m = mats;
+    watchScene(scene);
     this.q = quality;
     this.moment = moment; // the time of the year is that of this moment, for as long as the page is open
     this.chunks = new Map();
@@ -202,6 +204,10 @@ export class City {
     if (m.from !== this.exists.get(m.i + '_' + m.j)) return; // from the other sheet
     if (m.error) this.missed(m);
     else this.ready.push(m);
+    if (!this.early) return;
+    const c = this.chunks.get(m.i + '_' + m.j);
+    if (c && m.type === 'base' && !m.error) c.built = true;
+    this.ask(this.early.x, this.early.z); // nobody else does yet
   }
 
   /** Is there a street below the ground at this place, with a roof over it? */
@@ -366,29 +372,22 @@ export class City {
     return true;
   }
 
-  update(x, z, dt, budget = 1) {
-    const ci = Math.floor((x - X0) / CHUNK), cj = Math.floor((z - Z0) / CHUNK);
-    const R = this.q.radius, D = this.q.detail;
-    if (!(Math.hypot(x - this.sx, z - this.sz) < 40)) { // the first time as well, when there is no last place yet
-      Object.assign(this, { sx: x, sz: z });
-      this.far?.look(x, z, this.q.skyline);
-      this.landmarks?.look(x, z, this.q.skyline);
-      this.south?.boats?.update(x, z, Math.min(this.q.skyline, LEAN ? 400 : 900));
-    }
-    const dist = (i, j) => {
-      const dx = Math.max(X0 + i * CHUNK - x, 0, x - X0 - (i + 1) * CHUNK), dz = Math.max(Z0 + j * CHUNK - z, 0, z - Z0 - (j + 1) * CHUNK);
-      return Math.hypot(dx, dz);
-    };
-    const n = Math.ceil(R / CHUNK);
-    const want = [];
+  /** How far a piece is from a place, in metres. */
+  dist(i, j, x, z) {
+    const dx = Math.max(X0 + i * CHUNK - x, 0, x - X0 - (i + 1) * CHUNK), dz = Math.max(Z0 + j * CHUNK - z, 0, z - Z0 - (j + 1) * CHUNK);
+    return Math.hypot(dx, dz);
+  }
+  /** Asks for the pieces round a place that are not here, the nearest ones first, as many as the workers take. All that is still wanted comes back. */
+  ask(x, z) {
+    const ci = Math.floor((x - X0) / CHUNK), cj = Math.floor((z - Z0) / CHUNK), R = this.q.radius, D = this.q.detail, n = Math.ceil(R / CHUNK), want = [];
     for (let i = ci - n; i <= ci + n; i++)
       for (let j = cj - n; j <= cj + n; j++) {
-        const d = dist(i, j);
+        const d = this.dist(i, j, x, z);
         const k = i + '_' + j;
         if (d > R || !this.exists.has(k)) continue;
         const c = this.chunks.get(k);
         if (!c) want.push([d, i, j, 'base', k]);
-        else if (d < D && c.base === 'on' && !c.detail) want.push([d - 100, i, j, 'detail', k]);
+        else if (d < D && (c.base === 'on' || (this.early && c.built)) && !c.detail) want.push([d - 100, i, j, 'detail', k]);
       }
     want.sort((a, b) => a[0] - b[0]);
     for (const [, i, j, type, k] of want) {
@@ -397,6 +396,25 @@ export class City {
       if (!this.request(i, j, type, c)) break;
       this.chunks.set(k, c);
     }
+    return want;
+  }
+  /** Before there is a game: the workers build the pieces of the place where it begins, while the page makes the cab, the cars and the people. They are put up once `update` is called: whatever a piece
+      needs of the rest is there by then, and what stands on a street waits in `ready` behind the street itself. */
+  begin(x, z) {
+    this.early = { x, z };
+    this.ask(x, z);
+  }
+
+  update(x, z, dt, budget = 1) {
+    const R = this.q.radius, D = this.q.detail;
+    if (!(Math.hypot(x - this.sx, z - this.sz) < 40)) { // the first time as well, when there is no last place yet
+      Object.assign(this, { sx: x, sz: z });
+      this.far?.look(x, z, this.q.skyline);
+      this.landmarks?.look(x, z, this.q.skyline);
+      this.south?.boats?.update(x, z, Math.min(this.q.skyline, LEAN ? 400 : 900));
+    }
+    const want = this.ask(x, z);
+    this.early = null;
     this.lampHead.color.setRGB(0.55, 0.55, 0.52).lerp(this.hot ??= new THREE.Color().setRGB(11, 7.4, 4), U.night.value);
     this.dressing?.bulbs.color.setRGB(0.8, 0.79, 0.74).lerp(this.warm ??= new THREE.Color().setRGB(4.6, 3.5, 2.2), U.night.value);
     (U.crown.value.x = x), (U.crown.value.y = z);
@@ -414,7 +432,7 @@ export class City {
     this.pending = want.length + this.ready.length + this.workers.reduce((s, w) => s + w.asked.size, 0);
     for (let b = 0; b < budget && this.ready.length; b++) this.mount(this.ready.shift());
     for (const [k, c] of this.chunks) {
-      const d = dist(c.i, c.j);
+      const d = this.dist(c.i, c.j, x, z);
       c.trunks?.forEach((m) => (m.visible = d < TRUNKS));
       if (d > Math.max(R, this.sight) + 200 && c.base === 'on' && c.detail !== 'loading') this.unload(k, c);
       else if (c.detail === 'on' && d > D + 130) this.dropDetail(k, c);
@@ -429,6 +447,7 @@ export class City {
     const ox = X0 + i * CHUNK, oz = Z0 + j * CHUNK;
     if (type === 'base') {
       c.group.position.set(ox, 0, oz);
+      c.more = flock(c.group);
       this.scene.add(c.group);
       const mk = (geo, mat, cast) => {
         geo.computeBoundingSphere();
@@ -520,6 +539,7 @@ export class City {
       }
       c.solid = r.solid;
       still(c.group);
+      c.more();
       c.base = 'on';
       this.mask[spot(i, j)] = 255;
       this.maskTex.needsUpdate = true;
@@ -529,6 +549,7 @@ export class City {
     // ---- detail
     const d = (c.d = { group: new THREE.Group(), own: [], lod: [] });
     c.group.add(d.group);
+    d.more = flock(d.group);
     const P = r.props;
     if (P.idx.length) {
       const all = { position: gone(P.pos, 3), normal: gone(P.nrm, 4, true), uv: gone(P.uv, 2), layer: gone(P.lay, 1), tint: gone(P.col, 4, true) }, idx = gone(P.idx, 1);
@@ -618,6 +639,7 @@ export class City {
     d.grills = r.grills;
     d.cafes = r.cafes;
     still(d.group);
+    d.more(), c.more();
     c.detail = 'on';
   }
 
@@ -648,6 +670,7 @@ export class City {
     if (c.afar) c.afar.visible = true;
     c.group.remove(c.d.group);
     c.d.group.traverse((o) => o.isInstancedMesh && o.dispose());
+    c.more();
     for (const drop of c.d.lod) drop();
     for (const o of c.d.own) o.dispose();
     this.signals.delete(k);

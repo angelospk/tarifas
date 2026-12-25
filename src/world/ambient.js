@@ -272,10 +272,15 @@ export class Ambient {
     this.uniforms.uAmb.value.set(U.uOrg.value.x, U.uOrg.value.y, 0, 1);
   }
 
-  /** Three sweeps at once, for the first picture. rest: waits for the card in between. */
+  /** Three sweeps at once, for the first picture. rest: waits for the card in between, after every step at first, and less often as long as it is done at once. */
   async catchUp(x, z, rest) {
     this.wait = 0;
-    for (let i = 0; i < 3 * HEIGHTS.length; i++) this.update(x, z), await rest();
+    for (let i = 0, lot = 1; i < 3 * HEIGHTS.length; ) {
+      const from = performance.now();
+      for (let k = 0; k < lot && i < 3 * HEIGHTS.length; k++, i++) this.update(x, z);
+      await rest();
+      lot = performance.now() - from < 12 ? Math.min(HEIGHTS.length, lot * 2) : 1;
+    }
   }
 
   run(target, q) {
