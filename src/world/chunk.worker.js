@@ -358,6 +358,16 @@ function raster(c, ox, oz) {
       }
     }
   }
+  // and where the land ends: the sea has foam there (sea.js)
+  const W = c.s.quay || NONE, FOAM = 12;
+  for (let k = 0; k < W.length; k += 4) {
+    const [ax, az, bx, bz] = [W[k], W[k + 1], W[k + 2], W[k + 3]].map((v) => v * Q), dx = bx - ax, dz = bz - az, ll = dx * dx + dz * dz || 1;
+    for (let j = Math.max(0, Math.floor(Math.min(az, bz) - FOAM)); j < Math.min(CHUNK, Math.max(az, bz) + FOAM); j++)
+      for (let i = Math.max(0, Math.floor(Math.min(ax, bx) - FOAM)); i < Math.min(CHUNK, Math.max(ax, bx) + FOAM); i++) {
+        const x = i + 0.5 - ax, z = j + 0.5 - az, t = Math.min(1, Math.max(0, (x * dx + z * dz) / ll)), o = ((j + 25) * S + i + 25) * 4;
+        if (!out[o + 3]) out[o + 1] = Math.max(out[o + 1], 255 * (1 - Math.hypot(x - t * dx, z - t * dz) / FOAM));
+      }
+  }
   // under a street there is no house: that tells how dark it is there
   const D = c.s.dark || NONE;
   for (let k = 0; k < D.length; k += 3) { const o = ((D[k + 1] + 25) * S + D[k] + 25) * 4; if (!out[o + 3]) out.fill(D[k + 2], o, o + 3); }

@@ -182,6 +182,7 @@ shaders();
 if (soon) void gently(renderer, view.cab, cabin.scene, cabin.camera, () => soon);
 
 const city = new City(scene, mats, Q);
+city.sky = sky;
 city.onMissed = (e) => record.fault('loading', e.split('\n')[0]);
 next('map');
 await got(Promise.all([city.init(), streets]));
@@ -674,6 +675,7 @@ function look(dt, now, car, gaze) {
   }
   cabin.scene.visible = !(DEBUG && window.dbg?.eye);
   gleam.update(camera, [traffic.seenNow ?? traffic.cars, traffic.others], signals, car.roofed);
+  city.south?.sea?.shine(camera, city.around(car.x, car.z, 300), dt);
   view.rearCam.position.copy(REAR).applyQuaternion(car.quat).add(car.pos);
   view.rearCam.quaternion.copy(car.quat).multiply(back);
   view.rearCabCam.position.copy(REAR);
@@ -807,4 +809,11 @@ next('light');
 if (NEW) await ambient.catchUp(camera.position.x, camera.position.z, () => done(renderer.getContext()));
 if (steps.deaf >= 3) record.fault('picture', 'the card never says that it is done');
 warm = true;
+/** From now on nothing new may have its shader made in the picture where it is first seen: that would stand still. */
+city.prepare = (o) => {
+  renderer.setRenderTarget(view.current);
+  const made = renderer.compileAsync(o, camera, scene);
+  renderer.setRenderTarget(null);
+  return Promise.race([made, new Promise((ok) => setTimeout(ok, 2e4))]).catch(() => {}); // it may never say so
+};
 next('pieces');
