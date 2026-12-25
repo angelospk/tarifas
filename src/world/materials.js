@@ -766,6 +766,10 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
             } else if (vLayer != 5 && vLayer != 6) {
               t = loose(vLayer, p, gx, gy, mm); m = vec4(mm.xy * .5 + .5, mm.zw);
               if (vLayer == 4 && vTurn > 1.) t.rgb = vec3(.50, .42, .30) * (.82 + .5 * dot(t.rgb, vec3(1.))), m = vec4(mix(vec2(.5), m.xy, .5), .95, m.a); // a beach
+              if (vLayer == 10) { // a yard that nobody sweeps: dust and dry weeds have come over the tar
+                float far = texture2D(tNoise, p.yx * .0037).g, dust = smoothstep(.42, .6, far * .5 + a.g * .5 + (b.r - .5) * .4), weed = smoothstep(.36, .72, b.g * .7 + a.b * .3 + (m.w - .5) * .3) * dust;
+                t.rgb = mix(t.rgb, mix(vec3(.25, .205, .145), vec3(.155, .16, .07), weed) * (.5 + 2.4 * dot(t.rgb, vec3(.333))), .85 * dust); m.z = mix(m.z, .95, dust);
+              }
             }
           }
         #endif
@@ -854,7 +858,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
           if (vLayer == 0 && vTurn > .7) wet = 0.; // under a roof, see spans.js
         #endif
         if (wet > .001 && vLayer != 6) {
-          bool hard = vLayer < 3 || vLayer > 7;
+          bool hard = vLayer < 3 || vLayer > 7 && vLayer != 10;
           float pud = hard ? smoothstep(.70 - .115 * wet, .73 - .075 * wet, a.r * .55 + b.r * .45 + (m.a - .5) * .1 DIP) : 0.;
           pud *= wet;
           fWater = hard ? max(wet * .55, pud) : wet * .15;

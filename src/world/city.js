@@ -1,7 +1,7 @@
 // Streams 250 m chunks of Athens around the player.
 import * as THREE from 'three';
 import { casts, CLOSE, MIDDLE, WIDE } from './rings.js';
-import { X0, Z0, CHUNK, CELL, CENTRE, SOUTH, WHOLE, central, makeHeight, Hash, TINTS } from '../../tools/geo.mjs';
+import { X0, Z0, CHUNK, CELL, CENTRE, SOUTH, WHOLE, central, makeHeight, Hash, TINTS, yard } from '../../tools/geo.mjs';
 import { treeKinds, lampGeometry, bracketGeometry, signalGeometry, distantScooter, tombGeometry } from './props.js';
 import { scooterGeometry } from './scooters.js';
 import { FRESH, U, lamplight } from './materials.js';
@@ -218,7 +218,7 @@ export class City {
     for (let j = 0, k = 0; j < nz; j++, await breathe())
       for (let i = 0; i < nx; i++, k++) {
         pos.set([x0 + i * CELL, cover[k] === OPEN_SEA ? Math.min(grid[k], -3) : grid[k] - 0.55, z0 + j * CELL], k * 3);
-        c.set(pal[cover[k]] ?? pal[0]).toArray(col, k * 3);
+        c.set((!cover[k] && yard(x0 + i * CELL, z0 + j * CELL) ? 0x6c665b : pal[cover[k]]) ?? pal[0]).toArray(col, k * 3);
       }
     // in blocks, so that only what lies ahead is drawn
     const B = 50, blocks = [];
