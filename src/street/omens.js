@@ -467,6 +467,10 @@ const PLAYS = {
   },
 };
 
+/** Of every so many times that something could come although nobody has told a story, it does so once. Two of three came like that on the first evening,
+    and there were too many: with 4, half of all are left, and a story is proven as often as before. */
+export const RARE = 4;
+
 export class Omens {
   constructor(street, stage, wheels, trails) {
     Object.assign(this, { st: street, g: street.g, stage, wheels, trails, sounds: street.sounds, acts: [], queue: [], told: {}, wait: 0, lone: 200 + Math.random() * 260 });
@@ -492,7 +496,7 @@ export class Omens {
       // now and then nobody asked, and still
       this.lone = 300 + Math.random() * 420;
       const all = Object.keys(PLAYS);
-      if (!this.queue.length && !this.acts.length) this.queue.push({ theme: all[Math.floor(Math.random() * all.length)], level: 0, in: 0, tries: 12 });
+      if (Math.random() * RARE < 1 && !this.queue.length && !this.acts.length) this.queue.push({ theme: all[Math.floor(Math.random() * all.length)], level: 0, in: 0, tries: 12 });
     }
     for (const q of this.queue) q.in -= dt;
     if ((this.wait -= dt) < 0) {

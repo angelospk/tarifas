@@ -51,6 +51,14 @@ test('whoever pays gets the pass on the same page, and the button leads back', a
   assert.equal(await v.over, '');
   assert.deepEqual([v.got, v.then, v.late, v.dropped, v.notes], [1, 1, 0, 1, ['open', 'ready', 'paid', 'pass']]);
 });
+test('however they close the page once they have the pass, what comes next is the same', async () => {
+  const v = visit({ back: 'ok' });
+  await soon();
+  v.complete();
+  await soon();
+  v.sheets.left();
+  assert.deepEqual([await v.over, v.then, v.late], ['', 1, 0]);
+});
 test('whoever thinks better of it is back where they were, and what they paid for in the last moment is not lost', async () => {
   for (const [is, got] of [['wait', 0], ['ok', 1]]) {
     const v = visit({ back: is });

@@ -1,6 +1,6 @@
 // What the lit panels of the bus shelters advertise, unless /admin says otherwise. None of it exists. Each is drawn 512 wide and 789 high, the shape of the panel.
 export const W = 512, H = 789;
-const SANS = '"Avenir Next", "Helvetica Neue", Roboto, Arial, sans-serif', COND = '"Avenir Next Condensed", "Helvetica Neue", "Roboto Condensed", "Arial Narrow", Arial, sans-serif';
+const SANS = '"Helvetica Neue", Roboto, Arial, sans-serif', COND = '"Helvetica Neue", "Roboto Condensed", "Arial Narrow", Arial, sans-serif';
 
 /** One line, as large as asked or as fits. */
 function put(g, text, x, y, size, color, { font = SANS, weight = 700, wide = W - 56, align = 'center' } = {}) {
