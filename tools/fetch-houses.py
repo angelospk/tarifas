@@ -1,7 +1,7 @@
 # Downloads the houses that Microsoft found on aerial pictures into data/raw/south/houses.json, for tools/unmapped.mjs: in parts of the suburbs OpenStreetMap has streets but hardly any houses.
 # They come from Overture Maps (ODbL, like OpenStreetMap), which leaves out those that OpenStreetMap has as well. It reads only the few parts of the worldwide files that are about here.
 #   pip install pyarrow && python tools/fetch-houses.py        half a minute
-import io, json, re, struct, time, urllib.parse, urllib.request
+import http.client, io, json, re, struct, time, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import pyarrow.parquet as pq
@@ -14,7 +14,7 @@ OUT = Path(__file__).parent.parent / 'data/raw/south/houses.json'
 def get(url, headers={}):
     for again in range(4):
         try: return urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60).read()
-        except OSError as e: error = e; time.sleep(1 + again)
+        except (OSError, http.client.HTTPException) as e: error = e; time.sleep(1 + again) # a line that breaks off half way is no OSError
     raise error
 
 class Remote(io.RawIOBase):
