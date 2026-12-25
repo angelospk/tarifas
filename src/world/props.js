@@ -128,7 +128,7 @@ function branches(out, blobs, { boughs, twigs, rare, bark, last }, r) {
         const a = heart.clone().addScaledVector(way, long * (0.25 + (0.7 * (j + r())) / twigs)), stay = !((i * twigs + j + 1) % rare);
         const b = way.clone().addScaledVector(any(), 1.7).add(v(0, 0.3, 0)).normalize().multiplyScalar(rad * (0.28 + 0.3 * r())).add(a);
         sliver(a, b, 0.017, stay ? 0.055 : 0, bark);
-        if (last && (j % 2 || stay)) sliver(b, any().add(v(0, -0.25, 0)).normalize().multiplyScalar(0.2).add(b), 0.075, stay ? 0.17 : 0, last[Math.floor(r() * last.length)], 2);
+        if (last && (j % 2 || stay)) sliver(b, any().add(v(0, -0.25, 0)).normalize().multiplyScalar(0.15).add(b), 0.05, stay ? 0.13 : 0, last[Math.floor(r() * last.length)], 2);
       }
     }
   });
@@ -207,7 +207,7 @@ function fan(top, count, seed) {
 }
 
 const BROWN = [1.35, 0.6, 0.75], OCHRE = [2.05, 0.98, 0.75], PALE = [1.15, 1, 0.8]; // over the green of the picture of leaves
-const TWIG = [0.11, 0.087, 0.061], LAST = [[0.15, 0.075, 0.025], [0.3, 0.17, 0.045], [0.2, 0.11, 0.03]];
+const TWIG = [0.11, 0.087, 0.061], LAST = [[0.1, 0.052, 0.02], [0.2, 0.12, 0.035], [0.14, 0.08, 0.025]];
 /** Nine species: bitter orange, mulberry, Aleppo pine, cypress, palm, the tall planes of the avenues, the oleanders on their medians, and what old gardens have. Each has its crown in two forms, `near` and `far`, see Both. fine: see crown().
     bare: it is winter. The mulberries have lost nearly all of their leaves, those of the planes are brown and half of them are gone; the others are evergreen. */
 export function treeKinds(fine, bare = false) {
@@ -225,7 +225,7 @@ export function treeKinds(fine, bare = false) {
       limb(0.05, 1.95, 0, 0.5, 2.9, 0.32, 0.05, 0.02, 0x4e4436), limb(0.05, 1.95, 0, -0.42, 2.95, -0.3, 0.05, 0.02, 0x4e4436), limb(0.05, 1.95, 0, -0.1, 3.4, 0.22, 0.05, 0.02, 0x4e4436),
       new THREE.CylinderGeometry(0.62, 0.62, 0.07, 4).rotateY(Math.PI / 4).toNonIndexed(),
     ] },
-    { leaf: 1, ...(bare ? crown(mul, [0, 0], [0, 0], 4, { twigs: { boughs: 6, twigs: 7, rare: 8, bark: TWIG, last: LAST } }) : crown(mul, [210, 34], [0.52, 0.95], 7, { pick: 0.3, pull: 0.8 })), wood: [limb(0, 0, 0, 0.1, 3.0, 0, 0.17, 0.12, 0x57493b), limb(0.1, 2.8, 0, 1.1, 4.3, 0.4, 0.09, 0.04, 0x57493b), limb(0.1, 2.8, 0, -1.0, 4.4, 0.5, 0.09, 0.04, 0x57493b)] },
+    { leaf: 1, ...(bare ? crown(mul, [0, 0], [0, 0], 23, { twigs: { boughs: 6, twigs: 7, rare: 8, bark: TWIG, last: LAST } }) : crown(mul, [210, 34], [0.52, 0.95], 7, { pick: 0.3, pull: 0.8 })), wood: [limb(0, 0, 0, 0.1, 3.0, 0, 0.17, 0.12, 0x57493b), limb(0.1, 2.8, 0, 1.1, 4.3, 0.4, 0.09, 0.04, 0x57493b), limb(0.1, 2.8, 0, -1.0, 4.4, 0.5, 0.09, 0.04, 0x57493b)] },
     { leaf: 2, ...crown(pine, [170, 26], [0.6, 0.98], 9, { pick: 0.5, pull: 0.8 }), wood: [limb(0, 0, 0, 0.35, 3.4, 0.1, 0.2, 0.15, 0x6a5240), limb(0.35, 3.4, 0.1, 0.1, 6.6, 0, 0.15, 0.07, 0x6a5240), limb(0.35, 3.4, 0.1, 1.3, 5.5, 0.6, 0.09, 0.04, 0x6a5240)] },
     { leaf: 2, ...flame(9.2, 0.92, 130, [0.4, 0.68], [0.62, 1.1], 11), wood: [limb(0, 0, 0, 0, 1.2, 0, 0.13, 0.1, 0x5b4a3a)] },
     { leaf: 2, ...fronds(6.9, 44, 6, 13), wood: [limb(0, 0, 0, 0, 6.4, 0, 0.3, 0.24, 0x6b5a45), limb(0, 6.3, 0, 0, 7.05, 0, 0.36, 0.2, 0x5d4a30)] },
