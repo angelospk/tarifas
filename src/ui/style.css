@@ -506,6 +506,9 @@ button.chrome { width: 100%; border: 0; text-align: left; cursor: pointer; } /* 
 .touch .credit { right: auto; left: 50%; bottom: 1px; translate: -50% 0; font-size: 9px; white-space: nowrap; }
 .touch .receipt { right: auto; left: 50%; translate: -50% 110vh; z-index: 2; font-size: 12px; padding: 12px 15px; line-height: 1.4; max-height: 96%; overflow: hidden auto; }
 .touch .receipt.on { translate: -50% -50%; }
+.receipt .shut { display: none; }
+.touch .receipt .shut { display: block; position: absolute; right: 0; top: 0; }
+.touch .receipt .shut button { position: static; width: 44px; margin: 0; padding: 0; background: none; box-shadow: none; color: inherit; font: 400 24px/1 var(--text); }
 .touch .map { left: 3%; top: 4%; width: 94%; height: 92%; touch-action: none; }
 .touch .playing .map.on ~ .pads { display: none; } /* they would keep a third of the map from the fingers */
 .touch .playing:has(.receipt.on) .prompt { visibility: hidden; } /* first the receipt, then the next passenger */
