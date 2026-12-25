@@ -97,10 +97,11 @@ export class Pieces {
     (nav.places.landmarks = t.landmarks), (nav.churches = t.churches);
   }
 
-  /** The pieces that some places need. spots: each { x, z, wide, side } with how many metres around it, and { w, h } if it is no point but a box so many metres to each side. */
+  /** The pieces that some places need. spots: each { x, z, wide, side } with how many metres around it, and { w, h } if it is no point but a box so many metres to each side. to: the box from the cab
+      to there instead, wherever the cab is by now, as long as that is far. */
   round(spots, more = 0) {
     const out = new Set();
-    for (const { x, z, w = 0, h = 0, ...far } of spots) for (const kind of ['wide', 'side']) if (kind in far) {
+    for (const { x, z, w = 0, h = 0, ...far } of spots.flatMap(({ to, ...s }) => (!to ? [s] : this.between(to).map((b) => ({ ...s, ...b }))))) for (const kind of ['wide', 'side']) if (kind in far) {
       const S = SIZE[kind], r = far[kind] + more, from = (v, u) => Math.floor((v - u - r) / S + 0.5), to = (v, u) => Math.floor((v + u + r) / S + 0.5), off = (v, u, i) => Math.max(0, Math.abs(v - i * S) - S / 2 - u);
       for (let i = from(x, w); i <= to(x, w); i++) for (let j = from(z, h); j <= to(z, h); j++) if (this.index[kind].has(`${i}_${j}`) && Math.hypot(off(x, w, i), off(z, h, j)) <= r) out.add(`${kind}/${i}_${j}`);
     }
@@ -166,10 +167,14 @@ export class Pieces {
     if ([...this.round([{ x, z, ...START }])].some((k) => this.here.get(k).none)) this.onOld();
   }
 
-  /** What a ride needs: the streets round its end, and the side streets along the way, as far as it is known without them. */
+  /** The box from the cab to a place that is far away. */
+  between({ x, z }) {
+    const w = Math.abs(x - this.x) / 2, h = Math.abs(z - this.z) / 2;
+    return Math.hypot(w, h) * 2 > LONGER ? [{ x: (x + this.x) / 2, z: (z + this.z) / 2, w, h }] : [];
+  }
+  /** What a ride needs: the streets round its end, the avenues from the cab to there, and the way itself with its side streets, as far as it is known without them. Not everybody drives where the passenger wants to go. */
   along({ x, z }, legs = []) {
-    const w = Math.abs(x - this.x) / 2, h = Math.abs(z - this.z) / 2, box = Math.hypot(w, h) * 2 > LONGER ? [{ x: (x + this.x) / 2, z: (z + this.z) / 2, w, h, wide: THERE.wide }] : [];
-    return [{ x, z, ...THERE }, ...box, ...legs.map(({ e }) => ({ x: e.pts[0][0], z: e.pts[0][1], ...ALONG }))];
+    return [{ x, z, ...THERE }, { to: { x, z }, wide: THERE.wide }, ...legs.map(({ e }) => ({ x: e.pts[0][0], z: e.pts[0][1], ...ALONG, wide: e.len / 2 }))]; // that far, because a long street is in the square of its middle
   }
 
   /** The addresses that a voice has recorded, all over town, as in places.json, and at the end of each the class of its street, in the southern suburbs the number of its town, and [recording, seconds]. */
