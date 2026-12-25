@@ -6,7 +6,7 @@ import { curve, lerp, oval, panel, puff, rbox, skin, sm, stuff, sweep, tube, V }
 import { buildWipers } from './wipers.js';
 
 const wb = (z) => [1.03 - z * z * 0.19, 0.905, z]; // base of the windscreen
-const wt = (z) => [0.27 - z * z * 0.13, 1.418 - z * z * 0.03, z]; // top
+export const wt = (z) => [0.27 - z * z * 0.13, 1.418 - z * z * 0.03, z]; // top
 const BELT = 0.955, BELTZ = 0.775, TOPZ = 0.6, ROOF = 1.405;
 const WN = 33, WR = 14;
 const mid = (t) => Math.sin(Math.min(Math.max(t, 0), 1) * Math.PI);

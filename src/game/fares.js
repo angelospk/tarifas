@@ -21,6 +21,7 @@ import { raised } from './decks.js';
 import { away, border } from './south.js';
 import { FINE, PASSED, WRONG, Way, bare, bareEn, called as street, metres } from './way.js';
 import { Workshop } from './workshop.js';
+import { Admire } from './admire.js';
 import { Treat } from './chestnuts.js';
 import { TAKES } from '../world/halfup.js';
 import { dressed, quarter } from '../world/quarters.js';
@@ -114,6 +115,7 @@ export class Fares {
     this.refusal = new Refusal(this);
     this.workshop = new Workshop(this);
     this.treat = new Treat(this);
+    this.admire = new Admire(this);
     this.talk = new Talk(this);
   }
   save() {
@@ -679,6 +681,7 @@ export class Fares {
     if (R.quits) return;
     this.workshop.update(R, d);
     this.treat.update(R, d);
+    this.admire.update(R, d);
     // the driver has nothing to say: first the passenger brings something up, after that it is only small talk
     if (R.chats < SMALL.length && this.hush < -1.5 && !this.asking && !this.queue.length && !this.talk.on && (R.chat -= dt) < 0 && !this.turning && !this.refusal.step && !R.quits && !this.g.onair?.soon && !this.workshop.waits(R, d)) {
       if (d > 260) {

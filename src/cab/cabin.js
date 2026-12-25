@@ -20,6 +20,27 @@ export const EYE = new THREE.Vector3(-0.24, 1.2, -0.37);
 export const WING = 0.18; // where the outside mirrors look: so far outwards from straight behind (radians), the middle of what mirrorMaterial cuts out for them
 const DZ = -0.37; // the driver's centre line
 
+// ---------------------------------------------------------------- shapes that dress.js needs as well
+const ends = (z) => 0.1 * sm(0.56, 0.78, Math.abs(z)) ** 1.5;
+const stackOut = (z) => sm(0.21, 0.12, Math.abs(z)) * 0.03;
+export const well = (z) => sm(0.208, 0.186, Math.abs(z - DZ)); // where the instruments sit
+const upper = new THREE.CatmullRomCurve3([[1.075, 0.9], [0.93, 0.906], [0.8, 0.913], [0.68, 0.915], [0.6, 0.911], [0.562, 0.899], [0.548, 0.882], [0.55, 0.868], [0.562, 0.861]].map((p) => V(...p, 0)), false, 'centripetal');
+/** A place on the top of the dashboard: t from the glass (0) over its front edge (1), z across the car. */
+export function onDash(t, z) {
+  const { x, y } = upper.getPoint(t), k = sm(0.2, 0.8, t), dip = well(z) * sm(0.7, 0.6, x);
+  // a shallow tray in front of the passenger and a crown across the car
+  const tray = 0.012 * sm(0.2, 0.26, z) * sm(0.62, 0.56, z) * sm(0.88, 0.84, x) * sm(0.63, 0.67, x);
+  return [x - z * z * 0.14 * (1 - k) - ends(z) * k - stackOut(z) * k + dip * 0.012, y - z * z * 0.035 - tray - dip * 0.082, z];
+}
+export const RIM = 0.183; // the steering wheel: from its middle to that of its rim ...
+/** ... and how thick that is, where the hands hold it a little more. a: round the wheel, from its right side. */
+const swell = (a) => Math.exp(-(((Math.abs(Math.atan2(Math.sin(a), Math.abs(Math.cos(a)))) - 0.62) / 0.2) ** 2)) * (Math.sin(a) > 0 ? 1 : 0.3);
+/** Its surface. b: round the rim, out: metres above the leather. */
+export function onRim(a, b, out = 0) {
+  const grip = swell(a), q = RIM + Math.cos(b) * (0.0158 + grip * 0.0022 * (0.4 + Math.max(0, -Math.cos(b))) + out);
+  return [Math.cos(a) * q, Math.sin(a) * q, Math.sin(b) * (0.0152 + grip * 0.001 + out)];
+}
+
 const canvas = (w, h) => {
   const c = document.createElement('canvas');
   c.width = w;
@@ -158,8 +179,9 @@ export class Cabin {
     thrifty(this.sun.shadow);
     this.sun.target.position.set(0.1, 0.95, 0);
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x8a7f70, 0.2);
-    this.dashGlow = new THREE.PointLight(0xffd9b8, 0, 1.2, 2);
-    this.dashGlow.position.set(0.44, 0.98, DZ);
+    this.lamp = { p: V(0.44, 0.98, DZ), c: new THREE.Color(0xffd9b8), d: 1.2, k: 0.05 }; // where the light of the dials comes from at night, its colour, how far it goes and how bright it is
+    this.glow = null; // one that takes its place, see dress.js
+    this.dashGlow = new THREE.PointLight(this.lamp.c, 0, this.lamp.d, 2);
     this.street = new THREE.PointLight(0xffdfc2, 0, 6, 1.6);
     this.street.position.set(0.6, 2.2, 0.9);
     S.add(this.sun, this.sun.target, this.hemi, this.dashGlow, this.street);
@@ -167,18 +189,8 @@ export class Cabin {
 
     yield;
     // ---------------------------------------------------------------- dashboard
-    const ends = (z) => 0.1 * sm(0.56, 0.78, Math.abs(z)) ** 1.5;
-    const stackOut = (z) => sm(0.21, 0.12, Math.abs(z)) * 0.03;
-    const well = (z) => sm(0.208, 0.186, Math.abs(z - DZ)); // where the instruments sit
     const Z = Array.from({ length: 121 }, (_, i) => lerp(-0.765, 0.765, i / 120));
-    const upper = curve([[1.075, 0.9], [0.93, 0.906], [0.8, 0.913], [0.68, 0.915], [0.6, 0.911], [0.562, 0.899], [0.548, 0.882], [0.55, 0.868], [0.562, 0.861]], 34);
-    add(skin(upper.map(([x, y], r) => Z.map((z) => {
-      const t = r / 33, k = sm(0.2, 0.8, t);
-      const dip = well(z) * sm(0.7, 0.6, x);
-      // a shallow tray in front of the passenger and a crown across the car
-      const tray = 0.012 * sm(0.2, 0.26, z) * sm(0.62, 0.56, z) * sm(0.88, 0.84, x) * sm(0.63, 0.67, x);
-      return [x - z * z * 0.14 * (1 - k) - ends(z) * k - stackOut(z) * k + dip * 0.012, y - z * z * 0.035 - tray - dip * 0.082, z];
-    }))), M.dash);
+    add(skin(Array.from({ length: 34 }, (_, r) => Z.map((z) => onDash(r / 33, z)))), M.dash);
     // stitched seam along the pad, broken where the instruments sit
     for (const s of [-1, 1]) this.stitch(Z.filter((z) => (z - DZ) * s > 0 && well(z) < 0.01 && Math.abs(z) < 0.73).map((z) => [0.588 - ends(z) - stackOut(z), 0.9125 - z * z * 0.035, z]));
     const band = [[0.566, 0.862], [0.556, 0.858], [0.549, 0.846], [0.546, 0.826], [0.547, 0.808], [0.554, 0.799]];
@@ -301,17 +313,7 @@ export class Cabin {
     const col = (this.column = facing(0.36, 0.855, DZ, 0.42));
     const wheel = (this.wheel = new THREE.Group());
     col.add(wheel);
-    const RIM = 0.183;
-    const ring = Array.from({ length: 145 }, (_, i) => {
-      const a = (i / 144) * Math.PI * 2;
-      const grip = Math.exp(-(((Math.abs(Math.atan2(Math.sin(a), Math.abs(Math.cos(a)))) - 0.62) / 0.2) ** 2)) * (Math.sin(a) > 0 ? 1 : 0.3);
-      return Array.from({ length: 21 }, (_, k) => {
-        const b = (k / 20) * Math.PI * 2, inner = Math.max(0, -Math.cos(b));
-        const rr0 = 0.0158 + grip * 0.0022 * (0.4 + inner);
-        const q = RIM + Math.cos(b) * rr0;
-        return [Math.cos(a) * q, Math.sin(a) * q, Math.sin(b) * (0.0152 + grip * 0.001)];
-      });
-    });
+    const ring = Array.from({ length: 145 }, (_, i) => Array.from({ length: 21 }, (_, k) => onRim((i / 144) * Math.PI * 2, (k / 20) * Math.PI * 2)));
     add(skin(ring), M.leather, 0, 0, 0, wheel);
     for (const a of [0.98, Math.PI - 0.98, -0.42, Math.PI + 0.42]) {
       const s = add(new THREE.TorusGeometry(0.0158, 0.0009, 6, 32), M.void, Math.cos(a) * RIM, Math.sin(a) * RIM, 0, wheel);
@@ -1087,7 +1089,8 @@ export class Cabin {
     this.needleMat.emissiveIntensity = 0.45 + 0.5 * n;
     this.stackMat.emissiveIntensity = 0.03 + 0.4 * n;
     this.arrows.forEach((m, i) => (m.visible = s.flash === (i ? 1 : -1)));
-    this.dashGlow.intensity = 0.05 * n;
+    const { p, c, d, k } = this.glow ?? this.lamp;
+    this.dashGlow.position.copy(p), this.dashGlow.color.copy(c), (this.dashGlow.distance = d), (this.dashGlow.intensity = k * n);
     this.street.intensity = n * (0.9 + 1.4 * Math.pow(0.5 + 0.5 * Math.sin(s.travel * 0.23), 6)); // street lamps sweeping past
     this.glass.sunCol.value.copy(sky.uniforms.sunCol.value).multiplyScalar(sky.uniforms.glow.value * L0.intensity * this.lightLevel);
     this.glass.sunView.value.copy(sky.sun).transformDirection(this.view.camera.matrixWorldInverse);

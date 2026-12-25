@@ -7,18 +7,17 @@ globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
 const kept = {};
 globalThis.localStorage = { getItem: (k) => kept[k] ?? null, setItem: (k, v) => void (kept[k] = v), removeItem: (k) => void delete kept[k] };
 const { Bought, bought, NAMES, PRICES } = await import('./bought.js'), { Fares } = await import('./fares.js');
-const { may, SAY, WARES } = await import('./seller.js'), { could, DONE, LINES, OFFER, OWNERS, PARTS, REPLY, Workshop } = await import('./workshop.js'), { agrees, Answers } = await import('./answers.js'), dealer = await import('./dealer.js');
+const { may, offers, SAY, WARES } = await import('./seller.js'), { could, DONE, LINES, OFFER, OWNERS, PARTS, REPLY, Workshop } = await import('./workshop.js'), { agrees, Answers } = await import('./answers.js'), dealer = await import('./dealer.js');
 const { Car, PARTS: BETTER, TUNES } = await import('../cab/drive.js');
 
-test('only what the driver can pay and does not have is offered, the cheapest first, and what was refused last', () => {
-  const b = new Bought();
-  assert.deepEqual([2.9, 3, 4.9, 100].map((money) => b.next(WARES, money)), [undefined, 'tree', 'tree', 'tree']);
-  b.no('tree');
-  assert.deepEqual([3, 5, 100].map((money) => b.next(WARES, money)), ['tree', 'magnet', 'magnet']);
-  b.no('magnet'), b.add('dog');
-  assert.equal(b.next(WARES, 100), 'tree');
-  b.add('tree'), b.add('magnet');
-  assert.equal(b.next(WARES, 100), undefined);
+test('the seller offers what the driver can pay and does not have, the finest that takes no more than half of it, and what was refused last', () => {
+  const b = new Bought(), is = (money, hour = 12) => offers({ money, hour }, b);
+  assert.deepEqual([2.9, 3, 5, 9.9, 10, 16, 20, 24, 30, 59, 60].map((money) => is(money)), [undefined, 'tree', 'tree', 'tree', 'magnet', 'doily', 'dog', 'fringe', 'leopard', 'leopard', 'rug']);
+  assert.deepEqual([is(45), is(45, 21), is(45, 6)], ['leopard', 'lights', 'lights'], 'the lights only when they show');
+  b.no('rug'), assert.equal(is(200), 'leopard');
+  for (const id of WARES) if (id !== 'rug') b.add(id);
+  assert.deepEqual([is(200), is(29)], ['rug', undefined], 'it is all that is left');
+  b.add('rug'), assert.equal(is(200, 22), undefined);
   assert.equal(b.refused(WARES), 0, 'who has it all after all has refused nothing');
   b.clear();
 });
@@ -43,8 +42,8 @@ test('the seller comes when nothing else is going on, and less often to somebody
   assert.equal(may({ ...calm, since: 1201, refused: 40 }), '', 'he never stays away for good');
 });
 test('there is something to say for everything, the price is the true one, and it is short', () => {
-  const words = { 3: 'Τρία', 5: 'Πέντε', 10: 'Δέκα', 40: 'Σαράντα', 60: 'Εξήντα' };
-  for (const id of WARES) assert.ok(SAY[id][0].includes(words[PRICES[id]] + ' ευρώ') && SAY[id + '_sold'], id);
+  const words = { 3: 'Τρία', 5: 'Πέντε', 8: 'Οκτώ', 10: 'Δέκα', 12: 'Δώδεκα', 15: 'Δεκαπέντε', 20: 'Είκοσι', 30: 'Τριάντα', 40: 'Σαράντα', 60: 'Εξήντα' };
+  for (const id of WARES) assert.ok(SAY[id][0].includes(words[PRICES[id]] + ' ευρώ') && SAY[id + '_sold'] && NAMES[id], id);
   assert.ok(SAY.her[0].includes('μαμά') && SAY.her[0].includes('Πέντε ευρώ'));
   for (const [id, of] of [['brakes', 'brakes'], ['tyres', 'tyres'], ['tyres', 'wet']]) assert.ok(OFFER[of][0].includes(words[PRICES[id]] + ' ευρώ') && DONE[id] && NAMES[id], of);
   for (const l of [...Object.values(SAY).flat(), ...LINES.map((l) => l[0])]) assert.ok(l.length < 90 && !l.includes('!'), l);

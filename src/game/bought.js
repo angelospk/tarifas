@@ -2,10 +2,10 @@
 // owns a workshop (workshop.js), or one stops beside somebody who roasts chestnuts (chestnuts.js). Like the money it is kept in this browser alone, and goes with it when somebody starts all over.
 const STORE = 'tarifas-bought';
 /** In euros of the game. */
-export const PRICES = { tree: 3, magnet: 5, dog: 10, brakes: 40, tyres: 60, nuts: 2, gps: 90 };
+export const PRICES = { tree: 3, magnet: 5, dog: 10, brakes: 40, tyres: 60, nuts: 2, gps: 90, doily: 8, fringe: 12, leopard: 15, lights: 20, rug: 30 };
 export const PIECES = 6; // chestnuts in a paper cone, and one of them is bad
 /** What it is called where the money is taken. */
-export const NAMES = { tree: 'Δεντράκι', magnet: 'Μαγνητάκι', dog: 'Σκυλάκι', brakes: 'Φρένα', tyres: 'Λάστιχα', nuts: 'Κάστανα', gps: 'GPS' };
+export const NAMES = { tree: 'Δεντράκι', magnet: 'Μαγνητάκι', dog: 'Σκυλάκι', brakes: 'Φρένα', tyres: 'Λάστιχα', nuts: 'Κάστανα', gps: 'GPS', doily: 'Σεμεδάκια', fringe: 'Κρόσσια', leopard: 'Λεοπάρ', lights: 'Φωτάκια', rug: 'Φλοκάτη' };
 
 export class Bought {
   constructor() {
