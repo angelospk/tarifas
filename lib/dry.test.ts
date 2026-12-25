@@ -36,7 +36,7 @@ test('the passes that are good get the time back, once, however many find out', 
   assert.equal((await rows(sql`select id from passes where id = 'new' and until is null`)).length, 1, 'who has not begun loses nothing');
   await ranDry('voice', start + 3 * MINUTE);
   assert.deepEqual([await more('one', start + HOUR), await more('two', start + 5 * HOUR)], [13, 13], 'only what is new of it');
-  assert.equal(await closed(A, null, await held(A)), 'dry');
+  assert.equal(await closed(await held(A)), 'dry');
 });
 test('we look before the pause is over, and goes on giving back for as long as it is empty', async () => {
   error = 'quota_exceeded';

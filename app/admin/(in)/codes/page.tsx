@@ -2,10 +2,9 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { requireAdmin } from '@/lib/admin';
 import { KINDS, SPANS, everyCode, link, shown, type Code, type Kind } from '@/lib/codes';
-import { everyone, link as linkOf, type Friend } from '@/lib/friends';
 import { sells, testing } from '@/lib/pay';
 import { NAME } from '@/src/game/fine.js';
-import { allow, allowCode, dropCode, unfriend } from '../../actions';
+import { allowCode, dropCode } from '../../actions';
 import { Who } from '../player';
 import { Sure } from '../stories/sure';
 import { Copy, Give } from './forms';
@@ -41,23 +40,9 @@ function Row({ c }: { c: Code }) {
   );
 }
 
-/** From before there were codes. */
-function Old({ f }: { f: Friend }) {
-  return (
-    <li className={'item' + (f.gone ? ' off' : '')}>
-      <div><p className="q">{f.name}</p><p className="soft small">{f.all === 1 ? '1 απάντηση' : `${f.all.toLocaleString('el')} απαντήσεις`}</p></div>
-      <div className="act">
-        {!f.gone && <Copy text={linkOf(f.id)}>Σύνδεσμος</Copy>}
-        <form action={allow}><input type="hidden" name="id" value={f.id} /><input type="hidden" name="to" value={f.gone ? 'on' : 'off'} /><button className={f.gone ? 'plain' : 'plain danger'}>{f.gone ? 'Να ισχύει ξανά' : 'Πάρτε τον πίσω'}</button></form>
-        {f.gone && <form action={unfriend}><input type="hidden" name="id" value={f.id} /><Sure ask={`Να σβηστεί οριστικά ο σύνδεσμος «${f.name}»;`}>Σβήστε τον</Sure></form>}
-      </div>
-    </li>
-  );
-}
-
 export default async function Page({ searchParams }: PageProps<'/admin/codes'>) {
   await requireAdmin();
-  const [all, old, { kind }] = await Promise.all([everyCode(), everyone(), searchParams]), kinds = Object.keys(KINDS) as Kind[];
+  const [all, { kind }] = await Promise.all([everyCode(), searchParams]), kinds = Object.keys(KINDS) as Kind[];
   const only = kinds.find((k) => k === kind), list = only ? all.filter((c) => c.kind === only) : all;
   return (
     <>
@@ -78,13 +63,6 @@ export default async function Page({ searchParams }: PageProps<'/admin/codes'>) 
           </table></div>
         ) : <p className="soft">Δεν υπάρχει κανένας ακόμη.</p>}
       </section>
-      {old.length > 0 && (
-        <section>
-          <h2>Παλιοί σύνδεσμοι φίλων <span className="soft">{old.length}</span></h2>
-          <p className="soft small">Ανοίγουν μόνο τις κουβέντες, όχι την ουρά. Καινούργιοι δεν φτιάχνονται.</p>
-          <ul className="list" style={{ marginTop: 12 }}>{old.map((f) => <Old key={f.id} f={f} />)}</ul>
-        </section>
-      )}
     </>
   );
 }

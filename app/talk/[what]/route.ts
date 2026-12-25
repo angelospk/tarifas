@@ -4,7 +4,6 @@ import { cookies } from 'next/headers';
 import { after } from 'next/server';
 import { z } from 'zod';
 import { maybeDb } from '@/lib/db';
-import { friend, welcome } from '@/lib/friends';
 import { PLAYER, closed, cookie, count, crowded, dry, limited, ours, ranDry, seal, signed } from '@/lib/guard';
 import { key, secret } from '@/lib/keys';
 import { about } from '@/lib/news';
@@ -76,10 +75,10 @@ export async function GET(_: Request, { params }: RouteContext<'/talk/[what]'>) 
       ...(fine && !paid?.fine && { fine: { cents: DEAR.cents, hours: DEAR.hours, name: FINE.NAME, more: FINE.WITH, brief: FINE.BRIEF } }),
     } : {};
     if (S) return json({ ...S.can(), ...air, own: true, paid: pass, ...till(true) });
-    const pal = await friend(jar), why = await closed(player, pal, paid), can = HOUSE.can();
+    const why = await closed(paid), can = HOUSE.can();
     // nobody pays for passengers who do not answer, unless it is not real money
     const sale = till((can.think && why !== 'dry') || testing());
-    return json({ ...(why ? OFF : can), ...air, friend: !!pal, paid: pass, ...sale }); // whoever cannot talk drives all the same
+    return json({ ...(why ? OFF : can), ...air, paid: pass, ...sale }); // whoever cannot talk drives all the same
   } catch (e) {
     console.warn('[talk] database:', why(e));
     return json(OFF, 503); // no answer: a page in the middle of a shift keeps what it has
@@ -99,17 +98,6 @@ async function bring(req: Request, jar: Awaited<ReturnType<typeof cookies>>) {
     return json({ ok: true });
   } catch (e) {
     console.warn('[talk] keys:', (e as Error).name); // never what was in them
-    return json({ error: 'failed' }, 502);
-  }
-}
-/** Somebody has opened a friend's link. */
-async function greet(req: Request, jar: Awaited<ReturnType<typeof cookies>>) {
-  try {
-    if (!secret() || !(await maybeDb())) return json({ error: 'closed' }, 503);
-    const q = z.object({ key: z.string().max(200) }).safeParse(await req.json());
-    return q.success && (await welcome(jar, q.data.key)) ? json({ ok: true }) : json({ error: 'not good' }, 404);
-  } catch (e) {
-    console.warn('[talk] friend:', why(e));
     return json({ error: 'failed' }, 502);
   }
 }
@@ -152,7 +140,6 @@ export async function DELETE(req: Request, { params }: RouteContext<'/talk/[what
 export async function POST(req: Request, { params }: RouteContext<'/talk/[what]'>) {
   const { what } = await params, jar = await cookies(), player = ours(req) && signed(jar.get(PLAYER)?.value, 'player');
   if (what === 'keys' && ours(req)) return bring(req, jar);
-  if (what === 'friend' && ours(req)) return greet(req, jar);
   if (what === 'join' && ours(req)) return join(req, jar);
   if (!player) return json({ error: 'not yours' }, 403);
   if (what === 'hear') return hear(req);
@@ -163,7 +150,7 @@ export async function POST(req: Request, { params }: RouteContext<'/talk/[what]'
     const mine = own(jar), S = mine || HOUSE, q = JSON.parse(raw), can = S.can();
     const parsed = ASK[what as keyof typeof ASK].safeParse(q);
     if (!parsed.success) return json({ error: 'not understood', at: parsed.error.issues[0].path.join('.') }, 400);
-    const tired = !mine && dry() && what !== 'judge' ? 'dry' : await limited(what as keyof typeof ASK, player, req.headers, mine ? { own: true } : { friend: await friend(jar), paid: await held(player) });
+    const tired = !mine && dry() && what !== 'judge' ? 'dry' : await limited(what as keyof typeof ASK, player, req.headers, mine ? { own: true } : { paid: await held(player) });
     if (tired) return json({ error: 'enough', who: tired }, 429);
     /** Whose account is empty, if that is what went wrong. */
     const empty = async (why: string | undefined, account: 'claude' | 'voice') => {

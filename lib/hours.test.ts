@@ -118,7 +118,7 @@ test('whoever has everything deleted and types the code in again has everything 
 });
 test('each pass has answers of its own, and they are used up one after the other', async () => {
   // a year, with new ones every day, and a plain one on top: when those of the year are used up for today there are still those that were paid for, and tomorrow there are new ones
-  const A = player(), year = await given(A, YEAR), { code } = await buy(A), can = async () => { const paid = await held(A); return [await limited('turn', A, from, { paid }), await closed(A, null, paid)]; };
+  const A = player(), year = await given(A, YEAR), { code } = await buy(A), can = async () => { const paid = await held(A); return [await limited('turn', A, from, { paid }), await closed(paid)]; };
   assert.deepEqual((await held(A))!.pots.map((p) => p.free), [true, false]);
   await say(year, PAYING);
   assert.deepEqual(await can(), [null, null]);

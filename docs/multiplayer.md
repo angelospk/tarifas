@@ -231,7 +231,7 @@ One new table, `settings (key, value)`. A change reaches the city server at once
 On 23 December 2026 `www.tarifas.cab` and `tarifas.cab` moved to the droplet. Vercel keeps only the DNS, with two A records. It deploys nothing that is pushed any more (`git.deploymentEnabled` in `vercel.json`), so its last copy of the game stays as it was on the 22nd.
 
 - **The address stays www.tarifas.cab.** Money, stars and rank live in the browser, tied to the exact address, so nobody lost any. The bare name leads to www. `new.tarifas.cab` is out of use.
-- **Not moved yet: the database at Neon,** with the shifts and stories of the first days, the friends' links and the questions as they were edited there. The droplet began with its own. `SESSION_SECRET` is another one too, so a player's old cookie is not known here, and old friends' links do not open.
+- **Not moved yet: the database at Neon,** with the shifts and stories of the first days, the friends' links and the questions as they were edited there. The droplet began with its own. `SESSION_SECRET` is another one too, so a player's old cookie is not known here.
 - **Going back** means deleting the two A records: Vercel then answers again, with the game of the 22nd. What was played on the droplet in between would be missing there.
 - **Still to do:** `tarifas-theta.vercel.app` still runs the old game.
 - **Deploying** is "push": every minute the droplet asks GitHub for the newest commit of the branch in `/srv/branch`, which is `main`, and puts it online (`deploy/first-boot.sh`). It reads the repository with a key of its own that cannot write. Nobody outside holds a key to the server.

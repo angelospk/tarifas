@@ -238,7 +238,7 @@ export class Talk {
     this.openers = { greek: OPENERS, tourist: OPENERS_EN, news: [] };
     ready = fares.g.record.ready;
     this.learn();
-    this.ready = this.friend().then(() => this.bought()).then(() => this.look());
+    this.ready = this.bought().then(() => this.look());
     ready.then((on) => on || (this.can = {})); // nobody to write it down: no conversations
   }
   /** What passengers may bring up, and where the recordings of the new ones are. If nobody answers, what the game came with. */
@@ -258,17 +258,6 @@ export class Talk {
     this.named.add(who);
     const all = await fetch('prompts/streets?who=' + who).then((r) => r.json()).catch(() => (this.named.delete(who), []));
     for (const [text, plain, id, secs] of all) this.g.sound.learn(who, text, { url: 'spoken/' + id, secs, raw: true, street: plain || true });
-  }
-  /** Somebody came with a friend's link: the key in it goes into a cookie, and out of the address. */
-  async friend() {
-    const u = new URL(location), key = u.searchParams.get('k');
-    if (!key) return;
-    const r = await fetch('talk/friend', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key }) }).catch(() => null);
-    if (!r || r.status > 499) return; // no answer: the key stays where it is, for the next time
-    this.stale = !r.ok;
-    if (APP) return; // they may have to open the same address in a real browser
-    u.searchParams.delete('k');
-    history.replaceState(null, '', u);
   }
   /** Somebody comes back from paying, or has opened the link of a code: from now on the pass is in this browser. */
   async bought() {
@@ -300,7 +289,7 @@ export class Talk {
   look(keep) {
     this.looked = performance.now();
     return status().then((v) => {
-      if (v || !keep) this.can = { ...v, stale: this.stale, told: this.told };
+      if (v || !keep) this.can = { ...v, told: this.told };
       if (APP && v?.paid?.code) this.carry(v.paid.code);
       this.g.hud.plain(this.plain);
       return this.can;

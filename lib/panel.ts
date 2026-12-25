@@ -1,8 +1,8 @@
 // What an admin can do and see, for the pages in /admin (app/admin/actions.ts) and for Claude (lib/mcp.ts). Both come through here, so that one can never do it differently from the other.
 // What is said about it is in Greek, as the panel shows it. Whatever has a whole file of its own (codes, posters, radio) checks what comes in there.
 import { randomBytes } from 'node:crypto';
-import { and, asc, desc, eq, exists, ilike, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
-import { answers, friends, prompts, rides, type Line } from '../db/schema';
+import { and, asc, desc, eq, exists, ilike, inArray, ne, or, sql } from 'drizzle-orm';
+import { answers, prompts, rides, type Line } from '../db/schema';
 import { MOMENTS } from '../src/game/moments.js';
 import { EVERY } from '../src/game/onair.js';
 import { MOST as PANELS } from '../src/world/posters.js';
@@ -105,10 +105,6 @@ export async function giveCodes({ kind, name, hours, fine, n }: { kind: string; 
   const codes = await give({ kind: kind as Exclude<Kind, 'paid'>, name, hours, fine, n });
   return { ok: n === 1 ? `Έτοιμο, για: ${name}.` : `Έτοιμοι ${n}, για: ${name}.`, codes: codes.map(shown) };
 }
-/** The friends' links from before there were codes: they only open the conversations, and no new ones are made. */
-export const allowFriend = async (id: string, on: boolean) => (await (await db()).update(friends).set({ revokedAt: on ? null : sql`now()` }).where(eq(friends.id, id)).returning({ id: friends.id })).length > 0;
-/** For good, once it has been taken back. */
-export const dropFriend = async (id: string) => (await (await db()).delete(friends).where(and(eq(friends.id, id), isNotNull(friends.revokedAt))).returning({ id: friends.id })).length > 0;
 
 // ---- the city
 export async function license(n: number): Promise<Told> {
