@@ -8,15 +8,16 @@ after(async () => (await db() as unknown as { $client: { close(): Promise<void> 
 
 test('only what is out is told, the last one first, and after a week it is no longer new', async (t) => {
   const make = async (title: string, more = {}) => { const made = await saveUpdate({ title, ...more }); assert.ok('id' in made, JSON.stringify(made)); return made.id; };
-  const old = await make('Παλιό', { at: '2026-01-02 12:00' }), now = await make('Τώρα', { out: true, reload: true });
+  const ago = (hours: number) => ({ at: new Date(Date.now() - hours * 36e5).toLocaleString('sv', { timeZone: 'Europe/Athens' }).slice(0, 16) });
+  const old = await make('Παλιό', { at: '2026-01-02 12:00' }), day = await make('Χτες', ago(25)), hours = await make('Πριν', ago(23)), now = await make('Τώρα', { out: true, reload: true });
   await make('Πρόχειρο'), await make('Αργότερα', { at: '2099-01-01T12:00' });
-  assert.deepEqual([(await out()).map((u) => u.id), (await everyUpdate()).map((u) => u.title)], [[now, old], ['Πρόχειρο', 'Αργότερα', 'Τώρα', 'Παλιό']]);
-  assert.deepEqual([(await out())[1].at!.toISOString(), when((await out())[1])], ['2026-01-02T10:00:00.000Z', '2 Ιανουαρίου 2026, 12:00']); // Athens
+  assert.deepEqual([(await out()).map((u) => u.id), (await everyUpdate()).map((u) => u.title)], [[now, hours, day, old], ['Πρόχειρο', 'Αργότερα', 'Τώρα', 'Πριν', 'Χτες', 'Παλιό']]);
+  assert.deepEqual([(await out())[3].at!.toISOString(), when((await out())[3])], ['2026-01-02T10:00:00.000Z', '2 Ιανουαρίου 2026, 12:00']); // Athens
   const [one, ...more] = await told();
-  assert.deepEqual([more, one.id, one.title, one.reload, one.ago >= 0 && one.ago < 60e3, await latest()], [[], now, 'Τώρα', true, true, { title: 'Τώρα', fresh: true }]);
+  assert.deepEqual([more.map((u) => u.id), one.id, one.title, one.reload, one.ago >= 0 && one.ago < 60e3, await latest()], [[hours, day], now, 'Τώρα', true, true, { title: 'Τώρα', fresh: true, more: 1 }]);
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 8 * 86400e3 });
   await told(), await new Promise((r) => setImmediate(r)); // what was kept is old, so it asks again
-  assert.deepEqual([await told(), (await latest())!.fresh], [[], false]);
+  assert.deepEqual([await told(), await latest()], [[], { title: 'Τώρα', fresh: false, more: 0 }]);
 });
 test('other words do not send it out again, and what is out can be taken back', async () => {
   const { id } = (await saveUpdate({ title: 'Α', at: '2026-02-03 12:00' })) as { id: string }, is = async () => (await everyUpdate()).find((u) => u.id === id)!;
@@ -29,9 +30,9 @@ test('the pinned one is named in the menu, however old, and only one is', async 
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 9 * 86400e3 });
   const asked = async () => { t.mock.timers.tick(6e3); await latest(); await new Promise((r) => setImmediate(r)); return latest(); }, ids = (await everyUpdate()).map((u) => u.id), pinned = async () => (await everyUpdate()).filter((u) => u.pinned).map((u) => u.id);
   const [a, b] = (await out()).slice(-2), draft = (await everyUpdate()).find((u) => !u.at)!;
-  await pinUpdate(a.id), assert.deepEqual([await asked(), await pinned()], [{ title: a.title, fresh: true }, [a.id]]);
+  await pinUpdate(a.id), assert.deepEqual([await asked(), await pinned()], [{ title: a.title, fresh: true, more: 0 }, [a.id]]);
   assert.deepEqual((await shown()).slice(0, 2).map((u) => [u.id === a.id, u.pinned]), [[true, true], [false, false]]);
-  await pinUpdate(b.id), assert.deepEqual([await asked(), await pinned()], [{ title: b.title, fresh: true }, [b.id]]);
+  await pinUpdate(b.id), assert.deepEqual([await asked(), await pinned()], [{ title: b.title, fresh: true, more: 0 }, [b.id]]);
   await pinUpdate(draft.id), assert.deepEqual([(await asked())!.fresh, await pinned()], [false, [draft.id]]); // nobody hears of a draft
   await pinUpdate(draft.id, false), assert.deepEqual([(await asked())!.fresh, await pinned()], [false, []]);
   assert.deepEqual([await pinUpdate('nothing'), (await everyUpdate()).map((u) => u.id)], [false, ids]);
