@@ -1,11 +1,13 @@
 // Somebody who comes to the driver's window while the cab stands still and nobody has anything important to say, and goes again: children with carols in kalanta.js,
-// a street seller in seller.js, in washer.js the one who washes windscreens, and in chestnuts.js and souvlaki.js those who leave their fire for a cab that has stopped beside it. They belong to this cab alone, like the people who hail it.
+// a street seller in seller.js, in washer.js the one who washes windscreens, in chestnuts.js and souvlaki.js those who leave their fire for a cab that has stopped beside it, and in coffee.js whoever makes the coffee. They belong to this cab alone, like the people who hail it.
 import { walk } from '../actors/gait.js';
 import { means } from '../game/answers.js';
 import { beware } from '../game/carols.js';
 
 const WINDOW = [[1.1, -1.45], [1.9, -1.5], [2.6, -1.85]]; // where they stand: metres ahead of the middle of the cab and to its right. They are seen past the wing mirror without turning the head
 const KERB = [[2.2, 0.1], [2.95, 0.2], [3.6, 0.35]]; // or on the pavement: the second number is how far from its edge
+const LEFT = [[1.1, -1.45], [1.9, -1.5], [0.3, -1.5]], RIGHT = [[1.9, 1.55], [2.5, 1.65], [0.9, 1.55]]; // and where somebody stands who comes from the pavement beside the cab, as in chestnuts.js
+const OVER = [2.4, 3.2, 0.8, 4.2, -0.4, -1.8, 5.4, -3.2, 6.8, -4.6, 8.2, -6]; // how far ahead of the middle of the cab such a one tries to get through between those who have parked
 
 export class Caller {
   from = [-10, -7, -5]; // how far ahead of the middle of the cab they begin, so behind it: what is tried first
@@ -20,8 +22,8 @@ export class Caller {
   }
   /** The driver has something else to do: a question to answer, something to read or in the hand, somebody else at the window. Not that the passenger talks, that a turn is near or that there is a hint in the corner. */
   get engaged() {
-    const { car, fares, hud, map, cabin, nav } = this.g, { kalanta, seller, nuts, souvlaki, washer, police } = this.st;
-    return hud.full || map.open || fares.talk.busy || !!fares.asking || !!fares.ride?.waiting || !!cabin.smoker?.on || cabin.rightBusy || !!police?.holds || [kalanta, seller, nuts, souvlaki, washer].some((c) => c && c !== this && c.step)
+    const { car, fares, hud, map, cabin, nav } = this.g, { kalanta, seller, nuts, souvlaki, coffee, washer, police } = this.st;
+    return hud.full || map.open || fares.talk.busy || !!fares.asking || !!fares.ride?.waiting || !!cabin.smoker?.on || cabin.rightBusy || !!police?.holds || [kalanta, seller, nuts, souvlaki, coffee, washer].some((c) => c && c !== this && c.step)
       || !!(nav.shut.on.length && nav.shut.has(nav.nearest(car.x, car.z, 20)?.e)); // nor against the drum of a march
   }
   /** What has to do with whether anybody may come now. */
@@ -79,6 +81,14 @@ export class Caller {
     if (right < 13) for (const u of [3.9, 3.3, -3.4, -4.4]) if (u > from) add(WINDOW, [from, right + v], [u, right + v], [u, -1.7]);
     if (right < 3.4) add(KERB.map(([u, d]) => [u, right + d]), [from, right + v + 0.2], [1.6, right + v + 0.2]);
     return this.clearest(ways);
+  }
+  /** From a place on the pavement beside the cab along it, through between two parked cars and up to the window on that side: [places], or null if there is no way. */
+  across({ x, z }) {
+    const { car } = this.g, c = Math.cos(car.h), s = Math.sin(car.h), dx = x - car.x, dz = z - car.z, u = dx * c + dz * s, v = dz * c - dx * s, side = Math.sign(v) || 1;
+    const over = [...OVER].sort((a, b) => Math.abs(a - 1.9) + Math.abs(a - u) * 0.6 - Math.abs(b - 1.9) - Math.abs(b - u) * 0.6), ways = [];
+    for (const in_ of [0.35, 0.9]) for (const o of over) ways.push([side > 0 ? RIGHT : LEFT, [[o, v - side * in_], [o, side * 1.75]]]);
+    const found = this.clearest(ways.map(([slots, way]) => [[slots.find((p) => this.free(...this.at(...p))) || slots[0]], way]));
+    return found && [...found.way, found.to[0]];
   }
   /** The first of these ways that nobody and nothing blocks. Each: [where they stand in the end, the places on the way there], seen from the cab. */
   clearest(ways) {

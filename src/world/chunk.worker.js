@@ -6,6 +6,7 @@ import { FACES, openLetters, type } from './letters.js';
 import { bayOf, trade, lookOf, pick, paintBoard, paintBlade, paintCross, paintPlate, paintWay, PLATES, lift, shine } from './signs.js';
 import { BAYS, known, SEATS } from './rooms.js';
 import { spits } from './grills.js';
+import { cafes } from './cafes.js';
 import { busStops } from './stops.js';
 import { GONE } from './gone.js';
 import { KNOWN } from './known.js';
@@ -1610,7 +1611,7 @@ function detail(c, i, j) {
   return {
     litter,
     props: P.mesh(),
-    glows, spots: Float32Array.from(spots), scooters, wires, signs, stops, cars, lamps, brackets, signals: signalsOf(c, ox, oz), solid: Float32Array.from(solid), doors: Float32Array.from(P.doors), seats: Float32Array.from(P.seats), grills: Float32Array.from(grills),
+    glows, spots: Float32Array.from(spots), scooters, wires, signs, stops, cars, lamps, brackets, signals: signalsOf(c, ox, oz), solid: Float32Array.from(solid), doors: Float32Array.from(P.doors), seats: Float32Array.from(P.seats), grills: Float32Array.from(grills), cafes: Float32Array.from(NEW ? cafes(shops).flatMap(([x, z, ...n]) => [ox + x, oz + z, ...n]) : []),
   };
 }
 

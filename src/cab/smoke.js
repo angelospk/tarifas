@@ -319,7 +319,7 @@ export class Smoke extends Loose {
     }
     this.tip = cig.visible ? this.tipOf(cig.matrixWorld, this.length + this.ash * 0.35) : null;
     lighter.visible = cap.visible = wheel.visible = false;
-    const lamp = this.g.cabin.dashGlow, home = this.lamp ??= { p: lamp.position.clone(), c: lamp.color.clone(), d: lamp.distance };
+    const lamp = this.g.cabin.dashGlow;
     let flame = null;
     if (this.has2) {
       const m = this.palm.clone().multiply(this.hasLighter);
@@ -353,7 +353,7 @@ export class Smoke extends Loose {
     if (this.lent > 0.5) {
       const { p, g, b, k } = this.beam;
       lamp.position.copy(p), lamp.color.setRGB(1, g, b), (lamp.distance = 2.2), (lamp.intensity = k * (this.lent * 2 - 1));
-    } else lamp.position.copy(home.p), lamp.color.copy(home.c), (lamp.distance = home.d), (lamp.intensity *= 1 - this.lent * 2);
+    } else lamp.intensity *= 1 - this.lent * 2; // cabin.js has just put it back
   }
   /** Smoke, for as long as there is any. */
   smoulder(dt) {
