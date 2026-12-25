@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Hash, pointInRing } from '../../tools/geo.mjs';
-import { middle } from '../../tools/middle.mjs';
+import { middle, spared } from '../../tools/middle.mjs';
 
 const rect = (x0, z0, x1, z1) => ({ rings: [[[x0, z0], [x1, z0], [x1, z1], [x0, z1]]] });
 /** streets: [from, to, class, points]. */
@@ -49,4 +49,9 @@ test('two that cross both find their middle', () => {
 test('it does not come nearer to the street beside it than to its own houses', () => {
   const { edges } = run([[0, 0], [100, 0], [0, 8], [100, 8]], [[0, 1], [2, 3, 2]], [row(-12, -3)]);
   for (const p of edges[0].pts) assert.ok(p[1] < 1.6, `${p[1]}`);
+});
+
+test('streets under a bridge or beside tracks are left out, and those further away are not', () => {
+  const street = (...pts) => ({ pts }), under = street([-400, 0], [400, 0]), beside = street([1000, 0], [1000, 90]), away = street([0, 200], [300, 200]), further = street([1040, 0], [1040, 90]);
+  assert.deepEqual([...spared([under, beside, away, further], [{ x: 3, z: 1 }], [[[1015, -200], [1015, 200]]])], [under, beside]);
 });

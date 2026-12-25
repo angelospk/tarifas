@@ -25,6 +25,23 @@ function plain(pts) {
   return far < PLAIN ? [pts[0], pts.at(-1)] : [...plain(pts.slice(0, at + 1)).slice(0, -1), ...plain(pts.slice(at))];
 }
 
+/** A line as places at most `step` metres apart. */
+function* walk(pts, step) {
+  yield pts[0];
+  for (let k = 1; k < pts.length; k++) {
+    const [ax, az] = pts[k - 1], [bx, bz] = pts[k], n = Math.ceil(Math.hypot(bx - ax, bz - az) / step);
+    for (let i = 1; i <= n; i++) yield [ax + ((bx - ax) * i) / n, az + ((bz - az) * i) / n];
+  }
+}
+/** The streets that come near a crossing on two levels or tracks on the ground: how long a ramp gets, and when a tram is where, can hang on a few centimetres there. */
+export function spared(edges, crossings, tracks) {
+  const hash = new G.Hash(150), out = new Set(), put = (x, z, r) => hash.insert(x - r, z - r, x + r, z + r, [x, z, r]);
+  for (const { x, z } of crossings) put(x, z, 150);
+  for (const l of tracks) for (const [x, z] of walk(l, 6)) put(x, z, 24);
+  for (const e of edges) for (const [x, z] of walk(e.pts, 8)) if ([...hash.query(x, z, x, z)].some(([u, w, r]) => Math.hypot(u - x, w - z) < r)) { out.add(e); break; }
+  return out;
+}
+
 /** nodes, edges: as in build-map.mjs, changed in place. still: does this street stay? inside: the house at x, z. held: and this junction, by its number? lines: what nothing may come nearer to, such as railways: lists of points.
     Gives the streets that have moved. */
 export function middle({ nodes, edges, houses, inside, still, held = () => false, lines = [] }) {

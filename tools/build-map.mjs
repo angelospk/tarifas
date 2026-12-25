@@ -23,7 +23,7 @@ import { busLanes, treeKind, treeOf } from './streets.mjs';
 import { corrected, sort } from './known.mjs';
 import { floors, old as ancient, tall } from './floors.mjs';
 import { lights } from './lights.mjs';
-import { middle } from './middle.mjs';
+import { middle, spared } from './middle.mjs';
 import { unmapped } from './unmapped.mjs';
 import { churches } from './churches.mjs';
 import { signs } from './signs.mjs';
@@ -472,12 +472,11 @@ const base = SOUTH && was('graph.json');
 if (SOUTH) {
   ({ names, nodes: gNodes, edges } = S.join({ base, names, nodes: gNodes, edges, log }));
   // the small streets that only this sheet has: into the middle between their houses, and then as wide as there is room now
-  // Those round bridges and underpasses stay: how long a ramp gets can hang on a metre there. So do the quays of the port: src/world/port.js knows where they are
+  // Those round bridges, underpasses and tracks stay. So do the quays of the port: src/world/port.js knows where they are
   for (const e of edges) e.floor = floorOf(e.tags);
-  const old = base.edges.length, levels = new G.Hash(150), cross = new Set();
-  for (const { up, low, x, z } of crossings(edges)) cross.add(up).add(low), levels.insert(x - 150, z - 150, x + 150, z + 150, [x, z]);
-  const tied = new Set(edges.filter((e) => e.i < old || e.cls <= 2 || cross.has(e) || e.bus || e.wire || /^(?!no$)./.test(e.tags.bridge || e.tags.tunnel || '') || +e.tags.layer || !e.pts.every((p) => S.isOurs(...p)) || (e.cls === 6 && e.pts.every((p) => quarter(...p) === PORT)) || e.pts.some(([x, z]) => [...levels.query(x, z, x, z)].some((c) => Math.hypot(c[0] - x, c[1] - z) < 150))));
-  const moved = middle({ nodes: gNodes, edges, houses: buildings, inside: insideBuilding, lines: asked('rail.json').filter((r) => r.geometry && /^(rail|tram|light_rail|subway)$/.test(r.tags?.railway) && !r.tags.tunnel && !r.tags.covered).map((r) => r.geometry.map(P)), still: (e) => tied.has(e), held: (i) => i < base.nodes.length });
+  const old = base.edges.length, lines = asked('rail.json').filter((r) => r.geometry && /^(rail|tram|light_rail|subway)$/.test(r.tags?.railway) && !r.tags.tunnel && !r.tags.covered).map((r) => r.geometry.map(P)), near = spared(edges, crossings(edges), lines);
+  const tied = new Set(edges.filter((e) => e.i < old || e.cls <= 2 || near.has(e) || e.bus || e.wire || /^(?!no$)./.test(e.tags.bridge || e.tags.tunnel || '') || +e.tags.layer || !e.pts.every((p) => S.isOurs(...p)) || (e.cls === 6 && e.pts.every((p) => quarter(...p) === PORT))));
+  const moved = middle({ nodes: gNodes, edges, houses: buildings, inside: insideBuilding, lines, still: (e) => tied.has(e), held: (i) => i < base.nodes.length });
   for (const e of edges) if (!tied.has(e)) fit(e, true);
   log('streets moved to the middle', moved.size, 'of', edges.length - old);
   reachable();
