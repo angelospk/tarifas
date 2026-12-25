@@ -522,9 +522,13 @@ export class PaperMap {
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) this.c.addEventListener(n, (e) => down.delete(e.pointerId));
     this.c.addEventListener('wheel', (e) => {
       e.preventDefault();
-      this.view.k = Math.min(1.6, Math.max(this.least, this.view.k * Math.exp(-e.deltaY * 0.0014)));
+      this.zoom(Math.exp(-e.deltaY * 0.0014), e);
       this.moved();
     }, { passive: false });
+  }
+  /** So many times as large. */
+  zoom(by) {
+    this.view.k = Math.min(1.6, Math.max(this.least, this.view.k * by));
   }
   toggle(on = !this.open) {
     this.open = on;

@@ -15,11 +15,11 @@ export function Licences({ now, most, right }: { now: number; most: number; righ
     </form>
   );
 }
-/** Who drives changes by itself: the page asks again while it is being looked at. */
+/** How many wait, and what the drivers have paid and driven, changes by itself: the page asks again while it is being looked at. The map asks for the cabs more often, and for the page when there is a new one. */
 export function Fresh() {
   const router = useRouter();
   useEffect(() => {
-    const t = setInterval(() => document.hidden || document.activeElement?.tagName === 'INPUT' || router.refresh(), 5000);
+    const t = setInterval(() => document.hidden || document.activeElement?.tagName === 'INPUT' || router.refresh(), 15_000);
     return () => clearInterval(t);
   }, [router]);
   return null;

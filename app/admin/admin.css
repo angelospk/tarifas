@@ -70,33 +70,66 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .item[id] { scroll-margin: 20px 0 80px; }
 .item[id]:target { background: #fff6d9; box-shadow: -12px 0 #fff6d9, 12px 0 #fff6d9; }
 
-/* the big map: the paper of the game, and beside it what is on it */
-.big { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 20px 32px; }
-.big .paper { position: relative; height: clamp(380px, 62dvh, 640px); background: #efe6cf; border-radius: 6px; overflow: hidden; }
+/* the big map: the paper of the game, beside it who drives, and under it what the signs mean. What is picked is blue on all of them */
+.page:has(> .big) { max-width: 1760px; }
+.big { --tall: clamp(420px, calc(100dvh - 216px), 940px); --pick: #1d3fae; display: grid; grid-template-columns: minmax(0, 1fr) clamp(320px, 29vw, 400px); gap: 16px 20px; }
+.big .paper { position: relative; scroll-margin: 12px 0; height: var(--tall); background: #efe6cf; border-radius: 6px; overflow: hidden; }
 .big .paper > p { position: absolute; inset: 0; display: grid; place-content: center; }
 .big .map { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+.big .map:active { cursor: grabbing; }
+.big .map.at { cursor: pointer; }
 .big .map ~ * { display: none; } /* what the game has on it */
-.big .card { position: absolute; top: 12px; left: 12px; width: min(300px, calc(100% - 24px)); display: grid; gap: 10px; padding: 14px 16px 16px; background: #fff; border-radius: 4px; box-shadow: 0 2px 14px rgb(0 0 0 / .3); }
+.big .tools { position: absolute; top: 12px; right: 12px; left: 12px; display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; pointer-events: none; }
+.big .tools button { min-width: 36px; height: 36px; pointer-events: auto; box-shadow: 0 1px 6px rgb(0 0 0 / .25); }
+.big .tools .on { order: -1; margin-right: auto; background: var(--pick); border-color: var(--pick); color: #fff; }
+.big .side { display: flex; flex-direction: column; gap: 12px; height: var(--tall); min-width: 0; }
+.big .side > h2 { flex-wrap: wrap; }
+.big .side > h2 .soft { font-weight: 500; font-size: 15px; }
+.big .card { position: relative; display: grid; gap: 9px; padding: 14px 16px 16px; border: 2px solid var(--pick); border-radius: 8px; background: #f3f5fd; }
 .big .card h2 { padding-right: 40px; }
-.big .card .plain { position: absolute; top: 10px; right: 10px; padding: 3px 9px; }
-.big .card dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; line-height: 1.35; }
-.big .card dt { color: var(--soft); }
-.big .go { text-decoration: none; }
-.big aside { display: grid; gap: 14px; align-content: start; }
-.big aside ul { padding: 0; list-style: none; }
-.big aside h2 { margin-bottom: 4px; }
-.big aside button { width: 100%; padding: 7px 0; border: 0; border-top: 1px solid var(--rule); background: none; text-align: left; line-height: 1.35; cursor: pointer; }
-.big aside button:hover:not(:disabled) { background: var(--wash); }
-.big aside button:disabled { cursor: default; }
-.big aside small { display: block; font-size: 13px; color: var(--soft); }
-.signs li { display: flex; align-items: center; gap: 9px; font-size: 14px; line-height: 1.75; }
+.big .close { position: absolute; top: 9px; right: 9px; padding: 3px 9px; }
+.big a:is(.go, .plain) { text-decoration: none; }
+.cabs { position: relative; flex: 1; min-height: 0; overflow-y: auto; overflow-anchor: none; list-style: none; padding: 0 0 76px; border-top: 1px solid var(--rule); } /* the last one is not under the radio */
+.cabs li { position: relative; border-bottom: 1px solid var(--rule); }
+.cabs .who { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: center; width: 100%; padding: 8px 10px; border: 0; background: none; text-align: left; line-height: 1.35; cursor: pointer; }
+.cabs .who:focus-visible { outline-offset: -3px; }
+.cabs .who > span { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+.cabs .who b { font-weight: 600; color: inherit; }
+.cabs .who small { flex: 1 0 100%; font-size: 13px; color: var(--soft); }
+.cabs .who span.kind { margin: 0; padding: 0 6px; font-size: 12px; }
+.cabs .at { background: #e9edfa; }
+.cabs .on { background: #e4e9fa; border: 2px solid var(--pick); border-radius: 8px; }
+.cabs .on .who { padding-right: 52px; }
+.cabs .on .who b { font-size: 17px; }
+.cabs .on .plate { outline: 3px solid var(--pick); }
+.cabs .about { display: grid; gap: 9px; margin: 0; padding: 2px 12px 14px 60px; }
+.cabs .about dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; line-height: 1.35; }
+.cabs .about dt { color: var(--soft); }
+.big :is(.act, .also) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.big .act { gap: 8px; }
+.big .also { font-size: 14px; }
+.big footer { grid-column: 1 / -1; display: grid; gap: 14px; }
+.events { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; list-style: none; }
+.events button { text-align: left; font-weight: 400; line-height: 1.35; }
+.events small { display: block; color: var(--soft); }
+.events [aria-pressed=true] { border-color: #1d3fae; box-shadow: 0 0 0 1px #1d3fae; background: #dbe2f8; }
+.signs { display: flex; flex-wrap: wrap; gap: 4px 20px; padding: 0; list-style: none; }
+.signs li { display: flex; align-items: center; gap: 8px; font-size: 14px; }
 .signs i { flex: none; width: 26px; height: 18px; border: 2px solid #16150f; border-radius: 5px; background: #c9c5ba; font: 800 12px/14px var(--text); text-align: center; }
 .signs .free { background: #ffc400; }
 .signs .ride { background: #16150f; color: #ffc400; }
 .signs :is(.shut, .crowd, .tram) { height: 7px; border: 0; border-radius: 4px; background: #6a2c91; }
 .signs .shut { border-radius: 0; background: repeating-linear-gradient(90deg, #b3261e 0 5px, #fff 5px 9px); box-shadow: 0 0 0 1px #b3261e; }
 .signs .tram { background: #0f6f5c; }
-@media (max-width: 860px) { .big { grid-template-columns: minmax(0, 1fr); } .big .paper { height: 68dvh; } .big .card dl ~ .go + p { display: none; } } /* room for both ends of the ride */
+@media (max-width: 900px) { /* the map stays at the top while the list goes by under it, and what is picked comes first */
+  .big { --tall: 42dvh; display: block; }
+  .big .paper { position: sticky; z-index: 1; top: 0; box-shadow: 0 0 0 2px #fff, 0 6px 12px -4px rgb(0 0 0 / .3); }
+  .big .side { height: auto; margin: 16px 0 18px; }
+  .cabs { display: flex; flex-direction: column; overflow: visible; padding-bottom: 0; }
+  .cabs .on { order: -1; }
+  .big .card, .cabs .on { scroll-margin-top: calc(var(--tall) + 14px); }
+  .cabs .about { padding-left: 12px; }
+}
 
 /* the numbers, laid out like the lines of a receipt */
 .figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(140px, 21%), 1fr)); gap: 22px 28px; }
@@ -237,20 +270,11 @@ h2 + .list { margin-top: 10px; }
 .item summary { font-size: 14px; color: var(--soft); width: max-content; }
 @media (max-width: 620px) { .item { grid-template-columns: 1fr; } .item .act { justify-content: flex-start; } }
 
-/* somebody who drives: the sign of their cab, as on the map */
-.cab { grid-template-columns: auto 1fr auto; padding: 10px 0; align-items: center; }
-.cab .act { align-items: center; }
-.cab .small b { color: var(--ink); }
-.cab .q { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
-.marks { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
-.marks:empty { display: none; }
-:is(.cab, .marks) .kind + .kind { margin-top: 0; }
-.plate { width: 38px; height: 27px; padding: 0; border: 2px solid #16150f; border-radius: 6px; background: #c9c5ba; color: #16150f; font: 800 15px/1 var(--text); cursor: pointer; }
-a.plate { display: grid; place-content: center; text-decoration: none; }
+/* the sign of a cab, as on the map */
+.plate { display: grid; place-content: center; width: 38px; height: 27px; padding: 0; border: 2px solid #16150f; border-radius: 6px; background: #c9c5ba; color: #16150f; font: 800 15px/1 var(--text); }
+a.plate { text-decoration: none; }
 .plate.free { background: #ffc400; }
 .plate.ride { background: #16150f; color: #ffc400; }
-.plate:disabled { cursor: default; }
-@media (max-width: 620px) { .cab { grid-template-columns: auto 1fr; } .cab .act { grid-column: 2; } .cab .act button { padding-inline: 8px; } }
 
 /* a ride: the summary is its headline, inside is what was said */
 .ride { border-top: 1px solid var(--rule); }
