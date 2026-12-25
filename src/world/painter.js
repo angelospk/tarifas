@@ -8,6 +8,7 @@ function hire() {
   const fire = () => {
     if (h.gone) return;
     h.gone = true;
+    clearTimeout(h.late);
     h.W?.terminate();
     for (const a of h.asked.values()) a.ok(alone(a.what, a.how));
     h.asked.clear();
@@ -15,15 +16,15 @@ function hire() {
   try {
     if (typeof OffscreenCanvas === 'undefined') throw new Error('nothing to paint on');
     h.W = new Worker(new URL('./paint.worker.js', import.meta.url), { type: 'module' });
-    h.W.onerror = fire;
+    h.W.onerror = h.W.onmessageerror = fire; // it broke, or its answer did not fit into the memory
     h.W.onmessage = ({ data: { up, id, r, error } }) => {
-      if (up) return (h.up = true);
+      if (up) return clearTimeout(h.late);
       const a = h.asked.get(id);
       h.asked.delete(id);
       a?.ok(error ? alone(a.what, a.how) : r); // a canvas that cannot be painted on there may do here
     };
     // the page may have been busy all this time, with the answer waiting: one more moment
-    setTimeout(() => setTimeout(() => h.up || fire(), 1000), SILENT);
+    h.late = setTimeout(() => (h.late = setTimeout(fire, 1000)), SILENT);
   } catch {
     h.gone = true;
   }
@@ -43,5 +44,5 @@ export function ask(what, ...how) {
 }
 /** Everything is painted: they can go, with all they hold. */
 export function rest() {
-  for (const h of hands) if (h && !h.asked.size) (h.gone = true), h.W?.terminate();
+  for (const h of hands) if (h && !h.asked.size) (h.gone = true), clearTimeout(h.late), h.W?.terminate();
 }

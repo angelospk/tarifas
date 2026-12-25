@@ -5,6 +5,7 @@ import { cold, press } from './kiosk.js';
 import { groundPictures } from './grounds.js';
 import { quarterPictures } from './quarter-pictures.js';
 import { LAYERS as SHOPS, paintShops } from './shop-pictures.js';
+import { easel } from './easel.js';
 import { breathe } from '../breathe.js';
 
 const N = 512;
@@ -47,7 +48,7 @@ const noises = () => (noisy ??= (async () => {
 })());
 
 export function layerCanvas(w = N, h = N) {
-  const c = new OffscreenCanvas(w, h);
+  const c = easel(w, h);
   const g = c.getContext('2d', { willReadFrequently: true });
   return g;
 }

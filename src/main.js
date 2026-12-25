@@ -181,7 +181,7 @@ record.full = onCard;
 const scene = new THREE.Scene();
 scene.matrixAutoUpdate = false; // or all that stands in it counts as moved, in every picture
 const camera = new THREE.PerspectiveCamera(56, innerWidth / innerHeight, 0.35, 40000);
-const flesh = askGrip(); // a worker makes it meanwhile
+const flesh = got(askGrip()); // a worker makes it meanwhile
 const mats = await got(makeMaterials(scene, camera, Q.shadow)), photos = got(mats.full ?? Promise.resolve());
 next('cabin');
 const view = new View(renderer, scene, camera, Q, mats.csm);

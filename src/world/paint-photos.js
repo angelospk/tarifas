@@ -1,9 +1,10 @@
 // Opens the photographs of photo.js and lays them one over the other, away from the page: at full size that is a hundred megabytes of dots.
 import { breathe } from '../breathe.js';
+import { easel } from './easel.js';
 
 async function dots(blob, N) {
   const b = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-  const g = new OffscreenCanvas(N, N).getContext('2d', { willReadFrequently: true });
+  const g = easel(N, N).getContext('2d', { willReadFrequently: true });
   await breathe();
   g.drawImage(b, 0, 0, N, N);
   b.close();

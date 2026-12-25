@@ -2,13 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { PHASE_PRODUCTION_BUILD } from 'next/constants.js';
 import { group, MARKED, ALWAYS } from '../version.js';
 
 if (!existsSync(new URL('../../public/pieces', import.meta.url))) execFileSync('node', ['tools/pieces.mjs'], { cwd: new URL('../..', import.meta.url) }); // the build makes them, and the tests run without one
 const config = (await import('../../next.config.ts')).default;
 const at = new URL('../../public/', import.meta.url), folders = ['map', 'levels', 'south', 'pieces', 'photo', 'voices'];
-const paths = folders.flatMap((f) => readdirSync(new URL(f, at), { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => `${e.parentPath.slice(at.pathname.length)}/${e.name}`));
+const paths = folders.flatMap((f) => readdirSync(new URL(f, at), { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => `${e.parentPath.slice(fileURLToPath(at).length)}/${e.name}`));
 
 test('what belongs together has one version, and what does not has its own', () => {
   assert.equal(group('map/graph.json'), 'map/graph.json');

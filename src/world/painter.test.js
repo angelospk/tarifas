@@ -26,6 +26,11 @@ test('without a canvas for workers, or without workers, the page does it', async
   alike(await (await painter(class { constructor() { assert.fail('there is nothing for it to paint on'); } }, null)).ask('grip', COARSE));
   alike(await (await painter(class { constructor() { throw new Error('not here'); } })).ask('grip', COARSE));
 });
+test('where there is no canvas for workers one of the page is painted on', async () => {
+  delete globalThis.OffscreenCanvas;
+  const { easel } = await import('./easel.js'), { width, height } = easel(3, 5);
+  assert.deepEqual([width, height], [3, 5]);
+});
 test('when a worker breaks, now or in the middle of something, nothing is lost', async () => {
   let ended = 0;
   const broken = (after) => class {
