@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { settings } from '../db/schema';
 import { EVERY } from '../src/game/onair.js';
 import { db, rows } from './db';
+import { handy } from './handy';
 
 export const FREE = 20; // who can play for nothing at the same time, until an admin says otherwise
 export const MOST = 50; // and the most that an admin can say
@@ -25,17 +26,8 @@ export async function settled(): Promise<Settings> {
   const l = await rows<{ key: string; value: unknown }>(sql`select key, value from settings`);
   return Settings.parse(Object.fromEntries(l.map((r) => [r.key, r.value])));
 }
-const FRESH = 5000, PATIENCE = 400, FIRST = 3000; // milliseconds: how long we go by the last answer, how long somebody who opens the game waits for a new one, and how long as long as there has been none
-let south: boolean | undefined, asked = 0, answer: Promise<void> | null = null;
-/** Whether the southern suburbs are open, for the page of the game. It never fails and never keeps anybody waiting: when the database is silent, it is as it was. */
-export async function southern(): Promise<boolean> {
-  if (Date.now() - asked > FRESH) { // also when the last question is still without an answer
-    asked = Date.now();
-    const mine = (answer = settled().then((s) => void (south = s.south), (e) => console.warn('[south]', (e as Error).message)).finally(() => { if (answer === mine) answer = null; }));
-  }
-  if (answer) await Promise.race([answer, new Promise((ok) => setTimeout(ok, south === undefined ? FIRST : PATIENCE))]);
-  return south ?? DEFAULTS.south;
-}
+/** Whether the southern suburbs are open, for the page of the game. */
+export const southern = handy('south', async () => (await settled()).south, DEFAULTS.south);
 export async function settle(change: Partial<Settings>) {
   const d = await db();
   for (const [key, value] of Object.entries(change)) await d.insert(settings).values({ key, value }).onConflictDoUpdate({ target: settings.key, set: { value, updatedAt: sql`now()` } });
