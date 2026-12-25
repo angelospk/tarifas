@@ -210,6 +210,8 @@ export const crowd = pgTable('crowd', {
   waiting: integer().notNull(), // in the queue
 });
 
+/** A long moment in which the city stood still. All in milliseconds, but at (the clock when it was over) and open (how many seconds it had been the city by then). work: it had a processor. clearing: of that, about how long Node took to clear up its memory. queue: it was ready, but the processors had something else to do. What is left it waited for something, like the disk. Without work and queue the machine does not say. */
+export type Stood = { at: number; ms: number; open: number; work?: number; queue?: number; clearing: number };
 /** How the machine was doing, minute by minute, in megabytes: the city server notes it, get_server tells it (lib/box.ts). */
 export const box = pgTable('box', {
   at: timestamp({ withTimezone: true }).primaryKey(), // a whole minute
@@ -221,6 +223,7 @@ export const box = pgTable('box', {
   city: integer(), // megabytes
   busy: real(), // how much of the minute it was at work, from 0 to 1. It can only do one thing at a time: at 1 it no longer keeps up
   late: integer(), // milliseconds that the slowest of its ten steps a second came too late: that long the other cabs and cars stood still for everybody
+  stood: jsonb().$type<Stood>(), // what it did in that moment, if it was a long one
 });
 
 /** Adverts in the bus shelters. The game's own are here only once somebody has switched them: they have no picture and no hash. See lib/ads.ts. */

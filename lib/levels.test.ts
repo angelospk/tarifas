@@ -10,7 +10,7 @@ import type { Note } from '../db/schema';
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '' });
 Object.assign(globalThis, { matchMedia: () => ({ matches: false }), location: { search: '?q=low' } });
 const { db } = await import('./db'), { logs, players, sessions } = await import('../db/schema'), { LEVELS } = await import('./levels'), { Beat, beat } = await import('./play'), { drawn, shares } = await import('./stats'), GAME = (await import('../src/level.js')).LEVELS;
-const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, FIRST = '0028_levels', A = id(1);
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, FIRST = '0029_levels', A = id(1);
 /** The seconds of play that a page wrote down, from one moment to another. */
 const trail = (from: number, to: number): Note => [to, 'trail', Array.from({ length: (to - from) / 5 }, (_, i) => [from + i * 5, 0, 0, 30])];
 const thinned = async (n: number) => (await (await db()).select({ t: sessions.thinned }).from(sessions).where(eq(sessions.id, id(n))))[0].t;

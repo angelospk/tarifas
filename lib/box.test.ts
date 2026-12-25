@@ -38,3 +38,22 @@ test('the slowest step of the city since it was last asked', () => {
   (t += 130), p.step();
   assert.equal(p.since().late, 30);
 });
+test('of a long one it says what the city did meanwhile', async () => {
+  let t = 5000, turns: [number, number] = [70, 7];
+  const p = pulse(100, () => t, () => turns), step = (ms: number, had: number, waited: number) => ((t += ms), (turns = [turns[0] + had, turns[1] + waited]), p.step());
+  step(0, 0, 0), step(100, 40, 1), step(1400, 300, 900), step(800, 700, 5), step(100, 30, 2);
+  const { stood } = p.since();
+  assert.ok(Math.abs(Date.now() - stood!.at) < 5000);
+  assert.deepEqual({ ...stood, at: 0 }, { at: 0, ms: 1300, open: 2, work: 300, queue: 900, clearing: 0 });
+  step(300, 200, 0);
+  assert.equal(p.since().stood, null); // a short one
+});
+test('Node clearing up its memory counts, and the machine says for how long it had a processor', { skip: process.platform !== 'linux' }, async () => {
+  const p = pulse(0), lots: object[] = [];
+  p.step();
+  for (const until = Date.now() + 1200; Date.now() < until; ) lots.push({ a: [lots.length], b: {} });
+  p.step();
+  await new Promise((ok) => setTimeout(ok, 50));
+  const s = p.since().stood!;
+  assert.ok(lots.length && s.ms >= 1190 && s.work! + s.queue! > 0.7 * s.ms && s.clearing > 20 && s.clearing <= s.ms, JSON.stringify(s));
+});

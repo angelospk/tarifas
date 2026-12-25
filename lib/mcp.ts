@@ -13,7 +13,7 @@ import { EVERY, LIMIT as LOUD, LONGEST } from '../src/game/onair.js';
 import { agenda } from '../src/game/shut.js';
 import { MOST as PANELS, shelters, spread } from '../src/world/posters.js';
 import { KEPT, adverts, light, picture, takeDown, words } from './ads';
-import { copied, full, lately, look, meter, past, weight, worries } from './box';
+import { copied, full, lately, look, meter, past, stood, weight, worries } from './box';
 import { count as heads, onAir, putOut, state, streets } from './city';
 import { SPANS, allow as allowPass, drop as dropPass, everyCode, holders, link, shown } from './codes';
 import { CLAUDE, HOME, connected, disconnect, holder, stranger, type Who } from './connect';
@@ -159,16 +159,17 @@ export const TOOLS: Record<string, Tool> = {
   }),
   get_server: tool({
     title: 'The machine', reads: true,
-    about: 'How the server that the game runs on is doing: memory, swap, processors and disk now and over the last 1, 7 or 30 days, how the city server copes with traffic and drivers (it can only do one thing at a time: how much of the time it was at work, and the longest moment in which the other cars stood still for everybody), how big the database is and when it was last copied to somewhere else, how many credits are left at ElevenLabs, without which no passenger answers, and under `look_at` what is running short. No `look_at`: all is well. New versions are built at GitHub. If the server ever has to build one itself, the processors are busy for a few minutes: the calm minutes show what the game alone takes.',
+    about: 'How the server that the game runs on is doing: memory, swap, processors and disk now and over the last 1, 7 or 30 days, how the city server copes with traffic and drivers (it can only do one thing at a time: how much of the time it was at work, and the longest moment in which the other cars stood still for everybody, with what it did in each that was longer than half a second: what neither had a processor nor waited for one was spent on something else, like the disk), how big the database is and when it was last copied to somewhere else, how many credits are left at ElevenLabs, without which no passenger answers, and under `look_at` what is running short. No `look_at`: all is well. New versions are built at GitHub. If the server ever has to build one itself, the processors are busy for a few minutes: the calm minutes show what the game alone takes.',
     takes: z.strictObject({ days: z.union([z.literal(1), z.literal(7), z.literal(30)]).default(1).describe('How far back the history goes') }),
     async run({ days }) {
-      const busy = meter(), [b, last, list, base, copy, voice] = await Promise.all([look(), lately(), past(days as Range), weight(), copied(), left(), new Promise((ok) => setTimeout(ok, 1000))]), wrong = [...worries(b, last, copy), ...short(voice)];
+      const busy = meter(), [b, last, list, base, copy, voice, still] = await Promise.all([look(), lately(), past(days as Range), weight(), copied(), left(), stood(), new Promise((ok) => setTimeout(ok, 1000))]), wrong = [...worries(b, last, copy), ...short(voice)];
       const of = (used: number, all: number) => ({ used_mb: used, of_mb: all, percent: full(used, all) }), percent = (v: number | null) => v === null ? null : full(v, 1);
       return {
         ...(wrong.length && { look_at: wrong }),
         memory: of(b.memory, b.memoryOf), swap: of(b.swap, b.swapOf), disk: of(b.disk, b.diskOf),
         processors: { count: b.processors, busy_percent_now: percent(busy()), busy_percent_last_15_minutes: percent(last.cpu), busy_percent_in_calm_minutes_of_the_last_hour: percent(last.calm) },
         ...(last.city !== null && { city_server_last_15_minutes: { most_mb: last.city, at_work_percent: percent(last.busy), longest_standstill_ms: last.late } }),
+        ...(still.length && { longest_standstills_of_the_last_24_hours: still.map((s) => ({ at: when(s.at, 19), ms: s.ms, seconds_after_this_city_server_opened: s.open, ...(s.work !== undefined && { had_a_processor_ms: s.work, waited_for_a_processor_ms: s.queue }), cleared_up_its_memory_ms: s.clearing })) }),
         on_for_days: n1(b.hours / 24), this_web_server_mb: Math.round(process.memoryUsage().rss / 2 ** 20),
         database: { mb: n1(base.mb), biggest_tables: base.tables.map((t) => [t.name, n1(t.mb)]), nightly_copy_elsewhere: { last: when(copy.at), ...brief({ mb: copy.mb, trouble: copy.trouble }) } },
         elevenlabs_credits: brief({ read: when(voice.at), used: voice.used, of: voice.of, more_for_money: voice.more || null, left: voice.left, new_ones_come: when(voice.until), a_day: n1(voice.pace, 0), gone_at_this_pace: when(voice.gone), trouble: voice.trouble }),

@@ -1,5 +1,5 @@
 {
-  "id": "39246a1f-e7dc-4a29-b571-50095476185d",
+  "id": "7d07f0a9-d144-4567-a4a5-7b86536ed6cb",
   "prevId": "1318f14c-37eb-4a73-be25-6fbd73c3622c",
   "version": "7",
   "dialect": "postgresql",
@@ -390,6 +390,12 @@
         "late": {
           "name": "late",
           "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "stood": {
+          "name": "stood",
+          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         }
@@ -1580,12 +1586,6 @@
         "quality": {
           "name": "quality",
           "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "thinned": {
-          "name": "thinned",
-          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },
