@@ -22,6 +22,11 @@ export class Site {
     this.parts.push([Math.round(y0 * 100), Math.round(y1 * 100), o.shape || 0, Math.round(rh * 100), o.dir ?? -1, o.across || 0, col, o.roof ?? col, [fix(ring, true), ...(o.holes || []).map((h) => fix(h, false))],
       [k, Math.round(bay * 100), Math.round(floor * 100), Math.round(from * 100), Math.round((o.flood ?? this.flood ?? 0.25) * 100), o.lit === undefined ? 40 : Math.round(o.lit * 100), Math.round((o.skew || 0) * 100)]]);
   }
+  /** A skin over cross-sections, each as many points [x, y, z] round it: whatever is not upright. col: one colour, or one for each side; o.windows: the sides that have some; o.whole: a building with one of these keeps all its parts, however far away. See `skin` in landmarks.js. */
+  skin(sections, col, o = {}) {
+    const [k, bay = 1] = o.pat || [PLAIN], flat = sections.map((r) => r.flatMap(([x, y, z]) => [x - this.x, y + this.up, z - this.z].map((v) => Math.round(v * 100)))), high = flat.flatMap((f) => f.filter((_, i) => i % 3 === 1));
+    this.parts.push([Math.min(...high), Math.max(Math.min(...high) + 1, ...high), 9, 0, -1, (o.smooth ? 1 : 0) + (o.whole ? 2 : 0), col, o.windows || [], flat, [k, Math.round(bay * 100), 0, 0, Math.round((o.flood ?? this.flood ?? 0.25) * 100), Math.round((o.lit ?? 0.4) * 100), 0]]);
+  }
   /** What follows stands on the ground under these points: at the height that `q` of them lie below. */
   settle(points, q = 0.4) {
     if (!this.steps) (this.steps = true), (this.y = this.low); // everything is then measured from the lowest ground
