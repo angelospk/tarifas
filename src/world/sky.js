@@ -41,7 +41,8 @@ vec3 heaven(vec3 d){
   if (dusk > .01) {
     // what Athens was called violet-crowned for: gold low in the west, rose above it, and in the east a pink belt over the blue shadow of the earth
     float side = dot(normalize(d.xz + 1e-5), normalize(sunDir.xz)), away = smoothstep(.25, -.75, side) * dusk, lum = dot(mix(horizon, zenith, .3), vec3(.3, .5, .2));
-    west = pow(side * .5 + .5, 3.) * dusk; rose = smoothstep(.02, .2, up) * smoothstep(.62, .2, up);
+    west = pow(max(side * .5 + .5, 0.), 3.) * dusk; // a power of less than nothing is no number, and rounding is enough for that
+    rose = smoothstep(.02, .2, up) * smoothstep(.62, .2, up);
     col = mix(col, vec3(1.9, .62, .16) * lum, west * .85 * exp(-up * 7.));
     col = mix(col, vec3(1.55, .62, .74) * lum, (west * .6 + .07 * dusk) * rose * (.3 + .7 * glow));
     col = mix(col, vec3(1.42, .78, 1.02) * lum, away * .75 * smoothstep(.03, .14, up) * smoothstep(.42, .16, up));

@@ -102,7 +102,7 @@ export const glassMaterial = (uniforms, screen) =>
             vec3 h = vL + R * ((.911 - vL.y) / min(R.y, -.02));
             float back = 1.035 - .19 * h.z * h.z - h.x, on = smoothstep(.57, .6, h.x) * smoothstep(0., .02, back) * smoothstep(.76, .72, abs(h.z)) * step(R.y, -.02);
             on *= 1. - .7 * smoothstep(.055, .062, back) * smoothstep(.1, .093, back) * smoothstep(.03, .04, abs(h.z)) * smoothstep(.63, .62, abs(h.z)); // the vents are holes
-            c += dashLit * on * (.09 + 1.9 * pow(1. - abs(dot(I, N)), 5.)) * (1. - mask);
+            c += dashLit * on * (.09 + 1.9 * pow(max(1. - abs(dot(I, N)), 0.), 5.)) * (1. - mask);
             // black ceramic border, breaking up into dots too fine to count from the seat
             vec2 e = vec2(min(vU.x, 1. - vU.x) * 1.34, min(1. - vU.y, vU.y * 1.6) * .8), pod = abs(vU - vec2(.468, 1.)) * vec2(1.36, .8);
             float edge = min(min(e.x, e.y), length(max(pod - vec2(.012, .082), 0.)) - .014);

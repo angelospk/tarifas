@@ -5,7 +5,7 @@ import { test } from 'node:test';
 
 globalThis.location = new URL('http://localhost/');
 globalThis.localStorage = { kept: {}, getItem(k) { return this.kept[k] ?? null; }, setItem(k, v) { this.kept[k] = v; } };
-const { Ear, Talk, status: ask } = await import('./talk.js'), { HEAVY, OPENERS, OPENERS_EN, PEOPLE, REACT } = await import('./tales.js'), { even, key, voices } = await import('./cast.js');
+const { decode } = await import('./adpcm.js'), { Ear, Talk, status: ask } = await import('./talk.js'), { HEAVY, OPENERS, OPENERS_EN, PEOPLE, REACT } = await import('./tales.js'), { even, key, voices } = await import('./cast.js');
 const BOOK = JSON.parse(readFileSync(new URL('../../public/voices/voices.json', import.meta.url), 'utf8'));
 const shipped = Object.fromEntries(Object.entries(BOOK.secs).map(([who, sets]) => [who, new Set(Object.entries(sets).flatMap(([set, secs]) => secs.flatMap((s, i) => (s ? [key(BOOK.lines[set][i])] : []))))]));
 
@@ -144,23 +144,48 @@ test('without a pass there is a way to answer for a few seconds after the questi
   assert.equal(t.price, null, 'whoever has a pass');
 });
 
-/** What ElevenLabs and our own server answer, or null where nothing gets through. Says who was asked, and with what. */
-async function told({ them, us, up, english = false }) {
-  const asked = [], answer = (v) => { if (!v) throw new TypeError('NetworkError when attempting to fetch resource.'); return Response.json(v, { status: v.status || 200 }); };
-  globalThis.WebSocket = class { readyState = 1; constructor() { queueMicrotask(() => (up ? this.onmessage({ data: '{"message_type":"session_started"}' }) : this.onclose())); } send() {} close() {} };
-  globalThis.fetch = async (to, { body, headers }) => (String(to).startsWith('https://api.elevenlabs.io/') ? (asked.push('them'), answer(them)) : (asked.push([to, headers['x-pass'], body.size]), answer(us)));
-  const ear = new Ear(Promise.resolve({ token: 'a', whole: 'once' }), { english, onText() {} });
-  ear.hear(new Int16Array(1600)), ear.hear(new Int16Array(400), true);
-  return { text: await ear.words(), asked, round: !!ear.round, error: ear.error };
+/** What ElevenLabs and our own server answer, or null where nothing gets through, or 'late' where it takes too long. up: they listen while it is being said, and heard: what they make of that. Says who was asked, and with what: loud is what our server gets out of it. */
+async function told({ them, us, up, heard, english = false, page = Ear }) {
+  const asked = [], lines = [], { timeout } = AbortSignal, answer = (v, signal) => {
+    if (v === 'late') return new Promise((_, no) => signal.addEventListener('abort', () => no(signal.reason)));
+    if (!v) throw new TypeError('NetworkError when attempting to fetch resource.');
+    return Response.json(v, { status: v.status || 200 });
+  };
+  AbortSignal.timeout = (ms) => (assert.ok(Number.isInteger(ms)), timeout.call(AbortSignal, Math.ceil(ms / 50)));
+  globalThis.WebSocket = class {
+    readyState = 1;
+    constructor() { lines.push('open'), queueMicrotask(() => (up ? this.says({ message_type: 'session_started' }) : this.onclose())); }
+    says(m) { this.onmessage({ data: JSON.stringify(m) }); }
+    send(m) { if (JSON.parse(m).commit && heard) queueMicrotask(() => this.says({ message_type: 'committed_transcript', text: heard })); }
+    close() { lines.push('close'), this.onclose(); }
+  };
+  globalThis.fetch = async (to, { body, headers, signal }) => (String(to).startsWith('https://api.elevenlabs.io/') ? (asked.push('them'), answer(them, signal)) : (asked.push([to, headers['x-pass'], body.length, Math.max(...decode(body)).toFixed(1)]), answer(us, signal)));
+  const ear = new page(Promise.resolve({ token: 'a', whole: 'once' }), { english, onText() {} });
+  ear.hear(new Int16Array(1600).map((_, i) => 9830 * Math.sin(i / 5))), ear.hear(new Int16Array(400), true);
+  try {
+    return { text: await ear.words(), asked, lines, round: ear.round, error: ear.error };
+  } finally {
+    AbortSignal.timeout = timeout;
+  }
 }
+const OURS = ['talk/hear?fine', 'once', 1004, '0.3'];
 test('where something keeps the browser from ElevenLabs the story goes by our own server, and from then on at once', async () => {
-  assert.deepEqual(await told({ them: { text: 'Γεια [γέλια]' } }), { text: 'Γεια', asked: ['them'], round: false, error: undefined });
-  const no = await told({ them: { status: 403, text: '' }, us: { text: 'Γεια' } });
+  const { Ear: page } = await import('./talk.js?shut');
+  assert.deepEqual(await told({ page, them: { text: 'Γεια [γέλια]' } }), { text: 'Γεια', asked: ['them'], lines: ['open'], round: '', error: undefined });
+  const no = await told({ page, them: { status: 403, text: '' }, us: { text: 'Γεια' } });
   assert.deepEqual([no.text, no.asked, no.error.slice(0, 10)], ['', ['them'], 'scribe 403'], 'they were reached, and said no: we would hear the same');
-  assert.deepEqual((await told({ us: { text: 'Γεια' }, up: true })).asked, ['them'], 'they are listening, so nothing keeps us from them');
-  assert.deepEqual((await told({})).error, 'NetworkError when attempting to fetch resource.', 'no network at all');
-  assert.deepEqual(await told({ us: { text: 'Γεια' } }), { text: 'Γεια', asked: ['them', ['talk/hear', 'once', 4000]], round: true, error: undefined });
-  assert.deepEqual((await told({ us: { text: 'Hi' }, english: true })).asked, [['talk/hear?english', 'once', 4000]]);
+  const spare = await told({ page, us: { text: 'Γεια' }, up: true, heard: 'Γεια σας' });
+  assert.deepEqual([spare.text, spare.asked], ['Γεια σας', ['them']], 'they have been listening, so we have it already');
+  assert.deepEqual((await told({ page })).error, 'NetworkError when attempting to fetch resource.', 'no network at all');
+  assert.deepEqual(await told({ page, us: { text: 'Γεια' } }), { text: 'Γεια', asked: ['them', OURS], lines: ['open', 'close'], round: 'shut', error: undefined });
+  assert.deepEqual(await told({ page, us: { text: 'Hi' }, english: true }), { text: 'Hi', asked: [['talk/hear?fine&english', ...OURS.slice(1)]], lines: [], round: 'shut', error: undefined });
+});
+test('a line too slow for all of it: what was heard meanwhile will do, or else a quarter of the size goes by our server, and from then on nothing else', async () => {
+  const { Ear: page } = await import('./talk.js?slow'), { Ear: other } = await import('./talk.js?slower');
+  const ready = await told({ page, them: 'late', us: { text: 'Γεια' }, up: true, heard: 'Γεια σας' });
+  assert.deepEqual([ready.text, ready.asked, ready.round], ['Γεια σας', ['them'], '']);
+  assert.deepEqual(await told({ page, them: { text: 'Όχι' }, us: { text: 'Γεια' }, up: true }), { text: 'Γεια', asked: [OURS], lines: [], round: 'slow', error: undefined });
+  assert.deepEqual(await told({ page: other, them: 'late', us: { text: 'Γεια' }, up: true }), { text: 'Γεια', asked: ['them', OURS], lines: ['open', 'close'], round: 'slow', error: undefined });
 });
 test('what is said to a tourist is Greek or English, and never taken for a third language', async () => {
   const live = [], whole = [];
