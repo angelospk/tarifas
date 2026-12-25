@@ -36,6 +36,7 @@ import { Door } from './ui/door.js';
 import { APPLE, BELOW, FEW, FILM, LEAN, LEVEL, LEVELS, lower, restart, restarted, SMALL } from './level.js';
 import { lighter } from './world/lean.js';
 import { TOUCH, Touch, hold } from './ui/touch.js';
+import { fill, listen, resume, settle } from './ui/whole.js';
 import { Pad } from './ui/pad.js';
 import { buy } from './ui/pay.js';
 import { Clock } from './game/clock.js';
@@ -96,6 +97,7 @@ hud.onUpdate = () => {
 hud.onFollows = () => follow.seen('load');
 hud.onFollow = (at) => follow.open(at);
 hud.menu((again) => enter(again), was);
+listen(() => record.use('full screen'));
 // what the menu says depends on whether they will talk, and the city takes a while to load. Whoever brings a pass will, and hands it in after that
 if (/[?&](k|pay|code)=/.test(location.search)) hud.talks({ think: true });
 else void status().then((v) => v && hud.talks(v));
@@ -301,7 +303,7 @@ hud.onPaid = async (renew) => {
 };
 hud.hears();
 hud.onAllow = () => (sound.start(), fares.talk.allow());
-if (TOUCH) fares.talk.mic.wide = Touch.wide;
+fares.talk.mic.wide = fill;
 hud.onQuiet = () => fares.talk.without();
 const voices = () => (record.use('voices'), sound.quiet(!sound.mute), hud.voices(!sound.mute), hud.toast(sound.mute ? 'Χωρίς φωνές' : 'Με φωνές'));
 hud.onVoices = voices;
@@ -477,7 +479,7 @@ addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.key === '?' || e.code === 'Slash') return record.use('help'), hud.help();
   if (!playing) return;
-  if (hud.card && !/^(Key[WASD]|Arrow.*)$/.test(e.code)) return e.code === 'Escape' ? hud.card.close() : undefined;
+  if (hud.card && !/^(Key[WASD]|Arrow.*)$/.test(e.code)) return e.code === 'Escape' ? (e.preventDefault(), hud.card.close()) : undefined;
   if (map.here && /^(Enter|Space|Key[WASD]|Arrow.*)$/.test(e.code)) return e.preventDefault(), map.toggle(false); // knows where they are, and off they go
   tips.used(e.code);
   if (e.code === 'Enter' && hud.shop) e.preventDefault(), browse(hud.shop);
@@ -488,7 +490,11 @@ addEventListener('keydown', (e) => {
   if (/^(Digit|Numpad)[12]$/.test(e.code)) fares.answers.give(e.code.at(-1) - 1, 'key');
   if (e.code === 'KeyK') voices(); // far from the keys one drives with: on V, next to the space bar, people switched them off without noticing
   if (e.code === 'KeyM') map.toggle();
-  if (e.code === 'Escape') map.toggle(false), hud.help(false);
+  if (e.code === 'Escape') {
+    if (map.open || hud.helps || gaze.free) e.preventDefault(); // it has closed something: see ui/whole.js
+    map.toggle(false), hud.help(false);
+    if (gaze.free) setLook(false);
+  }
   if (e.code === 'KeyN') nextStation();
   if (/^(Digit|Numpad)0$/.test(e.code)) silence(); // beside the minus
   if (e.code === 'KeyF') light();
@@ -577,7 +583,7 @@ const licence = (game.licence = new Licence(game, door, {
 }));
 function enter(again) {
   sound.start();
-  if (touch) Touch.settle(); // while the tap is fresh
+  void (touch ? settle() : resume()); // while the tap is fresh
   picked = again;
   if (ALONE) return begin(again);
   licence.hears = !!ear?.on;
@@ -682,6 +688,7 @@ let film = false;
 // Where it cannot be made nobody hears of it. Whoever opens /?clip gets one of any talk, however dull
 if (params.get('clip') !== '0') able(...(DEBUG && params.get('clip') === 'test' ? [{ 360: ['vp09.00.31.08'] }] : [])).then((sizes) => Object.assign(fares.tape, { on: !!(set.sizes = sizes) && LEVEL !== 'least', flat: !!sizes && LEVEL === 'least', short: FILM }, params.has('clip') && { good: 0 }));
 function frame(now) {
+  if (gone) return; // the card may be back before the page has started over, but what we have let go of cannot be sent to it again
   if (film) return licence.update(), readInput(0); // the city still hears where we stand, and whoever steps on the gas wants to drive
   if (!view.due(now) || (!wasReady && (hushed() || now - then < 70))) return; // while it loads the menu comes first
   const dt = Math.min((now - then) / 1000, 0.06);

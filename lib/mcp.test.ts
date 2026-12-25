@@ -14,14 +14,14 @@ const city = createServer((req, res) => {
   let body = '';
   req.on('data', (d) => (body += d)).on('end', () => {
     if (body) out.push(`${req.url} ${JSON.parse(body).id}`);
-    res.end(JSON.stringify({ '/city/drivers': { licences: 5, offered: 0, waiting: 2, drivers: [cab], traffic: { cars: 900, thin: 0.8 }, handover: { at: Date.UTC(2026, 11, 25, 10), drove: 4, back: [300, 500, 4000] } }, '/city/streets': { 7: 'Σταδίου' }, '/city/radio': { radios: 3, air: null, next: null }, '/city/ad': { out: { radios: 3, secs: 8 } } }[req.url!] || {}));
+    res.end(JSON.stringify({ '/city/drivers': { licences: 5, offered: 0, waiting: 2, drivers: [cab], traffic: { cars: 900, thin: 0.8 }, handover: { at: Date.UTC(2026, 11, 25, 10), took: 250, drove: 4, back: [300, 500, 4000] } }, '/city/streets': { 7: 'Σταδίου' }, '/city/radio': { radios: 3, air: null, next: null }, '/city/ad': { out: { radios: 3, secs: 8 } } }[req.url!] || {}));
   });
 }).listen(0, '127.0.0.1');
 await new Promise((r) => city.once('listening', r));
 const HOME = 'https://game.example', SECRETS = { SESSION_SECRET: 'geheim'.repeat(8), ADMIN_PASSWORD: 'ο κωδικός μου εδώ', STRIPE_SECRET_KEY: 'sk_test_verysecret', STRIPE_WEBHOOK_SECRET: 'whsec_verysecret', ANTHROPIC_API_KEY: 'sk-ant-verysecret' };
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '', SITE_URL: HOME, CITY_URL: `http://127.0.0.1:${(city.address() as { port: number }).port}`, ...SECRETS });
 const { db } = await import('./db'), s = await import('../db/schema'), { RESOURCE, agree } = await import('./connect'), { BY_HAND, TOOLS, serve } = await import('./mcp'), { settled } = await import('./settings'), { loudness } = await import('./files'), { sheet } = await import('./moderate');
-const { POST } = await import('../app/oauth/[what]/route'), { shown } = await import('./codes');
+const { POST } = await import('../app/oauth/[what]/route'), { shown } = await import('./codes'), { services } = await import('./talk/services');
 
 // nobody outside is asked anything. The one who writes questions answers with what we want to hear
 const real = globalThis.fetch, written = { questions: [{ el: 'Τι τρέχει με τα φανάρια;', en: 'What is it with the lights?', start_el: 'Ξέρω εγώ…', start_en: 'I know…', moment: 'jam', old: false }] };
@@ -29,7 +29,7 @@ globalThis.fetch = async (to, init) => {
   const u = new URL(to instanceof Request ? to.url : to);
   if (u.hostname === '127.0.0.1') return real(to, init);
   if (u.hostname === 'api.elevenlabs.io') return Response.json({ text: `ένα ${(init!.body as FormData).getAll('keyterms').join()}` });
-  if (u.hostname === 'api.typesafe.ai') return Response.json({ answers: { ...('role' in JSON.parse(init!.body as string).questions && (JSON.parse(init!.body as string).questions.role.instructions.startsWith('Another') ? { role: { noul: 0.1 }, game: { noul: 0.9 } } : { role: { noul: 0.8 }, game: { noul: 0.4 } })), attack: { noul: 0.8 }, hate: { noul: 0.01 }, filth: { noul: 0.3 } } });
+  if (u.hostname === 'api.typesafe.ai') return Response.json({ answers: { ...('role' in JSON.parse(init!.body as string).questions && { role: { noul: 0.8 }, game: { noul: 0.4 } }), attack: { noul: 0.8 }, hate: { noul: 0.01 }, filth: { noul: 0.3 } } });
   if (u.hostname !== 'api.anthropic.com') throw new Error('nobody there');
   if (!JSON.parse(String(init!.body)).stream) return Response.json({ id: 'm', type: 'message', role: 'assistant', model: 'x', content: [{ type: 'text', text: '{"verdict":"attack","why":"Απείλησε τον 12"}' }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 900, output_tokens: 90 } });
   const events = [{ type: 'message_start', message: { id: 'm', type: 'message', role: 'assistant', model: 'x', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1000, output_tokens: 0 } } }, { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }, { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: JSON.stringify(written) } }, { type: 'content_block_stop', index: 0 }, { type: 'message_delta', delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: 200 } }, { type: 'message_stop' }];
@@ -116,7 +116,7 @@ test('the pages that only show something', async () => {
   assert.deepEqual([far.rows.length, far.rows[0].length, far.all_together.length, far.rows.reduce((n: number, r: unknown[]) => n + (r[8] as number), 0)], [1, far.columns.length, far.columns.length - 1, 3]);
   const now = await good('get_city');
   assert.deepEqual(now.other_cars, { now: 900, percent_of_the_usual_number: 80 });
-  assert.deepEqual(now.last_new_version, { at: '2026-12-25 12:00', were_driving: 4, back_within_3_seconds: 2, half_of_them_after_ms: 500, back_later: 1 });
+  assert.deepEqual(now.last_new_version, { at: '2026-12-25 12:00', taken_over_in_ms: 250, were_driving: 4, back_within_3_seconds: 2, half_of_them_after_ms: 500, back_later: 1 });
   assert.deepEqual([now.waiting, now.drivers[0].driver, now.drivers[0].taxi, now.payments.euros], [2, '00000000', 7, 3]);
   assert.deepEqual([now.drivers[0].rides_completed_today, now.drivers[0].rides_completed], [3, 3]);
   assert.deepEqual([now.drivers[0].pass, now.drivers[0].paid_euros, now.drivers[0].finer], ['bought', 3, undefined]);
@@ -132,6 +132,7 @@ test('the pages that only show something', async () => {
   await (await db()).insert(s.crowd).values({ at: ago(2), free: 9, paid: 2, waiting: 0 });
   const box = await good('get_server'), rows = box.history.rows as [string, number, number, number, number, number, number | null, number | null][];
   assert.deepEqual([box.processors.busy_percent_last_15_minutes, Math.max(...rows.map((r) => r[2])), rows.at(-1)![5], Math.max(...rows.map((r) => r[6] ?? 0))], [38, 50, 20_001, 11]);
+  assert.ok(box.processors.kind && box.processors.with_other_machines_percent.since_it_is_on < 100, JSON.stringify(box.processors));
   assert.ok(box.memory.percent > 0 && box.disk.of_mb > box.disk.used_mb && box.database.mb > 1 && box.database.biggest_tables.length === 5, JSON.stringify(box));
   assert.deepEqual([box.city_server_last_15_minutes, Math.max(...rows.map((r) => r[7] ?? 0))], [{ most_mb: 410, at_work_percent: 24, waited_for_a_processor_percent: 6, longest_standstill_ms: 95 }, 410]);
   assert.deepEqual(box.longest_standstills_of_the_last_24_hours.map(({ at, ...s }: Got) => [at.length, s]), [[19, { ms: 1300, seconds_after_this_city_server_opened: 14, had_a_processor_ms: 300, waited_for_a_processor_ms: 900, cleared_up_its_memory_ms: 250 }]]);
@@ -222,6 +223,7 @@ test('codes', async () => {
   await good('switch_item', { what: 'code', ids: [mine.id], on: false });
   assert.equal((await good('list_codes', { kind: 'press' })).codes.find((c: Got) => c.id === mine.id).state, 'taken back');
   await good('delete_item', { what: 'code', id: mine.id });
+  assert.equal((await good('give_codes', { for: 'Story', kind: 'prize', hours: 4 })).codes.length, 1); // as long as the cheapest pass
   for (const wrong of [{ kind: 'paid' }, { hours: 25 }, { count: 51 }, { for: '' }]) await bad('give_codes', { for: 'x', ...wrong }, /nvalid/);
 });
 test('the city', async () => {
@@ -283,18 +285,17 @@ test('what drivers said on the radio, and what came of it', async () => {
   await good('silence_driver', { driver: '11111111', silent: false }); // who does not drive now
   assert.deepEqual((await settled()).quiet, {});
   const { tried } = await good('try_moderation', { lines: ['ένα', 'δύο'], before: ['κάτι'] });
-  assert.deepEqual([tried.length, tried[0].line, tried[0].doubt.attack, tried[0].in_role, tried[0].claude.verdict], [2, 'ένα', 0.8, 0.7, 'attack']);
+  assert.deepEqual([tried.length, tried[0].line, tried[0].doubt.attack, tried[0].claude.verdict], [2, 'ένα', 0.8, 'attack']);
   // who talks like a cabbie
+  const S = services(() => 'key');
+  assert.deepEqual([(await S.doubt('έχει κίνηση', true)).role, (await S.doubt('έχει κίνηση')).role], [0.7, null]); // the mean of how much it is in role and how little about the game
   const RAIN = '22222222-0000-4000-8000-000000000001', HELLO = '33333333-0000-4000-8000-000000000001';
-  await d.insert(s.talks).values([{ ...said, id: RAIN, playerId: ME, at: ago(0.2), text: 'βρέχει πολύ', role: 0.8, thanks: 'watch' }, { ...said, id: HELLO, playerId: ME, at: ago(0.1), text: 'ακούει κανείς', role: 0.1 }]);
-  assert.deepEqual((await good('read_wireless')).from_players.slice(0, 2).map((t: Got) => [t.id, t.in_role, t.thanks, t.said]), [['33333333', 0.1, undefined, 'ακούει κανείς'], ['22222222', 0.8, 'watch', 'βρέχει πολύ']]);
+  await d.insert(s.talks).values([{ ...said, id: RAIN, playerId: ME, at: ago(0.2), text: 'βρέχει πολύ', role: 0.8, thanks: 'sent' }, { ...said, id: HELLO, playerId: ME, at: ago(0.1), text: 'ακούει κανείς', role: 0.1 }]);
+  assert.deepEqual((await good('read_wireless')).from_players.slice(0, 2).map((t: Got) => [t.id, t.in_role, t.thanks, t.said]), [['33333333', 0.1, undefined, 'ακούει κανείς'], ['22222222', 0.8, 'sent', 'βρέχει πολύ']]);
   assert.deepEqual([await look({ only: 'thanked' }), await look({ only: 'not_in_role' })], [['βρέχει πολύ'], ['ακούει κανείς']]);
   await good('mark_thanks', { id: '22222222' }), await bad('mark_thanks', { id: '22222222' }, /ήδη/), await good('mark_thanks', { id: '33333333', wrong: true }), await good('mark_thanks', { id: '33333333', wrong: false });
   const { thanks } = await good('read_wireless');
-  assert.deepEqual([thanks.now, thanks.rows.map((r: unknown[]) => r.slice(1))], ['on', [[0, 0, 0, 0, 0, 1, 0]]]);
-  assert.deepEqual((await good('try_thanks', { lines: ['έχει κίνηση'] })).from_players, [[0.7, null, 'έχει κίνηση']]);
-  const other = await good('try_thanks', { ask: { question: 'Another question', yes: 'this', no: 'that' } });
-  assert.deepEqual([other.asked, other.from_players[1]], [{ question: 'Another question', yes: 'this', no: 'that' }, [0.1, '22222222', 'βρέχει πολύ']]);
+  assert.deepEqual([thanks.now, thanks.rows.map((r: unknown[]) => r.slice(1))], ['on', [[0, 0, 0, 0, 1, 0]]]);
   const { file } = sheet([new Float32Array(16000).fill(0.5), new Float32Array(9000), new Float32Array(8000).fill(0.5)], 16000), base64 = Buffer.from(file).toString('base64');
   assert.deepEqual((await good('try_hearing', { recording: { base64 }, copy: 'microphone', expected: ['ταξί'] })).heard, [{ secs: 1, said: 'ένα ταξί' }, { secs: 0.5, said: 'ένα ταξί' }]);
   await bad('try_hearing', { recording: { base64: 'AAAA' } }, /WAV/);

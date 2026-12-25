@@ -38,6 +38,14 @@ export function meter() {
     return all > 0 ? busy / all : 0;
   };
 }
+/** How much of the time that this machine wanted its processors they worked for other customers of the same host (steal), from 0 to 1: from one reading of /proc/stat to the next, or since it was switched on. Null: nothing to go by, as on a Mac. */
+export function lent(stat: string, was = ''): number | null {
+  const read = (t: string) => (t.match(/^cpu +(.*)$/m)?.[1] || '').split(' ').map(Number), now = read(stat), then = read(was);
+  const [user, nice, system, , , irq, softirq, steal] = now.map((n, i) => n - (then[i] || 0)), all = user + nice + system + irq + softirq + steal;
+  return all > 0 ? steal / all : null;
+}
+/** For lent(). */
+export const ticks = () => readFile('/proc/stat', 'utf8').catch(() => '');
 
 const LONG = 500; // milliseconds: from then on we want to know why
 /** For how long this thread has had a processor so far, and for how long it has waited for one, in milliseconds. Null: not on Linux. */

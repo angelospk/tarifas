@@ -50,11 +50,13 @@ export async function leave(what, still = () => true) {
 let desk;
 /** Fetches the page for paying before anybody pays, because it stays the page of this version of the game. The server has it for a day after that, and whoever has had the game open for longer would have to leave it to pay. */
 export const early = () => (desk ??= import('./till.js').catch(() => (desk = null))); // the next one tries again
-/** Pays for a pass on a page over whatever is open (till.js). The menu is up before the game is: that hears of it as soon as it listens. renew: they are in the city already, which has to hear of it. */
+/** Pays for a pass on a page over whatever is open (till.js). The menu is up before the game is: that hears of it as soon as it listens. renew: they are in the city already, which has to hear of it.
+    On 25 Dec 2026 four iPhones closed the page within three seconds of that one coming up. Whoever this has just happened to pays at Stripe, where no city takes up the room. */
 export async function buy(hud, what, from, sheets, { renew, ...more } = {}) {
-  const was = sheets.e, note = (is, also) => void hud.heard.then(() => hud.onTill(is, also)), { till } = (await early()) || {};
+  const was = sheets.e, note = (is, also) => void hud.heard.then(() => hud.onTill(is, also));
+  const [desk, { killed }] = await Promise.all([early(), import('../level.js')]), { till } = desk || {}, fell = /^till/.test(killed?.last);
   if (sheets.e !== was) return ''; // closed meanwhile
-  if (!till) return note('away', { why: 'no page' }), leave(what, () => sheets.e === was);
+  if (!till || fell) return note('away', { why: fell ? 'killed' : 'no page' }), leave(what, () => sheets.e === was);
   return till(what, from, sheets, { ...more, note, paid: () => hud.heard.then(() => hud.onPaid(renew)) });
 }
 export function go(url) {

@@ -15,7 +15,7 @@ before(async () => {
 });
 beforeEach(async () => {
   await rows(sql`delete from talks returning id`), await rows(sql`delete from usage returning n`);
-  await settle({ quiet: {}, radio: 5, moderate: true, thanks: 'watch' });
+  await settle({ quiet: {}, radio: 5, moderate: true, thanks: 'on' });
 });
 const coder = new Coder(), voice = (secs: number) => Array.from({ length: secs * 10 }, () => coder.code(Int16Array.from({ length: 1600 }, (_, i) => 9000 * Math.sin(i / 6))) as Uint8Array);
 
@@ -99,7 +99,6 @@ test('Claude is only asked when Jev wonders, or does not answer, and hears what 
   assert.equal(without.claude.length, 1);
 });
 test('who talks like a cabbie is thanked: at once, then not for a while, and three times a day', async () => {
-  await settle({ thanks: 'on' });
   const noon = Date.parse('2026-12-25T10:00Z'); // of Athens
   let t = noon;
   const r = radio({ now: () => t }), say = async (min: number, words: string, id = A) => ((t = noon + min * MIN), await r.say(id, 7, t, words), (await rows<{ thanks: string | null; role: number | null }>(sql`select thanks, role from talks order by at desc limit 1`))[0]);
@@ -110,19 +109,16 @@ test('who talks like a cabbie is thanked: at once, then not for a while, and thr
   const [bad] = [await say(12 * 60 + 40, 'bad rain')];
   assert.deepEqual([bad, r.thanks.length, r.told.length], [{ thanks: null, role: null }, 5, 1], 'but not with a strike');
 });
-test('while it is only being tried nobody hears of it, and switched off nobody asks', async () => {
+test('switched off nobody asks, and nobody guesses either', async () => {
   const r = radio(), t = Date.now() - 20e3, came = async () => (await transcript()).talks.map((l) => [l.text, l.role, l.thanks]);
   await r.say(A, 7, t, 'rain 1'), await r.say(A, 7, t + 1e3, 'rain 2'), await r.say(B, 9, t + 2e3, 'hello');
-  assert.deepEqual([await came(), r.thanks], [[['hello', 0.2, null], ['rain 2', 0.9, 'soon'], ['rain 1', 0.9, 'watch']], []]);
-  await settle({ thanks: 'on' });
-  await r.say(A, 7, t + 3e3, 'rain 3');
-  assert.deepEqual([(await came())[0][2], r.thanks], ['sent', [A]], 'what nobody saw does not make them wait');
+  assert.deepEqual([await came(), r.thanks], [[['hello', 0.2, null], ['rain 2', 0.9, 'soon'], ['rain 1', 0.9, 'sent']], [A]]);
   await settle({ thanks: 'off' });
-  await r.say(B, 9, t + 4e3, 'rain 4');
-  assert.deepEqual([(await came())[0], r.thanks], [['rain 4', null, null], [A]]);
+  await r.say(B, 9, t + 3e3, 'rain 3');
+  assert.deepEqual([(await came())[0], r.thanks], [['rain 3', null, null], [A]]);
   const without = radio({ jev: false });
-  await settle({ thanks: 'on' }), await without.say(B, 9, t + 5e3, 'rain 5');
-  assert.deepEqual([(await came())[0], without.thanks], [['rain 5', null, null], []], 'nor does anybody guess when Jev is silent');
+  await settle({ thanks: 'on' }), await without.say(B, 9, t + 4e3, 'rain 4');
+  assert.deepEqual([(await came())[0], without.thanks], [['rain 4', null, null], []], 'when Jev is silent');
 });
 test('an admin sees what came of every line, says what was wrong, and the counts stay when the lines are gone', async () => {
   const r = radio(), t = Date.now() - 20e3, texts = async (only: Parameters<typeof transcript>[0]) => (await transcript(only)).talks.map((l) => l.text);
@@ -132,7 +128,7 @@ test('an admin sees what came of every line, says what was wrong, and the counts
   assert.deepEqual([await correct(one.slice(0, 8), true), await correct(one, true), await correct(hello, true), await correct(bad, true), await correct('%', true)], [true, false, true, false, false], 'once each, and only what was judged');
   assert.deepEqual(await texts({ only: 'marked_wrong' }), ['hello', 'rain 1']);
   const [{ day, ...today }, ...more] = await thanked();
-  assert.deepEqual([today, more], [{ lines: 3, role: 2, sent: 0, watch: 1, soon: 1, most: 0, drivers: 1, wrong: 1, missed: 1 }, []]);
+  assert.deepEqual([today, more], [{ lines: 3, role: 2, sent: 1, soon: 1, most: 0, drivers: 1, wrong: 1, missed: 1 }, []]);
   await correct(hello, false), await rows(sql`delete from talks returning id`);
   assert.deepEqual((await thanked()).map((d) => [d.day, d.wrong, d.missed]), [[day, 1, 0]]);
 });
