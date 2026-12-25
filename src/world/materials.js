@@ -343,7 +343,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
           v.y *= .76; // a bay is less wide than high
           int k = int(x + .5) & 7; bool some = w > 0;
           float lo = some && k > 0 && wareAt(x - 1.) == w ? -1. : 0., hi = some && k < 7 && wareAt(x + 1.) == w ? 2. : 1.;
-          float tx = ((v.x > 0. ? hi : lo) - f.x) / (v.x + (v.x > 0. ? 1e-4 : -1e-4)), ty = ((v.y > 0. ? TOP : FOOT) - f.y) / (v.y + (v.y > 0. ? 1e-4 : -1e-4)), tz = D / v.z, t = min(tz, min(tx, ty));
+          float tx = ((v.x > 0. ? hi : lo) - f.x) / (v.x + (v.x > 0. ? 1e-4 : -1e-4)), ty = max(((v.y > 0. ? TOP : FOOT) - f.y) / (v.y + (v.y > 0. ? 1e-4 : -1e-4)), 0.), tz = D / v.z, t = min(tz, min(tx, ty)); // the pane begins a little below the floor: without the 0 whoever has that strip at eye level sees something without end there, and its black spreads over the picture
           vec3 p = vec3(f, 0.) + v * t, c; vec2 hang = vec2(1., 1. / (TOP - FOOT));
           if (t == ty) {
             vec2 g = vec2(p.x + x, p.z) * vec2(3., 4.);
