@@ -68,9 +68,9 @@ function* leave(nav, all) {
 
 /** Which pieces of the network are here. It fills an empty Nav and keeps it filled. */
 export class Pieces {
-  /** get: reads one of the files. set: the folder with the first one, for another map than everybody's (tools/pieces.mjs). */
-  constructor(nav, get = (k) => load(`pieces/${k}.json`, 'json'), set = '') {
-    Object.assign(this, { nav, get, set, here: new Map(), work: [], ms: 2, holds: new Map(), calm: false, next: 0, x: NaN, z: NaN });
+  /** get: reads one of the files. */
+  constructor(nav, get = (k) => load(`pieces/${k}.json`, 'json')) {
+    Object.assign(this, { nav, get, here: new Map(), work: [], ms: 2, holds: new Map(), calm: false, next: 0, x: NaN, z: NaN });
     // calm: somebody drives, and from now on nothing is allowed to hold up a picture. ms: of a picture's time, to put in what has come
     this.onMissed = () => {}; // (why)
     this.onGone = () => {}; // (a set of streets)
@@ -78,7 +78,7 @@ export class Pieces {
   }
   /** Before there is a game: see `stand`. */
   async begin(spot, ride) {
-    const { nav } = this, first = await this.get(this.file('first'));
+    const { nav } = this, first = await this.get('first');
     this.index = { wide: new Map(first.index.wide), side: new Map(first.index.side), doors: first.index.doors, sights: first.sights };
     nav.begin(first);
     await inSteps(enter(nav, first.streets, []));
@@ -127,7 +127,7 @@ export class Pieces {
   /** Where a square of streets is to be had. */
   file(k) {
     const [kind, at] = k.split('/');
-    return at ? `${k}.${this.index[kind].get(at)}` : this.set + k;
+    return at ? `${k}.${this.index[kind].get(at)}` : k;
   }
   fetch(k) {
     const piece = { all: [], in: false, gone: false };

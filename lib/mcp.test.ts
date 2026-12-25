@@ -68,7 +68,6 @@ before(async () => {
     await d.insert(s.answers).values({ rideId: ride(n), playerId: ME, promptId: 'lights', asked: 'Γιατί;', text: `${LINE} ${n}` });
   }
   await d.insert(s.logs).values({ visit: ride(200), items: [[1, 'lost', {}]] as never });
-  await d.insert(s.friends).values({ id: 'oldfriend', name: 'Νίκος' });
   await d.insert(s.passes).values({ id: 'cs_test_payment', code: 'abcd2345', cents: 300, payment: 'pi_payment', until: new Date(Date.now() + 1e7), playerId: ME });
 
   const access_token = await letIn('test');
@@ -147,7 +146,7 @@ test('the pages that only show something', async () => {
   assert.match(news.news[0].recorded_voices, /^0 of [1-9]/);
   assert.deepEqual([news.news[0].recordings, (await good('get_news', { listen: true })).news[0].recordings, (await good('get_news', { page: 1 })).news], [undefined, [], []]);
   const posters = await good('list_posters'), own = posters.posters[0];
-  assert.deepEqual([posters.on, own.drawn_by_the_game, posters.shelters, posters.posters.reduce((n: number, p: Got) => n + (p.shelters || 0), 0) > 900], [12, true, 913, true]);
+  assert.deepEqual([posters.on, own.drawn_by_the_game, posters.shelters, posters.posters.reduce((n: number, p: Got) => n + (p.shelters || 0), 0) > 1690], [12, true, 1701, true]);
   for (const p of posters.posters) assert.ok((await good('see_poster', { id: p.id })).says.length > 1, p.id);
   assert.ok((await good('see_poster', { id: 'metro' })).says.includes('ΜΕΤΡΟ'));
   await bad('see_poster', { id: 'nothing' }, /Δεν υπάρχει/);
@@ -211,22 +210,21 @@ test('a question is written, corrected, taken out and deleted, but only its own 
   assert.deepEqual([drafts[0].el, (await good('list_questions', { status: 'draft' })).questions[0].id], [written.questions[0].el, drafts[0].id]);
   await bad('refresh_news', {}, /έμειναν οι προηγούμενες/);
 });
-test('codes and friends', async () => {
+test('codes', async () => {
   const made = await good('give_codes', { for: 'Εφημερίδα', kind: 'press', hours: 48, finer: true, count: 2 });
   assert.deepEqual([made.codes.length, made.links[0]], [2, `${HOME}/?code=${made.codes[0]}`]);
   const all = await good('list_codes'), [mine] = all.codes.filter((c: Got) => c.kind === 'press'), paid = all.codes.find((c: Got) => c.kind === 'paid');
-  assert.deepEqual([all.of, mine.for, mine.finer, paid.euros, paid.code, 'id' in paid, all.old_links_of_friends[0].for, all.link], [3, 'Εφημερίδα', true, 3, shown('abcd2345'), false, 'Νίκος', `${HOME}/?code=<code>`]);
+  assert.deepEqual([all.of, mine.for, mine.finer, paid.euros, paid.code, 'id' in paid, all.link], [3, 'Εφημερίδα', true, 3, shown('abcd2345'), false, `${HOME}/?code=<code>`]);
   await bad('switch_item', { what: 'code', ids: ['cs_test_payment'], on: false }, /Stripe/);
   await bad('delete_item', { what: 'code', id: 'cs_test_payment' }, /Δεν σβήστηκε/);
-  await good('switch_item', { what: 'code', ids: [mine.id, 'oldfriend'], on: false });
-  assert.deepEqual([(await good('list_codes', { kind: 'press' })).codes.find((c: Got) => c.id === mine.id).state, (await good('list_codes')).old_links_of_friends[0].taken_back], ['taken back', true]);
-  for (const id of [mine.id, 'oldfriend']) await good('delete_item', { what: 'code', id });
+  await good('switch_item', { what: 'code', ids: [mine.id], on: false });
+  assert.equal((await good('list_codes', { kind: 'press' })).codes.find((c: Got) => c.id === mine.id).state, 'taken back');
+  await good('delete_item', { what: 'code', id: mine.id });
   for (const wrong of [{ kind: 'paid' }, { hours: 25 }, { count: 51 }, { for: '' }]) await bad('give_codes', { for: 'x', ...wrong }, /nvalid/);
 });
 test('the city', async () => {
-  const { now } = await good('change_settings', { free_licences: 9, driver_radio: true, wireless_moderation: true, wireless_thanks: 'on', finer_pass_for_sale: false, southern_suburbs: true, minutes_between_radio_breaks: 12 });
-  assert.deepEqual(now, { free_licences: 9, finer_pass_for_sale: false, driver_radio: true, wireless_moderation: true, wireless_thanks: 'on', southern_suburbs: true, minutes_between_radio_breaks: 12 });
-  assert.equal((await good('list_posters')).shelters, 1701); // now with those of the south
+  const { now } = await good('change_settings', { free_licences: 9, driver_radio: true, wireless_moderation: true, wireless_thanks: 'on', finer_pass_for_sale: false, minutes_between_radio_breaks: 12 });
+  assert.deepEqual(now, { free_licences: 9, finer_pass_for_sale: false, driver_radio: true, wireless_moderation: true, wireless_thanks: 'on', minutes_between_radio_breaks: 12 });
   assert.equal((await settled()).licences, 9);
   await bad('change_settings', {}, /καμία αλλαγή/);
   await bad('change_settings', { free_licences: 0 }, /nvalid|mall/);
@@ -375,6 +373,6 @@ test('no secret comes out, what was changed is written down without what was sen
   assert.ok(mine.some((l) => /^\[mcp\] \w{16} give_codes: for kind hours finer count$/.test(l)) && mine.some((l) => /^\[mcp\] \w{16} delete_item: what=story id=/.test(l)) && mine.some((l) => /\(refused\)/.test(l)), mine.join('\n'));
   assert.ok(!mine.some((l) => /Εφημερίδα|Πού πάμε|get_|list_|read_/.test(l)));
   assert.deepEqual([...used].sort(), Object.keys(TOOLS).sort());
-  await (await db()).execute(sql`drop table friends cascade`);
+  await (await db()).execute(sql`drop table passes cascade`);
   await bad('list_codes', {}, /Κάτι χάλασε/); // and not what the database says about it
 });

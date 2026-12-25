@@ -4,7 +4,7 @@ import { maybeDb } from '@/lib/db';
 import { reach, type Reach } from '@/lib/reach';
 import { current } from '@/lib/settings';
 import { MAIL, shared } from '@/lib/site';
-import { H, W, shelters } from '@/src/world/posters.js';
+import { ALL, H, W } from '@/src/world/posters.js';
 import { HOURS, PRICE, SECS, SHARE } from './offer';
 import stop from './stop.avif';
 
@@ -57,7 +57,7 @@ const Radio = ({ r: { ads, curious } }: { r: Reach }) => (
 
 export default async function Page() {
   await connection(); // the numbers are those of this minute
-  const { south, breaks } = await current(), all = shelters(south), r = (await maybeDb().catch(() => null)) && (await reach());
+  const { breaks } = await current(), r = (await maybeDb().catch(() => null)) && (await reach());
   return (
     <main>
       <h1>Διαφημιστείτε στο Ταρίφας</h1>
@@ -67,7 +67,7 @@ export default async function Page() {
         <h2>{COST} για {HOURS}{'\u00a0'}ώρες</h2>
         <ul>
           <li>Στο ραδιόφωνο κάθε {breaks} λεπτά, με το όνομα και τον σύνδεσμό σας στην οθόνη</li>
-          <li>Στο {SHARE}% των στάσεων ({num((all * SHARE) / 100)} από τις {num(all)})</li>
+          <li>Στο {SHARE}% των στάσεων ({num((ALL * SHARE) / 100)} από τις {num(ALL)})</li>
         </ul>
         <p><a className="go" href={LETTER}>Στείλτε email</a></p>
       </section>

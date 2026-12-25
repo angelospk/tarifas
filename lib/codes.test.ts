@@ -64,7 +64,7 @@ test('whoever pays gets a code as well, and only Stripe ends it', async () => {
 });
 test('with a free code one is answered, up to so many times a day', async () => {
   const from = (n: number) => new Headers({ 'x-forwarded-for': `1.2.3.${n}` }), pass = (await held(B))!;
-  assert.deepEqual([await closed(A, null), await closed(B, null, pass)], ['off', null]);
+  assert.deepEqual([await closed(null), await closed(pass)], ['off', null]);
   for (let i = 0; i < 5; i++) assert.equal(await limited('turn', B, from(2), { paid: pass }), null);
   assert.equal((await everyCode()).find((c) => c.id === pass.id)!.said, 5);
   let n = 5; // one after the other, two players use up what the code is good for in a day

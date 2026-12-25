@@ -9,7 +9,7 @@ import { putOut } from '@/lib/city';
 import { allow as allowPass, drop as dropPass } from '@/lib/codes';
 import { disconnect } from '@/lib/connect';
 import { forgive as takeBack } from '@/lib/moderate';
-import { GONE, allowFriend, ban as keepOut, breaks as setBreaks, change as changeCity, dropFriend, dropQuestion, eraseRide, giveCodes as makeCodes, headlines as readNews, invent as write, license as setLicences, playNow, poster, radioAd as saveRadioAd, saveQuestion, shares, silence as setQuiet, turnQuestion, type Told } from '@/lib/panel';
+import { GONE, ban as keepOut, breaks as setBreaks, change as changeCity, dropQuestion, eraseRide, giveCodes as makeCodes, headlines as readNews, invent as write, license as setLicences, playNow, poster, radioAd as saveRadioAd, saveQuestion, shares, silence as setQuiet, turnQuestion, type Told } from '@/lib/panel';
 import { voiced } from '@/lib/prompts';
 import { drop as dropAd, turnOn } from '@/lib/radio';
 import { type Term, isTerm, until } from '@/lib/terms';
@@ -106,16 +106,6 @@ export async function dropCode(f: FormData) {
   await dropPass(text(f, 'id'));
   revalidatePath('/admin/codes');
 }
-export async function allow(f: FormData) {
-  await requireAdmin();
-  await allowFriend(text(f, 'id'), text(f, 'to') === 'on');
-  revalidatePath('/admin/codes');
-}
-export async function unfriend(f: FormData) {
-  await requireAdmin();
-  await dropFriend(text(f, 'id'));
-  revalidatePath('/admin/codes');
-}
 
 // What can be done to a player, from any page (app/admin/(in)/player.tsx), which asks for itself anew afterwards. term: for how long, or null to take it back.
 const player = (id: unknown) => typeof id === 'string' && /^[\w-]{1,60}$/.test(id);
@@ -147,11 +137,6 @@ export async function finer(f: FormData) {
 export async function wireless(f: FormData) {
   await requireAdmin();
   await changeCity({ radio: text(f, 'to') === 'on' });
-  revalidatePath('/admin/city');
-}
-export async function south(f: FormData) {
-  await requireAdmin();
-  await changeCity({ south: text(f, 'to') === 'on' });
   revalidatePath('/admin/city');
 }
 export async function moderate(f: FormData) {

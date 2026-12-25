@@ -107,7 +107,7 @@ type Io = {
   waited?(place: number, eta: Eta, minutes: number): void; // somebody's turn has come: what they were told, and what it was
 };
 
-type Rules = Omit<Settings, 'fine' | 'south' | 'breaks' | 'thanks' | 'banned'> & Partial<Pick<Settings, 'banned'>>;
+type Rules = Omit<Settings, 'fine' | 'breaks' | 'thanks' | 'banned'> & Partial<Pick<Settings, 'banned'>>;
 
 export class City {
   people = new Map<string, Person>();
@@ -115,7 +115,7 @@ export class City {
   private guessed = 0;
   private air: { id: string; licence: Voice; since: number; last: number; late: number; pieces: Uint8Array[] | null; fine: Uint8Array[] } | null = null; // who has the radio. pieces: their words so far, if they are to be checked, and the same in better sound
   private quiet = new Map<string, number>(); // off the air, until when
-  private enough = new Map<string, Set<string>>(); // whom somebody has muted, and who
+  private enough = new Map<string, Set<string>>(); // whom somebody has muted, and who. Those who have left do not count any more (`forget`)
   private born: number;
   private opens: number; // when licences are handed out from
   private moved = 0; // when we took over from another city, or 0
@@ -259,7 +259,7 @@ export class City {
   take(id: string) {
     const p = this.people.get(id), now = this.io.now();
     if (p?.state !== 'offer') return;
-    Object.assign(p, { state: 'drive', started: now, touched: now, warned: 0, at: null, trip: null, jumps: 0, ticketAt: 0 }); // the first word from the page says where it is
+    Object.assign(p, { state: 'drive', started: now, touched: now, warned: 0, at: null, trip: null, jumps: 0, ticketAt: 0, paying: false, busy: 0 }); // the first word from the page says where it is
     this.io.send(id, { t: 'seat', licence: p.licence });
     this.settle();
   }
@@ -403,6 +403,7 @@ export class City {
       else if (now - p.touched > T.idle) (p.warned = now), this.io.send(p.id, { t: 'warn', secs: T.warning / S });
     }
     if (this.air && (now - this.air.since > (this.air.id === BASE ? T.base : T.speech) || now - (this.air.last || this.air.since) > T.hush)) this.over(this.air.id);
+    this.forget(now);
     this.count();
     this.settle(true);
   }
@@ -459,15 +460,23 @@ export class City {
   mute(id: string, licence: number, on: boolean) {
     const p = this.people.get(id), whom = this.all('drive').find((o) => o.licence === licence);
     if (!p?.radio || !whom || whom === p) return;
+    if (!on) return void (p.muted.delete(whom.id), this.enough.get(whom.id)?.delete(id));
     const enough = this.enough.get(whom.id) || new Set();
     this.enough.set(whom.id, enough);
-    if (!on) return void (p.muted.delete(whom.id), enough.delete(id));
     p.muted.add(whom.id), enough.add(id);
     if (enough.size < ENOUGH) return;
     this.enough.delete(whom.id);
     this.quiet.set(whom.id, this.io.now() + T.quiet);
     this.over(whom.id);
     this.io.send(whom.id, { t: 'quiet', secs: T.quiet / S });
+  }
+  /** Whoever has muted somebody counts for as long as they are here. Otherwise three on three different evenings would be three: a city hands all of this on to the next one, for weeks. */
+  private forget(now: number) {
+    for (const [whom, who] of this.enough) {
+      for (const id of who) if (!this.people.has(id)) who.delete(id);
+      if (!who.size) this.enough.delete(whom);
+    }
+    for (const [id, until] of this.quiet) if (until <= now) this.quiet.delete(id);
   }
   private listeners() {
     return [...this.people.values()].filter((o) => o.radio && !o.lost && !(this.air && o.muted.has(this.air.id)));

@@ -8,7 +8,7 @@ import { stand } from '../game/sent.js';
 import { both } from '../game/sheets.js';
 import { Shut } from '../game/shut.js';
 import { LONG } from '../game/tram.js';
-import { FONT, PaperMap } from './hud.js';
+import { FONT, LEAST, PaperMap } from './hud.js';
 
 const FRAME = 100, STEP = 0.25; // milliseconds from one picture to the next, and how much nearer to where it should be a cab is in each
 const TRAIL = 90, FAR = 150; // places that we remember of a cab, two seconds apart, and metres that nobody drives in that time
@@ -19,15 +19,12 @@ const PULSE = 1800; // and from one ring round the cab that is picked to the nex
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const RED = '#b3261e', INK = '#16150f', TRAM = '#0f6f5c', PEOPLE = '#6a2c91', BLUE = '#1d3fae';
 
-const read = new Map(); // it takes a second or two: whoever comes back to the page finds it as it was
-/** The whole map at once. The game only has what is near, piece by piece: ../game/pieces.js. south: with the southern suburbs. */
-export function streets(south) {
-  if (!read.has(south)) read.set(south, all(south).catch((e) => { read.delete(south); throw e; }));
-  return read.get(south);
-}
-async function all(south) {
+let read = null; // it takes a second or two: whoever comes back to the page finds it as it was
+/** The whole map at once. The game only has what is near, piece by piece: ../game/pieces.js. */
+export const streets = () => (read ??= all().catch((e) => { read = null; throw e; }));
+async function all() {
   const sheet = async (name) => { const [graph, places] = await Promise.all(['graph', 'places'].map((f) => load(`${name}/${f}.json`, 'json'))); return { graph, places, stops: [] }; };
-  const [centre, more] = await Promise.all([sheet('map'), south && sheet('south')]), { graph, places } = more ? both(centre, more) : centre;
+  const { graph, places } = both(...(await Promise.all(['map', 'south'].map(sheet))));
   return inSteps(new Nav().reading(graph, places));
 }
 
@@ -143,7 +140,7 @@ export class Overview extends PaperMap {
   /** As far away as it takes to see all these places, and no nearer than that. */
   fit(all, most = this.view.k) {
     const { clientWidth: W, clientHeight: H } = this.c, [[x0, x1], [z0, z1]] = [0, 1].map((i) => all.map((p) => p[i])).map((l) => [Math.min(...l), Math.max(...l)]);
-    this.go({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, k: Math.max(this.least, Math.min(most, (W - 2 * RIM) / (x1 - x0 || 1), (H - 2 * RIM) / (z1 - z0 || 1))) });
+    this.go({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, k: Math.max(LEAST, Math.min(most, (W - 2 * RIM) / (x1 - x0 || 1), (H - 2 * RIM) / (z1 - z0 || 1))) });
   }
   /** Everybody who drives. */
   everybody() {
@@ -152,7 +149,7 @@ export class Overview extends PaperMap {
   }
   /** The buttons: nearer or further away, from the cab that is picked if it is in sight. */
   step(by) {
-    const t = this.taxis.get(this.picked?.taxi), from = this.view, k = Math.min(1.6, Math.max(this.least, from.k * by)), [x, z] = t && this.sees([[t.x, t.z]], 0) ? [t.x, t.z] : [from.x, from.z];
+    const t = this.taxis.get(this.picked?.taxi), from = this.view, k = Math.min(1.6, Math.max(LEAST, from.k * by)), [x, z] = t && this.sees([[t.x, t.z]], 0) ? [t.x, t.z] : [from.x, from.z];
     this.go({ x: x + ((from.x - x) * from.k) / k, z: z + ((from.z - z) * from.k) / k, k });
   }
   /** With the wheel: what is under the mouse stays under it. */
