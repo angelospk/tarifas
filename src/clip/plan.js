@@ -9,8 +9,20 @@ const ROOM = 62; // letters that fit under the picture at once
 /** Where the driver looks: how wide, how far to the left and up, and how much lighter the picture gets there. */
 export const LOOKS = { face: { fov: 36, yaw: -2.6, pitch: -0.035, gain: 1.5 }, road: { fov: 70, yaw: -0.2, pitch: -0.06, gain: 1.15 }, mirror: { fov: 42, yaw: -0.47, pitch: 0.035, gain: 1.15 } };
 
-/** lines, road and way: as tape.js keeps them. map: when the map comes, or null. */
-export function plan({ lines, road, way = [] }) {
+/** clip: as tape.js gives it. map: when the map comes, or null. hits: crashes to be heard. at(t): where on the road the cab is. */
+export const plan = (clip) => (clip.lines ? talk(clip) : quick(clip));
+
+const HIT = 2.7, LOOK = { crash: 0.3, speed: 1 }, STARE = 1.6; // seconds: when the best moment comes, how long after it the driver looks at the passenger, and for how long at least
+const DRAWN = 2.7, READ = 2.3; // for the map and for the receipt
+/** Ten seconds of a ride without a talk: its best moment, what the passenger says to it, the way and the receipt. No yellow card: whoever sends every ride has shown it often enough. */
+function quick({ peak, road, way = [], flat }) {
+  if (flat) return { says: [], subs: [], shots: [], hits: [], map: 0, paper: DRAWN + 1, end: DRAWN + 1 + READ, secs: DRAWN + 1 + READ, at: () => road.at(-1).t };
+  const { line, force } = peak, turn = HIT + (force ? LOOK.crash : LOOK.speed), from = turn + 0.05, secs = Math.max(STARE, line ? (line.sound.length ? seconds(line) : line.secs) : 0);
+  const says = line ? [{ line, who: 'p', from, to: from + secs }] : [], done = from + secs + 0.25, map = (metres(way).at(-1) ?? 0) < SHORT ? null : done, paper = map === null ? done : map + DRAWN, end = paper + READ;
+  const first = road[0].t, last = road.at(-1).t;
+  return { says, subs: says.flatMap(written), shots: [{ from: 0, is: 'road' }, { from: turn, is: 'face' }], hits: force ? [{ at: HIT, force }] : [], map, paper, end, secs: end, at: (t) => Math.min(last, Math.max(first, peak.at - HIT + t)) };
+}
+function talk({ lines, road, way = [] }) {
   const says = [], shots = [];
   let t = LEAD, roads = 0;
   lines.forEach((line, i) => {
@@ -32,7 +44,7 @@ export function plan({ lines, road, way = [] }) {
   if (map === null) look(paper + AHEAD, 'road');
   // the cab arrives with the last word. On a road that is shorter than the talk they stand there and finish it
   const first = road[0].t, last = road.at(-1).t, start = Math.max(first, last - (map ?? paper));
-  return { says, shots, subs: says.flatMap(written), map, paper, end, secs: end + END, at: (t) => Math.min(last, start + t) };
+  return { says, shots, subs: says.flatMap(written), hits: [], map, paper, end, secs: end + END, at: (t) => Math.min(last, start + t) };
 }
 /** How far it is from the first place to each of them. */
 export const metres = (way) => {

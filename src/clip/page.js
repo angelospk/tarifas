@@ -58,7 +58,7 @@ export async function page(set, clip, { note, paper }) {
     there.opener = null;
   };
   const card = lay(hud, {
-    head: 'Η κουβέντα σας', says: `Φτιάχτηκε στ${TOUCH ? 'ο κινητό' : 'ον υπολογιστή'} σας, δεν το έχει κανείς άλλος. Η λεζάντα αντιγράφεται μόνη της: κάντε επικόλληση.`, alt: '', shape: '9 / 16',
+    head: clip.lines ? 'Η κουβέντα σας' : 'Η κούρσα σας', says: `Φτιάχτηκε στ${TOUCH ? 'ο κινητό' : 'ον υπολογιστή'} σας, δεν το έχει κανείς άλλος. Η λεζάντα αντιγράφεται μόνη της: κάντε επικόλληση.`, alt: '', shape: '9 / 16',
     todo: [
       ...(phone
         ? [['Στείλτε το', share, 'clip', { signs: signs('instagram', 'tiktok', 'whatsapp') }]]
@@ -69,7 +69,7 @@ export async function page(set, clip, { note, paper }) {
   card.e.classList.add('clip');
   card.ready('paper');
   const ways = [...card.box.querySelectorAll('button')].slice(0, -1), [send] = ways, name = send.firstChild, label = name.textContent, own = el('label', 'own', `<span>Να ακούγεται και η φωνή σας</span><small>${WRITTEN}</small><input type="checkbox" role="switch">`), mine = own.querySelector('input');
-  send.before(own);
+  if (clip.lines) send.before(own); // nobody's voice but the passenger's is in the others
   card.onClose = () => {
     shut = true;
     work.close();
@@ -104,7 +104,7 @@ export async function page(set, clip, { note, paper }) {
   const broken = (e) => {
     if (shut) return;
     console.warn('[clip]', e);
-    note('clip', { why: `${e.name}: ${e.message}`.slice(0, 200), at: work.made ? 'sound' : 'pictures' });
+    note('clip', { why: `${e.name}: ${e.message}`.slice(0, 200), at: work.made ? 'sound' : 'pictures', of: clip.lines ? 'talk' : 'ride' });
     name.textContent = label;
     card.fail('Το φιλμ κάηκε. Σας μένει η απόδειξη.');
   };
@@ -120,7 +120,7 @@ export async function page(set, clip, { note, paper }) {
     await finish();
     if (shut || work.told) return;
     work.told = true;
-    note('clip', { ms: made.ms, sound: Math.round(performance.now() - from), secs: +film.secs.toFixed(1), pictures: made.pictures, size: `${made.config.width}x${made.config.height}`, fine: made.fine, each: made.each, waited: made.waited, rests: work.rests, mb: +(work.file.size / 1e6).toFixed(1), codec: made.config.codec });
+    note('clip', { of: clip.lines ? 'talk' : 'ride', ms: made.ms, sound: Math.round(performance.now() - from), secs: +film.secs.toFixed(1), pictures: made.pictures, size: `${made.config.width}x${made.config.height}`, fine: made.fine, each: made.each, waited: made.waited, rests: work.rests, mb: +(work.file.size / 1e6).toFixed(1), codec: made.config.codec });
   } catch (e) {
     broken(e);
   }

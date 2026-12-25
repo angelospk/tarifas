@@ -124,12 +124,17 @@ export async function shoot(set, film, clip, { sizes, show, done, rest, signal }
   try {
     shot = film.shots[0];
     await letters();
-    await stage(0, { config: sizes[0], fine: 1 });
     const g = Object.assign(page, { width: 360, height: 640 }).getContext('2d', { alpha: false });
-    g.drawImage(set.canvas, 0, 0, 360, 640); // something to look at while it finds out how large the film can be
-    show(page);
-    const way = await fit(), { config, fine, each } = way, { width: W, height: H } = config, paint = new Paint([W, H], clip.paper);
+    let way = { config: sizes.at(-1), fine: 1, each: 0 };
+    if (film.map !== 0) {
+      await stage(0, { config: sizes[0], fine: 1 });
+      g.drawImage(set.canvas, 0, 0, 360, 640); // something to look at while it finds out how large the film can be
+      show(page);
+      way = await fit();
+    }
+    const { config, fine, each } = way, { width: W, height: H } = config, paint = new Paint([W, H], clip.paper);
     Object.assign(page, { width: W, height: H });
+    show(page);
     video.configure(config);
     for (let i = 0, n = Math.round(film.secs * FPS); i < n; i++) {
       const t = i / FPS, next = film.shots.findLast((s) => s.from <= t), street = t < (film.map ?? film.end);

@@ -76,7 +76,7 @@ test('where no clip can be made nothing is kept', () => {
   const t = new Tape();
   assert.equal(t.says('q', 'id'), undefined);
   talk({ ...t, says: () => [], heard: t.heard.bind(t), mark: t.mark.bind(t), put: t.put.bind(t), done: t.done.bind(t) }, { worth: 3 });
-  t.drive(0.1, { x: 0, z: 0, v: 9 }, [], 0);
+  t.drive(0.1, { x: 0, z: 0, v: 9 }, () => [], 0, true);
   assert.deepEqual([t.takes.length, t.last, t.road.length], [0, null, 0]);
 });
 test('it holds no more than a minute and a half of sound, and the best of it stays', () => {
@@ -96,13 +96,13 @@ test('of the road the last half minute stays, and of a cab that stands only the 
   const t = set();
   t.road = [];
   const car = { x: 0, z: 0, h: 0, v: 10 }, other = { x: 700, z: 0, h: 0, v: 5, deck: 6 }, far = { x: 900, z: 0, h: 0, v: 5 };
-  for (let i = 0; i < 60 * 60; i++) (car.x += 10 / 60), t.drive(1 / 60, car, [other, far], i);
+  for (let i = 0; i < 60 * 60; i++) (car.x += 10 / 60), t.drive(1 / 60, car, () => [other, far], i, true);
   assert.ok(t.road.at(-1).t - t.road[0].t > 34 && t.road.length < 480);
   const { cars, moves, deck } = t.road.at(-1);
   assert.deepEqual([cars.length, moves[6], deck], [1, 6, 0]); // only the near one, up on its bridge
   const before = t.road.length;
   car.v = 0;
-  for (let i = 0; i < 20 * 60; i++) t.drive(1 / 60, car, [], i);
+  for (let i = 0; i < 20 * 60; i++) t.drive(1 / 60, car, () => [], i, true);
   assert.ok(t.road.length - before <= 15);
 });
 test('the way on the map is kept from the first metre, a place every few metres, and never too many', () => {
@@ -113,4 +113,47 @@ test('the way on the map is kept from the first metre, a place every few metres,
   assert.ok(t.way.length <= 2001 && t.way[0][0] === 0 && t.way.at(-1)[0] > 39900);
   t.clear();
   assert.equal(t.way.length, 0);
+});
+
+/** So many seconds of road, at 30 pictures a second. */
+const go = (t, secs, v, cars = []) => {
+  for (let i = 0; i < secs * 30; i++) t.drive(1 / 30, { x: t.at * v, z: 0, h: 0, v }, () => cars, i, false);
+};
+const line = (text) => ({ who: 'p', text, sound: [], gap: 0.1, secs: 2 });
+test('without a talk the hardest crash stays, with the seconds around it, and hardly anything else', () => {
+  const t = new Tape(), way = Array.from({ length: 40 }, (_, i) => [i * 8, 0]);
+  Object.assign(t, { on: true, short: true, way });
+  go(t, 60, 12), t.moment(0.4, { worth: 2.05, force: 5, line: line('ένα') });
+  go(t, 20, 9), t.moment(0.4, { worth: 2.12, force: 12, line: line('δύο') });
+  go(t, 20, 9), t.moment(0.4, { worth: 2.04, force: 4, line: line('τρία') });
+  go(t, 30, 16);
+  const { peak, road } = t.quick(line('αντίο'));
+  assert.deepEqual([peak.line.text, peak.force], ['δύο', 12]);
+  assert.ok(Math.abs(peak.at - 79.6) < 0.1 && peak.at - road[0].t > 2.8 && road.at(-1).t - peak.at > 4.8);
+  assert.ok(road.length < 90 && t.road.length < 60);
+  assert.ok(road.every((p, i) => !i || p.t > road[i - 1].t));
+});
+test('a ride in which nothing happened shows where it went fastest, and the goodbye', () => {
+  const t = Object.assign(new Tape(), { on: true, short: true });
+  go(t, 10, 9), go(t, 3, 15), go(t, 30, 10), t.moment(0.4, { worth: 2.02, force: 2, line: line('γρατσουνιά') });
+  const { peak } = t.quick(line('αντίο'));
+  assert.deepEqual([peak.line.text, peak.force], ['αντίο', undefined]);
+  assert.ok(peak.at > 9.9 && peak.at < 10.3);
+  const slow = Object.assign(new Tape(), { on: true, short: true });
+  go(slow, 30, 6);
+  assert.equal(slow.quick(line('αντίο')), null);
+});
+test('nothing of it for the other half, or after what nobody should send around', () => {
+  const other = Object.assign(new Tape(), { on: true }), mean = Object.assign(new Tape(), { on: true, short: true });
+  for (const t of [other, mean]) go(t, 20, 12);
+  mean.mark(0, true);
+  assert.deepEqual([other.quick(line('α')), other.road.length, mean.quick(line('α'))], [null, 0, null]);
+});
+test('a phone without memory for the street keeps the way, for a film of the map', () => {
+  const t = Object.assign(new Tape(), { flat: true, short: true });
+  go(t, 20, 12, [{ x: 0, z: 0 }]);
+  assert.equal(t.quick(), null); // too short a way
+  for (let i = 0; i < 40; i++) t.trace({ x: i * 9, z: 0 });
+  const clip = t.quick();
+  assert.deepEqual([clip.flat, clip.way.length, clip.road.at(-1).cars.length, t.peak], [true, 40, 0, null]);
 });

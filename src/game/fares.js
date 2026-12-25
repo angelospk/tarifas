@@ -195,14 +195,21 @@ export class Fares {
   }
 
   /** Says something at once. who: 'me' is the driver, 'base' the dispatcher, otherwise the passenger. aside: not part of the conversation. */
-  say(el, en, who, aside, prompt) {
+  /** keep: a list that gets its sound. Returns how many seconds it takes. */
+  say(el, en, who, aside, prompt, keep) {
     const R = who ? null : this.ride;
     if (R?.p.woman) el = HERS[el] ?? el;
     if (who === 'me') this.g.sound.hushNow();
-    const secs = R ? this.g.sound.say(R.tourist ? en : el, R.p.voice, undefined, aside ? undefined : this.tape.says(el, prompt)) : 0;
+    const secs = R ? this.g.sound.say(R.tourist ? en : el, R.p.voice, undefined, (!aside && this.tape.says(el, prompt)) || keep) : 0;
     this.show(el, who, R?.tourist && en);
     this.hush = Math.max(this.hush, secs + 0.4);
     if (who !== 'base' && !aside) this.talk.note(who === 'me' ? 'd' : 'p', this.ride?.tourist ? en : el, prompt);
+    return secs;
+  }
+  /** The same for a film (tape.js): the line as it is written, with its sound. how: says it, into the list that it is given, and returns the seconds. */
+  kept([el, en], how) {
+    const { p, tourist } = this.ride, sound = [];
+    return { who: 'p', text: tourist ? en : (p.woman && HERS[el]) || el, sound, gap: 0.1, secs: how(sound) || 0 };
   }
   /** The words alone. */
   /** en: what is really said, by a tourist. The Greek goes under it. */
@@ -214,16 +221,15 @@ export class Fares {
   tell(lines, who, keep) {
     for (const [el, en, , , prompt] of lines) this.queue.push([el, en, who, keep, prompt]);
   }
-  /** Something that matters more than small talk. */
-  cut(el, en, cry) {
+  /** Something that matters more than small talk. keep: as in say. */
+  cut(el, en, cry, keep) {
     if (this.talk.on && (this.talk.busy || this.hush > 0.2)) {
       // never talk over a good story: a cry slips in between, directions go on the street sign
-      if (cry) this.g.sound.say(this.ride.tourist ? en : el, this.ride.p.voice, 'soft');
-      else this.sign(el);
-      return;
+      if (cry) return this.g.sound.say(this.ride.tourist ? en : el, this.ride.p.voice, 'soft', keep);
+      return void this.sign(el);
     }
     this.hold();
-    this.say(el, en, undefined, true);
+    return this.say(el, en, undefined, true, undefined, keep);
   }
   /** The blue sign over the road. */
   sign(el, secs = 6) {
@@ -709,11 +715,18 @@ export class Fares {
     if (!b) return;
     if (b.says === 'enough') return this.quit(pick(ENOUGH), 'had enough', 'Ο πελάτης κατέβηκε χωρίς να πληρώσει', STOP);
     const { busy } = this.talk;
+    let line = null;
     if (b.says === 'last') {
       record.note('last warning', { hits: R.hits, hurt: Math.round(R.hurt * 100) / 100 });
       this.hold();
-      busy ? this.sign('Άλλο ένα τέτοιο και ο πελάτης κατεβαίνει') : this.say(...pick(LAST), undefined, true); // this has to be read, whatever is being said
-    } else if (b.says === 'heavy' || (b.says && !busy)) this.cut(...pick(b.says === 'heavy' ? OUCH : LIGHT), true);
+      const says = pick(LAST);
+      if (busy) this.sign('Άλλο ένα τέτοιο και ο πελάτης κατεβαίνει'); // this has to be read, whatever is being said
+      else line = this.kept(says, (to) => this.say(...says, undefined, true, undefined, to));
+    } else if (b.says === 'heavy' || (b.says && !busy)) {
+      const says = pick(b.says === 'heavy' ? OUCH : LIGHT);
+      line = this.kept(says, (to) => this.cut(...says, true, to));
+    }
+    this.tape.moment(b.ago, { worth: (line ? 2 : 1) + b.v / 100, force: b.v, line, meter: [R.shown, R.tariff] });
     if (!R.first && R.hurt - b.cost < 0.99) hud.toast(R.hurt > 0.99 ? 'Το τιπ πάει, το χάσατε' : `Το τρακάρισμα κόβει ${Math.round(b.cost * 100)}% από το τιπ`);
   }
   /** The same on the first ride: sooner, with the way back, and no harm done. */
@@ -1033,7 +1046,7 @@ export class Fares {
     this.save();
     this.g.streets?.settle();
     const done = this.workshop.arrive(R);
-    this.say(...(done ? done : times >= 0.8 && R.hurt > 0.6 ? KEPT : times >= 2 ? pick(PARTING.great) : times >= 0.8 ? pick(PARTING.good) : stars >= 4.5 ? pick([['Ευχαριστώ πολύ, κρατήστε τα ρέστα!', 'Thank you, keep the change!'], ...(R.arrow || bought.has.has('gps') ? [] : [['Τέλεια, ούτε GPS δεν χρειαστήκατε!', "Perfect, you didn't even need GPS!"]])]) : stars >= 3 ? [['Ευχαριστώ, καλή συνέχεια.', 'Thanks, have a good one.']][0] : [['Επιτέλους. Αντίο.', 'Finally. Goodbye.']][0]));
+    const bye = done ? done : times >= 0.8 && R.hurt > 0.6 ? KEPT : times >= 2 ? pick(PARTING.great) : times >= 0.8 ? pick(PARTING.good) : stars >= 4.5 ? pick([['Ευχαριστώ πολύ, κρατήστε τα ρέστα!', 'Thank you, keep the change!'], ...(R.arrow || bought.has.has('gps') ? [] : [['Τέλεια, ούτε GPS δεν χρειαστήκατε!', "Perfect, you didn't even need GPS!"]])]) : stars >= 3 ? [['Ευχαριστώ, καλή συνέχεια.', 'Thanks, have a good one.']][0] : [['Επιτέλους. Αντίο.', 'Finally. Goodbye.']][0], last = this.kept(bye, (to) => this.say(...bye, undefined, undefined, undefined, to));
     // what the passenger writes on it when no story was told, and the ride by its name on the server, for whoever wants to send it to a friend
     const line = remark({ hits: R.hits, tour, late, lost: R.lost, arrow: R.arrow, asks: R.asks, wet: R.wet, tourist: R.tourist, stars, talked: !!R.turns }, this.wrote);
     this.wrote = [...(this.wrote || []), line].slice(-6);
@@ -1041,8 +1054,9 @@ export class Fares {
     const pass = this.shift === 1 && this.talk.price; // on the first one of a shift
     if (pass) this.g.record.note('pass', { at: 'receipt' });
     if (verdict?.mean) this.tape.mark(0, true);
-    const film = this.tape.cut(), paper = { remark: words(line), to: plain(R.dest.el.replace(/^(στ[ηο]ν?|στους|στις|στα) /, '')), fare, tour, tip, extra, cut, bumps, half, stars, story: R.turns ? { sum: story, times, el: verdict?.title, remark: verdict?.remark } : null };
-    this.slip = this.g.record.session ? { ride: R.key, line, clip: film && { ...film, paper, mark: { x: R.dest.px, z: R.dest.pz }, meter: [R.shown, R.tariff], who: R.p, mood: R.mood } } : null;
+    const film = this.tape.cut() ?? this.tape.quick(last), paper = { remark: words(line), to: plain(R.dest.el.replace(/^(στ[ηο]ν?|στους|στις|στα) /, '')), fare, tour, tip, extra, cut, bumps, half, stars, story: R.turns ? { sum: story, times, el: verdict?.title, remark: verdict?.remark } : null };
+    this.slip = this.g.record.session ? { ride: R.key, line, clip: film && { ...film, paper, mark: { x: R.dest.px, z: R.dest.pz }, meter: film.peak?.meter ?? [R.shown, R.tariff], who: R.p, mood: film.peak?.force ? Math.min(-1, R.mood) : R.mood } } : null;
+    if (this.slip?.clip) this.g.record.note('film', { of: film.lines ? 'talk' : film.flat ? 'map' : film.peak.force ? 'crash' : 'speed' });
     hud.receipt({ ...paper, pass, sends: this.slip && (film ? 'clip' : 'slip'), next: this.next, rank: this.rank > before ? { ...this.level, el: title(this.level) } : null });
     sound.cash();
     this.goodbye(R, R.dest.walk);

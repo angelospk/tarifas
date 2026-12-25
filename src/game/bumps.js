@@ -35,7 +35,7 @@ export const KEPT = ['Για την ιστορία θα σας έδινα κάτ
 export const cost = (v) => Math.min(MOST, Math.max(1, Math.round((v * EACH) / STEP)) * STEP);
 
 /** One moment of a ride R. hits: what the cab has just run into, see drive.js. stays: they do not get out for it, on the very first ride or this close to the destination.
-    Null, or what it cost now and what they say to it: light, heavy, last (one more, and they leave), enough (they leave), or nothing. R.hits counts the crashes, R.hurt is what they have cost of the tip. */
+    Null, or what it cost now, how fast it was (v) and how long `ago`, and what they say to it: light, heavy, last (one more, and they leave), enough (they leave), or nothing. R.hits counts the crashes, R.hurt is what they have cost of the tip. */
 export function feel(R, hits, dt, stays) {
   R.anger = Math.max(0, (R.anger || 0) - CALM * dt);
   if (R.anger < FORGETS) R.notice = false;
@@ -43,7 +43,7 @@ export function feel(R, hits, dt, stays) {
     if (!h.own) R.shoved = R.t + SHOVED;
     else if (h.own > SLOW && !(R.shoved > R.t)) R.blow = { at: R.blow?.at ?? R.t, v: Math.max(R.blow?.v || 0, h.own) };
   if (!R.blow || R.t - R.blow.at < JUDGE) return null;
-  const all = cost(R.blow.v), was = R.ouch > R.t ? R.dent : 0, more = all - was;
+  const { v, at } = R.blow, all = cost(v), was = R.ouch > R.t ? R.dent : 0, more = all - was;
   R.blow = null;
   if (more < STEP / 2) return null;
   if (!was) R.hits++, (R.ouch = R.t + SAME);
@@ -54,5 +54,5 @@ export function feel(R, hits, dt, stays) {
   if (was && was < BIG === all < BIG) says = null;
   if (!stays && R.notice && R.anger >= ENDS) says = 'enough';
   else if (!stays && !R.notice && R.anger >= WARNS) (says = 'last'), (R.notice = true), (R.anger = WARNED);
-  return { cost: more, says };
+  return { cost: more, v, ago: R.t - at, says };
 }
