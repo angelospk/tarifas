@@ -21,8 +21,6 @@ With 5 cabs within 1.2 km the nearest is 500 m away. So:
 - fares keep people in the centre. Today a good driver is sent up to 6.5 km away. In the shared city a ride goes at most 2.5 km, and from outside the centre the next one leads back in
 - the paper map shows the other cabs, so that people can look for each other
 
-**With the southern suburbs** (`public/south`) the map is about 16 by 21 km, sea included. Everybody still starts in the centre. About one passenger in twelve goes to the south (`SOUTHWARD` in `src/game/fares.js`), and never one of a beginner. The city server always has the whole map; the traffic is only there where somebody drives. A step of it takes as long with 100 drivers in the centre as it did without the south, and almost half as long again when 50 of the 100 are in the south, for then fewer of them share the cars around them.
-
 **The wait can be predicted, as a range.** Simulated with 20 drivers and long-tailed shifts, in minutes (8 times out of 10):
 
 | | place 1 | place 5 | place 10 | place 20 |
@@ -159,7 +157,7 @@ In Greek it is **ο ασύρματος**. «Ραδιόφωνο» is already the 
 - **Three ways to be rid of it:** choose «Χωρίς ασύρματο» before starting, switch it off at any time (the server then stops sending), or mute one driver.
 - **No sound is ever kept.** Nor are the words, unless an admin has them checked (below). If three drivers mute the same one, that one is off the air for 10 minutes without anybody having to watch. An admin can take somebody off the air for a day, or switch the whole thing off, which works at once.
 - **AI can check what is said** (`moderate` in `lib/settings.ts`, off by default, the switch is in `/admin/wireless`). It is not about swear words: only attacks on another player, hatred and extreme obscenity are a strike. When somebody lets go of the key the city hands their words to `lib/moderate.ts`:
-  1. ElevenLabs writes them down (`scribe_v3`, $0.20 an hour).
+  1. ElevenLabs writes them down (`scribe_v3`, $0.25 an hour), told that it is Greek, and with a list of what drivers often say (`OFTEN` in `lib/talk/referee.ts`), or a word or two in bad sound comes out as English.
   2. Jev says how likely each of the three is. Below 0.15 that is the end of it, and nearly everything is.
   3. Otherwise Claude Haiku decides, in doubt for the driver, with what others said just before. Its reason is for the admin.
   4. A sign covers most of the driver's screen until they put it away: which strike it was, and for what. Their cab stands at once and stays where it is meanwhile, so nobody crashes because of it. The third within 7 days takes them off the air for 7 days: they still hear it. What they say in the minute after a strike brings no second one. All these numbers are at the top of `lib/moderate.ts`, and what the two are asked is in `lib/talk/referee.ts`.

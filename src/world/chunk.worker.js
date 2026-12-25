@@ -1,6 +1,6 @@
 // Turns chunk files into GPU-ready geometry off the main thread.
 import earcut from 'earcut';
-import { X0, Z0, CHUNK, CELL, SOUTH, central, makeHeight, rnd, TINTS, tintIndex } from '../../tools/geo.mjs';
+import { X0, Z0, CHUNK, CELL, makeHeight, rnd, TINTS, tintIndex } from '../../tools/geo.mjs';
 import { arriving, load as fetched } from '../files.js';
 import { FACES, openLetters, type } from './letters.js';
 import { bayOf, trade, lookOf, pick, paintBoard, paintBlade, paintCross, paintPlate, paintWay, PLATES, shine } from './signs.js';
@@ -17,18 +17,17 @@ import { PICTURES, within, beside, forsaken, works, flats, lived, rooftop, sideW
 const KERB = 0.14;
 const PARISH = [0xf0ebe0, 0xf0ebe0, 0xf0e6cd, 0xe9d8b4, 0xe6cfae, 0xe4c9b4]; // what churches are painted
 const Q = 1 / 50;
-let H, NEW = false, FINE = false; // FINE: a machine with room for more shapes
+let H, grid, NEW = false, FINE = false; // FINE: a machine with room for more shapes
 const files = new Map(), levels = new Set(PIECES.split(' ')); // those with bridges or underpasses have been made once more
 
-/** from: the sheet that has it, map or south. */
-async function load(i, j, from = 'map') {
-  const k = i + '_' + j, name = `${from === 'map' && levels.has(k) ? 'levels' : from}/c/${k}.bin`;
-  if (files.has(name)) return files.get(name);
-  const c = await fetched(name, 'arrayBuffer', unpack);
+async function load(i, j) {
+  const k = i + '_' + j;
+  if (files.has(k)) return files.get(k);
+  const c = await fetched(`${levels.has(k) ? 'levels' : 'map'}/c/${k}.bin`, 'arrayBuffer', unpack);
   (c.gone = GONE[k]), (c.known = KNOWN[k]);
   (c.ox = X0 + i * CHUNK), (c.oz = Z0 + j * CHUNK);
   tend(c, i, j, FINE);
-  files.set(name, c);
+  files.set(k, c);
   if (files.size > 120) files.delete(files.keys().next().value);
   return c;
 }
@@ -50,8 +49,7 @@ function groundNormal(x, z) {
 }
 
 // ------------------------------------------------------------------ base
-const LAYERS = ['asphalt', 'walk', 'ped', 'grass', 'forest', 'pitch', 'water', 'rock', 'ground', 'sand'], SAND = 9; // sand is drawn as the ground under trees is, and has a mark
-const BED = -1.6; // metres: a wall in the sea goes down to here
+const LAYERS = ['asphalt', 'walk', 'ped', 'grass', 'forest', 'pitch', 'water', 'rock', 'ground'];
 
 /** Paving runs square to the street: the main direction of each separate pavement, as a turn of 0..90 degrees. */
 function turns(P, I) {
@@ -87,9 +85,9 @@ function surfaces(c, ox, oz, road) {
   let nv = 0, ni = 0;
   for (const l of LAYERS) if (c.s[l + 'P']) (nv += c.s[l + 'P'].length / 2), (ni += c.s[l + 'I'].length);
   const K = c.s.kerb || NONE;
-  const nk = K.length / 4, per = NEW ? 2 : 1, W = c.s.quay || NONE;
-  nv += nk * 4 * per + W.length + (road ? road.pos.length / 3 : 0);
-  ni += nk * 6 * per + W.length * 1.5 + (road ? road.idx.length : 0);
+  const nk = K.length / 4, per = NEW ? 2 : 1;
+  nv += nk * 4 * per + (road ? road.pos.length / 3 : 0);
+  ni += nk * 6 * per + (road ? road.idx.length : 0);
   const pos = new Float32Array(nv * 3), nrm = new Int8Array(nv * 4), lay = new Uint8Array(nv), turn = new Uint8Array(nv), idx = new Uint32Array(ni);
   let v = 0, q = 0;
   LAYERS.forEach((l, li) => {
@@ -98,7 +96,6 @@ function surfaces(c, ox, oz, road) {
     const lift = li === 0 ? 0 : li === 6 ? -0.1 : KERB;
     const base = v;
     if (NEW && (li === 1 || li === 2 || li === 8)) turn.set(turns(P, I), v);
-    if (li === SAND) turn.fill(255, v, v + P.length / 2), (li = NEW ? 4 : 8);
     for (let k = 0; k < P.length; k += 2, v++) {
       const x = P[k] * Q, z = P[k + 1] * Q;
       pos[v * 3] = x;
@@ -144,17 +141,6 @@ function surfaces(c, ox, oz, road) {
       lay[v++] = 9;
     }
     idx.set([top, top + 1, top + 2, top, top + 2, top + 3], q);
-    q += 6;
-  }
-  // where the land ends a wall goes down into the sea
-  for (let k = 0; k < W.length; k += 4) {
-    const ax = W[k] * Q, az = W[k + 1] * Q, bx = W[k + 2] * Q, bz = W[k + 3] * Q, dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1, base = v;
-    for (const [x, y, z] of [[ax, BED, az], [bx, BED, bz], [bx, H(ox + bx, oz + bz) + KERB, bz], [ax, H(ox + ax, oz + az) + KERB, az]]) {
-      pos.set([x, y, z], v * 3);
-      (nrm[v * 4] = (-dz / l) * 127), (nrm[v * 4 + 2] = (dx / l) * 127);
-      lay[v++] = 9;
-    }
-    idx.set([base, base + 1, base + 2, base, base + 2, base + 3], q);
     q += 6;
   }
   // the roads on bridges and in underpasses are asphalt as well
@@ -515,8 +501,6 @@ function buildings(c, ox, oz) {
 /** The walls of cemeteries, plastered, under a marble coping. Their gates are drawn with the other ironwork in detail(). */
 function fences(c, ox, oz, tri, idx, p, col) {
   for (const [ax, az, bx, bz] of walls((ox - X0) / CHUNK, (oz - Z0) / CHUNK)) col.push(ax, az, bx, bz, Math.max(H(ax, az), H(bx, bz)) + 2);
-  const W = c.s.quay || NONE; // nobody drives into the sea
-  for (let k = 0; k < W.length; k += 4) { const [ax, az, bx, bz] = [W[k], W[k + 1], W[k + 2], W[k + 3]].map((v) => v * Q); col.push(ox + ax, oz + az, ox + bx, oz + bz, Math.max(H(ox + ax, oz + az), H(ox + bx, oz + bz)) + 0.6); }
   const F = c.s.fences || NONE, none = { flag: 0, n: 1, b0: 0, b1: 0, door: 0 };
   for (let k = 0; k < F.length; k += 6) {
     const [ax, az, bx, bz] = [F[k], F[k + 1], F[k + 2], F[k + 3]].map((v) => v * Q), h = F[k + 4] / 10, l = Math.hypot(bx - ax, bz - az) || 1, dx = (bx - ax) / l, dz = (bz - az) / l, ya = H(ox + ax, oz + az) + KERB, yb = H(ox + bx, oz + bz) + KERB;
@@ -1349,11 +1333,11 @@ function detail(c, i, j) {
     matrix(brackets, n * 16, x, H(ox + x, oz + z) + KERB - less, z, a, 1);
     glows.push(px, H(ox + px, oz + pz), pz, 6.2, 6.6, 3.3, 1.15);
   });
-  const G = c.s.signals || NONE, U = c.s.signalUp || NONE, low = G.length / 5 - U.length;
+  const G = c.s.signals || NONE;
   const signals = [];
   for (let k = 0; k < G.length; k += 5) {
     const x = G[k] * Q, z = G[k + 1] * Q;
-    signals.push([x, H(ox + x, oz + z) + (k / 5 < low ? KERB : U[k / 5 - low] / 100), z, G[k + 2] / 1000, G[k + 3], G[k + 4] & 3, G[k + 4] & 4, (G[k + 4] >> 3) / 4]); // see tools/chunk-worker.mjs
+    signals.push([x, H(ox + x, oz + z) + KERB, z, G[k + 2] / 1000, G[k + 3], G[k + 4] & 3, G[k + 4] & 4, (G[k + 4] >> 3) / 4]); // see tools/chunk-worker.mjs
   }
   const litter = NEW ? streetLitter(c, ox, oz, P, solid.map((v, k) => v - (k % 3 === 0 ? ox : k % 3 === 1 ? oz : 0)), shops) : null;
   return {
@@ -1372,15 +1356,13 @@ function transfers(o, out = []) {
   return out;
 }
 
-const heights = (b) => Float32Array.from(new Int16Array(b), (h) => h / 10);
-let there = null; // how high the ground is in the south, while that is here
 let told = 0; // which way to the server the page last told us of
 let letters = null, written; // when the letters for the signs are here, or nobody waits for them any longer
 /** What city.js asks for. post(message, what goes along instead of being copied): the answer. */
 export async function work(data, post) {
   if (data.type === 'init') {
-    const here = makeHeight(heights(data.height));
-    H = (x, z) => (!there || central(x, z) ? here(x, z) : there(x, z));
+    grid = Float32Array.from(new Int16Array(data.height), (h) => h / 10);
+    H = makeHeight(grid);
     NEW = data.look;
     FINE = !!data.fine;
     SQUARES = data.squares || 1;
@@ -1388,17 +1370,16 @@ export async function work(data, post) {
     return post({ up: true });
   }
   if (data.type === 'letters') return openLetters(data.data).catch(() => {}).then(written);
-  if (data.type === 'south') return void (there = data.height && makeHeight(heights(data.height), SOUTH));
-  const { i, j, type, from, way = 0 } = data;
+  const { i, j, type, way = 0 } = data;
   if (way !== told) arriving.way = told = way;
   try {
-    const c = await load(i, j, from);
+    const c = await load(i, j);
     if (type !== 'base') await letters;
     const r = type === 'base' ? base(c, i, j) : detail(c, i, j);
     c.list = null;
-    post({ i, j, type, from, r }, transfers(r));
+    post({ i, j, type, r }, transfers(r));
   } catch (e) {
-    post({ i, j, type, from, error: `${e?.message || e}\n${e?.stack || ''}` }); // Safari's stack does not say what went wrong
+    post({ i, j, type, error: `${e?.message || e}\n${e?.stack || ''}` }); // Safari's stack does not say what went wrong
   }
 }
 // Where no worker starts, the page calls work() by itself.

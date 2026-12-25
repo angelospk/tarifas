@@ -8,8 +8,8 @@ const PRICE = { 'claude-in': 4, 'claude-write': 5, 'claude-read': 0.2, 'claude-o
 const VOICE = 40; // dollars per million letters, for eleven_v4_turbo
 /** Dollars for an hour of listening: every answer is written down twice, by scribe_v3_live and by scribe_v3, both with words to look out for. How long somebody spoke is only in the notes, so it follows from what they said: 14 letters for a second with the key down, measured on 24 December 2026. */
 const EAR = 0.22 + 0.2 + 2 * 0.05, PACE = 14;
-/** And for an hour of the drivers' wireless, written down once by scribe_v3 while it is being checked (lib/moderate.ts). */
-const AIR = 0.2;
+/** And for an hour of the drivers' wireless, written down once by scribe_v3, also with words to look out for, while it is being checked (lib/moderate.ts). */
+const AIR = 0.2 + 0.05;
 /** Dollars a month for the machine that everything runs on. */
 export const SERVER = 32;
 /** Dollars for one euro. The European Central Bank had 1.0695 on 24 December 2026. */
