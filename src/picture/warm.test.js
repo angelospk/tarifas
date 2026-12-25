@@ -42,6 +42,8 @@ test('the first picture does without what moves and what is out of sight, and it
   assert.deepEqual(spare([[null, scene, camera]]).map((m) => m.name), ['cab', 'behind', 'guest']);
   house.material.customProgramCacheKey = () => 'hill';
   assert.deepEqual(spare([[null, scene, camera]], ['hill']).map((m) => m.name), ['house', 'cab', 'behind', 'guest'], 'what the houses hide comes first of all');
+  guest.material.customProgramCacheKey = () => 'paint';
+  assert.deepEqual(spare([[null, scene, camera]], ['paint', 'hill']).map((m) => m.name), ['guest', 'house', 'cab', 'behind'], 'and what the list names first comes first');
   assert.ok([house, behind, cab, guest].every((o) => o.material.visible), 'only looking hides nothing');
 });
 
