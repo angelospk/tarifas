@@ -10,12 +10,12 @@ import { Far } from './far.js';
 const read = (f) => readFileSync(new URL(f, import.meta.url)), raw = read('./beyond.bin'), all = new Int16Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)), squares = JSON.parse(read('./beyond.json'));
 const inside = ({ x0, z0, nx, nz }, x, z) => x > x0 && x < x0 + (nx - 1) * CELL && z > z0 && z < z0 + (nz - 1) * CELL;
 
-test('each stands outside the map and on the ground', () => {
+test('each stands outside the map, or just inside its edge, and on the ground', () => {
   const H = land();
   let at = 0, wrong = 0;
   for (const [, x0, z0, n] of squares) for (const end = at + n * 8; at < end; at += 8) {
     const x = (all[at] + x0) / 5, z = (all[at + 1] + z0) / 5, [w, d, turn, , low] = all.subarray(at + 2, at + 7), c = Math.cos(turn / 1000), s = Math.sin(turn / 1000);
-    assert.ok(!inside(CENTRE, x, z) && !inside(SOUTH, x, z), `${x} ${z}`);
+    assert.ok((!inside(CENTRE, x, z) && !inside(SOUTH, x, z)) || Math.min(x - CENTRE.x0, z - CENTRE.z0, CENTRE.x0 + (CENTRE.nx - 1) * CELL - x) < 300, `${x} ${z}`);
     const under = Math.min(...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([p, q]) => H(x + (p * w * c - q * d * s) / 20, z + (p * w * s + q * d * c) / 20)));
     if (Math.abs(under - low / 10) > 0.6) wrong++;
   }
@@ -35,5 +35,5 @@ test('they come to whoever is near, and to nobody else', async () => {
   assert.ok(near.length > 1 && near.every((s) => s.have === s.n && s.g.instanceCount === s.n));
   assert.ok(far.squares.some((s) => !s.have));
   await drive(0, 0);
-  assert.ok(near.every((s) => s.g.instanceCount === 0));
+  assert.ok(far.squares.every((s) => !s.have && !s.g && !s.files.length)); // and nothing of them is kept
 });

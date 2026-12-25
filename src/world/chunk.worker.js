@@ -12,6 +12,7 @@ import { KNOWN } from './known.js';
 import { asTrees, gardens } from './gardens.js';
 import { build, HEDGE, layer, tend, walls } from './grounds.js';
 import { PIECES } from '../game/lifts.js';
+import { RIM } from './rim-map.js';
 import { bars, draw, palms } from './median.js';
 import { spans } from './spans.js';
 import { streetLight, WALL_LIGHT } from './lights.js';
@@ -46,7 +47,8 @@ const files = new Map(), levels = new Set(PIECES.split(' ')); // those with brid
 async function load(i, j, from = 'map') {
   const k = i + '_' + j, name = `${from === 'map' && levels.has(k) ? 'levels' : from}/c/${k}.bin`;
   if (files.has(name)) return files.get(name);
-  const [c] = await Promise.all([fetched(name, 'arrayBuffer', unpack), from === 'south' && ready(fetched)]);
+  const [c, more] = await Promise.all([fetched(name, 'arrayBuffer', unpack), RIM[k] && from === 'map' && fetched(`pieces/rim/${k}.bin`, 'arrayBuffer', (b) => new Int16Array(b)), from === 'south' && ready(fetched)]);
+  if (more) c.s.bld = Int16Array.of(...(c.s.bld || NONE), ...more); // houses that the map was made without: tools/rim.mjs
   (c.gone = GONE[k]), (c.known = KNOWN[k]);
   (c.ox = X0 + i * CHUNK), (c.oz = Z0 + j * CHUNK);
     tend(c, i, j, FINE);
