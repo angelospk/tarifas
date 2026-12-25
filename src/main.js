@@ -33,7 +33,7 @@ import { Others } from './actors/others.js';
 import { People } from './actors/people.js';
 import { Hud, PaperMap } from './ui/hud.js';
 import { Door } from './ui/door.js';
-import { APPLE, BELOW, FEW, LEAN, LEVEL, LEVELS, lower, restart, restarted, SMALL } from './level.js';
+import { APPLE, BELOW, FEW, FILM, LEAN, LEVEL, LEVELS, lower, restart, restarted, SMALL } from './level.js';
 import { lighter } from './world/lean.js';
 import { TOUCH, Touch, hold } from './ui/touch.js';
 import { Pad } from './ui/pad.js';
@@ -427,11 +427,11 @@ hud.onVolume = (to) => volume(0, to);
 const radioButton = () => (!station?.st || hud.tuner ? nextStation() : tuner());
 const light = () => (tips.used('smoke'), smoke.ask() || hud.toast('Τσιγάρο, μόλις αδειάσει το χέρι σας'));
 const sip = () => freddo.ask() || hud.toast(freddo.day ? 'Φρέντο, μόλις αδειάσει το χέρι σας' : 'Καφέ τέτοια ώρα; Το πρωί πάλι');
-/** The receipt, for a friend, while it is there. After a good talk its film (src/clip) comes first. */
+/** The receipt, for a friend, while it is there. After a good talk its film (src/clip) comes first, and for half of the players after every ride. */
 async function send(paper) {
   const { slip } = fares, clip = paper !== true && slip?.clip;
   if (!slip || !playing || door.open || hud.card) return;
-  record.note('send', clip ? 'clip' : undefined);
+  record.note('send', clip ? (clip.lines ? 'clip' : 'ride') : undefined);
   if (gaze.free) setLook(false); // the mouse is needed here
   if (clip) {
     const kit = await import('./clip/page.js').catch((e) => console.warn('[clip]', e.message));
@@ -680,7 +680,7 @@ const set = {
 };
 let film = false;
 // Where it cannot be made nobody hears of it. Whoever opens /?clip gets one of any talk, however dull
-if (params.get('clip') !== '0') able(...(DEBUG && params.get('clip') === 'test' ? [{ 360: ['vp09.00.31.08'] }] : [])).then((sizes) => Object.assign(fares.tape, { on: !!(set.sizes = sizes) }, params.has('clip') && { good: 0 }));
+if (params.get('clip') !== '0') able(...(DEBUG && params.get('clip') === 'test' ? [{ 360: ['vp09.00.31.08'] }] : [])).then((sizes) => Object.assign(fares.tape, { on: !!(set.sizes = sizes) && LEVEL !== 'least', flat: !!sizes && LEVEL === 'least', short: FILM }, params.has('clip') && { good: 0 }));
 function frame(now) {
   if (film) return licence.update(), readInput(0); // the city still hears where we stand, and whoever steps on the gas wants to drive
   if (!view.due(now) || (!wasReady && (hushed() || now - then < 70))) return; // while it loads the menu comes first
@@ -791,8 +791,8 @@ function tick(dt, now) {
     }
   }
   car.gaze = car.h - gaze.yaw;
-  if (fares.tape.on && fares.ride) fares.tape.trace(car);
-  if (fares.tape.on && fares.ride && fares.talk.on) fares.tape.drive(dt, car, [...traffic.cars, ...others.near], traffic.time);
+  if ((fares.tape.on || fares.tape.flat) && fares.ride) fares.tape.trace(car);
+  if (fares.ride) fares.tape.drive(dt, car, () => [...traffic.cars, ...others.near], traffic.time, fares.talk.on);
   others.update(dt, car, licence.away);
   traffic.update(dt, car, weather.wet, U.night.value, clock.hour, clock.frame / 1000, others.near);
   signals.update(traffic.time, car.x, car.z);

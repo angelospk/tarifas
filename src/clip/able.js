@@ -1,5 +1,5 @@
 // Whether this browser can write a film at all. Asked once, when the game starts: without it nothing of a ride is kept, and its receipt says nothing of a film.
-import { LEAN, LEVEL } from '../level.js';
+import { LEAN } from '../level.js';
 import { TOUCH, sends } from '../ui/touch.js';
 
 export const FPS = 30;
@@ -8,8 +8,8 @@ const KINDS = { 1080: ['avc1.640028', 'avc1.4d0028', 'avc1.42e028', 'avc1.420028
 
 /** What the encoder is to be set to, the larger film first: film.js sees which one this card draws in good time. Null if there is none. kinds: others, for a test in a browser without H.264. */
 export async function able(kinds = KINDS) {
-  // iPhones have it since iOS 16.4. On the least of all levels the passenger is a plain figure, and there is no memory for more
-  if (LEVEL === 'least' || !globalThis.VideoEncoder || !globalThis.VideoFrame || !globalThis.OfflineAudioContext) return null;
+  // iPhones have it since iOS 16.4
+  if (!globalThis.VideoEncoder || !globalThis.VideoFrame || !globalThis.OfflineAudioContext) return null;
   // a phone has to be able to hand the file on: inside other apps (Instagram, Facebook) there is neither that nor a way to save it
   if (TOUCH && !sends(new File([], 'tarifas.mp4', { type: 'video/mp4' }))) return null;
   const widths = Object.keys(kinds).map(Number).filter((w) => !LEAN || w < 1080).sort((a, b) => b - a), found = await Promise.all(widths.map((width) => best(width, kinds[width])));

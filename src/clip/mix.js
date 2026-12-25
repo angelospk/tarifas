@@ -30,6 +30,7 @@ export async function mix(film, road, { mine, rain, wet, tune }) {
     }
   }
   marks.push([film.paper + 0.35, () => s.cash()]);
+  for (const { at, force } of film.hits) marks.push([at, () => crunch(s, force)]);
   let gas = 0;
   for (let t = 0; t < film.end; t += STEP) {
     const { v, rpm, accel } = road.at(film.at(t)), g = (gas += (Math.min(1, Math.max(0, accel / 2.5 + (v > 2 ? 0.2 : 0))) - gas) * 0.4);
@@ -38,6 +39,15 @@ export async function mix(film, road, { mine, rain, wet, tune }) {
   for (const [t, what] of marks.sort((a, b) => a[0] - b[0])) (s.at = Math.max(0, t)), what();
   s.master.gain.setTargetAtTime(0.25, film.end, 0.15); // the street goes on quietly behind the yellow card
   return loud(await A.startRendering());
+}
+/** A crash that is also heard from the small speaker of a phone: in the game it is mostly deep, and nobody expects it here. force: m/s. */
+function crunch(s, force) {
+  const v = Math.min(1, 0.3 + force * 0.05), { at } = s;
+  s.burst(420, 0.6, 0.5, 7 * v, 'lowpass', 70);
+  s.burst(1500, 0.7, 0.34, 3.2 * v, 'bandpass', 420);
+  s.burst(3400, 0.9, 0.2, 1.5 * v, 'bandpass', 1500);
+  for (const [later, f, k] of [[0.09, 2300, 0.9], [0.17, 4200, 0.55], [0.27, 3100, 0.35]]) (s.at = at + later), s.burst(f, 2.5, 0.12, k * v, 'bandpass', f * 0.7); // what falls off
+  s.at = at;
 }
 /** The microphone's sound, as loud as the recorded voices: microphones differ by twenty decibels. */
 function own(A, [pcm]) {

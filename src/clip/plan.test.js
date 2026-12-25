@@ -62,3 +62,20 @@ test('the whole way is on the map, clear of its edges', () => {
   for (const [a, b] of way.map(at)) assert.ok(a > 49.9 && a < 330.1 && b > 139.9 && b < 530.1);
   assert.equal(around([[0, 0], [5, 5]], [400, 700], [0, 0, 0, 0], 0.6).k, 0.6);
 });
+
+test('a ride without a talk: the crash, what they say to it, the way and the receipt, in ten seconds', () => {
+  const way = Array.from({ length: 50 }, (_, i) => [i * 10, 0]), line = p(1.8, 'Παναγία μου!'), peak = { at: 20, force: 9, line }, f = plan({ peak, road: drive(25), way });
+  assert.ok(Math.abs(f.at(f.hits[0].at) - 20) < 1e-9 && f.shots[1].from > f.hits[0].at && f.shots[1].from < f.hits[0].at + 0.5);
+  assert.deepEqual([f.shots.map((s) => s.is), f.subs.map((s) => s.text)], [['road', 'face'], ['Παναγία μου!']]);
+  assert.ok(f.map > f.says[0].to && f.paper > f.map + 2 && f.secs > 9.5 && f.secs < 10.6 && f.end === f.secs);
+  assert.ok(plan({ peak: { ...peak, line: null }, road: drive(25), way }).says.length === 0); // they looked, and said nothing
+  assert.equal(plan({ peak, road: drive(25), way: way.slice(0, 9) }).map, null);
+  const late = plan({ peak: { at: 20, line: { ...line, sound: [], secs: 3 } }, road: drive(25), way }); // its sound is still on its way
+  assert.ok(late.says[0].to - late.says[0].from === 3 && late.hits.length === 0);
+  const early = plan({ peak: { ...peak, at: 1 }, road: drive(4), way });
+  assert.deepEqual([early.at(0), early.at(9)], [0, 4]);
+});
+test('a film of only the map', () => {
+  const f = plan({ flat: true, road: drive(2), way: Array.from({ length: 50 }, (_, i) => [i * 10, 0]) });
+  assert.ok(f.map === 0 && f.paper > 3 && f.secs < 7 && f.at(0) === 2 && !f.says.length);
+});
