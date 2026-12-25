@@ -11,7 +11,8 @@ import { build, tend, walls } from './grounds.js';
 import { PIECES } from '../game/lifts.js';
 import { spans } from './spans.js';
 import { periptero } from './kiosk.js';
-import { AWNINGS, CLOTH, DISHES, EXARCHIA, KOLONAKI, local, paint, paintDishes, paintSheet, PLAKA, quarter, rack, roller, SHEETS } from './quarters.js';
+import { aged, AWNINGS, CLOTH, dishes, EXARCHIA, KOLONAKI, local, OLD, paint, paintDishes, paintSheet, PASALIMANI, plant, quarter, rack, RIVIERA, roller, SHEETS } from './quarters.js';
+import { boards, build as seafront, walls as fenced } from './seafront.js';
 import { PICTURES, within, beside, forsaken, works, flats, lived, rooftop, sideWalls, scaffold, recess, church } from './houses.js';
 
 const KERB = 0.14;
@@ -27,7 +28,7 @@ async function load(i, j, from = 'map') {
   const c = await fetched(name, 'arrayBuffer', unpack);
   (c.gone = GONE[k]), (c.known = KNOWN[k]);
   (c.ox = X0 + i * CHUNK), (c.oz = Z0 + j * CHUNK);
-  tend(c, i, j, FINE);
+  tend(c, i, j, FINE), plant(c, c.ox, c.oz, Q);
   files.set(name, c);
   if (files.size > 120) files.delete(files.keys().next().value);
   return c;
@@ -211,6 +212,7 @@ function* readBuildings(c) {
     const g = c.gone?.find(([seed]) => seed === b.seed);
     if (g) (b.style = 6), (b.height = g[1]);
     b.q = quarter(c.ox + b.rings[0][0][0], c.oz + b.rings[0][0][1]); // a part of town with a look of its own
+    if (aged(b)) b.style = 1;
     b.paint ??= paint(b);
     // where only the height was mapped, nobody has rooms of five metres and more
     if ((b.style === 0 || b.style === 2) && b.levels > 1 && (b.height - 4.1) / (b.levels - 1) > 4.6) b.levels = Math.round((b.height - 4.1) / 3.2) + 1;
@@ -514,7 +516,8 @@ function buildings(c, ox, oz) {
 
 /** The walls of cemeteries, plastered, under a marble coping. Their gates are drawn with the other ironwork in detail(). */
 function fences(c, ox, oz, tri, idx, p, col) {
-  for (const [ax, az, bx, bz] of walls((ox - X0) / CHUNK, (oz - Z0) / CHUNK)) col.push(ax, az, bx, bz, Math.max(H(ax, az), H(bx, bz)) + 2);
+  const at = [(ox - X0) / CHUNK, (oz - Z0) / CHUNK];
+  for (const [ax, az, bx, bz] of [...walls(...at), ...fenced(...at)]) col.push(ax, az, bx, bz, Math.max(H(ax, az), H(bx, bz)) + 2);
   const W = c.s.quay || NONE; // nobody drives into the sea
   for (let k = 0; k < W.length; k += 4) { const [ax, az, bx, bz] = [W[k], W[k + 1], W[k + 2], W[k + 3]].map((v) => v * Q); col.push(ox + ax, oz + az, ox + bx, oz + bz, Math.max(H(ox + ax, oz + az), H(ox + bx, oz + bz)) + 0.6); }
   const F = c.s.fences || NONE, none = { flag: 0, n: 1, b0: 0, b1: 0, door: 0 };
@@ -660,7 +663,7 @@ function facadeProps(P, b, ox, oz, c) {
   const railLayer = railKind < 0.35 ? L.plain : railKind < 0.82 ? L.bars : L.glass;
   const cloths = CLOTH[b.q] || AWN, over = AWNINGS[b.q], awnCol = cloths[Math.floor(rnd(b.seed, 62) * cloths.length)];
   const awnings = b.style === 0 && rnd(b.seed, 63) < 0.72, empty = forsaken(b), hidden = FINE && works(b), low = railLayer === L.plain && rnd(b.seed, 65) < 0.45 ? 0.68 : 1.02; // a low wall has a rail on top
-  const awnLayer = b.q !== KOLONAKI && rnd(b.seed, 64) < 0.5 ? L.stripes : L.canvas;
+  const awnLayer = b.q !== KOLONAKI && b.q !== RIVIERA && rnd(b.seed, 64) < 0.5 ? L.stripes : L.canvas;
   for (const ring of b.rings)
     for (let i = 0; i < ring.length; i++) {
       const A = ring[i], B = ring[(i + 1) % ring.length];
@@ -746,14 +749,14 @@ function facadeProps(P, b, ox, oz, c) {
         local(P, b, { i, len, w, bay, at, R: [rx, rz], F: [nx, nz], N3, R3, bays: Array.from({ length: w.n }, (_, k) => bayOf(b, w, k, NEW)), ground, fine: FINE });
       }
       // shop awnings
-      const old = b.q === PLAKA && b.style === 1 && !empty;
+      const old = OLD.in.includes(b.q) && b.style === 1 && !empty;
       if (w.flag === 1 && (b.style !== 1 || old) && b.style !== 4 && b.style !== 7 && b.levels > 1)
         for (let k = 0; k < w.n; k++) {
           const q = over ? (rnd(b.seed + k * 5, i, 70) * 0.24) / over[0] : rnd(b.seed + k * 5, i, 70); // below a quarter there is one
           if (q > 0.24 || (over && !/[wtb]/.test(bayOf(b, w, k, NEW))) || (back && k >= back.k0 && k < back.k1)) continue;
           const g = at((k + 0.5) * bay, 0.7, 0);
           if (H(ox + g[0], oz + g[2]) + KERB > b.y + 0.4) continue; // up the hill it would hang at our knees
-          if (NEW && k + 1 !== w.door && q < 0.13) cafe(P, at, [rx, rz], [nx, nz], (k + 0.5) * bay, (u, o) => { const g = at(u, o, 0); return H(ox + g[0], oz + g[2]) + KERB; }, q / 0.13);
+          if (NEW && k + 1 !== w.door && q < (b.q === PASALIMANI ? 0.24 : 0.13)) cafe(P, at, [rx, rz], [nx, nz], (k + 0.5) * bay, (u, o) => { const g = at(u, o, 0); return H(ox + g[0], oz + g[2]) + KERB; }, (q / 0.13) % 1);
           const col = over ? over[1][Math.floor(rnd(b.seed, 71) * over[1].length)] : AWN[Math.floor(q * 4.1 * AWN.length) % AWN.length];
           const u0 = k * bay + 0.05, u1 = (k + 1) * bay - 0.05, yt = b.y + 3.05, out = 1.35, drop = 0.6;
           const s = Math.hypot(out, drop);
@@ -938,6 +941,7 @@ function signsMesh(c, ox, oz, P, shops) {
       both(j, px + d[0] * 0.78, y + h, pz + d[1] * 0.78, d, 0.72, 0.18, 0);
     });
   }
+  for (const b of boards((ox - X0) / CHUNK, (oz - Z0) / CHUNK, H)) b.gap ? both(want(b.key, b.w, b.h, b.draw), b.x, b.y, b.z, b.r, b.hw, b.hh, b.lit, SQUARE, b.gap) : flat(want(b.key, b.w, b.h, b.draw), b.x, b.y, b.z, b.r, b.hw, b.hh, b.lit);
   let before = '';
   const made = []; // a block with very many shops has some of its boards twice, or the picture would get too big
   for (const s of shops) {
@@ -964,11 +968,11 @@ function signsMesh(c, ox, oz, P, shops) {
     P.quad(p(u1, deep, 0), p(u1, 0, 0), p(u1, 0, h), p(u1, deep, h), [r[0], 0, r[1]], L.plain, side);
     P.quad(p(u0, 0, 0), p(u0, deep, 0), p(u0, deep, h), p(u0, 0, h), [-r[0], 0, -r[1]], L.plain, side);
     flat(j, x + n[0] * deep, y + h / 2, z + n[1] * deep, r, hw, h / 2, s.lit && look !== 4 ? shine(col) : 0);
-    if (s.t?.menu && s.W.b.q === PLAKA) {
+    if (s.t?.menu) {
       // a board with today's dishes, or the stand with everything a visitor may have forgotten to buy
       const e = u0 + 0.45, [mx, mz] = at(e, 0.5), g = H(ox + mx, oz + mz) + KERB, put = (u, o, v) => { const [x, z] = at(u, o); return [x, v, z]; };
       if (s.t.menu === 'dishes') {
-        const lines = pick(DISHES, s.dice(17));
+        const lines = pick(dishes(s.W.b.q), s.dice(17));
         both(want('d' + lines, 88, 128, (g) => paintDishes(g, 88, 128, lines, type)), mx, g + 0.62, mz, r, 0.34, 0.5, 0, SQUARE, 0.03);
         for (const v of [-0.3, 0.3]) P.box(put(e + v, 0.5, g), r, n, 0.02, 0.02, 0.14, L.plain, 0x6e4c30);
       } else rack(P, put, e + 0.2, g, r, n, [n[0], 0, n[1]], FINE);
@@ -1305,8 +1309,7 @@ function detail(c, i, j) {
     const [px, pz] = s.at((s.u0 + s.u1) / 2, 1.4);
     glows.push(px, H(ox + px, oz + pz) + KERB, pz, Math.min(3.4, 1.8 + (s.u1 - s.u0) / 5), ...(t < 0.3 ? [2.1, 1.55, 0.95] : [1.5, 1.7, 1.8]));
   }
-  const own = build(P, i, j, H, FINE);
-  glows.push(...own.glows), spots.push(...own.spots);
+  for (const own of [build(P, i, j, H, FINE), seafront(P, i, j, H, FINE)]) glows.push(...own.glows), spots.push(...own.spots);
   const WR = c.s.wires || NONE, wires = new Float32Array(WR.length);
   for (let k = 0; k < WR.length; k += 3) {
     wires[k] = WR[k] * Q;
