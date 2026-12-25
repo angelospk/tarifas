@@ -17,6 +17,21 @@ export const LIGHT = [
   ['Κάτι ακουμπήσαμε.', 'We touched something.'],
   ['Αυτό ήταν δικό μας ή δικό τους;', 'Was that ours or theirs?'],
 ];
+/** To a hard one, next to OUCH in fares.js, which the game came with recordings of. */
+export const HEAVY = [
+  ['Παναγία Παρθένα!', 'Holy Virgin!'],
+  ['Ο Χριστός κι η μάνα του!', 'Christ and his mother!'],
+  ['Ο Χριστός κι η Παναγία!', 'Christ and the Virgin Mary!'],
+  ['Χριστέ μου!', 'Jesus!'],
+  ['Κύριε ελέησον!', 'Lord have mercy!'],
+  ['Ήμαρτον, Παναγία μου!', 'Forgive us, Holy Mother!'],
+  ['Ωχ, μανούλα μου!', 'Oh, mama!'],
+  ['Πάει, μας σκότωσε!', "That's it, we're dead!"],
+  ['Κι έλεγα να πάρω το μετρό...', 'And I nearly took the metro...'],
+  ['Νύχτα το πήρατε το δίπλωμα;', 'Did you win your licence in a raffle?'],
+];
+/** The same, only when it was another car and not a wall or a tree. */
+export const UNSEEN = [['Καλά, δεν τον είδατε;', "Didn't you see him?"]];
 export const LAST = [
   ['Άλλο ένα τέτοιο και κατεβαίνω.', "One more like that and I'm getting out."],
   ['Στο επόμενο κατεβαίνω. Σας το λέω από τώρα.', "At the next one I get out. I'm telling you now."],
@@ -35,15 +50,15 @@ export const KEPT = ['Για την ιστορία θα σας έδινα κάτ
 export const cost = (v) => Math.min(MOST, Math.max(1, Math.round((v * EACH) / STEP)) * STEP);
 
 /** One moment of a ride R. hits: what the cab has just run into, see drive.js. stays: they do not get out for it, on the very first ride or this close to the destination.
-    Null, or what it cost now and what they say to it: light, heavy, last (one more, and they leave), enough (they leave), or nothing. R.hits counts the crashes, R.hurt is what they have cost of the tip. */
+    Null, or what it cost now and what they say to it: light, heavy, last (one more, and they leave), enough (they leave), or nothing. car: it was one on the road. R.hits counts the crashes, R.hurt is what they have cost of the tip. */
 export function feel(R, hits, dt, stays) {
   R.anger = Math.max(0, (R.anger || 0) - CALM * dt);
   if (R.anger < FORGETS) R.notice = false;
   for (const h of hits)
     if (!h.own) R.shoved = R.t + SHOVED;
-    else if (h.own > SLOW && !(R.shoved > R.t)) R.blow = { at: R.blow?.at ?? R.t, v: Math.max(R.blow?.v || 0, h.own) };
+    else if (h.own > SLOW && !(R.shoved > R.t)) R.blow = { ...(h.own > (R.blow?.v || 0) ? { v: h.own, kind: h.kind } : R.blow), at: R.blow?.at ?? R.t };
   if (!R.blow || R.t - R.blow.at < JUDGE) return null;
-  const all = cost(R.blow.v), was = R.ouch > R.t ? R.dent : 0, more = all - was;
+  const { kind } = R.blow, all = cost(R.blow.v), was = R.ouch > R.t ? R.dent : 0, more = all - was;
   R.blow = null;
   if (more < STEP / 2) return null;
   if (!was) R.hits++, (R.ouch = R.t + SAME);
@@ -54,5 +69,5 @@ export function feel(R, hits, dt, stays) {
   if (was && was < BIG === all < BIG) says = null;
   if (!stays && R.notice && R.anger >= ENDS) says = 'enough';
   else if (!stays && !R.notice && R.anger >= WARNS) (says = 'last'), (R.notice = true), (R.anger = WARNED);
-  return { cost: more, says };
+  return { cost: more, says, ...(kind === 'car' && { car: true }) };
 }

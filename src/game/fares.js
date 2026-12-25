@@ -5,7 +5,7 @@ import { called } from './driver.js';
 import { walk } from '../actors/gait.js';
 import { look } from '../actors/people.js';
 import { atOnce } from '../breathe.js';
-import { ENOUGH, KEPT, LAST, LIGHT, STOP, feel } from './bumps.js';
+import { ENOUGH, HEAVY, KEPT, LAST, LIGHT, STOP, UNSEEN, feel } from './bumps.js';
 import { nextTalk, HERS } from './chat.js';
 import { voiceFor } from './audio.js';
 import { Detour } from './detour.js';
@@ -702,7 +702,7 @@ export class Fares {
       record.note('last warning', { hits: R.hits, hurt: Math.round(R.hurt * 100) / 100 });
       this.hold();
       busy ? this.sign('Άλλο ένα τέτοιο και ο πελάτης κατεβαίνει') : this.say(...pick(LAST), undefined, true); // this has to be read, whatever is being said
-    } else if (b.says === 'heavy' || (b.says && !busy)) this.cut(...pick(b.says === 'heavy' ? OUCH : LIGHT), true);
+    } else if (b.says === 'heavy' || (b.says && !busy)) this.cut(...pick(b.says === 'heavy' ? [...OUCH, ...HEAVY, ...(b.car ? UNSEEN : [])] : LIGHT), true);
     if (!R.first && R.hurt - b.cost < 0.99) hud.toast(R.hurt > 0.99 ? 'Το τιπ πάει, το χάσατε' : `Το τρακάρισμα κόβει ${Math.round(b.cost * 100)}% από το τιπ`);
   }
   /** The same on the first ride: sooner, with the way back, and no harm done. */
