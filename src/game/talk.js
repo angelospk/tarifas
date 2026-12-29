@@ -1055,7 +1055,7 @@ export class Talk {
     this.state = 'answering';
     const kept = [];
     const text = lines.map((l) => l[i]), recorded = text.map((t) => sound.fullyRecorded ? sound.fullyRecorded(t, R.p.voice) : !!sound.clips(t, R.p.voice).length && !sound.clips(t, R.p.voice).left), played = new Set();
-    let response, iterator, current = -1, live = null, liveIndex = -1, liveHeard = false, ended = false;
+    let response, iterator, current = -1, live = null, liveIndex = -1, ended = false, requestError;
     let on = -1, begins = Infinity; // which sentence is being said, and since when it is heard
     my.signal.addEventListener('abort', () => {
       if (this.f.ride !== R || sound.deaf) return;
@@ -1065,10 +1065,13 @@ export class Talk {
     }, { once: true });
     const starts = (n, at) => ((on = n), (begins = performance.now() + at * 1000));
     const show = (n) => this.f.show(mute(lines[n][0]), undefined, R.tourist && lines[n][1]);
-    const request = recorded.every(Boolean) ? null : post('speak', { who: R.p.voice, english: !!R.tourist, city: CITY.id, lines: text }, my.signal);
+    const missing = recorded.flatMap((ok, n) => ok ? [] : [n]);
+    const request = !missing.length ? null : post('speak', { who: R.p.voice, english: !!R.tourist, city: CITY.id, lines: missing.map((n) => text[n]) }, my.signal).then((r) => r, (e) => (requestError = e, null));
     const rowsOf = async () => {
       if (iterator) return iterator;
       response = await request;
+      if (requestError) throw requestError;
+      if (!response) throw new Error('speak: no response');
       if (!response.ok) throw new Error('speak ' + response.status);
       return (iterator = rows(response));
     };
@@ -1086,7 +1089,7 @@ export class Talk {
       if (!live) {
         liveIndex = current;
         live = sound.stream(RATE, R.p.voice, (at) => (starts(liveIndex, at), show(liveIndex)), kept);
-        liveHeard = true;
+        clearTimeout(slow);
       }
       live.push(m.a);
     };
@@ -1096,39 +1099,39 @@ export class Talk {
         const next = await rd.next();
         if (next.done) return (ended = true), false;
         const m = next.value;
-        if (m.t === 'line') await finish(), (current = m.i);
+        if (m.t === 'line') await finish(), (current = missing[m.i] ?? -1);
         else await one(m);
       }
       while (!ended) {
         const next = await rd.next();
         if (next.done) return (ended = true), await finish(), true;
         const m = next.value;
-        if (m.t === 'line') return await finish(), (current = m.i), true;
+        if (m.t === 'line') return await finish(), (current = missing[m.i] ?? -1), true;
         await one(m);
       }
       return true;
     };
-    // Recorded sentences play first. The one request for the whole direction is read only for the missing sentences.
-    const slow = recorded.every(Boolean) ? null : setTimeout(() => {
-      if (live || my.signal.aborted) return;
-      this.g.record.fault('talk speak', 'too slow');
-      my.abort();
-    }, 7000);
+    let slow = null;
+    const armSlow = () => {
+      clearTimeout(slow);
+      slow = setTimeout(() => {
+        if (live || my.signal.aborted) return;
+        this.g.record.fault('talk speak', 'too slow');
+        my.abort();
+      }, 7000);
+    };
     try {
       for (let n = 0; n < text.length; n++) {
+        if (my.signal.aborted) break;
         if (recorded[n]) {
           show(n);
           if (await sound.play(text[n], R.p.voice, kept, (at) => starts(n, at))) played.add(n);
         } else {
+          armSlow();
           await sentence(n);
+          clearTimeout(slow);
         }
-      }
-      if (!ended && iterator) {
-        for await (const m of iterator) {
-          if (m.t === 'line') await finish(), (current = m.i);
-          else await one(m);
-        }
-        ended = true;
+        if (my.signal.aborted || !played.has(n)) break;
       }
       await finish();
     } catch (e) {
@@ -1139,8 +1142,11 @@ export class Talk {
     this.abort = null;
     this.state = 'idle';
     this.f.hush = 0.4;
-    if (liveHeard || played.size === lines.length) this.note('p', mute(text.join(' ')), lines[0][2]), lines[0][2] && this.f.tape.put({ who: 'p', text: lines.map((l) => l[0]).join(' '), sound: kept, gap: 0 }, true);
-    else this.f.queue.unshift(...lines.flatMap(([el, en, id], n) => played.has(n) ? [] : [[mute(el), en, undefined, !id, id]]));
+    if (played.size === lines.length) this.note('p', mute(text.join(' ')), lines[0][2]), lines[0][2] && this.f.tape.put({ who: 'p', text: lines.map((l) => l[0]).join(' '), sound: kept, gap: 0 }, true);
+    else {
+      if (played.size && !my.signal.aborted) this.note('p', mute(text.filter((_, n) => played.has(n)).join(' ')), lines[0][2]); // the connection is gone. What was heard has been said, and only the rest is said anew
+      this.f.queue.unshift(...lines.flatMap(([el, en, id], n) => played.has(n) ? [] : [[mute(el), en, undefined, !id, id]]));
+    }
   }
 
   // ---- what it is worth

@@ -62,8 +62,8 @@ const Speak = z.object({
   english: z.boolean().default(false),
   city: z.string().default('athens').transform(cityOf),
   text: z.string().min(1).max(500).optional(),
-  lines: z.array(z.string().min(1).max(500)).min(1).max(40).optional(),
-}).refine(({ text, lines }) => text || lines?.length, { path: ['text'], message: 'text or lines' });
+  lines: z.array(z.string().min(1).max(500)).min(1).max(8).optional(),
+}).refine(({ text, lines }) => text || lines?.length, { path: ['text'], message: 'text or lines' }).refine(({ lines }) => !lines || lines.join('').length <= 2000, { path: ['lines'], message: 'lines are too long' });
 const Judge = z.object({ city, ride: z.uuid(), talk: z.array(line).max(40), person: Turn.shape.person.optional() });
 
 /** Whether the driver has said something here, and not only the passenger to themselves. */
