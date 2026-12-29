@@ -307,7 +307,7 @@ export class Talk {
   }
   /** How this voice says the streets that come up most: «Δεξιά στη Σταδίου». Asked for once somebody with it gets in, so that the start of the game waits for nothing. A live voice says them all. */
   async streets(who) {
-    if (this.can.speak || this.named.has(who)) return;
+    if (this.named.has(who)) return;
     this.named.add(who);
     const all = await fetch(`prompts/streets?who=${who}&city=${CITY.id}`).then((r) => r.json()).catch(() => (this.named.delete(who), []));
     for (const [text, plain, id, secs] of all) this.g.sound.learn(who, text, { url: 'spoken/' + id, secs, raw: true, street: plain || true });
@@ -962,27 +962,75 @@ export class Talk {
     const R = this.f.ride, { sound } = this.g, my = (this.abort = new AbortController()), i = R.tourist ? 1 : 0;
     this.state = 'answering';
     const kept = [];
-    let voice = null;
-    const captions = (at) => {
-      for (const l of lines) {
-        setTimeout(() => my.signal.aborted || this.f.show(mute(l[0]), undefined, R.tourist && l[1]), at * 1000);
-        at += l[i].length / 14;
-      }
+    const text = lines.map((l) => l[i]), recorded = text.map((t) => sound.fullyRecorded ? sound.fullyRecorded(t, R.p.voice) : !!sound.clips(t, R.p.voice).length && !sound.clips(t, R.p.voice).left), played = new Set();
+    let response, iterator, current = -1, live = null, liveIndex = -1, liveHeard = false, ended = false;
+    const show = (n) => this.f.show(mute(lines[n][0]), undefined, R.tourist && lines[n][1]);
+    const request = recorded.every(Boolean) ? null : post('speak', { who: R.p.voice, english: !!R.tourist, city: CITY.id, lines: text }, my.signal);
+    const rowsOf = async () => {
+      if (iterator) return iterator;
+      response = await request;
+      if (!response.ok) throw new Error('speak ' + response.status);
+      return (iterator = rows(response));
     };
-    // directions cannot wait, and most of each is recorded. Anything else would be left without a voice
-    const slow = setTimeout(() => {
-      if (voice || my.signal.aborted) return;
+    const finish = async () => {
+      if (!live) return;
+      const v = live, n = liveIndex;
+      v.end(), await v.done;
+      if (!v.lost) played.add(n);
+      live = null;
+      liveIndex = -1;
+    };
+    const one = async (m) => {
+      if (m.t === 'enough') return this.enough({ message: 'enough', who: m.who });
+      if (m.t !== 'pcm' || current < 0 || recorded[current]) return;
+      if (!live) {
+        liveIndex = current;
+        live = sound.stream(RATE, R.p.voice, () => show(liveIndex), kept);
+        liveHeard = true;
+      }
+      live.push(m.a);
+    };
+    const sentence = async (n) => {
+      const rd = await rowsOf();
+      while (!ended && current !== n) {
+        const next = await rd.next();
+        if (next.done) return (ended = true), false;
+        const m = next.value;
+        if (m.t === 'line') await finish(), (current = m.i);
+        else await one(m);
+      }
+      while (!ended) {
+        const next = await rd.next();
+        if (next.done) return (ended = true), await finish(), true;
+        const m = next.value;
+        if (m.t === 'line') return await finish(), (current = m.i), true;
+        await one(m);
+      }
+      return true;
+    };
+    // Recorded sentences play first. The one request for the whole direction is read only for the missing sentences.
+    const slow = recorded.every(Boolean) ? null : setTimeout(() => {
+      if (live || my.signal.aborted) return;
       this.g.record.fault('talk speak', 'too slow');
       my.abort();
-    }, lines.every((l) => sound.clips(l[i], R.p.voice).length) ? 2500 : 7000);
+    }, 7000);
     try {
-      const res = await post('speak', { who: R.p.voice, english: !!R.tourist, text: lines.map((l) => l[i]).join(' ') }, my.signal);
-      if (!res.ok) throw new Error('speak ' + res.status);
-      for await (const m of rows(res)) {
-        if (m.t === 'pcm') (voice ??= sound.stream(RATE, R.p.voice, captions, kept)).push(m.a);
-        else if (m.t === 'enough') this.enough({ message: 'enough', who: m.who });
+      for (let n = 0; n < text.length; n++) {
+        if (recorded[n]) {
+          show(n);
+          if (await sound.play(text[n], R.p.voice, kept)) played.add(n);
+        } else {
+          await sentence(n);
+        }
       }
-      if (voice) voice.end(), await voice.done;
+      if (!ended && iterator) {
+        for await (const m of iterator) {
+          if (m.t === 'line') await finish(), (current = m.i);
+          else await one(m);
+        }
+        ended = true;
+      }
+      await finish();
     } catch (e) {
       if (!my.signal.aborted) this.g.record.fault('talk speak', e);
     }
@@ -991,8 +1039,8 @@ export class Talk {
     this.abort = null;
     this.state = 'idle';
     this.f.hush = 0.4;
-    if (voice) this.note('p', mute(lines.map((l) => l[i]).join(' ')), lines[0][2]), lines[0][2] && this.f.tape.put({ who: 'p', text: lines.map((l) => l[0]).join(' '), sound: kept, gap: 0 }, true);
-    else this.f.queue.unshift(...lines.map(([el, en, id]) => [mute(el), en, undefined, !id, id]));
+    if (liveHeard || played.size === lines.length) this.note('p', mute(text.join(' ')), lines[0][2]), lines[0][2] && this.f.tape.put({ who: 'p', text: lines.map((l) => l[0]).join(' '), sound: kept, gap: 0 }, true);
+    else this.f.queue.unshift(...lines.flatMap(([el, en, id], n) => played.has(n) ? [] : [[mute(el), en, undefined, !id, id]]));
   }
 
   // ---- what it is worth
