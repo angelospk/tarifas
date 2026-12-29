@@ -398,7 +398,7 @@ export class Sound {
     for (let rest = key(text); all && rest; ) {
       const part = /^[^,]*/.exec(rest)[0], at = [0, ...[...part.matchAll(/ /g)].map((m) => m.index + 1)].find((i) => all.get(part.slice(i))?.street), before = at ? this.clips(part.slice(0, at), who) : [];
       let n = rest.length;
-      if (at === 0 || before.length) out.push(...before, all.get(part.slice(at))), (out.missing += before.missing || 0), (n = part.length);
+      if (at === 0 || before.length) out.push(...before, all.get(part.slice(at))), (out.left += before.left || 0), (out.missing += before.missing || 0), (n = part.length);
       else {
         while (n > 0 && (!all.has(rest.slice(0, n)) || all.get(rest.slice(0, n)).street || /^[\p{L}\d]/u.test(rest.slice(n)))) n--;
         const name = !n && out.length && NAME.exec(rest)?.[0].length;
@@ -462,6 +462,7 @@ export class Sound {
     f.connect(g).connect(outside ? this.master : this.voice);
     turn.ready = Promise.all(list.map((c) => (c.street ? this.named(c, who) : this.clip(c)))).then((bufs) => {
       const ms = Math.round(performance.now() - asked);
+      const missing = bufs.some((b) => !b);
       if (!outside && ms > 600) this.report('late', { ms, ...(turn.off && { unheard: true }) });
       if (turn.off || turn.spoke || this.mute) return; // too late: the talk has moved on
       if (!outside && ms > STALE) return void (this.turn === turn && !turn.live && this.hushNow());
@@ -480,8 +481,8 @@ export class Sound {
       turn.end = t;
       if (turn.live) return; // a live voice carries on from here
       const last = turn.on.at(-1);
-      if (last) last.onended = () => { turn.played = true; if (this.turn === turn && !turn.live) this.hushNow(); };
-      else if (this.turn === turn) (turn.played = true), this.hushNow();
+      if (last) last.onended = () => { turn.played = !missing; if (this.turn === turn && !turn.live) this.hushNow(); };
+      else if (this.turn === turn) (turn.played = false), this.hushNow();
     });
     return secs;
   }

@@ -14,6 +14,15 @@ test('a skipped street name does not count as a fully recorded sentence', () => 
   assert.equal(sound.fullyRecorded('Turn right onto Missing, then go on.', 'anna'), false);
 });
 
+test('a missing part before a recorded street does not count as fully recorded', () => {
+  const sound = new Sound();
+  sound.learn('anna', 'go on', clip('go.mp3'));
+  sound.learn('anna', 'right onto Stadiou', clip('street.mp3', { street: true }));
+  const clips = sound.clips('Go on past Missing right onto Stadiou.', 'anna');
+  assert.ok(clips.left > 0);
+  assert.equal(sound.fullyRecorded('Go on past Missing right onto Stadiou.', 'anna'), false);
+});
+
 test('a pass holder loads street recordings as well', async () => {
   globalThis.location = new URL('http://localhost/');
   globalThis.localStorage = { getItem() { return null; }, setItem() {} };
